@@ -102,6 +102,8 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | 要做什么 | 已有机制 | 先读 |
 | --- | --- | --- |
 | 需要调用 AI | 先区分 Agent 运行、一次性调用、后台任务的文字请求与专用模型能力 | [AI 调用规范](./ai-calls.md) |
+| 保存用户自定义 Agent：定义、版本、软删除与清理 | Custom Agents domain | [Custom Agents](../../src/domains/custom-agents/README.md) |
+| 把用户自定义 Agent 接入运行时：身份、带版本路由键、技能名单 | 用户 Agent 定义来源 | [Custom Agents runtime definitions](../../src/app-hosts/linnya/application/custom-agents/README.md) |
 | 新增或修改 Agent：prompt、工具白名单、step policy | Agent Registry | [Agent Registry](../../src/app-hosts/linnya/agent-registry/README.md) |
 | 模型目录、端点、凭据引用 | Model Catalog、`CredentialReference` | [Model Catalog](../../src/domains/model-catalog/README.md) |
 | Provider 请求、流、usage | Model Inference、inference adapter | [Model Inference](../../src/domains/model-inference/README.md)、[Inference adapter](../../src/app-hosts/linnya/adapters/inference/README.md) |

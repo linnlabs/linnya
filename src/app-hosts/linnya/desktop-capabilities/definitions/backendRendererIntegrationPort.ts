@@ -24,4 +24,5 @@ export interface BackendRendererIntegrationPort {
   /** 决策卡失效信号：不带内容，显示卡片的界面各自重读。 */
   publishConversationDecisionsChanged(): void;
   publishScheduledTasksChanged(): void;
+  publishCustomAgentsChanged(): void;
 }

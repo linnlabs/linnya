@@ -8,12 +8,26 @@ describe('deriveLinnyaToolSchemaContext', () => {
       promptKey: 'default',
       imageGenerationModelId: '  configured-image-model  ',
       callerAgentId: 'frozen-agent',
+      allowedSubagentTypes: ['general'],
+      callableAgents: [{
+        agentId: 'helper-1',
+        name: 'Helper',
+        description: 'Helper description',
+        promptKey: 'custom:helper-1@1/helper',
+      }],
       metadata: { callerAgentId: 'forged-agent' },
     };
 
     expect(deriveLinnyaToolSchemaContext(productInvocation)).toEqual({
       imageGenerationModelId: 'configured-image-model',
       callerAgentId: 'frozen-agent',
+      allowedSubagentTypes: ['general'],
+      callableAgents: [{
+        agentId: 'helper-1',
+        name: 'Helper',
+        description: 'Helper description',
+        promptKey: 'custom:helper-1@1/helper',
+      }],
     });
   });
 });

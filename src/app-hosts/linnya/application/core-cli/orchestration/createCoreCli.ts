@@ -18,7 +18,9 @@ import { formatConversationList, formatConversationTranscript } from '../functio
 import { formatDocumentChanges } from '../functions/formatDocumentChanges';
 import { CHANGES_USAGE, parseChangesCommand } from '../functions/parseChangesCommand';
 import { CONVERSATIONS_USAGE, parseConversationsCommand, type ConversationsCommand } from '../functions/parseConversationsCommand';
+import { AGENTS_USAGE } from '../functions/parseAgentsCommand';
 import { IMAGE_USAGE } from '../functions/parseImageCommand';
+import { ICONS_USAGE } from '../functions/parseIconsCommand';
 import { PALETTE_USAGE } from '../functions/parsePaletteCommand';
 import type { PhysicalFileReaderPort } from '../../file-read';
 import type { ScheduledTasks } from '../../scheduled-tasks';
@@ -27,6 +29,8 @@ import { createDecisionMaterialPinner } from '../../../adapters/conversation-dec
 import { DECISIONS_USAGE } from '../functions/parseDecisionsCommand';
 import { prepareDecisionsCli } from './prepareDecisionsCli';
 import { readDecisionCaller } from './readOriginRun';
+import type { UserCustomizations } from '../../user-customizations';
+import { prepareAgentsCli } from './prepareAgentsCli';
 import { prepareSchedulesCli, SCHEDULES_USAGE } from './prepareSchedulesCli';
 import type { WorkbenchBatches } from '../../workbench';
 import { NEEDS_USAGE } from '../functions/needsCommand';
@@ -34,12 +38,13 @@ import { prepareNeedsCli } from './prepareNeedsCli';
 import { prepareProgressCli } from './prepareProgressCli';
 import { PROGRESS_USAGE } from '../functions/parseProgressCommand';
 import { prepareImageCli } from './prepareImageCli';
+import { prepareIconsCli } from './prepareIconsCli';
 import { preparePaletteCli } from './preparePaletteCli';
 import { prepareSemanticCli, SEMANTIC_CLI_COMMANDS, SEMANTIC_USAGE } from './prepareSemanticCli';
 import { DIFF_USAGE, HISTORY_USAGE, RESTORE_USAGE } from '../functions/parseDocumentHistoryDiffCommand';
 import { prepareDiffCli, prepareHistoryCli, prepareRestoreCli } from './prepareDocumentHistoryDiffCli';
 
-const CORE_USAGE = `${CHANGES_USAGE}\n${HISTORY_USAGE}\n${DIFF_USAGE}\n${RESTORE_USAGE}\n${CONVERSATIONS_USAGE}\n${PALETTE_USAGE}\n${IMAGE_USAGE}\n${SEMANTIC_USAGE}\n${SCHEDULES_USAGE}\n${DECISIONS_USAGE}\n${DELEGATIONS_USAGE}\n${PROGRESS_USAGE}\n${NEEDS_USAGE}`;
+const CORE_USAGE = `${CHANGES_USAGE}\n${HISTORY_USAGE}\n${DIFF_USAGE}\n${RESTORE_USAGE}\n${CONVERSATIONS_USAGE}\n${PALETTE_USAGE}\n${IMAGE_USAGE}\n${ICONS_USAGE}\n${AGENTS_USAGE}\n${SEMANTIC_USAGE}\n${SCHEDULES_USAGE}\n${DECISIONS_USAGE}\n${DELEGATIONS_USAGE}\n${PROGRESS_USAGE}\n${NEEDS_USAGE}`;
 /** 完整帮助：本环境各命令的用法，加上与外部终端共用的命令总览。 */
 const CORE_HELP = `${CORE_USAGE}\n\n${formatLinnyaCommandOverview('agent_shell')}`;
 const INTERNAL_READ_ACCESS = {
@@ -54,6 +59,7 @@ export interface CoreCliLateOwners {
   readonly readBatches?: () => WorkbenchBatches | undefined;
   readonly readDecisions?: () => ConversationDecisions | undefined;
   readonly readDelegations?: () => DelegationCommandPort | undefined;
+  readonly readUserCustomizations?: () => UserCustomizations;
 }
 
 /** 复用现有 prepare/execute 合同。prepare 解析参数和对话内的说明文件；通过父 Shell 权限校验后才读项目与数据库。 */
@@ -63,15 +69,22 @@ export function createCoreCli(
   fileReader: PhysicalFileReaderPort,
   foregroundMask: ForegroundMaskPort,
   activity: ConversationActivityPorts,
-  { schemaExecution, readScheduledTasks, readDecisions, readDelegations, readBatches }: CoreCliLateOwners = {},
+  { schemaExecution, readScheduledTasks, readDecisions, readDelegations, readBatches, readUserCustomizations }: CoreCliLateOwners = {},
 ): CoreCliContribution {
+  // 必须用路由配置处的同一份服务；悄悄另建一份会让界面收不到变化。
+  const requireCustomizations = (): UserCustomizations => {
+    if (!readUserCustomizations) throw new Error('linnya agents 需要传入用户自定义内容服务');
+    return readUserCustomizations();
+  };
   return {
     prepare({ argv, conversationRoot, externalTool }) {
       const [command, ...rest] = argv;
       // Agent 习惯先问子命令怎么写（decisions create --help）：凡以 --help 结尾，都给这条命令的用法。
       const args = rest[rest.length - 1] === '--help' ? ['--help'] : rest;
       if (command === 'delegations') return prepareDelegationsCli(args, conversationRoot, fileReader, readDelegations);
-      if (command === 'schedules') return prepareSchedulesCli(db, args, readScheduledTasks);
+      if (command === 'schedules') {
+        return prepareSchedulesCli(db, args, readScheduledTasks, () => readUserCustomizations?.().customAgents);
+      }
       if (command === 'needs') return prepareNeedsCli(db, args, externalTool === true, readBatches);
       if (command === 'progress') return prepareProgressCli(db, args);
       if (command === 'decisions') {
@@ -87,6 +100,12 @@ export function createCoreCli(
       if (command === 'diff') return prepareDiffCli(db, args, conversationRoot);
       if (command === 'palette') return preparePaletteCli({ db, argv: args, conversationRoot, fileReader });
       if (command === 'image') return prepareImageCli({ argv: args, conversationRoot, fileReader, foregroundMask });
+      if (command === 'icons') {
+        return prepareIconsCli({ argv: args });
+      }
+      if (command === 'agents') {
+        return prepareAgentsCli({ db, argv: args, conversationRoot, customizations: requireCustomizations() });
+      }
       const semantic = SEMANTIC_CLI_COMMANDS.find(name => name === command);
       if (semantic) return prepareSemanticCli({ db, command: semantic, argv: args, maxOutputCharacters, schemaExecution });
       if (argv.length === 1 && command === '--help') {

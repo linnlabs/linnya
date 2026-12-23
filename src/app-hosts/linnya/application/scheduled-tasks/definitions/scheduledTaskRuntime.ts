@@ -17,6 +17,8 @@ export interface ScheduledTaskExecutionPort {
 export interface ScheduledTaskSchedulerLifecycle {
   start(): void;
   stop(): Promise<void>;
+  /** 应用退出或安装更新会先暂停正在执行的运行；必须在发起暂停之前调用，调度器才能认出这次暂停不是用户停的。 */
+  expectAppExitPause(): void;
   activeCount(): Promise<number>;
 }
 
@@ -30,6 +32,8 @@ export interface ScheduledTaskPorts {
   readonly projectExists: (projectId: string) => boolean;
   readonly defaultModel: () => string | null;
   readonly modelAvailable: (id: string) => boolean;
+  /** 用户 Agent 的当前定义；已删除或找不到时为 null。 */
+  readonly customAgent: (agentId: string) => { readonly fixedModelId: string | null } | null;
   readonly execution: ScheduledTaskExecutionPort;
   readonly settings: {
     read(): ScheduledTaskSettings;

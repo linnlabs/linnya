@@ -59,6 +59,7 @@ import ollamaRouter from './ollamaRouter';
 import { GraphExecutor, ToolNode, UserNode, WaitUserNode } from '@linnlabs/linnkit/runtime-kernel';
 import { createDefaultLlmNode } from '../../app-hosts/linnya/adapters/runtime-assembly/graphRuntimeFactory';
 import { createConversationContextUsageReader } from '../../app-hosts/linnya/adapters/flow/context-usage/orchestration/createConversationContextUsageReader';
+import { createUserCustomizations, type UserCustomizations } from 'src/app-hosts/linnya/application/user-customizations';
 import { SqliteCheckpointer } from '../../app-hosts/linnya/adapters/persistence/checkpointer/sqlite.implementation';
 import { SqliteTelemetryAdapter } from '../../app-hosts/linnya/adapters/telemetry/sqlite.implementation';
 import { bootstrapAgentRuntimeSingletons } from '../services/agentRuntimeSingletons';
@@ -321,6 +322,9 @@ export interface RouteDependencies {
   /** 会话路由挂载后注册，供 App 更新前读取并暂停执行中的前台 Agent run。 */
   readonly agentRunActivityRegistration: {
     register(activity: ForegroundAgentRunActivityPort): void;
+  };
+  readonly userCustomizationsRegistration: {
+    register(services: UserCustomizations): void;
   };
   // chatService 已移除，使用新的统一架构
 }
@@ -642,6 +646,14 @@ export async function configureRoutes(
     const dbService = getDatabaseService();
     logger.info('[诊断] 即将调用 dbService.getDb()');
     const db = dbService.getDb();
+    const userCustomizations = createUserCustomizations(db, {
+      publishCustomAgentsChanged: () => {
+        dependencies.rendererIntegration.publishCustomAgentsChanged();
+        // 定时任务可能引用这个用户 Agent；删除、恢复或改模型后打开的定时任务页要重读。
+        dependencies.rendererIntegration.publishScheduledTasksChanged();
+      },
+    });
+    dependencies.userCustomizationsRegistration.register(userCustomizations);
     app.use(createOneShotGenerationRouter(createWorkspaceOneShotGeneration(db, modelsFailure ? null : undefined)));
     bindMarkdownDocumentImageOwnership(db);
     bindMarkdownDocumentReferenceCapabilities(db);
@@ -741,6 +753,18 @@ export async function configureRoutes(
       logger.warn('[Telemetry] 启动 GC 失败（不阻塞启动）', gcErr);
     }
 
+    // 启动时清掉超过恢复窗口的已删除自定义 Agent，删除提示词与版本历史。
+    try {
+      const purgedCustomAgents = userCustomizations.customAgents.purgeExpired(Date.now());
+      if (purgedCustomAgents.length > 0) {
+        logger.info(
+          `[CustomAgents] 启动清理：清除了 ${purgedCustomAgents.length} 个超过 30 天的已删除自定义 Agent`
+        );
+      }
+    } catch (gcErr) {
+      logger.warn('[CustomAgents] 启动清理失败（不阻塞启动）', gcErr);
+    }
+
     // 🔥 初始化 GraphExecutor（注入 telemetryPort 以便 graph_node 事件落库）
     const executor = new GraphExecutor(checkpointer, {
       telemetryPort,
@@ -791,7 +815,6 @@ export async function configureRoutes(
     fileLinkRuntime = createConversationFileLinkRuntime({
       db,
       conversationWorkDirectoryAdmission: conversationLifecycle.workDirectoryAdmission,
-      physicalFileReader,
       maxImagePixels: LINNYA_FLOW_IMAGE_INGRESS_POLICY.maxImagePixels,
     });
     registerConversationFileLinkRuntime(fileLinkRuntime);
@@ -805,6 +828,7 @@ export async function configureRoutes(
     );
     const executionRuntime = await dependencies.conversationExecutionRuntimeFactory.create({
       db,
+      readUserCustomizations: () => userCustomizations,
       conversationAdmission: conversationLifecycle.workDirectoryAdmission,
       readScheduledTasks: () => scheduledTasks,
       readWorkbenchBatches: () => workbenchBatches,
@@ -1045,6 +1069,12 @@ export async function configureRoutes(
         projectExists: projectId => projects.list().some(project => project.id === projectId),
         defaultModel: () => settings.read().default_model_config_id ?? null,
         modelAvailable: createScheduledChatModelAvailability(modelCatalog, providerAccountRegistry, Boolean(modelsFailure)),
+        customAgent: agentId => {
+          const current = userCustomizations.customAgents.read(agentId);
+          if (current.status !== 'ok') return null;
+          const { model } = current.agent.definition;
+          return { fixedModelId: model.kind === 'fixed' ? model.modelConfigId : null };
+        },
         execution: taskExecution,
         settings,
         usage: run => run.run_id ? usage.tokens(run.run_id) : null,

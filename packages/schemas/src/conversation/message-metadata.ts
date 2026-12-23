@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { JsonRecordSchema } from '../json-value';
 import { ConversationUiSpecSchema } from './presentation';
 import { UserQuoteSchema } from './user-quote';
+import { MentionedAgentsSchema } from './mentioned-agents';
 import { ConversationMessageIdSchema } from './message-identity';
 import { ConversationExternalSenderSchema } from './external-sender';
 
@@ -99,6 +100,19 @@ export const ConversationUiWindowLeadingTurnSchema = z.object({
 }).strict();
 export type ConversationUiWindowLeadingTurn = z.infer<typeof ConversationUiWindowLeadingTurnSchema>;
 
+/** 一轮里真正派出去帮忙的用户 Agent；同一编号按出现顺序只留一次。 */
+export const ConversationUiWindowTurnAgentSchema = z.object({
+  agent_id: z.string().trim().min(1),
+  name: z.string().trim().min(1),
+}).strict();
+export type ConversationUiWindowTurnAgent = z.infer<typeof ConversationUiWindowTurnAgentSchema>;
+
+export const ConversationUiWindowTurnAgentsSchema = z.object({
+  root_message_id: ConversationMessageIdSchema,
+  agents: z.array(ConversationUiWindowTurnAgentSchema),
+}).strict();
+export type ConversationUiWindowTurnAgents = z.infer<typeof ConversationUiWindowTurnAgentsSchema>;
+
 
 /** 从通用运行事实显式挑选产品 read model 字段，避免把 LinnKit 内部字段持久化到 Conversation。 */
 export function projectConversationContextUsage(
@@ -120,6 +134,7 @@ export function projectConversationContextUsage(
 /** Renderer -> Host 与 commit ack 共用的 user_input metadata。 */
 export const ConversationUserInputMetadataSchema = z.object({
   user_quote: UserQuoteSchema.optional(),
+  mentioned_agents: MentionedAgentsSchema.optional(),
   ui: ConversationUiSpecSchema.optional(),
   activity: ConversationActivityBindingSchema.optional(),
   extension: ConversationMessageExtensionSchema.optional(),
@@ -134,6 +149,7 @@ export type ConversationUserInputMetadata = z.infer<typeof ConversationUserInput
 /** durable user_input row 的 payload；presentation 已提升到 DTO 顶层，不在 payload 重复。 */
 export const ConversationUserMessagePayloadSchema = z.object({
   user_quote: UserQuoteSchema.optional(),
+  mentioned_agents: MentionedAgentsSchema.optional(),
   activity: ConversationActivityBindingSchema.optional(),
   extension: ConversationMessageExtensionSchema.optional(),
   /** 经外部入口送达时的发件人；没有即用户本人输入。 */

@@ -16,14 +16,19 @@ work-directory admission 回调内完成 symlink 与 realpath containment 校验
 
 ## 对话图片
 
-resolve 命中对话目录里的图片时，`image` 顺带返回显示尺寸和文件版本，供回答预留位置。它只读文件头
+resolve 命中对话目录里的图片时，`image` 顺带返回显示尺寸和文件版本，供回答预留位置。支持 PNG、JPEG、WebP
+与 SVG：位图只读文件头
 （[`inspectImageFileHeader`](../../../../shared/media/image-inspection/functions/inspectImageFileHeader.ts)），
-主体损坏的图片在这里仍算能显示。格式不支持、文件头损坏或超出产品统一的字节与像素上限时为 `null`。
+主体损坏的位图在这里仍算能显示；`.svg` 文件另读完整内容，按内容确认是 SVG 并用 sharp 解析显示尺寸
+（[`svg-inspection`](../../../../shared/media/svg-inspection/index.ts)），解析不了时为 `null`，长边小于 160 时按比例放大到
+160 再返回（图标常按 24×24 书写），大于等于 160 时照原样。格式不支持、文件头或 SVG 解析失败、超出产品统一的
+字节上限（位图还包括像素上限）时为 `null`。
 
 `readImage` 是像素的唯一出口：主进程的媒体协议把 `media://load/conversation-image/` 转到
 `GET /api/v1/conversation/file-images/content`（[路由](../../../../electron-main/routes/conversationFileImageRouter.ts)），
-每次读取都按请求里的对话重新做目录准入，再完整解码核对。越权、不存在、不是图片、超限和损坏对外是同一个 404，
-不返回也不记录文件名、路径和原因。
+每次读取都按请求里的对话重新做目录准入（含符号链接、不越界、普通文件与字节上限），再核对内容。位图完整解码核对；
+SVG 校验能解析出尺寸后原样返回 `image/svg+xml` 与原始字节，不改写、不清洗，只在 `<img>` 里显示。越权、不存在、
+不是图片、超限和损坏对外是同一个 404，不返回也不记录文件名、路径和原因。
 
 该 use case 不接纳 Workspace folder/system view，也不提供从 `linnya://`、inode、
 documentId 或裸路径到 locator 的兼容转换。

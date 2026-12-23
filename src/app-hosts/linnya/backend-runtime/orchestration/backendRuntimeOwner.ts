@@ -45,6 +45,7 @@ import {
 import type { ScheduledTasks, ScheduledTaskSchedulerLifecycle } from '../../application/scheduled-tasks';
 import type { ConversationAttentionControl } from '../../application/conversation-attention';
 import type { MarkdownRevisionSettingsPort } from '../../adapters/document-file-write/createMarkdownRevisionSettings';
+import type { UserCustomizations } from '../../application/user-customizations';
 import type { ProviderModelSynchronizationLifecycle } from '../../application/provider-onboarding';
 import type { RouteConfigurationResult } from '../../../../electron-main/routes/index';
 import type { AppServerBackendConfiguration } from '../../app-server-bootstrap';
@@ -131,6 +132,7 @@ export class BackendRuntimeOwner {
   private scheduledScheduler: ScheduledTaskSchedulerLifecycle | null = null;
   private conversationAttention: ConversationAttentionControl | null = null;
   private markdownRevisionSettings: MarkdownRevisionSettingsPort | null = null;
+  private userCustomizations: UserCustomizations | null = null;
   private commandOwnerLifecycle: CommandAppOwnerLifecyclePort | null = null;
   private commandAppOwnerEnded = false;
   private providerModelSynchronization: ProviderModelSynchronizationLifecycle | null = null;
@@ -477,6 +479,7 @@ export class BackendRuntimeOwner {
   }
 
   async pauseActiveAgentRuns(): Promise<ForegroundAgentRunPauseSettlement> {
+    this.scheduledScheduler?.expectAppExitPause();
     return this.agentRunActivity
       ? this.agentRunActivity.pauseAll()
       : EMPTY_AGENT_RUN_PAUSE_SETTLEMENT;
@@ -513,6 +516,16 @@ export class BackendRuntimeOwner {
     this.markdownRevisionSettings = settings;
   }
   getMarkdownRevisionSettings() { return this.markdownRevisionSettings; }
+
+  registerUserCustomizations(services: UserCustomizations): void {
+    if (this.userCustomizations) throw new Error('User customizations already registered');
+    this.userCustomizations = services;
+  }
+
+  getUserCustomizations(): UserCustomizations {
+    if (!this.userCustomizations) throw new Error('User customizations not initialized');
+    return this.userCustomizations;
+  }
   startScheduledTasks(): void { this.scheduledScheduler?.start(); }
   async countActiveScheduledRuns(): Promise<number> { return await this.scheduledScheduler?.activeCount() ?? 0; }
 

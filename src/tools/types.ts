@@ -1,4 +1,4 @@
-import type { ModelPurposeSnapshot } from '@app/schemas';
+import type { MentionedAgent, ModelPurposeSnapshot, UserQuoteData } from '@app/schemas';
 /**
  * @file src/tools/types.ts
  *
@@ -64,6 +64,14 @@ export interface ToolContext extends ToolExecutionContext {
   /** 当前运行实际 Agent 的冻结身份；只由 Host 注入，不从模型参数或 metadata 恢复。 */
   callerAgentId?: string;
   allowedSubagentTypes?: readonly string[];
+  /** 当前 Agent 首次接纳时冻结的用户 Agent 帮忙候选；子运行不继承父级。 */
+  callableAgents?: readonly import('../app-hosts/linnya/context/agent/contracts').CallableAgent[];
+  /** 用户在这条消息里点名的 Agent；和下面两项一起只用于把原话交给被点名的 Agent，子运行不继承。 */
+  mentionedAgents?: readonly MentionedAgent[];
+  userQuote?: UserQuoteData;
+  rawUserContent?: string;
+  /** 当前 Agent 的 Skill 名单；未设置表示不限。 */
+  allowedSkills?: readonly string[];
   /** Host 为当前 registered child 冻结的执行名单；空数组禁止全部，undefined 不增加限制。 */
   registeredChildAllowedTools?: readonly string[];
   /** 根 Agent 的冻结工具范围；与 child 独立，普通无 Agent 的 API 调用不注入。 */
@@ -161,5 +169,8 @@ export type ToolIdempotencyPolicy = { scope: ToolIdempotencyScope };
  * 避免把完整 Agent 请求或任意 metadata 暴露给工具注册表中的所有工具。
  */
 export type LinnyaToolSchemaContext = Readonly<
-  Pick<ToolContext, 'imageGenerationModelId' | 'callerAgentId' | 'allowedSubagentTypes'>
+  Pick<
+    ToolContext,
+    'imageGenerationModelId' | 'callerAgentId' | 'allowedSubagentTypes' | 'callableAgents'
+  >
 >;

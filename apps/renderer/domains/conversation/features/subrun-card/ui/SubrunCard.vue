@@ -1,6 +1,6 @@
 <template>
   <UiCardGroup
-    :header="presentation.header"
+    :header="header"
     :children="presentation.children"
     :is-streaming="isRunning"
     :is-active="isRunning"
@@ -11,6 +11,13 @@
     @expanded="handleExpanded"
     @expanded-change="emit('expanded-change', $event)"
   >
+    <template v-if="agent" #header-leading>
+      <UserAgentIdentity
+        :agent="agent"
+        :description="props.presentation.data.description"
+        class="subrun-card__agent"
+      />
+    </template>
     <template #empty>
       <div v-if="bodyState === 'error'" class="subrun-card__body-state">
         <LinkButton tone="secondary" @click.stop="handleExpanded">
@@ -29,6 +36,7 @@ import type { ConversationMessageId } from '@app/schemas';
 
 import UiCardGroup from '../../../ui/components/UiCardGroup.vue';
 import { useConversationLocalization } from '../../../ui/useConversationLocalization';
+import { UserAgentIdentity } from '../../user-agents';
 import type { SubrunCardPresentation } from '../definitions/subrunCard';
 import type { HistoricalSubrunTraceLazySource } from '../../subrun-trace';
 import { buildSubrunCardPresentation } from '../functions/buildSubrunCardPresentation';
@@ -71,6 +79,12 @@ const presentation = computed(() => buildSubrunCardPresentation({
   description: props.presentation.data.description,
   conversationMessage,
 }));
+const agent = computed(() => props.presentation.data.agent ?? null);
+const header = computed(() => (
+  agent.value
+    ? { ...presentation.value.header, headerText: '' }
+    : presentation.value.header
+));
 const bodyState = computed(() => resolveSubrunCardBodyState({
   childCount: presentation.value.children.length,
   lazyStatus: trace.lazyStatus.value,

@@ -14,7 +14,7 @@ export interface LinnyaCommandEntry {
 }
 
 // 外部帮助与 Host 准入共享这份清单，新增 Shell 命令不会自动开放给外部工具。
-export const CORE_CLI_EXTERNAL_ALLOWED_SUBCOMMANDS = Object.freeze(['history', 'diff', 'restore', 'needs', 'decisions'] as const);
+export const CORE_CLI_EXTERNAL_ALLOWED_SUBCOMMANDS = Object.freeze(['history', 'diff', 'restore', 'needs', 'decisions', 'agents'] as const);
 
 /** 外部终端只有这条调用需要一直连接，超时或断开即撤销正在等待的确认。 */
 export function isNeedsConfirmationCall(request: { readonly tool_name: string; readonly args: Readonly<Record<string, unknown>> }): boolean {
@@ -53,6 +53,8 @@ export const LINNYA_COMMANDS: readonly LinnyaCommandEntry[] = [
   { name: 'palette', environment: 'agent_shell', summary: 'Suggest, check and record colour palettes' },
   { name: 'image', environment: 'agent_shell', summary: 'Process images in the conversation directory' },
   { name: 'delegations', environment: 'agent_shell', summary: 'Delegate work to an independent conversation and inspect its result' },
+  { name: 'icons', environment: 'agent_shell', summary: 'List built-in agent icons' },
+  { name: 'agents', environment: 'agent_shell', summary: 'List, show, create and update custom agents' },
   { name: 'schedules', environment: 'agent_shell', summary: 'Manage scheduled tasks' },
   { name: 'progress', environment: 'agent_shell', summary: 'Show, set or clear the current project status and progress document' },
   { name: 'needs', environment: 'agent_shell', summary: 'List pending items or request user confirmation in the Linnya window (list, confirm)' },
@@ -83,7 +85,7 @@ export function formatLinnyaCommandOverview(current: LinnyaCommandEnvironment): 
     ...sections,
     "  Plugin commands (linnya-<plugin>, for example linnya-slides) run in the agent's shell;",
     '  from a terminal, run them with: linnya tools call plugin_cli',
-    '  From a terminal, run history, diff, restore, needs and decisions with: linnya tools call core_cli --project ID --args-json \'{"argv":["history","workspace:/..."]}\'',
+    '  From a terminal, run history, diff, restore, needs, decisions and agents with: linnya tools call core_cli --project ID --args-json \'{"argv":["history","workspace:/..."]}\'',
     '  From a terminal, wait for the answer to a decision card with: linnya decisions wait CARD_ID',
   ].join('\n');
 }

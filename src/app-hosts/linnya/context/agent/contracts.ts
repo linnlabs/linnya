@@ -1,7 +1,7 @@
 import type { ModelPurposeSnapshot, ScheduledRunBinding } from '@app/schemas';
 import type * as contextManager from '@linnlabs/linnkit/context-manager';
 import type { AiMessage, ReasoningEffort } from '@linnlabs/linnkit/contracts';
-import type { ResearchRunArgs, UserQuoteData } from '@app/schemas';
+import type { MentionedAgent, ResearchRunArgs, UserQuoteData } from '@app/schemas';
 
 type AgentProfileRequest = contextManager.agentContracts.AgentProfileRequest;
 
@@ -18,10 +18,22 @@ export interface AgentDocumentMetadata {
 
 export type AgentUserQuote = UserQuoteData;
 
+/** 用户创建的 Agent 可作为本次运行的帮忙候选；promptKey 是带版本的 helper 路由键。 */
+export interface CallableAgent {
+  readonly agentId: string;
+  readonly name: string;
+  readonly description: string;
+  readonly promptKey: string;
+}
+
 export interface AgentInvokeRequest extends AgentProfileRequest {
   /** Host 首次接纳时从实际 AgentDefinition 冻结，供工具目录和执行授权使用。 */
   callerAgentId?: string;
   allowedSubagentTypes?: readonly string[];
+  /** 首次接纳时冻结的帮忙候选；工具说明和执行都只认这份名单，子运行不继承。 */
+  callableAgents?: readonly CallableAgent[];
+  /** 工具侧 Skill 名单；按当前 Agent 定义冻结，子运行用自身定义，不继承父级。 */
+  allowedSkills?: readonly string[];
   /** 工具已解析的原始交接，不从 description + prompt 的自然语言中反推。 */
   delegation?: { type: string; description: string; prompt: string };
   /** Host 首次接纳时物化的系统提示；续跑不得重新渲染动态时间或 Skill catalog。 */
@@ -49,6 +61,10 @@ export interface AgentInvokeRequest extends AgentProfileRequest {
   project_metadata?: AgentProjectMetadata;
   document_metadata?: AgentDocumentMetadata;
   user_quote?: AgentUserQuote;
+  /** 用户在这条消息里点名的 Agent，名字是发送时的；随运行描述冻结。 */
+  mentionedAgents?: readonly MentionedAgent[];
+  /** 用户消息原文，不含 local_time / user_request 包装；只在有点名时填，交给被点名的 Agent。 */
+  rawUserContent?: string;
   injected_context?: string;
   review_run_id?: string;
   agent_id?: string;

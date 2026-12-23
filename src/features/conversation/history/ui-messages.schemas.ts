@@ -4,6 +4,7 @@ import type {
   ConversationCompleteVisualTurnId,
   ConversationUiMessage,
   ConversationUiWindowLeadingTurn,
+  ConversationUiWindowTurnAgents,
 } from '@app/schemas';
 import { ConversationUiWindowCollapseQueryShape } from '@app/schemas';
 import {
@@ -85,6 +86,7 @@ export type UiMessagesWindowResponse =
       readonly messages: readonly UiMessageResponse[];
       readonly leading_turn: ConversationUiWindowLeadingTurn | null;
       readonly foldable_turn_ids: readonly string[];
+      readonly turn_agents?: readonly ConversationUiWindowTurnAgents[];
       readonly citation_dependencies: Readonly<Record<string, ConversationCitationDependencySnapshot>>;
       readonly has_more_before: boolean;
       readonly has_more_after: boolean;

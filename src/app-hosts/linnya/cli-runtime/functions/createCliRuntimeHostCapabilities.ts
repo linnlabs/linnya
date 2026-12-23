@@ -35,6 +35,7 @@ export function createCliRuntimeRendererIntegrationPort(): BackendRendererIntegr
     publishWorkbenchChanged() {},
     publishConversationDecisionsChanged() {},
     publishScheduledTasksChanged() {},
+    publishCustomAgentsChanged() {},
   });
 }
 

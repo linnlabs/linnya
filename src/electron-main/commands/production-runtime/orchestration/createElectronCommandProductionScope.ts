@@ -50,6 +50,8 @@ export async function createElectronCommandProductionScope(input: {
   return createCommandProductionScope({
     credentialFilePath: input.credentialFilePath,
     db: input.db,
+    // 这个组合只装命令执行本身，没有工作区服务；真实 App 由会话运行时工厂传入共用的那一份。
+    readUserCustomizations: () => { throw new Error('这个命令组合没有装用户自定义内容服务'); },
     conversationAdmission: input.conversationAdmission,
     approvalHost: input.approvalHost,
     commandExecutionAudit: input.commandExecutionAudit,

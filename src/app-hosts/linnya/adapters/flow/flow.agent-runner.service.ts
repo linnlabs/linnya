@@ -61,7 +61,10 @@ import type { RegisteredChildRunInvokerPort } from 'src/app-hosts/linnya/adapter
 import type { LinnyaRunCostCollector } from 'src/app-hosts/linnya/adapters/token-accounting';
 import type { CommandPermissionSettingsPort } from 'src/domains/commands/ports';
 import type { ToolContext } from 'src/tools/types';
-import type { ConversationCommandPermissionSelection } from '@app/schemas/commands';
+import type {
+  CommandPermissionLevel,
+  ConversationCommandPermissionSelection,
+} from '@app/schemas/commands';
 import { resolveCommandRunPermissionContext } from 'src/app-hosts/linnya/adapters/context-injection/commandRunPermissionContextBinding';
 import { CommandAgentRunIdSchema, CommandConversationIdSchema } from '@app/schemas/commands';
 import type { ShellToolRuntimePort } from 'src/app-hosts/linnya/adapters/commands/shell-runtime/definitions';
@@ -74,6 +77,9 @@ import type {
   CommandAgentRunLifecyclePort,
 } from 'src/app-hosts/linnya/adapters/commands/process-owner';
 import { freezeAgentRunInput } from '../../agent-registry/freezeAgentRunInput';
+import { findRegisteredAgentDefinitionByPromptKey } from '../../agent-registry/agentDefinitionResolver';
+import { resolveModelIdFromPolicy } from '../../agent-registry/modelPolicyResolver';
+import { modelCatalog } from 'src/domains/model-catalog';
 import { createDefaultModelResolver } from '../runtime-assembly/graphRuntimeFactory';
 import {
   RunDescriptorSchema,
@@ -91,6 +97,12 @@ import { resolveFixedMarkdownReadScope } from './agent-runner/resolveFixedMarkdo
 
 const logger = new Logger('AgentRunnerService');
 type GraphExecutor = graph.GraphExecutor;
+
+function commandPermissionCapForPromptKey(
+  promptKey: string,
+): CommandPermissionLevel | undefined {
+  return findRegisteredAgentDefinitionByPromptKey(promptKey)?.config?.commandPermissionCap;
+}
 
 export interface AgentRunnerRuntimePort {
   readonly recovery?: {
@@ -191,6 +203,22 @@ export class AgentRunnerService {
       runId: input.runId,
       request: input.request,
     });
+    const explicitModelId =
+      typeof input.options?.model_id === 'string' && input.options.model_id.length > 0
+        ? input.options.model_id
+        : undefined;
+    const definition = findRegisteredAgentDefinitionByPromptKey(bootstrap.finalReq.promptKey);
+    // 只检查来自 Agent 定义的固定模型：调用方显式传了 model_id 时仍以调用方为准，不改其它 Agent 的行为。
+    const fixedModelId = explicitModelId === undefined
+      ? resolveModelIdFromPolicy(definition?.config?.modelPolicy, {})
+      : undefined;
+    if (fixedModelId !== undefined && modelCatalog.getModel(fixedModelId) === undefined) {
+      const agentName =
+        definition?.displayName?.trim() || definition?.id || bootstrap.finalReq.promptKey;
+      throw new Error(
+        `Agent "${agentName}" 的固定模型 "${fixedModelId}" 不可用（已删除或已停用）；请修改这个 Agent 的模型设置。`
+      );
+    }
     const requestedModelId = bootstrap.finalReq.modelId ?? bootstrap.finalReq.model_id;
     // 不请求模型的运行不挑默认模型：没配置任何聊天模型的安装里，外部命令的直接调用也要能被接纳。
     // 调用方显式指定了模型时照常记录；其余运行没有可用模型就在这里失败，不发接纳回执。
@@ -211,6 +239,7 @@ export class AgentRunnerService {
       ),
       settingsPort: this.runtime.commandPermissionSettings,
       readConversation: this.runtime.readConversationCommandPermission?.bind(undefined, input.conversationId),
+      permissionCap: definition?.config?.commandPermissionCap,
     });
     const toolContextPatch = SerializableJsonRecord.parse(bootstrap.toolContextPatch);
     const scope = resolveFixedMarkdownReadScope({
@@ -384,6 +413,7 @@ export class AgentRunnerService {
           ),
           settingsPort: this.runtime.commandPermissionSettings,
           readConversation: this.runtime.readConversationCommandPermission?.bind(undefined, conversationId),
+          permissionCap: commandPermissionCapForPromptKey(finalReq.promptKey),
         });
       /**
        * 统一 Audit Domain 的 run scope。

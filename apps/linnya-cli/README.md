@@ -545,9 +545,9 @@ CLI 的 `web_search` 只允许普通搜索，`deep_search=true` 明确拒绝，�
 
 ### 与对话 Shell 里的 `linnya` 是同一棵命令树
 
-Linnya Agent 在对话的 Shell 里也有 `linnya`：`history`、`diff`、`restore`、`changes`、`conversations`、`schema`、`props`、`query`、`links`、`palette`、`image`、`schedules`、`progress`、`decisions`、`needs`
+Linnya Agent 在对话的 Shell 里也有 `linnya`：`history`、`diff`、`restore`、`changes`、`conversations`、`schema`、`props`、`query`、`links`、`palette`、`image`、`icons`、`agents`、`schedules`、`progress`、`decisions`、`needs`
 （见 [Agent Shell 内建 CLI](../../src/app-hosts/linnya/application/core-cli/README.md)）。两边命令集不同，但共用一份命令目录
-（`@app/schemas/linnya-commands`）：`linnya --help` 末尾的 “All linnya commands” 在两种环境一字不差，写明每条命令在哪里可用；其中 `history`、`diff`、`restore`、`needs` 与 `decisions` 同时支持经 `linnya tools call core_cli` 在外部无模型入口调用。
+（`@app/schemas/linnya-commands`）：`linnya --help` 末尾的 “All linnya commands” 在两种环境一字不差，写明每条命令在哪里可用；其中 `history`、`diff`、`restore`、`needs`、`decisions` 与 `agents` 同时支持经 `linnya tools call core_cli` 在外部无模型入口调用。
 
 在终端里调用仅限 Shell 的命令（例如 `linnya changes`）返回用法错误（退出码 2），`message` 说明它只在 Linnya 对话里可用，
 并提示用 `linnya send` 请 Linnya Agent 去做；无模型的版本查询、对比与恢复请走 [core_cli](#查询比较和恢复文档版本)。
@@ -556,7 +556,7 @@ Linnya Agent 在对话的 Shell 里也有 `linnya`：`history`、`diff`、`resto
 
 | 入口                                            | 适用调用方              | 当前职责                                                                            | 是否依赖正在运行的 Linnya                                            |
 | ----------------------------------------------- | ----------------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `linnya ...`                                    | 外部 Agent、脚本、人    | 启动源码 Runtime、Conversation 控制、五个 Workspace 工具、`core_cli`（`history / diff / restore / needs / decisions`）与 `plugin_cli`；可读写 `.slides` 源码，并经 `plugin_cli` 运行 Slides `inspect / render / export / fonts` | 普通命令依赖 Desktop 或 CLI Runtime；`runtime start` 不依赖 Electron |
+| `linnya ...`                                    | 外部 Agent、脚本、人    | 启动源码 Runtime、Conversation 控制、五个 Workspace 工具、`core_cli`（`history / diff / restore / needs / decisions / agents`）与 `plugin_cli`；可读写 `.slides` 源码，并经 `plugin_cli` 运行 Slides `inspect / render / export / fonts` | 普通命令依赖 Desktop 或 CLI Runtime；`runtime start` 不依赖 Electron |
 | `linnya-slides ...`                             | Linnya Agent 的 `shell` | 通过当前 Shell 的临时 bridge 执行 Slides `inspect / render / export / fonts`        | 是，而且只能在受管 Shell execution 内使用                            |
 | `pnpm slides:cli -- ...` / 插件 `entry.command` | 外部 Agent、人、CI      | Standalone Slides 只读诊断、检查图与字体查询                                        | 否；自行提供数据库和输出目录                                         |
 

@@ -3,6 +3,7 @@ import { createApp, defineComponent, h, nextTick, reactive, ref } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearLocalizationRegistryForTest, registerMessageCatalogs } from '@app/localization';
+import type { MentionedAgent } from '@app/schemas';
 import { useNavigationScope } from '@/app/navigation';
 import { CONVERSATION_MESSAGE_CATALOG } from '../definitions/conversationMessageCatalog';
 import { clearConversationReferenceKindsForTest } from '../features/composer-references';
@@ -11,14 +12,20 @@ import ConversationChatSurface from './ConversationChatSurface.vue';
 vi.mock('../assistantActions', () => ({ cancelAssistantActivity: vi.fn() }));
 
 const boundary = vi.hoisted(() => ({ send: vi.fn(), legacyError: vi.fn(), setInputText: vi.fn() }));
-const input = reactive({ conversationId: null as string | null, text: 'KEEP-DRAFT', loading: false });
+const input = reactive({ conversationId: null as string | null, text: 'KEEP-DRAFT', mentionedAgents: [] as readonly MentionedAgent[], loading: false });
 
 // 保留真实输入/TipTap、引用 provider、notice 持久草稿及 Surface 出口；只替换外围能力。
 vi.mock('../store/assistantStore', () => ({ useAssistantStore: () => ({
   get activeConversationId() { return input.conversationId; },
   get selectedConversationId() { return input.conversationId; },
   get inputText() { return input.text; },
+  get inputMentionedAgents() { return input.mentionedAgents; },
+  get composerDraftOwner() { return input.conversationId ?? 'draft'; },
   setInputText: (text: string) => { boundary.setInputText(text); input.text = text; },
+  setInputDraft: (draft: { readonly text: string; readonly mentionedAgents?: readonly MentionedAgent[] }) => {
+    input.text = draft.text;
+    input.mentionedAgents = draft.mentionedAgents ?? [];
+  },
   activeConversation: null, activeMessages: [], isBusy: false, get isLoading() { return input.loading; },
   isStreaming: false, isTimelineCollapsed: false, setError: boundary.legacyError,
 }) }));
@@ -83,7 +90,7 @@ function editorElement(container: HTMLElement): HTMLElement {
 beforeEach(() => {
   localStorage.clear();
   boundary.send.mockReset(); boundary.legacyError.mockReset(); boundary.setInputText.mockReset();
-  input.conversationId = null; input.text = 'KEEP-DRAFT'; input.loading = false;
+  input.conversationId = null; input.text = 'KEEP-DRAFT'; input.mentionedAgents = []; input.mentionedAgents = []; input.loading = false;
   registerMessageCatalogs(CONVERSATION_MESSAGE_CATALOG);
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
 });

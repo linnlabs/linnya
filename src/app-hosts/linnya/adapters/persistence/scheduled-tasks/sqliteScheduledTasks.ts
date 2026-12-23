@@ -2,20 +2,24 @@ import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/wor
 import type Database from 'better-sqlite3';
 import type { CommandPermissionLevel } from '@app/schemas';
 import { ScheduledTaskScheduleSchema, type ScheduledTaskSchedule } from '@app/schemas/scheduled-tasks';
+import { customAgentDefinitionId, parseCustomAgentDefinitionId } from 'src/app-hosts/linnya/agent-registry/userAgentIdentity';
 import type { ScheduledTaskRecord, ScheduledRunRecord, ScheduledTaskStore, TaskChangeActor } from 'src/app-hosts/linnya/application/scheduled-tasks/definitions/scheduledTaskStore';
 
-interface TaskRow extends Omit<ScheduledTaskRecord, 'schedule' | 'enabled' | 'clock'> {
+interface TaskRow extends Omit<ScheduledTaskRecord, 'schedule' | 'enabled' | 'clock' | 'agent'> {
   schedule_json: string;
   cron_expr: string | null;
   one_shot_at: string | null;
   enabled: 0 | 1;
+  agent: string;
+  custom_agent_id: string | null;
 }
 
-function toTaskRecord({ schedule_json, cron_expr, one_shot_at, enabled, ...row }: TaskRow): ScheduledTaskRecord {
+function toTaskRecord({ schedule_json, cron_expr, one_shot_at, enabled, custom_agent_id, ...row }: TaskRow): ScheduledTaskRecord {
   const schedule: ScheduledTaskSchedule = ScheduledTaskScheduleSchema.parse(JSON.parse(schedule_json));
-  if (cron_expr !== null) return { ...row, schedule, enabled: enabled === 1, clock: { cron: cron_expr, localDateTime: null } };
+  const agent = custom_agent_id === null ? row.agent : customAgentDefinitionId(custom_agent_id);
+  if (cron_expr !== null) return { ...row, agent, schedule, enabled: enabled === 1, clock: { cron: cron_expr, localDateTime: null } };
   if (one_shot_at === null) throw new Error(`Missing schedule for task ${row.id}`);
-  return { ...row, schedule, enabled: enabled === 1, clock: { cron: null, localDateTime: one_shot_at } };
+  return { ...row, agent, schedule, enabled: enabled === 1, clock: { cron: null, localDateTime: one_shot_at } };
 }
 
 /** 任务的写入、补跑高水位和运行快照由同一个 SQLite owner 提交。 */
@@ -34,20 +38,25 @@ export function createSqliteScheduledTasks(db: Database.Database): ScheduledTask
       return row && toTaskRecord(row);
     },
     write(task: ScheduledTaskRecord): void {
+      // 老表的 agent 列有 CHECK(agent IN ('default', 'research')) 约束，重建表又会级联删除运行历史。
+      // 只有这一层知道存储方式：用户 Agent 存成 agent='default' + custom_agent_id=<编号>，读出时还原。
+      const customAgentId = parseCustomAgentDefinitionId(task.agent) ?? null;
+      const storedAgent = customAgentId === null ? task.agent : 'default';
       db.prepare(`INSERT INTO scheduled_tasks (
-          id, project_id, name, prompt, agent, model_config_id, schedule_kind, cron_expr, one_shot_at,
+          id, project_id, name, prompt, agent, custom_agent_id, model_config_id, schedule_kind, cron_expr, one_shot_at,
           schedule_json, missed_policy, permission_level, enabled, paused_reason, consecutive_failures,
           last_viewed_at, unviewed_since_at, checked_through_at, checked_timezone, checked_timezone_offset, latest_checked_at,
           schedule_generation, created_by_kind, created_conversation_id,
           created_run_id, updated_run_id, created_at, updated_at, revision, deleted_at
         ) VALUES (
-          @id, @project_id, @name, @prompt, @agent, @model_config_id, @schedule_kind, @cron_expr, @one_shot_at,
+          @id, @project_id, @name, @prompt, @agent, @custom_agent_id, @model_config_id, @schedule_kind, @cron_expr, @one_shot_at,
           @schedule_json, @missed_policy, @permission_level, @enabled, @paused_reason, @consecutive_failures,
           @last_viewed_at, @unviewed_since_at, @checked_through_at, @checked_timezone, @checked_timezone_offset, @latest_checked_at,
           @schedule_generation, @created_by_kind, @created_conversation_id,
           @created_run_id, @updated_run_id, @created_at, @updated_at, @revision, @deleted_at
         ) ON CONFLICT(id) DO UPDATE SET
           name = excluded.name, prompt = excluded.prompt, agent = excluded.agent,
+          custom_agent_id = excluded.custom_agent_id,
           model_config_id = excluded.model_config_id, schedule_kind = excluded.schedule_kind,
           cron_expr = excluded.cron_expr, one_shot_at = excluded.one_shot_at, schedule_json = excluded.schedule_json,
           missed_policy = excluded.missed_policy, permission_level = excluded.permission_level,
@@ -58,7 +67,8 @@ export function createSqliteScheduledTasks(db: Database.Database): ScheduledTask
           latest_checked_at = MAX(scheduled_tasks.latest_checked_at, excluded.latest_checked_at),
           schedule_generation = excluded.schedule_generation, updated_run_id = excluded.updated_run_id,
           updated_at = excluded.updated_at, revision = excluded.revision, deleted_at = excluded.deleted_at`)
-        .run({ ...task, schedule_kind: task.schedule.kind, cron_expr: task.clock.cron, one_shot_at: task.clock.localDateTime,
+        .run({ ...task, agent: storedAgent, custom_agent_id: customAgentId,
+          schedule_kind: task.schedule.kind, cron_expr: task.clock.cron, one_shot_at: task.clock.localDateTime,
           schedule_json: JSON.stringify(task.schedule), enabled: Number(task.enabled) });
     },
     writeCheck(taskId, through, timezone, offset): void {

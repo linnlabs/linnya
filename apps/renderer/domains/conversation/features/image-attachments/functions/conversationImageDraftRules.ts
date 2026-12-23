@@ -2,7 +2,9 @@ import {
   CONVERSATION_IMAGE_MAX_ATTACHMENTS,
   CONVERSATION_IMAGE_MAX_TOTAL_BYTES,
   type ConversationDraftAttachmentRef,
+  type MentionedAgent,
 } from '@app/schemas';
+import { hasNonMentionText } from '../../user-agents';
 import type {
   ConversationImageDraftItem,
   ConversationImageDraftSubmissionSnapshot,
@@ -52,12 +54,21 @@ export type ConversationImageSubmitPreflight =
 /** 普通 composer 的发送规则只有这一处，UI 与 submit handler 必须消费同一结果。 */
 export function resolveConversationImageSubmitPreflight(input: {
   readonly text: string;
+  readonly mentionedAgents: readonly MentionedAgent[];
+  readonly hasReferences: boolean;
   readonly items: readonly ConversationImageDraftItem[];
   readonly activeModelAcceptsUserImages: boolean;
   readonly extensionAcceptsAttachments: boolean;
 }): ConversationImageSubmitPreflight {
   const hasImages = input.items.length > 0;
-  if (!input.text.trim() && !hasImages) return { ok: false, reason: 'empty_input' };
+  const hasMentions = input.mentionedAgents.length > 0;
+  const hasEffectiveText = hasMentions
+    ? hasNonMentionText(input.text, input.mentionedAgents)
+    : input.text.trim().length > 0;
+  const hasMentionWithReference = hasMentions && input.hasReferences;
+  if (!hasEffectiveText && !hasImages && !hasMentionWithReference) {
+    return { ok: false, reason: 'empty_input' };
+  }
   if (input.items.some(item => item.status === 'uploading')) {
     return { ok: false, reason: 'draft_pending' };
   }

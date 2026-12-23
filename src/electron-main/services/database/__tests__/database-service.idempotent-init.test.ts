@@ -164,6 +164,9 @@ describe('DatabaseService.initialize() — createTables-always invariants', () =
         'conversation_delegated_runs',
         'conversation_delegation_wakes',
         'conversation_delegation_user_runs',
+        'custom_agents', // 自定义 Agent 当前状态
+        'custom_agent_versions',
+        'custom_agent_projects',
         'engine_checkpoints', // checkpointer（曾经的漏配 case）
         'engine_telemetry', // telemetry（曾经的漏配 case）
         'installed_plugins', // plugin lifecycle core state

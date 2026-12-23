@@ -48,6 +48,9 @@
 .linnya-ui-link-button__label {
   flex: 0 1 auto;
   min-width: 0;
+  /* 外层行高等于字号时，g、p 的下沿会落在裁切框外；把裁切框上下放宽，再用负外边距抵消，不影响布局高度 */
+  margin-block: calc(-1 * var(--space-1));
+  padding-block: var(--space-1);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

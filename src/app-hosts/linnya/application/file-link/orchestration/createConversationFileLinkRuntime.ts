@@ -1,3 +1,6 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+
 import type Database from 'better-sqlite3';
 import {
   CONVERSATION_IMAGE_MAX_BYTES,
@@ -14,16 +17,17 @@ import { pluginWorkspaceVfsNodeTypeAccessPolicy } from 'src/app-hosts/linnya/plu
 import type { ConversationWorkDirectoryAdmissionPort } from 'src/app-hosts/linnya/application/conversation-lifecycle';
 import {
   PhysicalFileReadError,
-  readConversationImageBytes,
+  resolveConversationFilePath,
   withPhysicalTarget,
-  type PhysicalFileReaderPort,
 } from 'src/app-hosts/linnya/application/file-read';
 import {
   ImageInspectionError,
   inspectImageBytes,
   inspectImageFileHeader,
 } from 'src/shared/media/image-inspection';
+import { inspectSvgDocument } from 'src/shared/media/svg-inspection';
 import { resolveWorkspaceVfsNode } from 'src/features/workspace/vfs/orchestration/resolveWorkspaceVfsNode';
+import { scaleConversationSvgImageSize } from '../functions/scaleConversationSvgImageSize';
 import type { ConversationFileLinkRuntimePort } from '../definitions/conversationFileLinkRuntimePort';
 
 interface ConversationProjectRow {
@@ -50,7 +54,6 @@ function projectPhysicalIssue(
 export function createConversationFileLinkRuntime(input: {
   readonly db: Database.Database;
   readonly conversationWorkDirectoryAdmission: ConversationWorkDirectoryAdmissionPort;
-  readonly physicalFileReader: PhysicalFileReaderPort;
   readonly maxImagePixels: number;
 }): ConversationFileLinkRuntimePort {
   const readConversationProject = input.db.prepare<[string], ConversationProjectRow>(`
@@ -103,20 +106,46 @@ export function createConversationFileLinkRuntime(input: {
     };
   }
 
-  /** 只读文件头。主体损坏的图片在这里仍算能显示，读取时才会被拒绝，页面再退回文件链接。 */
+  /** 只读文件头。主体损坏的位图在这里仍算能显示，读取时才会被拒绝，页面再退回文件链接。 */
   async function describeImage(
     file: Awaited<ReturnType<typeof inspectNodePhysicalRegularFile>>,
   ): Promise<ConversationFileImage | null> {
     if (file.byteLength > CONVERSATION_IMAGE_MAX_BYTES) return null;
+    const revision = `${file.modifiedAtMs}-${file.byteLength}`;
     const header = await inspectImageFileHeader({
       filePath: file.resolvedPath,
       maxImagePixels: input.maxImagePixels,
     });
-    return header && {
-      width: header.displayWidth,
-      height: header.displayHeight,
-      revision: `${file.modifiedAtMs}-${file.byteLength}`,
-    };
+    if (header) {
+      return {
+        width: header.displayWidth,
+        height: header.displayHeight,
+        revision,
+      };
+    }
+    // SVG 没有可以只读几十字节的文件头，得读完整个文件；先看扩展名，免得每个文档、表格链接都被读一遍。
+    if (path.extname(file.fileName).toLowerCase() !== '.svg') return null;
+    const svg = await inspectSvgDocument(await readFile(file.resolvedPath));
+    if (!svg) return null;
+    const scaled = scaleConversationSvgImageSize(svg);
+    return { width: scaled.width, height: scaled.height, revision };
+  }
+
+  /** 读取对话目录里的原始图片字节；位置、符号链接、越界、普通文件与字节上限与位图共用同一套检查。 */
+  async function readConversationImageFileBytes(root: string, locator: string): Promise<Buffer | null> {
+    const absolutePath = resolveConversationFilePath(root, locator);
+    if (!absolutePath) return null;
+    try {
+      const file = await inspectNodePhysicalRegularFile({
+        absolutePath,
+        scope: { kind: 'conversation', rootPath: root },
+      });
+      if (file.byteLength > CONVERSATION_IMAGE_MAX_BYTES) return null;
+      return await readFile(file.resolvedPath);
+    } catch (error: unknown) {
+      if (error instanceof PhysicalFileReadError) return null;
+      throw error;
+    }
   }
 
   async function resolvePhysical(
@@ -172,23 +201,22 @@ export function createConversationFileLinkRuntime(input: {
     open: useFile,
     reveal: (request, revealFile) => useFile(request, absolutePath => revealFile(absolutePath)),
     async readImage(request) {
-      const bytes = await input.conversationWorkDirectoryAdmission.withAdmission(
+      return await input.conversationWorkDirectoryAdmission.withAdmission(
         { conversationId: request.conversation_id },
-        directory => readConversationImageBytes(
-          input.physicalFileReader,
-          directory.absolutePath,
-          request.locator,
-        ),
+        async directory => {
+          const content = await readConversationImageFileBytes(directory.absolutePath, request.locator);
+          if (!content) return null;
+          const svg = await inspectSvgDocument(content);
+          if (svg) return { mediaType: 'image/svg+xml', bytes: content };
+          try {
+            const inspected = await inspectImageBytes({ bytes: content, maxImagePixels: input.maxImagePixels });
+            return { mediaType: inspected.mediaType, bytes: content };
+          } catch (error: unknown) {
+            if (error instanceof ImageInspectionError) return null;
+            throw error;
+          }
+        },
       );
-      if (!bytes) return null;
-      const content = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-      try {
-        const inspected = await inspectImageBytes({ bytes: content, maxImagePixels: input.maxImagePixels });
-        return { mediaType: inspected.mediaType, bytes: content };
-      } catch (error: unknown) {
-        if (error instanceof ImageInspectionError) return null;
-        throw error;
-      }
     },
   };
   return Object.freeze(runtime);

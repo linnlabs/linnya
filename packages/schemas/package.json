@@ -57,6 +57,24 @@
       "require": "./dist/color-palette.js",
       "default": "./dist/esm/color-palette.js"
     },
+    "./agent-icons": {
+      "types": "./dist/agent-icons.d.ts",
+      "import": "./dist/esm/agent-icons.js",
+      "require": "./dist/agent-icons.js",
+      "default": "./dist/esm/agent-icons.js"
+    },
+    "./custom-agents": {
+      "types": "./dist/custom-agents.d.ts",
+      "import": "./dist/esm/custom-agents.js",
+      "require": "./dist/custom-agents.js",
+      "default": "./dist/esm/custom-agents.js"
+    },
+    "./custom-agent-requests": {
+      "types": "./dist/custom-agent-requests.d.ts",
+      "import": "./dist/esm/custom-agent-requests.js",
+      "require": "./dist/custom-agent-requests.js",
+      "default": "./dist/esm/custom-agent-requests.js"
+    },
     "./scheduled-task-clock": {
       "types": "./dist/scheduled-task-clock.d.ts",
       "import": "./dist/esm/scheduled-task-clock.js",

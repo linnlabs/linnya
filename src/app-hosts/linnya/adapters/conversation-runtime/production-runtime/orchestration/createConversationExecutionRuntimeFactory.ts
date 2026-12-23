@@ -117,6 +117,7 @@ export function createConversationExecutionRuntimeFactory(input: {
         commandScope = await createCommandProductionScope({
           credentialFilePath: resolveProfileCredentialFilePath(input.bootstrap.runtimePathRoots),
           db: scopeInput.db,
+          readUserCustomizations: scopeInput.readUserCustomizations,
           readScheduledTasks: scopeInput.readScheduledTasks,
           readWorkbenchBatches: scopeInput.readWorkbenchBatches,
           readConversationDecisions: scopeInput.readConversationDecisions,

@@ -13,6 +13,9 @@ export function completeScheduledTaskSchema(db: Database.Database): void {
       db.exec(`ALTER TABLE scheduled_tasks ADD COLUMN latest_checked_at INTEGER NOT NULL DEFAULT 0;
         UPDATE scheduled_tasks SET latest_checked_at = checked_through_at`);
     }
+    if (!tasks.has('custom_agent_id')) {
+      db.exec('ALTER TABLE scheduled_tasks ADD COLUMN custom_agent_id TEXT');
+    }
     const runs = new Set(db.prepare<[], { name: string }>('PRAGMA table_info(scheduled_task_runs)').all().map(column => column.name));
     if (!runs.has('planned_local')) {
       db.exec('ALTER TABLE scheduled_task_runs ADD COLUMN planned_local TEXT; ALTER TABLE scheduled_task_runs ADD COLUMN time_zone TEXT');
@@ -36,6 +39,7 @@ export function getScheduledTaskSchemaProviders(): ISchemaProvider[] {
       name TEXT NOT NULL,
       prompt TEXT NOT NULL,
       agent TEXT NOT NULL CHECK(agent IN ('default', 'research')),
+      custom_agent_id TEXT,
       model_config_id TEXT,
       schedule_kind TEXT NOT NULL,
       cron_expr TEXT,

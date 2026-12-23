@@ -38,6 +38,11 @@
         :cards="runScheduledTasks.cards.value"
         @act="runScheduledTasks.act"
       />
+      <RunCustomAgentCards
+        v-if="runCustomAgents.cards.value.length > 0"
+        :cards="runCustomAgents.cards.value"
+        @act="runCustomAgents.act"
+      />
       <div class="conversation-visual-row__tail-line">
         <RunDocumentChangesNote
           v-if="runChangesNote && tailLayout.ownsRunDocumentChanges"
@@ -55,7 +60,11 @@
           v-if="tailLayout.ownsTrailingStatus && trailingStatus"
           class="conversation-visual-row__run-status"
           :status="trailingStatus"
-        />
+        >
+          <template v-if="runStatusAgents.visible.length > 0" #agents>
+            <TurnWorkFoldAgents :summary="runStatusAgents" />
+          </template>
+        </RunStatusRow>
       </div>
       <RunDocumentChangesList
         v-if="runChangesNote && tailLayout.ownsRunDocumentChanges && !runChangesNote.single && runChanges.expanded.value"
@@ -90,6 +99,7 @@ import {
   useRunDocumentChanges,
 } from '../../../features/run-document-changes';
 import { RunScheduledTaskCards, useRunScheduledTasks } from '../../../features/run-scheduled-tasks';
+import { RunCustomAgentCards, useRunCustomAgents } from '../../../features/run-custom-agents';
 import type { ConversationVisualRow as ConversationVisualRowModel } from '../definitions/conversationVisualRow';
 import type {
   ConversationMessageCanvasTrailingStatus,
@@ -97,7 +107,7 @@ import type {
 } from '../definitions/conversationMessageCanvas';
 import { resolveConversationRowTailLayout } from '../functions/resolveConversationRowTailLayout';
 import { ConversationDecisionCards } from '../../../features/decision-cards';
-import { TurnWorkFoldRow } from '../../../features/turn-work-fold';
+import { TurnWorkFoldAgents, TurnWorkFoldRow, projectTurnWorkFoldAgents } from '../../../features/turn-work-fold';
 import { RunStatusRow } from '../../../shared/execution-presentation';
 import Message from '../../Message.vue';
 import ConversationVisualRowActions from './ConversationVisualRowActions.vue';
@@ -142,6 +152,11 @@ const isMessageStreaming = computed(() => (
   props.item.kind === 'message' && isAnswerSegmentStreaming(props.item.payload, isTurnStreaming.value)
 ));
 const actionAnswers = computed(() => resolveTurnFinalAnswers(props.turnMessages));
+const runStatusAgents = computed(() => (
+  props.trailingStatus
+    ? projectTurnWorkFoldAgents(props.turnMessages)
+    : { visible: [], totalCount: 0 }
+));
 
 const renderScope = inject(CONVERSATION_RENDER_SCOPE_KEY, null);
 const turnRunIds = computed(() => collectVisualTurnRunIds(props.turnMessages));
@@ -157,6 +172,15 @@ const runChanges = useRunDocumentChanges({
 });
 // 同一时机读本轮建了或改了哪些定时任务。
 const runScheduledTasks = useRunScheduledTasks({
+  conversationId: renderScope?.conversationId ?? null,
+  rootRunIds: turnRunIds,
+  enabled: computed(() => (
+    props.showsRunDocumentChanges
+    && props.item.isTurnEnd
+    && !isTurnStreaming.value
+  )),
+});
+const runCustomAgents = useRunCustomAgents({
   conversationId: renderScope?.conversationId ?? null,
   rootRunIds: turnRunIds,
   enabled: computed(() => (

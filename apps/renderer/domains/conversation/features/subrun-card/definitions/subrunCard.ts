@@ -6,6 +6,11 @@ import type { ConversationCitationProjectionWorkspace } from '../../citation-pre
 
 export type SubrunCardStatus = 'loading' | 'success' | 'error';
 
+export interface SubrunCardAgent {
+  readonly id?: string;
+  readonly name: string;
+}
+
 export interface SubrunCardPresentationData {
   readonly description: string;
   readonly status: SubrunCardStatus;
@@ -13,6 +18,8 @@ export interface SubrunCardPresentationData {
   readonly subagentType?: string;
   readonly modelId?: string;
   readonly outcome?: SubagentStatus;
+  /** 用户自建 Agent 帮忙时带上；内置子任务没有。 */
+  readonly agent?: SubrunCardAgent;
 }
 
 /** SubrunCard 只消费 admission 后的数据与生命周期，不读取工具 raw payload。 */

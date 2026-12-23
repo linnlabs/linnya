@@ -115,6 +115,9 @@ export async function initializeAppServerBackend(
         agentRunActivityRegistration: {
           register: activity => runtimeOwner.registerAgentRunActivity(activity),
         },
+        userCustomizationsRegistration: {
+          register: services => runtimeOwner.registerUserCustomizations(services),
+        },
       };
       const routeResult = await apiServer.configureRoutes(routeDependencies);
       runtimeOwner.setRouteConfigurationResult(routeResult);

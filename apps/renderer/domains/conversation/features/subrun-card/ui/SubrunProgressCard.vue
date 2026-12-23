@@ -11,6 +11,16 @@
       :show-top-divider="false"
       disclosure-mode="static-expanded"
     >
+      <template
+        v-if="showDescriptionInTrace && presentation.data.agent"
+        #title
+      >
+        <UserAgentIdentity
+          :agent="presentation.data.agent"
+          :description="presentation.data.description"
+          class="subrun-progress-card__title"
+        />
+      </template>
       <template #actions>
         <button
           class="deep-trace__action"
@@ -38,6 +48,7 @@ import {
   type HistoricalSubrunTraceLazySource,
 } from '../../subrun-trace';
 import type { SubrunCardPresentation } from '../definitions/subrunCard';
+import { UserAgentIdentity } from '../../user-agents';
 import {
   requireCanonicalSubrunId,
   requireSubrunProgressContext,

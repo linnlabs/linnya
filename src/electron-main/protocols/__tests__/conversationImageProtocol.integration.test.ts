@@ -8,7 +8,6 @@ import express from 'express';
 import sharp from 'sharp';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ConversationFileLocatorSchema } from '@app/schemas';
-import { createNodePhysicalFileReader } from 'src/app-hosts/linnya/adapters/file-read';
 import { createConversationFileLinkRuntime } from 'src/app-hosts/linnya/application/file-link';
 import { deriveConversationWorkDirectoryIdentity } from 'src/domains/conversation-files';
 import { createConversationFileImageRouter } from '../../routes/conversationFileImageRouter';
@@ -40,7 +39,6 @@ beforeEach(async () => {
         status: 'existing',
       }),
     },
-    physicalFileReader: createNodePhysicalFileReader(),
     maxImagePixels: MAX_PIXELS,
   });
   const app = express();

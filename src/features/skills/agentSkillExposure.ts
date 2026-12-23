@@ -18,6 +18,7 @@ export function appendSkillCatalogSection(params: {
   basePrompt: string;
   enabled: boolean;
   includeAuthoring?: boolean;
+  allowedSkills?: readonly string[];
 }): string {
   const { basePrompt, enabled } = params;
   const trimmed = basePrompt.trim();
@@ -32,7 +33,7 @@ export function appendSkillCatalogSection(params: {
     );
   }
 
-  const catalog = buildSkillCatalogXml(params.includeAuthoring);
+  const catalog = buildSkillCatalogXml(params.includeAuthoring, params.allowedSkills);
   if (!catalog) {
     return trimmed;
   }

@@ -17,6 +17,7 @@ import type { AgentSpecContextPolicy, RuntimeEvent } from '@linnlabs/linnkit/con
 import type * as contextManager from '@linnlabs/linnkit/context-manager';
 import type { enrichment } from '@linnlabs/linnkit/runtime-kernel';
 import type { HostToolCallRequestData } from '@app/schemas';
+import type { CommandPermissionLevel } from '@app/schemas/commands';
 import type { AgentInvokeRequest } from '../context/agent/contracts';
 
 type RequestEnricher = enrichment.RequestEnricher;
@@ -43,10 +44,20 @@ export interface AgentRegistryDependencies {
 export interface AgentConfiguration {
   /** 注册方限定的直接委派类型；undefined 保持既有目录，空数组禁止委派。 */
   readonly allowedSubagentTypes?: readonly string[];
+  /**
+   * 只能找用户在这条消息里点名的 Agent；没有点名时这一次没有 `subagent`。
+   * 用户 Agent 关了“可以派活”时为 true，工具表里仍列 `subagent`，每次运行再按有没有点名收窄。
+   */
+  readonly subagentOnlyWhenMentioned?: boolean;
   /** 子运行仅从该工具取得正式产物；映射到框架的 judgeToolName，不代表评分 Agent。 */
   resultToolName?: string;
   /** Host 持久 child admission 限额；同一父 run、同一 Agent，恢复不重复消耗。 */
   maxCallsPerParentRun?: number;
+  /**
+   * 该 Agent 可用的最高命令权限档位；不写表示跟随对话。
+   * 内置与插件 Agent 不写，只由用户自定义 Agent 转换写入；实际档位只降不升。
+   */
+  commandPermissionCap?: CommandPermissionLevel;
   /**
    * 可用工具白名单
    * undefined 表示无限制（使用默认全集），空数组表示禁用所有工具
@@ -166,6 +177,11 @@ export interface AgentConfiguration {
      * 必须在这里声明，平台启动时会对照内置与当前插件随包 Skill 资源校验。
      */
     requiredSkills?: readonly string[];
+    /**
+     * 允许该 Agent 查看与调用的 Skill 名单；不写表示不限。
+     * 名单同时约束系统提示目录、skill 工具动作和恢复兼容摘要；内置与插件 Agent 不写。
+     */
+    allowedSkills?: readonly string[];
   };
 
   /**

@@ -1,10 +1,12 @@
 import type { MessageCatalogContribution } from '@app/localization';
+import { SCHEDULED_TASK_RUNTIME_MESSAGE_FALLBACKS } from './scheduledTaskRuntimeMessageCatalog';
 
 /**
- * 定时任务界面文案。中文是默认值；键名即合同，组件和 functions 只经 `ScheduledTaskMessageResolver` 取。
+ * 定时任务整页视图界面文案（合并常驻首屏子集与整页列表/详情/编辑表单文案）。
+ * 中文是默认值；键名即合同，组件和 functions 只经 `ScheduledTaskMessageResolver` 取。
  * 权限档位的名称与说明沿用设置页，不在这里重复。
  */
-export const SCHEDULED_TASK_MESSAGE_FALLBACKS = {
+const SCHEDULED_TASK_VIEW_MESSAGE_FALLBACKS = {
   'scheduledTasks.title': '定时任务',
   'scheduledTasks.subtitle': '按计划时间自动新建对话，需保持 Linnya 运行。',
   'scheduledTasks.newTask': '新建任务',
@@ -23,7 +25,6 @@ export const SCHEDULED_TASK_MESSAGE_FALLBACKS = {
   'scheduledTasks.loadFailed': '未能读取定时任务。',
   'scheduledTasks.retry': '重试',
 
-  'scheduledTasks.detail.enabled': '已启用',
   'scheduledTasks.detail.runNow': '立即运行',
   'scheduledTasks.detail.edit': '编辑',
   'scheduledTasks.detail.more': '更多',
@@ -41,27 +42,23 @@ export const SCHEDULED_TASK_MESSAGE_FALLBACKS = {
   'scheduledTasks.missed.skip': '跳过',
   'scheduledTasks.agent.default': '默认',
   'scheduledTasks.agent.research': '研究',
+  'scheduledTasks.agent.deletedWithName': '{name}（已删除）',
+  'scheduledTasks.agent.deletedUnknown': '已删除的 Agent',
   'scheduledTasks.model.default': '默认模型',
   'scheduledTasks.model.unknown': '已删除的模型',
   'scheduledTasks.tag.fullAccess': '完全访问',
 
   'scheduledTasks.banner.awaitingApproval': '存在待批准命令的运行，处理前将跳过后续计划运行。',
   'scheduledTasks.banner.awaitingApprovalAction': '前往处理',
+  'scheduledTasks.banner.agentDeleted': '所用的 Agent 已删除，任务不会运行。可在 Agent 页恢复它，或更换 Agent。',
+  'scheduledTasks.banner.agentModelUnavailable': '所用的 Agent 指定的模型不可用，按计划运行时将失败。',
+  'scheduledTasks.banner.changeAgentAction': '更换 Agent',
   'scheduledTasks.banner.pausedAfterFailures': '连续 {count} 次失败，已自动暂停。',
   'scheduledTasks.banner.pausedUnviewed': '连续 14 天未查看结果，已自动暂停。',
   'scheduledTasks.banner.resumeAction': '恢复',
   'scheduledTasks.banner.defaultModelUnavailable': '默认模型不可用，按计划运行时将失败。',
   'scheduledTasks.banner.modelUnavailable': '指定模型不可用，按计划运行时将失败。',
   'scheduledTasks.banner.modelUnavailableAction': '更换模型',
-
-  'scheduledTasks.state.scheduled': '下次 {time}',
-  'scheduledTasks.state.running': '运行中',
-  'scheduledTasks.state.queued': '排队中',
-  'scheduledTasks.state.awaitingApproval': '待批准',
-  'scheduledTasks.state.paused': '已暂停',
-  'scheduledTasks.state.pausedAfterFailures': '连续失败，已暂停',
-  'scheduledTasks.state.pausedUnviewed': '未查看结果，已暂停',
-  'scheduledTasks.state.finished': '已结束',
 
   'scheduledTasks.runs.title': '运行记录',
   'scheduledTasks.runs.stats': '共 {count} 次 · {size}',
@@ -85,18 +82,6 @@ export const SCHEDULED_TASK_MESSAGE_FALLBACKS = {
   'scheduledTasks.runStatus.skipped': '跳过',
   'scheduledTasks.runStatus.interrupted': '中断',
   'scheduledTasks.runStatus.superseded': '被下一次取代',
-  'scheduledTasks.runReason.appNotRunning': '应用未运行',
-  'scheduledTasks.runReason.previousStillRunning': '上一次运行尚未结束',
-  'scheduledTasks.runReason.previousAwaitingApproval': '上一次运行等待你批准',
-  'scheduledTasks.runReason.missedPolicySkip': '策略设为跳过错过的运行',
-  'scheduledTasks.runReason.outsideCatchUpWindow': '超出补执行范围（仅补执行 7 天内最近一次）',
-  'scheduledTasks.runReason.modelUnavailable': '模型不可用',
-  'scheduledTasks.runReason.runFailed': '运行失败',
-  'scheduledTasks.runReason.appQuit': '应用退出时仍在运行',
-  'scheduledTasks.runReason.stoppedByUser': '你已停止此次运行',
-  'scheduledTasks.runReason.taskDeleted': '任务已删除',
-  'scheduledTasks.runReason.projectDeleted': '项目已删除',
-
 
   'scheduledTasks.editor.titleNew': '新建定时任务',
   'scheduledTasks.editor.titleEdit': '编辑定时任务',
@@ -110,8 +95,13 @@ export const SCHEDULED_TASK_MESSAGE_FALLBACKS = {
   'scheduledTasks.editor.agent': 'Agent',
   'scheduledTasks.editor.agentDefault': '默认 Agent',
   'scheduledTasks.editor.agentResearch': '研究 Agent',
+  'scheduledTasks.editor.agentOtherProjects': '其他项目的 Agent',
+  'scheduledTasks.editor.loading': '正在读取…',
   'scheduledTasks.editor.model': '模型',
+  'scheduledTasks.editor.modelFixedByAgent': '由“{name}”指定',
+  'scheduledTasks.editor.modelUnavailable': '模型不可用',
   'scheduledTasks.editor.permission': '命令权限',
+  'scheduledTasks.editor.permissionExceedsAgentCap': '超出“{name}”的权限上限',
   'scheduledTasks.editor.missedRunLatestHint': '仅补执行 7 天内的运行',
   'scheduledTasks.editor.create': '创建',
   'scheduledTasks.editor.save': '保存',
@@ -119,6 +109,7 @@ export const SCHEDULED_TASK_MESSAGE_FALLBACKS = {
   'scheduledTasks.editor.fullAccessTitle': '定时任务开启完全访问',
   'scheduledTasks.editor.fullAccessWarning': '定时任务会自动运行，可能在你不知情时执行上述操作。若 Agent 访问可疑网站，网页或文件中的恶意内容也可能诱导其执行上述操作，且无法及时阻止。\n\n除非你明确了解如何应对，否则请勿在定时任务中安排此类工作。',
   'scheduledTasks.editor.saveFailed': '保存失败：{reason}',
+  'scheduledTasks.editor.agentUnavailable': '所选 Agent 已删除，请更换后再保存。',
   'scheduledTasks.editor.checkFailed': '未能校验时间规则，请重试。',
   'scheduledTasks.editor.revisionConflict': '此任务已在其他位置修改并已刷新，请重新编辑。',
 
@@ -133,27 +124,17 @@ export const SCHEDULED_TASK_MESSAGE_FALLBACKS = {
   'scheduledTasks.delete.keptConversations': '已生成的 {count} 个定时对话将保留在项目中。',
   'scheduledTasks.delete.stopRunning': '同时停止当前运行',
   'scheduledTasks.delete.confirm': '删除',
-  'scheduledTasks.runNow.queued': '运行名额已满，已加入队列首位。',
-  'scheduledTasks.actionFailed': '操作未完成：{reason}',
-  'scheduledTasks.notify.completed': '定时任务“{name}”已完成。',
-  'scheduledTasks.notify.awaitingApproval': '定时任务“{name}”正在等待你批准命令。',
-  'scheduledTasks.notify.approvalInterrupted': '定时任务“{name}”的待审批请求因应用重启已失效，请打开对话查看。',
-  'scheduledTasks.notify.failed': '定时任务“{name}”未完成：{reason}。',
-  'scheduledTasks.notify.autoPausedFailures': '定时任务“{name}”连续失败，已自动暂停。',
-  'scheduledTasks.notify.autoPausedUnviewed': '定时任务“{name}”连续 14 天未查看结果，已自动暂停。',
-  'scheduledTasks.notify.catchUp': '已补执行 {count} 个错过的定时任务。',
-  'scheduledTasks.card.view': '查看',
-  'scheduledTasks.card.lowerToStandard': '改为标准',
-  'scheduledTasks.card.fullAccessWarning': '无人在场时自动允许所有命令，包括删除和上传文件。',
-  'scheduledTasks.card.aboveConversation': '此任务的命令权限高于当前对话。',
-  'scheduledTasks.card.deleted': '已删除',
-  'scheduledTasks.card.updated': '已修改',
-  'scheduledTasks.card.lowered': '“{name}”的命令权限已改为“标准”。',
+} as const;
+
+export const SCHEDULED_TASK_MESSAGE_FALLBACKS = {
+  ...SCHEDULED_TASK_RUNTIME_MESSAGE_FALLBACKS,
+  ...SCHEDULED_TASK_VIEW_MESSAGE_FALLBACKS,
 } as const;
 
 export type ScheduledTaskMessageKey = keyof typeof SCHEDULED_TASK_MESSAGE_FALLBACKS;
+type ScheduledTaskViewMessageKey = keyof typeof SCHEDULED_TASK_VIEW_MESSAGE_FALLBACKS;
 
-const EN: Readonly<Record<ScheduledTaskMessageKey, string>> = {
+const VIEW_EN: Readonly<Record<ScheduledTaskViewMessageKey, string>> = {
   'scheduledTasks.title': 'Scheduled tasks',
   'scheduledTasks.subtitle': 'Starts a new conversation on schedule. Keep Linnya open.',
   'scheduledTasks.newTask': 'New task',
@@ -172,7 +153,6 @@ const EN: Readonly<Record<ScheduledTaskMessageKey, string>> = {
   'scheduledTasks.loadFailed': 'Could not load scheduled tasks.',
   'scheduledTasks.retry': 'Retry',
 
-  'scheduledTasks.detail.enabled': 'On',
   'scheduledTasks.detail.runNow': 'Run now',
   'scheduledTasks.detail.edit': 'Edit',
   'scheduledTasks.detail.more': 'More',
@@ -190,27 +170,23 @@ const EN: Readonly<Record<ScheduledTaskMessageKey, string>> = {
   'scheduledTasks.missed.skip': 'Skip',
   'scheduledTasks.agent.default': 'Default',
   'scheduledTasks.agent.research': 'Research',
+  'scheduledTasks.agent.deletedWithName': '{name} (deleted)',
+  'scheduledTasks.agent.deletedUnknown': 'Deleted agent',
   'scheduledTasks.model.default': 'Default model',
   'scheduledTasks.model.unknown': 'Deleted model',
   'scheduledTasks.tag.fullAccess': 'Full access',
 
   'scheduledTasks.banner.awaitingApproval': 'A run is awaiting your approval. Subsequent scheduled runs are skipped until resolved.',
   'scheduledTasks.banner.awaitingApprovalAction': 'Review',
+  'scheduledTasks.banner.agentDeleted': 'The selected agent was deleted, so this task will not run. Restore it on the Agents page or choose another agent.',
+  'scheduledTasks.banner.agentModelUnavailable': 'The model set by this agent is unavailable. Runs will fail.',
+  'scheduledTasks.banner.changeAgentAction': 'Change agent',
   'scheduledTasks.banner.pausedAfterFailures': 'Paused after {count} failures in a row.',
   'scheduledTasks.banner.pausedUnviewed': 'Paused because results were not opened for 14 days.',
   'scheduledTasks.banner.resumeAction': 'Resume',
   'scheduledTasks.banner.defaultModelUnavailable': 'The default model is unavailable. Runs will fail.',
   'scheduledTasks.banner.modelUnavailable': 'The chosen model is unavailable. Runs will fail.',
   'scheduledTasks.banner.modelUnavailableAction': 'Change model',
-
-  'scheduledTasks.state.scheduled': 'Next: {time}',
-  'scheduledTasks.state.running': 'Running',
-  'scheduledTasks.state.queued': 'Queued',
-  'scheduledTasks.state.awaitingApproval': 'Awaiting your approval',
-  'scheduledTasks.state.paused': 'Paused',
-  'scheduledTasks.state.pausedAfterFailures': 'Paused after failures',
-  'scheduledTasks.state.pausedUnviewed': 'Paused, results unread',
-  'scheduledTasks.state.finished': 'Finished',
 
   'scheduledTasks.runs.title': 'Runs',
   'scheduledTasks.runs.stats': '{count} runs · {size}',
@@ -234,18 +210,6 @@ const EN: Readonly<Record<ScheduledTaskMessageKey, string>> = {
   'scheduledTasks.runStatus.skipped': 'Skipped',
   'scheduledTasks.runStatus.interrupted': 'Interrupted',
   'scheduledTasks.runStatus.superseded': 'Replaced by the next run',
-  'scheduledTasks.runReason.appNotRunning': 'The app was not running',
-  'scheduledTasks.runReason.previousStillRunning': 'The previous run was still in progress',
-  'scheduledTasks.runReason.previousAwaitingApproval': 'The previous run was awaiting your approval',
-  'scheduledTasks.runReason.missedPolicySkip': 'Set to skip missed runs',
-  'scheduledTasks.runReason.outsideCatchUpWindow': 'Outside catch-up window (only the latest missed run within 7 days runs)',
-  'scheduledTasks.runReason.modelUnavailable': 'Model unavailable',
-  'scheduledTasks.runReason.runFailed': 'The run encountered an error',
-  'scheduledTasks.runReason.appQuit': 'Still running when the app quit',
-  'scheduledTasks.runReason.stoppedByUser': 'You stopped this run',
-  'scheduledTasks.runReason.taskDeleted': 'Task deleted',
-  'scheduledTasks.runReason.projectDeleted': 'Project deleted',
-
 
   'scheduledTasks.editor.titleNew': 'New scheduled task',
   'scheduledTasks.editor.titleEdit': 'Edit scheduled task',
@@ -259,8 +223,13 @@ const EN: Readonly<Record<ScheduledTaskMessageKey, string>> = {
   'scheduledTasks.editor.agent': 'Agent',
   'scheduledTasks.editor.agentDefault': 'Default agent',
   'scheduledTasks.editor.agentResearch': 'Research agent',
+  'scheduledTasks.editor.agentOtherProjects': 'Agents in other projects',
+  'scheduledTasks.editor.loading': 'Loading…',
   'scheduledTasks.editor.model': 'Model',
+  'scheduledTasks.editor.modelFixedByAgent': 'Set by “{name}”',
+  'scheduledTasks.editor.modelUnavailable': 'Model unavailable',
   'scheduledTasks.editor.permission': 'Command permission',
+  'scheduledTasks.editor.permissionExceedsAgentCap': 'Above “{name}”’s permission cap',
   'scheduledTasks.editor.missedRunLatestHint': 'Within 7 days only',
   'scheduledTasks.editor.create': 'Create',
   'scheduledTasks.editor.save': 'Save',
@@ -268,6 +237,7 @@ const EN: Readonly<Record<ScheduledTaskMessageKey, string>> = {
   'scheduledTasks.editor.fullAccessTitle': 'Enable full access for scheduled task',
   'scheduledTasks.editor.fullAccessWarning': 'Scheduled tasks run automatically and may perform the actions above without your knowledge. If the agent visits a suspicious site, malicious content in web pages or files may also lead it to perform those actions, and it cannot be stopped in time.\n\nUnless you clearly know how to handle these risks, do not schedule this kind of work.',
   'scheduledTasks.editor.saveFailed': 'Could not save: {reason}',
+  'scheduledTasks.editor.agentUnavailable': 'The selected agent was deleted. Choose another before saving.',
   'scheduledTasks.editor.checkFailed': 'Could not check the time. Please try again.',
   'scheduledTasks.editor.revisionConflict': 'This task was modified elsewhere and has been refreshed. Please edit it again.',
 
@@ -282,28 +252,13 @@ const EN: Readonly<Record<ScheduledTaskMessageKey, string>> = {
   'scheduledTasks.delete.keptConversations': 'Scheduled conversations kept in the project: {count}.',
   'scheduledTasks.delete.stopRunning': 'Also stop the current run',
   'scheduledTasks.delete.confirm': 'Delete',
-  'scheduledTasks.runNow.queued': 'All run slots are busy; queued first.',
-  'scheduledTasks.actionFailed': 'Operation did not complete: {reason}',
-  'scheduledTasks.notify.completed': 'Scheduled task “{name}” finished.',
-  'scheduledTasks.notify.awaitingApproval': 'Scheduled task “{name}” is awaiting your approval.',
-  'scheduledTasks.notify.approvalInterrupted': 'The approval scheduled task “{name}” was waiting for expired when the app restarted. Open the conversation to review.',
-  'scheduledTasks.notify.failed': 'Scheduled task “{name}” did not complete: {reason}.',
-  'scheduledTasks.notify.autoPausedFailures': 'Scheduled task “{name}” failed several times in a row and was paused.',
-  'scheduledTasks.notify.autoPausedUnviewed': 'Scheduled task “{name}” was paused because its results went unread for 14 days.',
-  'scheduledTasks.notify.catchUp': 'Caught up on {count} missed scheduled tasks.',
-  'scheduledTasks.card.view': 'View',
-  'scheduledTasks.card.lowerToStandard': 'Change to Standard',
-  'scheduledTasks.card.fullAccessWarning': 'Runs with no one present and allows every command, including deleting and uploading files.',
-  'scheduledTasks.card.aboveConversation': 'This task has a higher command permission than this conversation.',
-  'scheduledTasks.card.deleted': 'Deleted',
-  'scheduledTasks.card.updated': 'Updated',
-  'scheduledTasks.card.lowered': 'Command permission for “{name}” is now Standard.',
 };
 
+/** 只包含整页视图独有的文案键，避免与 `domain-scheduled-tasks-runtime` 重复登记冲突。 */
 export const SCHEDULED_TASK_MESSAGE_CATALOG: MessageCatalogContribution = {
   owner: 'domain-scheduled-tasks',
   catalogs: {
-    'zh-CN': SCHEDULED_TASK_MESSAGE_FALLBACKS,
-    'en-US': EN,
+    'zh-CN': SCHEDULED_TASK_VIEW_MESSAGE_FALLBACKS,
+    'en-US': VIEW_EN,
   },
 };

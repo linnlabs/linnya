@@ -3,6 +3,7 @@ import type { DelegationCommandPort } from 'src/app-hosts/linnya/application/con
 import { workspaceSchemaWorker } from '../../../semantic-schema-worker/schemaWorker';
 import type { ScheduledTasks } from '../../../../application/scheduled-tasks';
 import type { ConversationDecisions } from '../../../../application/conversation-decisions';
+import type { UserCustomizations } from '../../../../application/user-customizations';
 import { createCoreCli } from '../../../../application/core-cli';
 import { createNodePhysicalFileReader } from '../../../file-read';
 import { createConversationFileInputSession } from '../../../plugin-file-input';
@@ -97,6 +98,7 @@ export async function createCommandProductionScope(input: {
   readonly credentialFilePath: string;
   readonly db: Database.Database;
   readonly readDelegations?: () => DelegationCommandPort | undefined;
+  readonly readUserCustomizations: () => UserCustomizations;
   readonly readScheduledTasks?: () => ScheduledTasks | undefined;
   readonly readWorkbenchBatches?: () => WorkbenchBatches | undefined;
   readonly readConversationDecisions?: () => ConversationDecisions | undefined;
@@ -183,6 +185,7 @@ export async function createCommandProductionScope(input: {
       readBatches: input.readWorkbenchBatches,
       readDecisions: input.readConversationDecisions,
       readDelegations: input.readDelegations,
+      readUserCustomizations: input.readUserCustomizations,
     },
   );
   const pluginCliToolRuntime = createPluginCliToolRuntime({

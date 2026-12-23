@@ -17,7 +17,12 @@ subagent Tool
 
 - live ToolRegistry 只注册 `subagent`，不注册 `delegate` alias。
 - 旧 `delegate` 只允许由 Renderer 历史配置展示，不进入 backend executable registry。
-- `subagent_type` 的可选值来自当前启用插件；共享 schema 只校验 description、prompt 和可选 subagent_type，不复制动态 registry。省略类型时使用 general，显式未知类型拒绝，不能静默改成另一种任务。
+- `subagent_type` 的可选值来自当前启用插件；共享 schema 只校验 description、prompt、可选 subagent_type 与可选 agent_name，不复制动态 registry。省略两者时使用 general，显式未知类型拒绝，不能静默改成另一种任务；`subagent_type` 与 `agent_name` 同时给出按参数错误拒绝。
+- `agent_name` 的可选值只来自运行首次接纳时冻结的 `callableAgents` 名单（组成见 [agent-registry](../../../../app-hosts/linnya/agent-registry/README.md)）；名单为空时工具说明与参数不出现 `agent_name`。名单不为空时工具说明在插件类型列表后追加用户创建的 Agent 清单；执行时只认 `ToolContext` 里冻结的那份名单，不在名单里的名字报错并列出可用的名字，不降级成 general。父运行停下后用户改名、改设置或删除 Agent，恢复调用仍按冻结的同一版 helper 键核对；子运行不继承父级名单。
+- 没有内置类型可选时（关了派活的用户 Agent 被用户要求去找某个 Agent），参数里没有 `subagent_type`，`agent_name` 必填。
+- 用户点名的目标收到的内容，在交接之后附这条消息的原文 `<user_original_message>` 和引用 `<user_quote>`；当前 Agent 自己决定去找的不附。规则在 `functions/appendMentionedUserContext.ts`。
+- 用 `agent_name` 调用时结果 `data.subagent_type` 与 `delegation.type` 都写 `custom_agent`，并带稳定的 `agent: { id: 'custom:<agentId>', name }`；子运行 `runs.agent_spec_id` 仍是 `custom:<agentId>`，系统提示以通用子 Agent 为底再追加该 Agent 的 `<custom_agent>` 段，工具里没有 `subagent`、`ask`、`task_write` 和 `skill_manage`。
+- 自定义 Agent 固定了模型时子运行用它的固定模型，否则用父运行当前模型；结果 `model_id` 写实际使用的模型。固定模型当前不可用时作为本次工具调用失败交回父 Agent，错误说明 Agent 与模型，父运行继续。子运行权限取父级与 Agent 自己上限中较低者。
 - child 默认不继承父会话历史；`inheritTurns` 只控制历史消息，不控制环境上下文。
 - 默认通用 child 自动继承父 run admission 时冻结的 `project-context`、当前文档和插件 `current-view` Fence，包括项目文件清单；不自动继承 selection、user quote、附件或泛化 `additional-context`。
 - child ToolContext 同时继承父运行已接纳的项目操作能力与 Workspace 身份，因此可以使用同一组文件工具；初始文件清单只是当前轮快照，运行中需要最新状态时调用 `list_files`。
@@ -33,12 +38,15 @@ subagent Tool
 
 `@app/schemas` 的 `SubagentResultSchema` 是 Host、Conversation 与 benchmark 的共同事实来源。结果只保留描述、类型、child 启动时锁定的 `model_id`、权威 `subrun_ids`、唯一终态、最终答案和正式产物。`model_id` 来自 ToolContext 的已接纳执行模型，不能由模型参数传入，也不能在 Renderer 用当前选择补猜。
 
-正式 `artifacts` 的通用提取来源只有两类：
+正式 `artifacts` 的通用提取来源只有三类：
 
 - `write_file` / `edit_file` 成功结果中的 Workspace VFS inode；
+- `generate_image` 成功结果 `data` 中的对话图片 locator（`conversation:/...`，按 `ImageGenerationResultSchema` 的正式结构读取）；
 - ToolNode observation governance 在 `tool_output.metadata.observationTruncation.blobId` 发布的 ToolOutputStore durable blob ref。
 
-不能从 observation 扫描路径，也不能把 SharedMemory、Evidence 或任意 Resource URI 当作协作产物。父 Agent 用 `read_file(inode=...)` 读取 Workspace 文档，用 `tool_output_read(blob_id=...)` 继续读取 ToolOutput blob。
+不能从 observation 扫描路径，也不能把 SharedMemory、Evidence 或任意 Resource URI 当作协作产物。父 Agent 用 `read_file(inode=...)` 读取 Workspace 文档，用 `read_file(locator=...)` 查看对话图片，用 `tool_output_read(blob_id=...)` 继续读取 ToolOutput blob。结果里有对话图片时，observation 会说明用户还没在回复里看到这些图片，父 Agent 要在回复里写 `![short description](conversation:/...)` 才能展示给用户。
+
+帮忙用途的用户 Agent 在通用子 Agent 工具集上额外拥有 `generate_image`；通用子 Agent（`SUBAGENT_GENERAL`）与插件的子 Agent 不因此获得该工具。
 
 ## 任务交接
 

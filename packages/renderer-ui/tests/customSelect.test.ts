@@ -1821,4 +1821,102 @@ describe('CustomSelect 键盘高亮与鼠标', () => {
     expect(menu.onSelect).toHaveBeenCalledWith('三级标题');
     menu.unmount();
   });
+
+  it('Tab 选中当前高亮项；输入法组字期间忽略方向键、Enter 与 Tab', async () => {
+    const onSelect = vi.fn();
+    const menu = ref<{ onKeyDown(input: { event: KeyboardEvent }): boolean } | null>(null);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      setup: () => () => h(CustomSelect<string>, {
+        ref: menu,
+        manualMode: true,
+        autoFocusOption: false,
+        enableKeyboardNav: true,
+        options: LABELS.map(text => ({ value: text, text })),
+        onSelect,
+      }),
+    });
+    app.mount(host);
+    await flushRendering();
+
+    const composingEnter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+    Object.defineProperty(composingEnter, 'isComposing', { value: true });
+    expect(menu.value?.onKeyDown({ event: composingEnter })).toBe(false);
+    expect(onSelect).not.toHaveBeenCalled();
+
+    expect(menu.value?.onKeyDown({ event: new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true }) })).toBe(true);
+    await flushRendering();
+    expect(menu.value?.onKeyDown({ event: new KeyboardEvent('keydown', { key: 'Tab', cancelable: true }) })).toBe(true);
+    await flushRendering();
+    expect(onSelect).toHaveBeenCalledWith('二级标题');
+    app.unmount();
+    host.remove();
+  });
+
+  it('右方向键打开子菜单并用方向键/回车选择，左方向键退回主列表，普通项返回 false', async () => {
+    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(40, 40, 180, 32));
+    const onSelect = vi.fn();
+    const menu = ref<{ onKeyDown(input: { event: KeyboardEvent }): boolean } | null>(null);
+    const options = [
+      { value: 'first', text: '审稿' },
+      {
+        value: 'other',
+        text: '其他项目的 Agent',
+        children: [
+          { isGroup: true, label: '品牌白皮书' },
+          { value: 'contract', text: '合同' },
+          { value: 'competitor', text: '竞品跟踪' },
+        ],
+      },
+    ];
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      setup: () => () => h(CustomSelect<string>, {
+        ref: menu,
+        manualMode: true,
+        enableKeyboardNav: true,
+        autoFocusOption: false,
+        modelValue: null,
+        onSelect,
+        options,
+      }),
+    });
+    app.mount(host);
+    await flushRendering();
+
+    try {
+      const press = async (key: string) => {
+        const event = new KeyboardEvent('keydown', { key, cancelable: true });
+        const handled = menu.value?.onKeyDown({ event }) ?? false;
+        await flushRendering();
+        return handled;
+      };
+
+      // 普通项按右方向键不拦截，留给编辑器移动光标
+      expect(await press('ArrowRight')).toBe(false);
+
+      // 移到子菜单项并按右方向键展开
+      expect(await press('ArrowDown')).toBe(true);
+      expect(await press('ArrowRight')).toBe(true);
+      expect(host.querySelector('.select-submenu')).not.toBeNull();
+
+      // 左方向键收起子菜单，回到主列表（Vue transition 退场中或已卸载）
+      expect(await press('ArrowLeft')).toBe(true);
+      const leavingSubmenu = host.querySelector('.select-submenu');
+      expect(leavingSubmenu === null || leavingSubmenu.classList.contains('submenu-fade-leave-active')).toBe(true);
+
+      // 再次展开并选择子菜单第二项
+      expect(await press('ArrowRight')).toBe(true);
+      expect(await press('ArrowDown')).toBe(true);
+      expect(await press('Enter')).toBe(true);
+      expect(onSelect).toHaveBeenCalledWith('competitor');
+    } finally {
+      rectSpy.mockRestore();
+      app.unmount();
+      host.remove();
+    }
+  });
 });

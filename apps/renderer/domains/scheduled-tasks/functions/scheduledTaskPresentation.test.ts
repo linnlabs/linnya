@@ -5,6 +5,8 @@ import type { ScheduledTaskMessageResolver } from '../definitions/scheduledTaskM
 import { createScheduleDraft, scheduleFromDraft, toLocalMonthRange } from './scheduleDraft';
 import { formatScheduledTaskNotification } from './formatScheduledTaskNotification';
 import { groupTasksByProject, presentRun, presentTaskState, resolveTaskBanner } from './presentScheduledTask';
+import { ensureScheduledTasksRuntimeLocalizationRegistered } from '../orchestration/ensureScheduledTasksRuntimeLocalizationRegistered';
+import { ensureScheduledTasksLocalizationRegistered } from '../orchestration/ensureScheduledTasksLocalizationRegistered';
 
 const message: ScheduledTaskMessageResolver = (key, params) =>
   SCHEDULED_TASK_MESSAGE_FALLBACKS[key].replace(/\{(\w+)\}/gu, (_, name: string) => String(params?.[name] ?? ''));
@@ -55,11 +57,79 @@ describe('表单草稿', () => {
 describe('状态与运行记录', () => {
   it('启用任务显示下次时间；等审批给去处理', () => {
     expect(presentTaskState({ state: 'scheduled' }, message, '明天 9:00')).toEqual({ text: '下次 明天 9:00', tone: 'neutral' });
-    const banner = resolveTaskBanner({ state: 'awaiting_approval', model_unavailable: false, model_config_id: null, consecutive_failures: 0 }, message);
+    expect(presentTaskState({ state: 'paused_agent_deleted' }, message, null)).toEqual({
+      text: 'Agent 已删除，已停用',
+      tone: 'warning',
+    });
+    const banner = resolveTaskBanner({
+      state: 'awaiting_approval',
+      agent_unavailable: true,
+      model_unavailable: true,
+      model_config_id: null,
+      consecutive_failures: 3,
+    }, message);
     expect(banner?.action.kind).toBe('open_approval');
-    expect(resolveTaskBanner({ state: 'scheduled', model_unavailable: true, model_config_id: 'm1', consecutive_failures: 0 }, message)?.action?.kind)
-      .toBe('edit');
-    expect(resolveTaskBanner({ state: 'scheduled', model_unavailable: false, model_config_id: null, consecutive_failures: 0 }, message)).toBeNull();
+    expect(resolveTaskBanner({
+      state: 'scheduled',
+      agent_unavailable: false,
+      model_unavailable: true,
+      model_config_id: 'm1',
+      consecutive_failures: 0,
+    }, message)?.action?.kind).toBe('edit');
+    expect(resolveTaskBanner({
+      state: 'scheduled',
+      agent_unavailable: false,
+      model_unavailable: false,
+      model_config_id: null,
+      consecutive_failures: 0,
+    }, message)).toBeNull();
+  });
+
+  it('提示条优先级：等待审批 > Agent 已删除 > 连续失败 / 未查看 > 模型不可用；已结束不显示', () => {
+    const deletedOverFailures = resolveTaskBanner({
+      state: 'paused_after_failures',
+      agent_unavailable: true,
+      model_unavailable: true,
+      model_config_id: 'm1',
+      consecutive_failures: 5,
+    }, message);
+    expect(deletedOverFailures).toEqual({
+      text: '所用的 Agent 已删除，任务不会运行。可在 Agent 页恢复它，或更换 Agent。',
+      tone: 'warning',
+      action: { kind: 'edit', label: '更换 Agent' },
+    });
+
+    expect(resolveTaskBanner({
+      state: 'finished',
+      agent_unavailable: true,
+      model_unavailable: true,
+      model_config_id: 'm1',
+      consecutive_failures: 0,
+    }, message)).toBeNull();
+
+    expect(resolveTaskBanner({
+      state: 'scheduled',
+      agent_unavailable: false,
+      model_unavailable: true,
+      model_config_id: null,
+      consecutive_failures: 0,
+    }, message, { modelFromAgent: true })).toEqual({
+      text: '所用的 Agent 指定的模型不可用，按计划运行时将失败。',
+      tone: 'error',
+      action: { kind: 'edit', label: '更换 Agent' },
+    });
+
+    expect(resolveTaskBanner({
+      state: 'scheduled',
+      agent_unavailable: false,
+      model_unavailable: true,
+      model_config_id: null,
+      consecutive_failures: 0,
+    }, message)).toEqual({
+      text: '默认模型不可用，按计划运行时将失败。',
+      tone: 'error',
+      action: { kind: 'edit', label: '更换模型' },
+    });
   });
 
   it('完成只写用时或排队多久，其余写状态和原因', () => {
@@ -106,5 +176,14 @@ describe('时钟异常横幅文案', () => {
   it('说明系统显示的日期、到点不会运行与“立即运行”仍可用', () => {
     const text = message('scheduledTasks.clockAnomaly', { date: '1997年1月1日' });
     expect(text).toBe('检测到系统时间异常（当前显示为 1997年1月1日），恢复正常前不会按计划运行；“立即运行”仍可用。');
+  });
+});
+
+describe('本地化目录注册', () => {
+  it('先注册首屏运行时子集再注册整页视图文案时不发生键冲突', () => {
+    expect(() => {
+      ensureScheduledTasksRuntimeLocalizationRegistered();
+      ensureScheduledTasksLocalizationRegistered();
+    }).not.toThrow();
   });
 });

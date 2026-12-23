@@ -7,6 +7,7 @@ export type {
 export type {
   ConversationMessageVisualRow,
   ConversationDecisionCardsVisualRow,
+  ConversationTurnWorkFoldAgent,
   ConversationTurnWorkFoldVisualRow,
   ConversationVisualRow,
   ConversationVisualTurnContext,

@@ -2,11 +2,16 @@ import type { ConversationAgentWork, ConversationUiWindowLeadingTurn } from '@ap
 import type { BaseMessage, ToolCallMessage } from '../../../types';
 import type {
   ConversationMessageVisualRow,
+  ConversationTurnWorkFoldAgent,
   ConversationTurnWorkFoldVisualRow,
   ConversationVisualRow,
 } from '../../../ui/messageCanvas';
 import { isTurnRootMessage } from '../../../functions/isTurnRootMessage';
 import { readConversationMessageRunId } from '../../../functions/readConversationMessageRunId';
+import {
+  projectTurnWorkFoldAgents,
+  summarizeTurnWorkFoldAgents,
+} from './projectTurnWorkFoldAgents';
 
 export interface TurnWorkFoldProjectionInput {
   readonly rows: readonly ConversationMessageVisualRow[];
@@ -19,6 +24,8 @@ export interface TurnWorkFoldProjectionInput {
    * （收起时过程行不加载；点开一轮几百步的运行时窗口装不到它的最终回答），这时以它为准。
    */
   readonly foldableTurnIds?: ReadonlySet<string>;
+  /** 后端随窗口带回的每轮帮忙 Agent；有就用它，没有（刚跑完还没重载）才从行里推。 */
+  readonly turnAgents?: ReadonlyMap<string, readonly ConversationTurnWorkFoldAgent[]>;
   /** 仍在进行（含等回答、已暂停）的运行；它们的轮次保持透明，不折叠。 */
   readonly busyRunIds: ReadonlySet<string>;
   readonly isExpanded: (rootMessageId: string) => boolean;
@@ -97,6 +104,10 @@ function appendSpan(
     return;
   }
   const expanded = input.isExpanded(span.rootMessageId);
+  const backendAgents = input.turnAgents?.get(span.rootMessageId);
+  const agentSummary = backendAgents
+    ? summarizeTurnWorkFoldAgents(backendAgents)
+    : projectTurnWorkFoldAgents(rows.map(row => row.payload));
   const fold: ConversationTurnWorkFoldVisualRow = {
     key: `work-fold_${span.rootMessageId}`,
     kind: 'turn-work-fold',
@@ -107,7 +118,13 @@ function appendSpan(
     isTurnStart: false,
     isTurnEnd: false,
     bounded: false,
-    fold: { rootMessageId: span.rootMessageId, durationMs, expanded },
+    fold: {
+      rootMessageId: span.rootMessageId,
+      durationMs,
+      expanded,
+      agents: agentSummary.visible,
+      agentCount: agentSummary.totalCount,
+    },
   };
   if (span.root) output.push(span.root);
   output.push(fold);
@@ -197,7 +214,13 @@ function isSameDerivedRow(left: ConversationVisualRow, right: ConversationVisual
   if (left.kind === 'turn-work-fold' && right.kind === 'turn-work-fold') {
     return left.fold.rootMessageId === right.fold.rootMessageId
       && left.fold.durationMs === right.fold.durationMs
-      && left.fold.expanded === right.fold.expanded;
+      && left.fold.expanded === right.fold.expanded
+      && left.fold.agentCount === right.fold.agentCount
+      && left.fold.agents.length === right.fold.agents.length
+      && left.fold.agents.every((agent, index) => (
+        agent.agentId === right.fold.agents[index]?.agentId
+        && agent.name === right.fold.agents[index]?.name
+      ));
   }
   return false;
 }

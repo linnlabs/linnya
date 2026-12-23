@@ -14,6 +14,7 @@
 当前主要覆盖：
 
 - Conversation API DTO。
+- 用户消息的引用 `user_quote` 和点名 `mentioned_agents`（1–3 个 `{ agent_id, name }`，`agent_id` 是 `custom:<编号>`，`name` 是发送时的名字）；请求和落库的用户消息用同一份 schema。
 - 当前 root 输入的有界引语 DTO（事件身份、原输入文本 hash 与原句）；核对流程归 App Host，不代表事实或授权认证。
 - Conversation CLI 与 App bridge 的版本化 command、response、handshake 和连接描述合同。
 - Conversation UI message、tool message 与稳定身份合同。
@@ -151,6 +152,7 @@ Protocol 7 要求每个请求和响应都有 `list / get / create / update / del
 | `src/tools/workspace-file-history.ts` | 旧 path 事件的严格 replay-only 合同；禁止用于 live 工具执行 |
 | `src/agent-skill.ts` | 子路径 `@app/schemas/agent-skill`：给外部 Agent 的 Linnya 技能正文、核对过技能目录的 Agent 清单、判断已有副本能否覆盖的规则（只新建或更新没被改过的副本），以及设置页读取与安装的 IPC 合同。命令行 `linnya agent-setup` 与 Desktop 设置页共用这一份。 |
 | `src/linnya-commands.ts` | 子路径 `@app/schemas/linnya-commands`：`linnya` 的命令目录（每条命令的可用环境与一句说明）、两处 `--help` 共用的总览文本，以及在错误环境调用时的指引。外部命令行与对话 Shell 的内建命令共用这一份。 |
+| `src/custom-agent-requests.ts` | 子路径 `@app/schemas/custom-agent-requests`：界面读写自定义 Agent、版本与运行改动卡片的请求/结果合同及变化频道；写入的修改人固定由后端记为用户，业务失败沿用 domain 判别联合。不进包根。 |
 | `src/scheduled-tasks.ts` | 子路径 `@app/schemas/scheduled-tasks`（不进包根，避免插件 CLI 等全量引用方变大）：定时任务的时间表、任务与运行记录、Renderer 请求与推送 channel、回答末尾卡片、对话列表折叠与通知合同；定时器与名额判断只在 App Server。时间表的一句话说法 `describeSchedule`（中英文随 `locale`，语言规则与历史时间相同，一次性的日期用 `formatScheduledDate`）和与预设等价的 cron 判断 `presetFromCron` 也在这里，定时任务界面与插件共用，不各写一份 |
 | `src/user-facing-message.ts` | 可本地化用户消息与通用操作结果 |
 | `src/json-value.ts` | 跨进程和插件扩展允许的递归纯 JSON 值 |
@@ -307,8 +309,9 @@ adapter 先用已发布 Linnkit `ObservationTruncationMeta` 接纳，再显式�
 
 `src/tools/subagent.ts` 定义 `subagent` 的稳定参数与 canonical 结果。插件 registry 动态拥有
 `subagent_type` 的具体 enum，共享 schema 只校验非空稳定字段。`status` 是唯一终态；`subrun_ids`
-提供 Conversation 父工具行的权威 child 顺序。`artifacts` 只允许 Workspace VFS inode 与
-ToolOutputStore durable blob ref，不接纳 SharedMemory、Evidence 或任意 Resource URI。旧
+提供 Conversation 父工具行的权威 child 顺序。`artifacts` 允许 Workspace VFS inode、
+ToolOutputStore durable blob ref 与对话工作目录的 `conversation:` 图片 locator，不接纳
+SharedMemory、Evidence 或任意 Resource URI。旧
 `delegate` 不存在 executable schema；Renderer 只按历史工具名展示既有事件。
 
 ### Research document submission

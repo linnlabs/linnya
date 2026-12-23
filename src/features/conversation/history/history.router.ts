@@ -683,6 +683,7 @@ function sendUiMessagesWindow(res: Response, result: UiMessagesWindowHttpRespons
     citation_dependencies: result.citation_dependencies,
     leading_turn: result.leading_turn,
     foldable_turn_ids: result.foldable_turn_ids,
+    ...(result.turn_agents ? { turn_agents: result.turn_agents } : {}),
     has_more_before: result.has_more_before,
     has_more_after: result.has_more_after,
     prev_cursor: result.prev_cursor,

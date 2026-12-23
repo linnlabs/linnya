@@ -32,9 +32,14 @@ import {
 import { decideUnsettledToolRetry } from '../../application/run-resumption/functions/decideUnsettledToolRetry';
 import { createRunToolRecoveryPort } from '../../application/run-resumption/functions/createRunToolRecoveryPort';
 import { derivePluginAwareToolContext } from '../../plugin-registry/toolContextDerivation';
+import {
+  applyCommandRunPermissionCap,
+  type CommandRunPermissionContext,
+} from 'src/domains/commands/features/permission-settings';
 
 type RegisteredChildRunParentContext = childRuns.ChildRunInvokeConfig['parentToolContext'] & {
   readonly modelPurposeSnapshot?: ModelPurposeSnapshot;
+  readonly commandRunPermission?: CommandRunPermissionContext;
 };
 
 export interface RegisteredChildRunRequest
@@ -274,7 +279,18 @@ export class RegisteredChildRunInvoker implements RegisteredChildRunInvokerPort 
       : agentConfig.availableTools;
     // 非持久调用也接受已提供 conversationView 的上下文；派生前由 framework 接纳其运行能力。
     tools.ensureToolContextRuntimeCapability({ context: params.parentToolContext });
+    const inheritedCommandPermission = params.parentToolContext.commandRunPermission;
+    const childCommandPermission = durable
+      ? durable.descriptor.commandPermission
+      : inheritedCommandPermission === undefined
+        ? undefined
+        : applyCommandRunPermissionCap(
+            inheritedCommandPermission,
+            agentDefinition.config?.commandPermissionCap
+          );
     const childParentToolContext = derivePluginAwareToolContext(params.parentToolContext, {
+      // 持久 child 已把父级与自身上限中较低者冻结在 descriptor；恢复和首次执行都用同一份。
+      commandRunPermission: childCommandPermission,
       // 每个 child 使用自己的冻结身份；父级任务准备能力不能被子级或嵌套 worker 借用。
       callerAgentId: durable ? durable.descriptor.request.callerAgentId : agentDefinition.id,
       // 持久 child 恢复使用自身原选择，不能继承调用者后来修改的设置。
@@ -282,6 +298,16 @@ export class RegisteredChildRunInvoker implements RegisteredChildRunInvokerPort 
         ? durable.descriptor.request.modelPurposeSnapshot
         : params.parentToolContext.modelPurposeSnapshot,
       allowedSubagentTypes: durable?.descriptor.request.allowedSubagentTypes,
+      // 帮忙候选同样只认子运行自己的冻结请求；不能沿用父级的名单。
+      callableAgents: durable?.descriptor.request.callableAgents,
+      // 点名和原话是说给父运行的，不传给下一层。
+      mentionedAgents: undefined,
+      userQuote: undefined,
+      rawUserContent: undefined,
+      // Skill 名单按子 Agent 自己的定义或冻结请求计算，不沿用父级。
+      allowedSkills: durable
+        ? durable.descriptor.request.allowedSkills
+        : agentDefinition.config?.skill?.allowedSkills,
       // 后续委派继续使用本 child 原来接纳的环境；恢复不能借用调用方的新视图。
       childRunContextInjections: durable
         ? durable.descriptor.request.fences

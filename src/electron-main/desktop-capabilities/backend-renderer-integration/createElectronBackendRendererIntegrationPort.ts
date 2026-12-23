@@ -1,4 +1,5 @@
 import { SCHEDULED_TASKS_CHANGED_CHANNEL } from '@app/schemas/scheduled-tasks';
+import { CUSTOM_AGENTS_CHANGED_CHANNEL } from '@app/schemas/custom-agent-requests';
 import { BrowserWindow } from 'electron';
 import { WORKSPACE_MUTATION_CHANNEL } from '@app/schemas';
 import type {
@@ -54,6 +55,7 @@ export function createElectronBackendRendererIntegrationPort(onUninstalled?: (pl
       publishToRenderer('plugins-install-progress', event);
     },
     publishScheduledTasksChanged() { publishToRenderer(SCHEDULED_TASKS_CHANGED_CHANNEL, undefined); },
+    publishCustomAgentsChanged() { publishToRenderer(CUSTOM_AGENTS_CHANGED_CHANNEL, undefined); },
     publishConversationActivityChanged() {
       // 每个窗口都有侧栏，全部发送；只是失效信号，数据仍由各窗口读 HTTP。
       publishToRenderer(CONVERSATION_ACTIVITY_CHANGED_CHANNEL, undefined);

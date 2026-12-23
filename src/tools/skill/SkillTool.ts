@@ -24,6 +24,7 @@ import {
 } from '../../features/skills/catalog';
 import { sliceSkillResourceWindow } from '../../features/skills/functions/sliceSkillResourceWindow';
 import { SKILL_AUTHORING_SKILL, contextGrantsSkillAuthoring } from '../../features/skills/functions/canAuthorSkills';
+import { isSkillAllowed } from '../../features/skills/functions/skillAllowlist';
 
 // ─── 工具定义 ───
 
@@ -96,6 +97,9 @@ Call skill(action="read_resource", skill_name="...", resource_path="...") with a
   async run(rawArgs: Record<string, unknown>, context: ToolContext): Promise<string> {
     const args = SkillArgsSchema.parse(rawArgs);
     const skillName = args.skill_name;
+    if (!isSkillAllowed(skillName, context.allowedSkills)) {
+      throw new Error(`这个 Agent 没有启用该 Skill "${skillName}"`);
+    }
     if (skillName === SKILL_AUTHORING_SKILL && !contextGrantsSkillAuthoring(context)) {
       throw new Error('此 Skill 仅向可维护 Skill 的 Agent 开放');
     }

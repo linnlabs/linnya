@@ -71,6 +71,7 @@ import { startConversationActivityLifecycle } from '../domains/conversation/feat
 import { startConversationDelegationLinkLifecycle } from '../domains/conversation/features/conversation-delegation-links'
 import { startScheduledTasksAppLifecycle } from '../domains/scheduled-tasks'
 import { startWorkbenchAppLifecycle } from './workflows/workbench/orchestration/startWorkbenchAppLifecycle'
+import { startCustomAgentsLifecycle } from '../domains/custom-agents'
 import { useUpdateActions } from './update/runtime'
 import {
   ensureHostPerfBudgetsRegistered,
@@ -212,6 +213,8 @@ if (!isConversationFixture) {
   startScheduledTasksAppLifecycle(({ text, type }) => {
     useNotificationStore().show(text, type)
   })
+  // 用户 Agent 列表：对话里的名录和管理页共用同一份常驻快照。
+  app.onUnmount(startCustomAgentsLifecycle())
 
 }
 

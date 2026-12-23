@@ -15,6 +15,7 @@
     <SidebarListNav
       v-if="effectiveSidebarNav === 'list'"
       :active-scene="activeScene"
+      :is-custom-agents-active="activeScene === 'custom-agents'"
       :is-plugin-store-active="isPluginStoreActive()"
       :is-scheduled-tasks-active="activeScene === 'scheduled-tasks'"
       :scheduled-tasks-unread="scheduledTasksStore.unreadTotal"
@@ -23,6 +24,7 @@
       :workbench-needs-partial="workbenchStore.isNeedsCountPartial"
       @new-conversation="handleNewConversation"
       @knowledge-base-click="handleKnowledgeBaseClick"
+      @custom-agents-click="handleOpenCustomAgents(null)"
       @plugin-store-click="handlePluginStoreClick"
       @scheduled-tasks-click="handleOpenScheduledTasks(null)"
       @workbench-click="handleOpenWorkbench"
@@ -33,6 +35,7 @@
       :project-name="projectNavProjectName"
       :sidebar-mode="sidebarMode"
       :overview-selected="activeScene === 'project-overview'"
+      :custom-agents-selected="activeScene === 'custom-agents'"
       :scheduled-tasks-selected="activeScene === 'scheduled-tasks'"
       :scheduled-tasks-unread="navigationScope.currentProjectId ? scheduledTasksStore.unreadInProject(navigationScope.currentProjectId) : 0"
       :chat-search-query="projectChatSearchQuery"
@@ -41,6 +44,7 @@
       :create-options="projectCreateOptions"
       @back="handleBackToList"
       @open-overview="handleOpenCurrentProjectOverview"
+      @open-custom-agents="handleOpenCustomAgents(navigationScope.currentProjectId ?? null)"
       @open-scheduled-tasks="handleOpenScheduledTasks(navigationScope.currentProjectId ?? null)"
       @set-mode="setSidebarMode"
       @new-conversation="handleNewConversation"
@@ -157,7 +161,7 @@ import { useWorkspaceProjectsStore, useWorkspaceSelectionStore} from '@/domains/
 import { useWorkspaceTree } from '@/domains/workspace/tree';
 import { useAssistantStore } from '@/domains/conversation/store/assistantStore';
 import { useChatFlowOrchestrator } from '@/domains/conversation/services/orchestration/chatFlowOrchestrator';
-import { applyConversationAgentChoice } from '@/domains/conversation/features/agent-choice/orchestration/applyConversationAgentChoice';
+import { applyConversationAgentChoice } from '@/domains/conversation/features/agent-choice';
 import { useApplicationSurface, useConversationAgentChoices } from '@/app/plugins/composables';
 import { startProjectPlanningConversation } from '@/app/layout/orchestration/startProjectPlanningConversation';
 import { useHistoryList } from '@/domains/conversation/history/list';
@@ -581,6 +585,14 @@ const handleOpenWorkbench = async () => {
     await getWorkspaceNavigationPort().openWorkbench();
   } catch (error) {
     console.warn('[WorkspaceSidebarSurface] 打开工作台已取消：', error);
+  }
+};
+
+const handleOpenCustomAgents = async (projectId) => {
+  try {
+    await getWorkspaceNavigationPort().openCustomAgents({ projectId });
+  } catch (error) {
+    console.warn('[WorkspaceSidebarSurface] 打开 Agent 管理已取消：', error);
   }
 };
 

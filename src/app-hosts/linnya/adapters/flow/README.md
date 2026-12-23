@@ -134,6 +134,7 @@ RunEventPersistence 的首个写入错误会阻止后续写入；drain 将错误
 - response command 的 `runId / interactionId / toolCallId / checkpointRevision / resumeToken` 只交给 RunSupervisor claim；Host 通过 `interactive-run/functions/buildInteractionResponseIncomingEvent.ts` 创建 terminal `tool_output`，其中 interaction 只含 `status / submittedAt / response`；
 - `approved` 不得只把裸 `{ "action": "approve" }` 当作模型 observation。Host 在上述 committed fact 边界明确投影“用户已经批准、等待条件已经满足、不得重复请求同一确认”；结构化 `data` 和 `metadata.interaction` 仍保存原始事实。`submitted / modified / skipped` 继续保留工具 owner 组织的领域 observation，避免 Host 覆盖问卷答案或修改内容；
 - 对话内的辅助运行使用独立 runId、`lane=auxiliary`、`visibility=none`，不能进入正文。无需工具和历史的文字生成走[一次性调用](../../application/one-shot-generation/README.md)。
+- `user_input.metadata` 的 `user_quote` 与 `mentioned_agents` 由 HistoryBuilder 从当前用户消息带进 Agent 请求，也写进用户消息 payload 供历史读取。编辑重发和重新生成以新消息的 metadata 为准，不沿用旧消息的。
 
 ### 5.1 运行中插话
 

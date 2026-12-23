@@ -36,6 +36,7 @@ export class GenericAgentTask
       basePrompt,
       includeAuthoring: toolListGrantsSkillAuthoring(this.definition.config?.availableTools),
       enabled: this.definition.config?.skill?.enabled === true,
+      allowedSkills: this.definition.config?.skill?.allowedSkills,
     });
   }
 

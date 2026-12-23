@@ -31,6 +31,7 @@ function createPort(): BackendRendererIntegrationPort {
     publishWorkbenchChanged: vi.fn(),
     publishConversationDecisionsChanged: vi.fn(),
     publishScheduledTasksChanged: vi.fn(),
+    publishCustomAgentsChanged: vi.fn(),
     publishPluginsChanged: vi.fn(),
     publishPluginDataChanged: vi.fn(),
     publishPluginInstallProgress: vi.fn(),

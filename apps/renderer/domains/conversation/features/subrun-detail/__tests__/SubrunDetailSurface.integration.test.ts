@@ -142,6 +142,7 @@ describe('SubrunDetailSurface integration', () => {
       openPluginStore: async () => true,
       openProjectOverview: async () => true,
       openScheduledTasks: async () => true,
+      openCustomAgents: async () => true,
       openDocumentTarget: async () => true,
       openDocumentByNodeType: async () => true,
       openConversation: async () => true,

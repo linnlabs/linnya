@@ -8,6 +8,9 @@ export function readUserMessageContent(message: UserMessage): UserMessageContent
   return {
     text: message.content,
     ...(userQuote ? { userQuote } : {}),
+    ...(message.metadata?.mentioned_agents
+      ? { mentionedAgents: message.metadata.mentioned_agents }
+      : {}),
     ...(message.attachments?.length
       ? { attachments: [...message.attachments] }
       : {}),

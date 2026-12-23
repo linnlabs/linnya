@@ -108,6 +108,7 @@ function projectUserInput(event: Extract<RuntimeEvent, { type: 'user_input' }>):
 
   const payload = ConversationUserMessagePayloadSchema.parse(compactRecord({
     user_quote: event.metadata?.user_quote,
+    mentioned_agents: event.metadata?.mentioned_agents,
     activity: readActivityBinding(event.metadata),
     extension: event.metadata?.extension,
     sender: event.metadata?.sender,

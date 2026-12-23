@@ -2,6 +2,7 @@ import {
   CONVERSATION_UI_WINDOW_MAX_ROWS,
   type ConversationAnswerCompletionReason,
   type ConversationUiWindowLeadingTurn,
+  type ConversationUiWindowTurnAgents,
 } from '@app/schemas';
 import type { AnswerMessage, BaseMessage } from '../../types';
 import type { UiMessageDto } from './uiMessagesDto';
@@ -52,6 +53,8 @@ export interface MessageWindowSnapshot {
   readonly leadingTurn: ConversationUiWindowLeadingTurn | null;
   /** 后端判定可收起的轮次；没点开的那些，过程行不在窗口里。 */
   readonly foldableTurnIds: readonly string[];
+  /** 被收起轮次里真正派出去帮忙的用户 Agent；旧快照可以没有。 */
+  readonly turnAgents?: readonly ConversationUiWindowTurnAgents[];
   readonly hasMoreBefore: boolean;
   readonly hasMoreAfter: boolean;
   readonly prevCursor?: number;
@@ -67,6 +70,8 @@ export interface MessageWindowStateSnapshot {
   readonly leadingTurn: ConversationUiWindowLeadingTurn | null;
   /** 后端判定可收起的轮次；没点开的那些，过程行不在窗口里。 */
   readonly foldableTurnIds: readonly string[];
+  /** 被收起轮次里真正派出去帮忙的用户 Agent。 */
+  readonly turnAgents: readonly ConversationUiWindowTurnAgents[];
   readonly hasMoreBefore: boolean;
   readonly hasMoreAfter: boolean;
   readonly prevCursor?: number;
@@ -82,6 +87,7 @@ export interface MessageWindowState {
   rows: StoredWindowMessageRow[];
   leadingTurn: ConversationUiWindowLeadingTurn | null;
   foldableTurnIds: readonly string[];
+  turnAgents: readonly ConversationUiWindowTurnAgents[];
   hasMoreBefore: boolean;
   hasMoreAfter: boolean;
   prevCursor?: number;

@@ -25,6 +25,7 @@ button.conversation-file-image:focus-visible {
 
 .conversation-file-image__content {
   display: block;
+  background-color: var(--color-bg-image);
   max-width: 100%;
   object-fit: contain;
 }

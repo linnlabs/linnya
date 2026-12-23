@@ -1,0 +1,63 @@
+/*
+ * 回答末尾的“这一轮改了哪些 Agent”卡片：无底色无阴影，只留细分隔线轮廓；
+ * 头像 40 在左，名称与说明在中间，查看/撤销在右。
+ */
+.run-custom-agents {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.run-custom-agent-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  width: 100%;
+  padding: calc(var(--space-3) + var(--space-0-5));
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-lg);
+}
+
+.run-custom-agent-card__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.run-custom-agent-card__name,
+.run-custom-agent-card__summary,
+.run-custom-agent-card__detail {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.run-custom-agent-card__name {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-body);
+}
+
+.run-custom-agent-card__summary {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.run-custom-agent-card__detail {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.run-custom-agent-card__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}

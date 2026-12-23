@@ -102,7 +102,7 @@ export function linnyaCliUsage(): string {
     '  To ask the user to choose between options, use ["decisions","create",...] with core_cli; run ["decisions","--help"] first. The card waits in Linnya.',
     '  To continue when the user answers, run "linnya decisions wait CARD_ID" as a background command. It prints the answer and exits 0; exit 6 means the card was withdrawn or replaced.',
     '  It makes no model calls, has no time limit, and keeps waiting while the App is closed. Otherwise read the answer later with ["decisions","show","CARD_ID"]; do not poll.',
-    '  Use tools call core_cli for history, diff and restore. Check history first. Only restore at the user\'s request.',
+    '  Use tools call core_cli for history, diff, restore and agents. Check history first. Only restore at the user\'s request.',
     '  Example: linnya tools call core_cli --project ID --args-json \'{"argv":["restore","workspace:/deck.slides","--to","1","--yes"]}\'',
     '  Restore creates a new current version and clears failed drafts. Review pending text edits in the app first.',
     '  A canvas is edited only through plugin_cli (plugin_id canvas): read/show/find to look, apply with an operation batch, arrange, render.',

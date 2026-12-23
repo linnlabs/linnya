@@ -15,7 +15,7 @@
     }"
   >
     <div class="deep-trace__header" @click="toggleTrace">
-      <span class="deep-trace__title">{{ panelTitle }}</span>
+      <span class="deep-trace__title"><slot name="title">{{ panelTitle }}</slot></span>
       <span class="deep-trace__meta" v-if="stepCount !== undefined">
         {{ conversationMessage('conversation.tool.subrunTrace.stepCount', { count: stepCount }) }}
       </span>

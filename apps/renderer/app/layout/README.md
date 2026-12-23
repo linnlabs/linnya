@@ -128,7 +128,7 @@ app/layout/
 
 `layoutStore` 只保存布局和几何状态，例如：
 
-- `scene`：`workspace`、`knowledge-base`、`plugin-store`、`project-overview`、`scheduled-tasks`、`workbench`
+- `scene`：`workspace`、`knowledge-base`、`plugin-store`、`project-overview`、`scheduled-tasks`、`workbench`、`custom-agents`
 - `layoutMode`：`chat-centric` 或 `editor-centric`
 - `sidebarMode`：对话/文件模式
 - `activeDocument`：当前打开文档引用；整页上恒为 `null`
@@ -164,7 +164,8 @@ app/layout/
 - `plugin-store`：显示插件商店；
 - `project-overview`：携带项目身份的全部文件表；
 - `scheduled-tasks`：定时任务列表与详情；
-- `workbench`：跨项目总览。
+- `workbench`：跨项目总览；
+- `custom-agents`：自定义 Agent 列表与编辑页，场景可带 `agentId` 定位到该 Agent 的编辑页。
 
 `workspace` 以外的场景都是整页，规则相同：
 
@@ -189,6 +190,7 @@ app/layout/
 - 交换对话和文档位置；
 - 折叠/展开右 pane；
 - 进入整页和返回工作区；
+- 在离开当前画面前经 `shared/ports/navigationLeaveGuardPort.ts` 询问已登记的离开拦截器（如自定义 Agent 编辑页存在未保存修改时由视图登记、卸载或退出编辑态时解除；任一拦截器返回 `false` 即取消本次导航，不改变场景、scope 或侧栏）；
 - 关闭文档；
 - 取消旧文档打开 intent。
 

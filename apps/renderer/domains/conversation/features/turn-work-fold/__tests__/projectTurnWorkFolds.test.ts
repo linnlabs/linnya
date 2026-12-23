@@ -170,6 +170,42 @@ describe('终态折叠投影', () => {
       .toEqual(['fold:2125000^', 'a1$', 'u2^', 'a2$']);
   });
 
+  it('后端随窗口带回的 Agent 优先于行里推出来的；没有的轮次才从行里推', () => {
+    const customSubagent = createTestToolMessage({
+      id: 'sub-1',
+      metadata: {
+        tool_name: 'subagent',
+        run_id: RUN,
+        status: 'success',
+        args: { description: '审稿', prompt: '通读', agent_name: '审稿' },
+        data: {
+          description: '审稿',
+          subagent_type: 'custom_agent',
+          agent: { id: 'custom:review-1', name: '审稿' },
+          model_id: 'model-1',
+          subrun_ids: ['subrun-1'],
+          status: 'completed',
+          final_answer: '完成',
+          artifacts: [],
+        },
+      },
+      content: '完成',
+    });
+    const rows = project([
+      rootUser('u1', 'completed'), customSubagent, answer('a1'),
+      rootUser('u2', 'completed'), customSubagent, answer('a2'),
+    ], {
+      turnAgents: new Map([
+        ['u1', [{ agentId: 'custom:review-1', name: '后端记录的名字' }]],
+      ]),
+    });
+    const folds = rows.filter(row => row.kind === 'turn-work-fold');
+    expect(folds[0]?.kind === 'turn-work-fold' && folds[0].fold.agents)
+      .toEqual([{ agentId: 'custom:review-1', name: '后端记录的名字' }]);
+    expect(folds[1]?.kind === 'turn-work-fold' && folds[1].fold.agents)
+      .toEqual([{ agentId: 'custom:review-1', name: '审稿' }]);
+  });
+
   it('内容没变时复用上一次的行对象，流式输出不让整屏行组件重渲染', () => {
     // 增量 builder 在流式输出时保持未变行与轮次上下文的对象身份；折叠投影要把这份稳定性传下去。
     const messageRows = projectConversationVisualRows(completedTurn);

@@ -595,6 +595,33 @@ button.scheduled-task-run:focus-visible {
   color: var(--color-warning-text);
 }
 
+.scheduled-task-editor__model-slot {
+  display: inline-flex;
+  min-width: 0;
+}
+
+/* 定时任务 Agent 选择器里复用与“+”菜单同档的 20px 头像与文件夹对齐规则。 */
+.scheduled-task-agent-options .input-action-menu-option-avatar,
+.scheduled-task-agent-options .input-action-menu-option-folder,
+.scheduled-task-agent-submenu .input-action-menu-option-avatar {
+  width: 20px;
+  height: 20px;
+}
+
+.scheduled-task-agent-options .input-action-menu-option-folder {
+  padding: var(--space-0-5);
+}
+
+.scheduled-task-agent-options .scheduled-task-agent-option,
+.scheduled-task-agent-submenu .scheduled-task-agent-option {
+  min-height: 30px;
+}
+
+.scheduled-task-agent-submenu {
+  min-width: calc(var(--space-10) * 5);
+  max-width: min(calc(var(--space-10) * 7), calc(100vw - var(--space-4)));
+}
+
 /* 换重复方式时多出或少掉一行，整列高度不变，弹窗不跳动。 */
 .scheduled-task-editor__when {
   display: flex;

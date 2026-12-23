@@ -1,5 +1,7 @@
 import { computed, ref } from 'vue';
+import { findUserAgentDirectoryPort } from '@/domains/conversation/features/user-agents';
 import type { Project } from '@/domains/workspace/store';
+import { countAgentsOnlyInProject } from '@/app/workflows/user-agent-directory/functions/countAgentsOnlyInProject';
 import { isProjectDeleteDisabled } from '@/domains/workspace/ui/sidebar';
 import type { WorkspaceMessageResolver } from '@/domains/workspace/definitions/workspaceMessages';
 
@@ -16,12 +18,21 @@ export function useSidebarProjectDelete(options: UseWorkspaceSidebarProjectDelet
   const pendingDeleteProjectId = ref<string | null>(null);
   const pendingDeleteProjectName = ref('');
 
+  const onlyProjectAgentCount = computed(() => {
+    const projectId = pendingDeleteProjectId.value;
+    if (!projectId) return 0;
+    return countAgentsOnlyInProject(findUserAgentDirectoryPort().agents.value, projectId);
+  });
+
   const deleteDialogMessage = computed(() => {
-    if (!pendingDeleteProjectName.value) {
-      return options.workspaceMessage('workspace.sidebar.project.delete.messageWithoutName');
-    }
-    return options.workspaceMessage('workspace.sidebar.project.delete.messageWithName', {
-      projectName: pendingDeleteProjectName.value,
+    const base = pendingDeleteProjectName.value
+      ? options.workspaceMessage('workspace.sidebar.project.delete.messageWithName', {
+          projectName: pendingDeleteProjectName.value,
+        })
+      : options.workspaceMessage('workspace.sidebar.project.delete.messageWithoutName');
+    if (onlyProjectAgentCount.value === 0) return base;
+    return base + options.workspaceMessage('workspace.sidebar.project.delete.agentsOnlyInProject', {
+      count: onlyProjectAgentCount.value,
     });
   });
 

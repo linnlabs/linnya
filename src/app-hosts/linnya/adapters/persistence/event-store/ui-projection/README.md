@@ -64,7 +64,7 @@ trace 写成 Runtime fact，也不创建不存在的父工具 row。首帧只保
 投影据此在该提醒上标 `opens_turn`，并把这次运行的 `agent_work`、`context_usage` 写到它上面。同一次运行顺带送达的其他提醒不开启新一轮。
 口径只有一份：SQL 侧是 `collapsedTurnRows.ts` 的 `TURN_ROOT_SQL`，界面侧是 `functions/isTurnRootMessage.ts`，改一处必须同改另一处。
 
-窗口读取可以声明“按收起的轮次读取”（`collapse=true`，附 `full_turns` 与 `kept_tools`）。`collapsedTurnRows.ts` 按界面折叠的同一口径划分轮次（从一条开启轮次的消息到下一条；见下文“轮次从哪条消息开始”），结算为 completed、有非空最终回答且有过程行的轮次算可收起；其中调用方没有要求完整读取的，思考、叙述、通知、摘要和非交付成果的工具调用不进窗口，分页与 `has_more_*` 都按看得见的行计算。相邻的收起轮次并成一个 sort_seq 区间，条件长度不随对话轮数增长。ready 窗口携带 `foldable_turn_ids`（窗口范围内可收起的轮次，含被要求完整读取的）。不声明时行为不变。`refresh` 的 `scope_changed=true` 表示收起范围变了，revision 相同也重读。
+窗口读取可以声明“按收起的轮次读取”（`collapse=true`，附 `full_turns` 与 `kept_tools`）。`collapsedTurnRows.ts` 按界面折叠的同一口径划分轮次（从一条开启轮次的消息到下一条；见下文“轮次从哪条消息开始”），结算为 completed、有非空最终回答且有过程行的轮次算可收起；其中调用方没有要求完整读取的，思考、叙述、通知、摘要和非交付成果的工具调用不进窗口，分页与 `has_more_*` 都按看得见的行计算。相邻的收起轮次并成一个 sort_seq 区间，条件长度不随对话轮数增长。ready 窗口携带 `foldable_turn_ids`（窗口范围内可收起的轮次，含被要求完整读取的）。同一批轮次里真正派出去的用户 Agent 按轮次区间一次查出，随窗口作为可选的 `turn_agents` 返回（同一编号按出现顺序只留一次，没有就不带字段）；来源是工具 `subagent` 结果 payload 的 `data.agent`。不声明时行为不变。`refresh` 的 `scope_changed=true` 表示收起范围变了，revision 相同也重读。
 
 所有 ready 窗口还携带 `leading_turn`：窗口第一行之前最近一条开启轮次的消息的 `root_message_id` 与 `agent_work`，窗口从会话开头开始时为 null。长运行只读尾部时，这一轮是否正常结束写在窗口外的那条消息上；只读这一条，不为它扩大窗口。
 
