@@ -3,8 +3,8 @@ import { transformWithEsbuild, type Plugin } from 'vite';
 import { escapeNonAsciiRegExpLiterals } from '../functions/escapeNonAsciiRegExpLiterals';
 
 /**
- * 界面脚本只要含一个宽字符，V8 就用双字节常驻整份源码，界面文案会让大脚本的内存翻倍。
- * 所以在分块定稿后用 esbuild 再输出一遍 ASCII，不改语句结构。变量名仍要压缩，否则 esbuild 会给内层变量加编号；
+ * 界面文案可能让 V8 用双字节存储整份源码。分块定稿后统一转义非 ASCII 字符，
+ * 保留许可证注释和带标签模板的原文。变量名仍要压缩，否则 esbuild 会给内层变量加编号。
  * 插件是库构建，Vite 会留下空白供下游摇树，而它们由 Host 直接加载，不会再打包，所以一并去掉。
  * 监听构建和带源码映射的构建用于调试，保持原样。
  */

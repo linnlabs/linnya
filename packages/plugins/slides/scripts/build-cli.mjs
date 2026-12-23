@@ -50,6 +50,9 @@ try {
       '--minify-syntax',
       '--outfile=dist/cli/slides-cli.cjs',
       '--format=cjs',
+      // 安装后的插件目录看不到宿主的 node_modules。把 import() 编译成延迟执行的
+      // require，让 sharp 等模块首次使用时仍经过宿主的 CommonJS 解析器。
+      '--supported:dynamic-import=false',
       `--metafile=${metafilePath}`,
       ...hostBackendAliases,
       // Standalone CLI 本身就是 Electron Desktop Host，不经过 Linnya App composition。

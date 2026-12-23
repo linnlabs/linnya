@@ -85,22 +85,22 @@ export class WebPageRenderManager implements WebPageRenderer {
   }
 
   async render(params: WebPageRenderParams): Promise<WebPageRenderResult> {
-    // 加载放在排队前，拿到槽位并确认未退出后必须同步建好 worker，避免 dispose 漏掉它。
-    if (!this.createWorker) {
-      const { WebPageRenderWorker } = await import('./WebPageRenderWorker');
-      this.createWorker = slot => {
-        slot.slotSession ??= createSlotRenderSession(this.runtime, slot.partition);
-        return new WebPageRenderWorker({
-          runtime: this.runtime,
-          partition: slot.partition,
-          session: slot.slotSession.borrow(),
-        });
-      };
-    }
     const slot = await this.acquire(params.signal);
     try {
-      if (this.disposed) throw new WebPageRenderError('unavailable', '本地网页渲染 manager 已退出。');
-      // 获取槽位后才创建 worker，创建失败也通过 finally 归还槽位并唤醒队首。
+      // 只有取得槽位的请求才加载实现。加载或创建失败都由 finally 归还槽位并唤醒队首。
+      if (!this.createWorker) {
+        const { WebPageRenderWorker } = await import('./WebPageRenderWorker');
+        this.createWorker = target => {
+          target.slotSession ??= createSlotRenderSession(this.runtime, target.partition);
+          return new WebPageRenderWorker({
+            runtime: this.runtime,
+            partition: target.partition,
+            session: target.slotSession.borrow(),
+          });
+        };
+      }
+      // 排队或加载期间可能退出或取消。复核后同步登记 worker，避免 dispose 漏掉它。
+      this.assertCanRender(params.signal);
       slot.worker ??= this.createWorker(slot);
       return await slot.worker.render(params);
     } finally {
@@ -134,13 +134,17 @@ export class WebPageRenderManager implements WebPageRenderer {
     if (WebPageRenderManager.singleton === this) WebPageRenderManager.singleton = null;
   }
 
-  private acquire(signal?: AbortSignal): Promise<WorkerSlot> {
+  private assertCanRender(signal?: AbortSignal): void {
     if (this.disposed) {
-      return Promise.reject(new WebPageRenderError('unavailable', '本地网页渲染 manager 已退出。'));
+      throw new WebPageRenderError('unavailable', '本地网页渲染 manager 已退出。');
     }
     if (signal?.aborted) {
-      return Promise.reject(new WebPageRenderError('aborted', '网页渲染已由调用方取消。'));
+      throw new WebPageRenderError('aborted', '网页渲染已由调用方取消。');
     }
+  }
+
+  private acquire(signal?: AbortSignal): Promise<WorkerSlot> {
+    this.assertCanRender(signal);
     const available = this.slots.find(slot => !slot.busy && slot.worker !== null)
       ?? this.slots.find(slot => !slot.busy && !slot.pendingDispose);
     if (available) {

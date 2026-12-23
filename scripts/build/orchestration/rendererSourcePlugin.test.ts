@@ -41,7 +41,7 @@ async function buildAndRun(source: string, kind: '主界面' | '插件') {
 }
 
 describe('界面脚本重印', () => {
-  it.each(['主界面', '插件'] as const)('%s产物不含宽字符，执行结果与源码一致', async kind => {
+  it.each(['主界面', '插件'] as const)('%s产物转义非 ASCII 字符并保留许可证注释，执行结果与源码一致', async kind => {
     const { code, expected, actual } = await buildAndRun(String.raw`
       /*! © Example authors */
       const labels = { 名称: '画布', note: '进度：😀' };
