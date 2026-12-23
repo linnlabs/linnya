@@ -1,4 +1,4 @@
-import sharp, { type Sharp } from 'sharp';
+import type { Sharp } from 'sharp';
 import {
   ImageTranscodingError,
   type JpegTranscodingOptions,
@@ -10,6 +10,7 @@ export async function transcodeImageToJpeg(input: {
 }): Promise<Uint8Array> {
   assertOptions(input.options);
 
+  const { default: sharp } = await import('sharp');
   try {
     const image = sharp(Buffer.from(input.bytes), {
       failOn: 'error',

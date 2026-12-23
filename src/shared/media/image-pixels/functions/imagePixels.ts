@@ -1,4 +1,3 @@
-import sharp from 'sharp';
 import { detectSupportedImageMediaType } from '../../image-inspection';
 
 export interface ImageThumbnailPixels {
@@ -25,6 +24,7 @@ export async function decodeImageThumbnailPixels(input: {
   if (!detectSupportedImageMediaType(bytes)) {
     throw new ImagePixelsDecodeError('图片不是 JPEG、PNG 或 WebP');
   }
+  const { default: sharp } = await import('sharp');
   try {
     const { data, info } = await sharp(bytes, { failOn: 'error', limitInputPixels: input.maxInputPixels })
       .rotate()
@@ -39,6 +39,7 @@ export async function decodeImageThumbnailPixels(input: {
 }
 
 export async function encodeRgbaPng(input: ImageThumbnailPixels): Promise<Uint8Array> {
+  const { default: sharp } = await import('sharp');
   return await sharp(Buffer.from(input.data), { raw: { width: input.width, height: input.height, channels: 4 } })
     .png()
     .toBuffer();
