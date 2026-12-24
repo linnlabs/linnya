@@ -7,9 +7,11 @@
  * 该文件只导出模块外真正使用的类型、函数和服务实例。
  */
 
-export type { TranscriptionPort } from './definitions/transcriptionPort';
-export { TranscriptionProviderError } from './definitions/transcriptionErrors';
-export { TranscriptionEngine, type TranscriptionModelCatalog } from './orchestration/transcriptionEngine';
+export type { TranscriptionOutput, TranscriptionPort } from './definitions/transcriptionPort';
+export {
+  TranscriptionFailure,
+  TranscriptionModelUnavailableError,
+} from './definitions/transcriptionErrors';
 export { TranscriptionService } from './transcriptionService';
 export { LongAudioTranscriptionService } from './longAudioTranscriptionService';
 export { createTranscriptionRouter } from './routes/transcriptionRouter';

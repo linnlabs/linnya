@@ -121,7 +121,17 @@ describe('model purpose resolution', () => {
       catalog_source: 'user',
       capabilities: ['document_ocr'],
       ui_visibility: [],
-      document_ocr_route: { mode },
+      document_ocr_route: {
+        api_surface: 'paddle_layout_parsing',
+        capability_id: 'host:paddle-ocr-layout-parsing',
+        endpoint_id: 'ocr',
+        endpoint_model_id: id,
+        base_url: 'https://example.com/layout-parsing',
+        auth_profile: 'token',
+        mode,
+        supports_abort_signal: true,
+        attempt_timeout_ms: 120_000,
+      },
     });
     const pageImage = ocr('page-image', 'page_image');
     const upload = ocr('upload', 'document_upload');

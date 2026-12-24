@@ -59,7 +59,7 @@ export interface FormattedTranscriptionResult {
 }
 
 /**
- * ASR 原始段落格式（Whisper verbose_json）
+ * ASR 原始段落格式（服务返回的句子级时间）
  */
 export interface RawASRSegment {
   /** 段落文本 */
@@ -127,7 +127,7 @@ export function formatSegment(
  * @returns 格式化的转录结果
  * 
  * @example
- * // 有 segments 的情况（Whisper verbose_json）
+ * // 有 segments 的情况
  * const result = formatTranscriptionResult({
  *   text: "Hello world",
  *   segments: [

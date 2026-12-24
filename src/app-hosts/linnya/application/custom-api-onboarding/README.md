@@ -122,7 +122,7 @@ Python 网关或知识库私有模型目录。模型名称不用于猜类型，�
 | Paddle Layout Parsing | 完整 endpoint，不追加路径 | `token`；layoutParsingResults 的 Markdown |
 | Paddle OCR Jobs | 服务基础地址，追加 `/api/v2/ocr/jobs` | Bearer 上传，轮询 job，下载 JSONL 不透传 Key |
 | OpenAI Audio Transcriptions | 基础地址，纯域名补 `/v1`，追加 `/audio/transcriptions` | Bearer；multipart 上传，读取 `text` |
-| DashScope Qwen ASR | 基础地址，纯域名补 `/api/v1`，追加 `/services/aigc/multimodal-generation/generation` | Bearer；读取 `output.choices[].message.content[].text` |
+| DashScope Qwen ASR | 基础地址，纯域名补 `/compatible-mode/v1`，追加 `/chat/completions` | Bearer；录音作为 `input_audio` 发送，读取 `choices[0].message.content` |
 
 `POST /capabilities/models` 注册单个手填模型 ID；`POST /capabilities/test` 使用同一份严格命令进行一次
 合成文本/图片/PDF/提示音调用，最长 120 秒，可取消，不保存目录、凭据或用途。图片测试也可能产生供应商费用，

@@ -40,9 +40,9 @@ export function getCustomCapabilityAddressPresentation(
         example: 'https://api.example.com/v1',
         hintKey: 'settings.addModel.capability.addressHint.audioTranscriptions',
       };
-    case 'dashscope_multimodal_generation':
+    case 'dashscope_audio_chat_completions':
       return {
-        example: 'https://dashscope.aliyuncs.com/api/v1',
+        example: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
         hintKey: 'settings.addModel.capability.addressHint.dashscopeAsr',
       };
   }

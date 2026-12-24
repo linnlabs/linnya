@@ -240,18 +240,18 @@ describe('processModelConfig - transcription_route', () => {
         capabilities: ['audio_transcription'],
         inference_route: undefined,
         transcription_route: {
-          api_surface: 'dashscope_multimodal_generation',
-          capability_id: 'host:dashscope-qwen-asr',
+          api_surface: 'dashscope_audio_chat_completions',
+          capability_id: 'ai-sdk:alibaba-transcription',
           endpoint_id: 'dashscope',
           endpoint_model_id: 'qwen3-asr-flash',
-          base_url: 'https://dashscope.aliyuncs.com/api/v1',
+          base_url: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
           auth_profile: 'bearer',
         },
       }),
       envVars: {},
     });
 
-    expect(result.transcription_route?.capability_id).toBe('host:dashscope-qwen-asr');
+    expect(result.transcription_route?.capability_id).toBe('ai-sdk:alibaba-transcription');
   });
 
   it('audio_transcription capability 缺少 typed route 时拒绝启用', () => {
@@ -274,7 +274,7 @@ describe('processModelConfig - transcription_route', () => {
           inference_route: undefined,
           transcription_route: {
             api_surface: 'openai_audio_transcriptions',
-            capability_id: 'host:openai-audio-transcriptions',
+            capability_id: 'ai-sdk:openai-transcription',
             endpoint_id: 'openai',
             endpoint_model_id: 'other-model',
             base_url: 'https://example.com/v1',

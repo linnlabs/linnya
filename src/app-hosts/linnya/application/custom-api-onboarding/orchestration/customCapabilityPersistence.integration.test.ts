@@ -86,7 +86,7 @@ describe('自定义能力模型持久化、连接归属和重启', () => {
       'paddle_layout_parsing',
       'paddle_ocr_jobs',
       'openai_audio_transcriptions',
-      'dashscope_multimodal_generation',
+      'dashscope_audio_chat_completions',
     ] as const) {
       const result = await useCase.registerCapabilityModel(command(format));
       ids.push(model(catalog, result.model_id).id);
@@ -113,7 +113,7 @@ describe('自定义能力模型持久化、连接归属和重启', () => {
       'openai_audio_transcriptions'
     );
     expect(model(catalog, ids[6]).transcription_route?.api_surface).toBe(
-      'dashscope_multimodal_generation'
+      'dashscope_audio_chat_completions'
     );
     // 语音转写按这个能力在目录里找模型，添加后就能用。
     expect(catalog.getModelsByCapability('audio_transcription').map(item => item.id)).toEqual(

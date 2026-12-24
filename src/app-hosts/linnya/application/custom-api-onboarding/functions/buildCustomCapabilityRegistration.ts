@@ -93,20 +93,20 @@ export function buildCustomCapabilityRegistration(
       break;
     }
     case 'openai_audio_transcriptions':
-    case 'dashscope_multimodal_generation':
+    case 'dashscope_audio_chat_completions':
       model.capabilities = ['audio_transcription'];
       model.transcription_route =
         command.api_format === 'openai_audio_transcriptions'
           ? {
               ...route,
               api_surface: command.api_format,
-              capability_id: TRANSCRIPTION_CAPABILITY_IDS.OPENAI_AUDIO_TRANSCRIPTIONS,
+              capability_id: TRANSCRIPTION_CAPABILITY_IDS.OPENAI,
               auth_profile: 'bearer',
             }
           : {
               ...route,
               api_surface: command.api_format,
-              capability_id: TRANSCRIPTION_CAPABILITY_IDS.DASHSCOPE_QWEN_ASR,
+              capability_id: TRANSCRIPTION_CAPABILITY_IDS.ALIBABA,
               auth_profile: 'bearer',
             };
       endpoint = {

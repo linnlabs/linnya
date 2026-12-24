@@ -32,13 +32,13 @@ export const INFERENCE_ENDPOINT_PROFILES = [
   {
     id: 'openai_audio_transcriptions',
     api_surface: 'openai_audio_transcriptions',
-    capability_id: TRANSCRIPTION_CAPABILITY_IDS.OPENAI_AUDIO_TRANSCRIPTIONS,
+    capability_id: TRANSCRIPTION_CAPABILITY_IDS.OPENAI,
     auth_profiles: ['bearer'],
   },
   {
-    id: 'dashscope_multimodal_generation',
-    api_surface: 'dashscope_multimodal_generation',
-    capability_id: TRANSCRIPTION_CAPABILITY_IDS.DASHSCOPE_QWEN_ASR,
+    id: 'dashscope_audio_chat_completions',
+    api_surface: 'dashscope_audio_chat_completions',
+    capability_id: TRANSCRIPTION_CAPABILITY_IDS.ALIBABA,
     auth_profiles: ['bearer'],
   },
 ] as const;

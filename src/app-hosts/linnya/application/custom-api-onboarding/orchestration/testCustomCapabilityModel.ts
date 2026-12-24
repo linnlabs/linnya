@@ -13,7 +13,7 @@ import { createMeteredTranscriptionPort } from 'src/app-hosts/linnya/adapters/tr
 import { EmbeddingFailure, RerankingFailure } from 'src/domains/model-inference';
 import { ImageGenerationFailure } from 'src/domains/image-generation';
 import { OcrProviderError } from 'src/domains/document-ocr';
-import { TranscriptionProviderError } from 'src/features/transcription';
+import { TranscriptionFailure } from 'src/features/transcription';
 import { buildCustomCapabilityRegistration } from '../functions/buildCustomCapabilityRegistration';
 import { createConnectionTestAudio } from '../functions/createConnectionTestAudio';
 import {
@@ -39,6 +39,8 @@ export async function testCustomCapabilityModel(
   const catalog = {
     async initialize() {},
     getModel: (id: string) => (id === model.id ? model : undefined),
+    // 测试总是指定模型，不会走到按能力找默认模型这一步。
+    getModelsByCapability: () => [],
     resolveCredential: () => command.api_key,
   };
   const purpose = MODEL_CONNECTION_TEST_PURPOSE;
@@ -89,7 +91,6 @@ export async function testCustomCapabilityModel(
         purpose,
         modelId: model.id,
         audio: createConnectionTestAudio(),
-        filename: 'connection-test.wav',
         signal,
       });
       return { message: '调用成功，服务返回了识别结果。配置尚未保存。' };
@@ -128,7 +129,8 @@ export async function testCustomCapabilityModel(
     else if (
       error instanceof EmbeddingFailure ||
       error instanceof RerankingFailure ||
-      error instanceof ImageGenerationFailure
+      error instanceof ImageGenerationFailure ||
+      error instanceof TranscriptionFailure
     ) {
       detail =
         error.kind === 'protocol'
@@ -139,12 +141,6 @@ export async function testCustomCapabilityModel(
         error.statusCode === 401 || error.statusCode === 403
           ? 'OCR 服务鉴权失败，请检查 API Key'
           : 'OCR 服务响应异常，请确认 Paddle 接口格式与地址';
-    } else if (model.transcription_route) {
-      // 转写端口只区分“服务拒绝”“网络失败”（TypeError）和响应无法解析。
-      detail =
-        error instanceof TranscriptionProviderError || error instanceof TypeError
-          ? '服务拒绝了请求或网络不可用，请检查 API Key、地址和模型 ID'
-          : '服务响应与所选接口格式不匹配，请确认模型类型和 API 格式';
     }
     throw new CustomApiOnboardingError('custom_api_onboarding.registration_failed', detail, 422);
   } finally {

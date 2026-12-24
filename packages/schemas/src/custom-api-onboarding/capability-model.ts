@@ -45,11 +45,11 @@ export const CUSTOM_CAPABILITY_API_FORMATS = [
     defaultBasePath: '/v1',
   },
   {
-    id: 'dashscope_multimodal_generation',
-    routeProfileId: 'dashscope_multimodal_generation',
+    id: 'dashscope_audio_chat_completions',
+    routeProfileId: 'dashscope_audio_chat_completions',
     kind: 'audio_transcription',
     label: 'DashScope Qwen ASR',
-    defaultBasePath: '/api/v1',
+    defaultBasePath: '/compatible-mode/v1',
   },
 ] as const;
 
@@ -60,7 +60,7 @@ export const CustomCapabilityApiFormatSchema = z.enum([
   'paddle_ocr_jobs',
   'openai_images_generations',
   'openai_audio_transcriptions',
-  'dashscope_multimodal_generation',
+  'dashscope_audio_chat_completions',
 ]);
 export type CustomCapabilityApiFormat = z.infer<typeof CustomCapabilityApiFormatSchema>;
 export type CustomCapabilityModelKind = (typeof CUSTOM_CAPABILITY_API_FORMATS)[number]['kind'];

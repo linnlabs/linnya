@@ -14,7 +14,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.addModel.capability.addressHint.audioTranscriptions':
     '填写基础地址，调用时追加 /audio/transcriptions；不要重复填写接口路径。',
   'settings.addModel.capability.addressHint.dashscopeAsr':
-    '填写到 /api/v1 为止，调用时追加语音识别接口路径。',
+    '填写到 /compatible-mode/v1 为止，调用时追加 /chat/completions。',
 
   'settings.addModel.capability.modelId': '模型 ID',
   'settings.addModel.capability.layoutModelIdHint':
@@ -602,7 +602,7 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.addModel.capability.addressHint.audioTranscriptions':
         'Enter the base URL. /audio/transcriptions is appended when calling.',
       'settings.addModel.capability.addressHint.dashscopeAsr':
-        'Enter the URL up to /api/v1. The speech recognition path is appended when calling.',
+        'Enter the URL up to /compatible-mode/v1. /chat/completions is appended when calling.',
       'settings.addModel.capability.modelId': 'Model ID',
       'settings.addModel.capability.layoutModelIdHint':
         'This endpoint determines the deployed model. The ID is a local label, not a model request parameter.',

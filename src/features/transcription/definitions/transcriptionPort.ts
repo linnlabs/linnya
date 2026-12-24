@@ -1,16 +1,9 @@
 /**
  * Transcription feature 对上层公开的稳定合同。
  *
- * 这里不暴露 ASR SDK、供应商响应或模型注册表类型；调用方只需要知道
+ * 这里不暴露 SDK、供应商响应或模型注册表类型；调用方只需要知道
  * “提交音频并得到已归一化结果”这一项能力。
  */
-
-export interface TranscriptionParams {
-  language?: string;
-  prompt?: string;
-  responseFormat?: 'json' | 'text' | 'srt' | 'verbose_json' | 'vtt';
-  temperature?: number;
-}
 
 export interface TranscriptionSegmentResult {
   start: number;
@@ -18,7 +11,7 @@ export interface TranscriptionSegmentResult {
   text: string;
 }
 
-/** ASR adapter 完成供应商响应归一化后的业务数据。 */
+/** 归一化后的转写结果。语言、时长和句子级时间只在服务返回时才有。 */
 export interface TranscriptionOutput {
   text: string;
   language?: string;
@@ -37,8 +30,6 @@ export interface TranscriptionCall {
   /** 留空时按转写模型策略选择。 */
   readonly modelId?: string;
   readonly audio: Uint8Array;
-  readonly filename: string;
-  readonly params?: TranscriptionParams;
   /** 中止时取消实际请求。目前只有设置里的“测试调用”可以取消。 */
   readonly signal?: AbortSignal;
 }
@@ -46,12 +37,3 @@ export interface TranscriptionCall {
 export interface TranscriptionPort {
   transcribe(call: TranscriptionCall): Promise<TranscriptionResult>;
 }
-
-/**
- * Host 提供的记账入口。engine 选好模型、通过凭据检查后，把真正的供应商请求交给它执行一次，
- * 因此请求发出之前的失败不会算成调用。
- */
-export type TranscriptionCallMeter = <T>(
-  call: Pick<TranscriptionCall, 'purpose' | 'signal'> & { readonly modelId: string },
-  request: () => Promise<T>,
-) => Promise<T>;

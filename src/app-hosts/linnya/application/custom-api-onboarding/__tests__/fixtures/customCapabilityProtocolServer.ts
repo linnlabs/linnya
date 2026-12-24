@@ -29,6 +29,22 @@ const ChatRequestSchema = z.object({
 });
 export type ProtocolChatRequest = z.infer<typeof ChatRequestSchema>;
 
+/** 语音识别的对话请求：一条用户消息，只有录音，不带其他内容。 */
+const AudioChatRequestSchema = z.object({
+  model: z.string(),
+  messages: z.tuple([
+    z.object({
+      role: z.literal('user'),
+      content: z.tuple([
+        z.object({
+          type: z.literal('input_audio'),
+          input_audio: z.object({ data: z.string(), format: z.literal('wav') }),
+        }),
+      ]),
+    }),
+  ]),
+});
+
 /** 官方 wire fixture，走真实 TCP 和已安装 Provider SDK；只供本机合成验收使用。 */
 export async function startCustomCapabilityProtocolServer() {
   const requests: ProtocolRequest[] = [];
@@ -152,26 +168,30 @@ export async function startCustomCapabilityProtocolServer() {
           // 提示音里没有说话声，真实服务可以返回空文字。
           response.end(JSON.stringify({ text: '' }));
           return;
-        case 'POST /api/v1/services/aigc/multimodal-generation/generation':
+        case 'POST /compatible-mode/v1/chat/completions': {
+          const payload = AudioChatRequestSchema.parse(JSON.parse(body));
           response.end(
             JSON.stringify({
-              output: {
-                choices: [
-                  {
-                    finish_reason: 'stop',
-                    message: {
-                      role: 'assistant',
-                      content: [{ text: '' }],
-                      annotations: [{ type: 'audio_info', language: 'zh', emotion: 'neutral' }],
-                    },
+              id: 'asr-fixture',
+              object: 'chat.completion',
+              created: 1_700_000_000,
+              model: payload.model,
+              choices: [
+                {
+                  index: 0,
+                  message: {
+                    role: 'assistant',
+                    content: '',
+                    annotations: [{ type: 'audio_info', language: 'zh', emotion: 'neutral' }],
                   },
-                ],
-              },
-              usage: { seconds: 1 },
-              request_id: 'asr-fixture',
+                  finish_reason: 'stop',
+                },
+              ],
+              usage: { prompt_tokens: 42, completion_tokens: 0, total_tokens: 42, seconds: 1 },
             })
           );
           return;
+        }
         case 'POST /layout-parsing':
           response.end(JSON.stringify(layout));
           return;
