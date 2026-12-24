@@ -2,7 +2,7 @@ import { lstat, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TextDecoder } from 'node:util';
-import { parseFileLocator } from '@app/schemas/file-locator';
+import { normalizeHostFileLocatorInput, parseFileLocator } from '@app/schemas/file-locator';
 import type {
   PluginDocumentSvgAsset,
   PluginDocumentSvgAssetRuntimePort,
@@ -126,7 +126,7 @@ function resolveConversationCandidate(
 
   let locator: ReturnType<typeof parseFileLocator>;
   try {
-    locator = parseFileLocator(locatorValue);
+    locator = parseFileLocator(normalizeHostFileLocatorInput(locatorValue));
   } catch {
     failSvgOwnership('slides.svg.source_unavailable', 'The SVG Graphic source locator is invalid.');
   }

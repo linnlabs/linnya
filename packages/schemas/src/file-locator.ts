@@ -289,23 +289,25 @@ export function normalizeMarkdownLogicalFileLocator(
   return `${scheme}/${decodedPath}`;
 }
 
+/** 只还原合法的转义；名称里本来的百分号（例如“报价 100%.txt”）原样留下，两种可以出现在同一段。 */
 function unescapeHostPathSegment(segment: string): string {
-  try {
-    return decodeURIComponent(segment);
-  } catch {
-    // 名称里本来就有百分号，例如“报价 100%.txt”。
-    return segment;
-  }
+  return segment.replace(/(?:%[0-9A-Fa-f]{2})+/gu, escaped => {
+    try {
+      return decodeURIComponent(escaped);
+    } catch {
+      return escaped;
+    }
+  });
 }
 
 /**
  * 模型和人写电脑文件的地址时，中文、空格和 `#` 通常照文件名原样写，不会自己换算成 percent escape。
  * 这里逐段补上转义，已经规范的原样返回。只补写法，不猜路径：结果仍由 HostFileLocatorSchema 准入，
- * `..`、空段和 localhost 别名照样拒绝。已有的合法 `%XX` 按转义理解。
+ * `..`、空段、首尾空白和 localhost 别名照样拒绝。已有的合法 `%XX` 按转义理解。
  */
 export function normalizeHostFileLocatorInput(value: string): string {
   const match = /^file:\/\/([^/]*)\/(.*)$/su.exec(value);
-  if (!match || HostFileLocatorSchema.safeParse(value).success) return value;
+  if (!match || value !== value.trim() || HostFileLocatorSchema.safeParse(value).success) return value;
   const [, host = '', pathValue = ''] = match;
   const segments = pathValue.split('/').map((segment, index) =>
     index === 0 && host === '' && /^[A-Za-z]:$/u.test(segment)

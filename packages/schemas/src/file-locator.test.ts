@@ -83,6 +83,7 @@ describe('file locator contract', () => {
     for (const path of [
       '/Users/me/合同 [2026]/云服务 续签#2.txt',
       '/Users/me/报价 100%.txt',
+      '/Users/me/报价 50% 折扣 100%.txt',
       '/Users/me/为什么?.pdf',
       '/Volumes/example/照片/a+b & c.png',
     ]) {
@@ -93,6 +94,9 @@ describe('file locator contract', () => {
     for (const value of ['file:///Users/me/合同/报价%20单.pdf', canonical.toLowerCase().replace('/users', '/Users'), canonical]) {
       expect(normalizeHostFileLocatorInput(value)).toBe(canonical);
     }
+    // 空格已经转义、名称里又有百分号。
+    expect(normalizeHostFileLocatorInput('file:///Users/me/报价%2050% 折扣.txt'))
+      .toBe(formatHostFileLocator('/Users/me/报价 50% 折扣.txt'));
     expect(hostFileLocatorPath(HostFileLocatorSchema.parse(normalizeHostFileLocatorInput('file:///C:/资料/报价 单.txt'))))
       .toBe('C:\\资料\\报价 单.txt');
   });
@@ -105,6 +109,7 @@ describe('file locator contract', () => {
       'file:///Users/me/合同%2F密钥.txt',
       'file://localhost/Users/me/合同.txt',
       '/Users/me/合同.txt',
+      'file:///Users/me/合同.txt\n',
     ]) {
       expect(FileLocatorSchema.safeParse(normalizeHostFileLocatorInput(value)).success, value).toBe(false);
     }
