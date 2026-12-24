@@ -32,7 +32,7 @@ try {
     ),
   ]);
   // 每条路径都要能独立唤醒后端。进程间不能共用模块缓存，也不能同时竞争 CPU 影响计时。
-  for (const trigger of ['document', 'tool', 'cli']) {
+  for (const trigger of ['tool', 'cli']) {
     execFileSync(process.execPath, ['--expose-gc', probe, path.join(bundledRoot, 'slides'), trigger], {
       cwd: repositoryRoot,
       env: { ...process.env, LINNYA_PLUGIN_BACKEND_LOADING: 'disk' },

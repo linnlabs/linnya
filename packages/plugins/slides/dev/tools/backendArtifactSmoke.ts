@@ -41,7 +41,8 @@ function readCatalog(plugin: PluginBackendContribution, root: string) {
 const source = 'const title = "首次读取";';
 
 function prepareDocument(db: Database.Database, plugin: PluginBackendContribution) {
-  db.exec("CREATE TABLE workspace_nodes(id TEXT PRIMARY KEY); INSERT INTO workspace_nodes VALUES ('deck')");
+  db.exec(`CREATE TABLE workspace_nodes(id TEXT PRIMARY KEY, project_id TEXT, type TEXT, deleted_at INTEGER);
+    INSERT INTO workspace_nodes VALUES ('deck', 'project', 'slides', NULL)`);
   const adapter = adaptPluginMigrationDatabase(db);
   const { pluginMigrations } = plugin;
   assert(pluginMigrations);
@@ -57,15 +58,18 @@ function prepareDocument(db: Database.Database, plugin: PluginBackendContributio
   })();
 }
 
-async function firstUse(trigger: string, plugin: PluginBackendContribution, db: Database.Database, root: string) {
-  if (trigger === 'document') {
-    const hook = plugin.documentTypeHooks?.[0];
-    assert(hook?.readVfsContent);
-    const doc = hook.readVfsContent({
-      db: adaptDocumentTypeBackendDatabase(db), nodeId: 'deck', nodeName: '封面', nodePath: '/封面.slides',
-    });
-    assert.equal(doc?.text, source);
-  } else if (trigger === 'tool') {
+/** 项目概览统计字数、全项目搜索读源码时都会问到演示稿，这时用户还没有用它。 */
+function readWithoutEngine(plugin: PluginBackendContribution, db: Database.Database) {
+  const hook = plugin.documentTypeHooks?.[0];
+  assert(hook?.readVfsContent && hook.readProjectCharCount);
+  const reader = adaptDocumentTypeBackendDatabase(db);
+  const doc = hook.readVfsContent({ db: reader, nodeId: 'deck', nodeName: '封面', nodePath: '/封面.slides' });
+  assert.equal(doc?.text, source);
+  assert.equal(hook.readProjectCharCount({ db: reader, projectId: 'project' }), source.length);
+}
+
+async function firstUse(trigger: string, plugin: PluginBackendContribution, root: string) {
+  if (trigger === 'tool') {
     const tool = plugin.toolClasses?.map(Tool => new Tool()).find(item => item.name === 'ppt_plan');
     const decorator = plugin.toolContextDecorators?.find(item => item.toolNames.includes('ppt_plan'));
     assert(tool && decorator);
@@ -115,14 +119,15 @@ async function run() {
     assert(catalog.agents?.[0].prompt);
     assert(catalog.documents?.[0].enabled);
     await access(path.join(catalog.skills[0].root, 'slides-design/SKILL.md'));
-    assert.equal(requireFromPlugin.cache[fullPath], undefined, '启动期执行了完整后端');
+    readWithoutEngine(contribution, db);
+    assert.equal(requireFromPlugin.cache[fullPath], undefined, '还没有用到演示稿就执行了完整后端');
 
     // 两端都收集垃圾，测量第一次业务调用留下的堆增量。对照组后读，避免提前预热完整入口。
     assert(global.gc);
     global.gc();
     const before = process.memoryUsage().heapUsed;
     const start = performance.now();
-    await firstUse(trigger, contribution, db, root);
+    await firstUse(trigger, contribution, root);
     const elapsed = performance.now() - start;
     global.gc();
     const heap = process.memoryUsage().heapUsed - before;

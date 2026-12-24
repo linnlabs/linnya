@@ -98,14 +98,16 @@ Agent 定义使用[完整入口](./src/backend/index.ts)共用的[真实定义](
 宿主登记工具时会读名称、说明、参数和流式策略。两端工具继承同一组[轻量定义](./src/backend/tools/definitions/)，
 [工具清单](./src/backend/definitions/slidesToolManifest.ts)从实例派生工具名和 Agent 白名单。
 文档类型、沙箱策略标识、两个隐藏窗口的频道和超时也只维护一份。工具执行、自定义校验与摘要、
-上下文装饰与绑定迁移、文档读写与历史、差异和预览、IPC、运行效果、沙箱执行、窗口编解码及
+上下文装饰与绑定迁移、文档编辑与历史、差异和预览、IPC、运行效果、沙箱执行、窗口编解码及
 CLI 准备都按[宿主首次调用规则](../../../docs/plugins/guides/03-backend-contribution.md#按首次调用加载)转发到
 `dist/backend/index.cjs`，避免仅登记目录就启动文稿引擎。
 
+项目概览的字数统计和全项目搜索会问到每一种文档，项目里没有演示稿也不例外。对应的两项
+[数据库读取](./src/backend/documentHook/infrastructure/)因此留在清单里，不能引入文稿引擎。
+
 清单的上限为 96 KiB。只从定义文件导入常量，避免经共享总入口载入解析器和校验器。
-[构建配置](./tsup.plugin.config.ts)只在后端内联的元数据中省去逐版累积的发布说明，发行包仍保留完整的
-[plugin.json](./plugin.json)。打包后的[制品检查](./scripts/smoke-backend-artifact.mjs)在独立进程中验证目录与完整入口一致，
-分别用文档读取、计划工具和命令行触发加载，避免模块缓存掩盖启动期误加载。
+打包后的[制品检查](./scripts/smoke-backend-artifact.mjs)在独立进程中验证目录与完整入口一致、上述读取不触发加载，
+再分别用计划工具和命令行触发，避免模块缓存掩盖启动期误加载。
 
 Backend 的 deck.js AST/typecheck 使用插件自带的最小 TypeScript
 runtime：compiler 位于 `dist/backend/node_modules/typescript`，标准库只包含

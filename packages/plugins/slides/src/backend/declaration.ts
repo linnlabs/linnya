@@ -4,6 +4,8 @@ import { SLIDES_IPC_CHANNELS } from '@plugin/slides/shared/ipc';
 import { isSlidesDocumentEnabled, slidesBackendMetadata, SLIDES_RUNTIME_EFFECT_ID } from './definitions/slidesBackend';
 import { slidesDocumentIdentity, SLIDES_DIFF_MODES, slidesPreviewSettings } from './documentHook/definitions/slidesDocumentHook';
 import { brushArtworkWorkerSettings } from './features/presentationBrushArtworkGeneration/definitions/brushArtworkWorkerSettings';
+import { readPresentationVfsContent } from './documentHook/infrastructure/readPresentationVfsContent';
+import { readSlidesProjectCharCount } from './documentHook/infrastructure/readSlidesProjectCharCount';
 import { resolveBrushArtworkWorkerPaths } from './features/presentationBrushArtworkGeneration/functions/resolveBrushArtworkWorkerPaths';
 import { slidesRasterWorkerSettings } from './features/slideRasterWorker/definitions/slidesRasterWorkerSettings';
 import { resolveSlidesRasterWorkerPaths } from './features/slideRasterWorker/functions/resolveSlidesRasterWorkerPaths';
@@ -34,8 +36,9 @@ export const backendPlugin: PluginBackendContribution<DocumentTypeBackendHook> =
     writeDocument: onFirstUse,
     duplicateDocument: onFirstUse,
     readDocument: onFirstUse,
-    readVfsContent: onFirstUse,
-    readProjectCharCount: onFirstUse,
+    // 项目概览的字数和全项目搜索都会调用这两项，它们只查数据库，不能为此启动文稿引擎。
+    readVfsContent: readPresentationVfsContent,
+    readProjectCharCount: readSlidesProjectCharCount,
     history: { list: onFirstUse, restore: onFirstUse },
     versionDiff: {
       supportedModes: SLIDES_DIFF_MODES,
