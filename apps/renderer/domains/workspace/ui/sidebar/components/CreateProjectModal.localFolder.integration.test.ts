@@ -68,7 +68,7 @@ function submit(action: 'create' | 'save') {
     .find(node => node.textContent?.trim() === `workspace.project.modal.${action}`);
   button?.click();
 }
-const folder = (path: string, available = true) => ({ success: true, data: { path, displayPath: path.replace('/Users/lin', '~'), available } });
+const folder = (path: string, available = true) => ({ success: true, data: { path, displayPath: path.replace('/Users/me', '~'), available } });
 
 describe('项目弹窗的本地文件夹', () => {
   it('新建时选好的真实路径随表单提交；取消选择不改变，清空后不再使用', async () => {
@@ -76,9 +76,9 @@ describe('项目弹窗的本地文件夹', () => {
     expect(rowText()).toBe('workspace.project.modal.localFolderPlaceholder');
     submit('create');
 
-    invoke.mockResolvedValueOnce(folder('/Users/lin/合同'));
-    await pick('/Users/lin/入口');
-    expect(invoke).toHaveBeenCalledWith('workspace:check-project-local-folder', { path: '/Users/lin/入口' });
+    invoke.mockResolvedValueOnce(folder('/Users/me/合同'));
+    await pick('/Users/me/入口');
+    expect(invoke).toHaveBeenCalledWith('workspace:check-project-local-folder', { path: '/Users/me/入口' });
     expect(rowText()).toBe('~/合同');
     await pick(null);
     submit('create');
@@ -87,32 +87,32 @@ describe('项目弹窗的本地文件夹', () => {
     await settle();
     expect(rowText()).toBe('workspace.project.modal.localFolderPlaceholder');
     submit('create');
-    expect(confirmed.map(form => form.localFolder)).toEqual([undefined, '/Users/lin/合同', null]);
+    expect(confirmed.map(form => form.localFolder)).toEqual([undefined, '/Users/me/合同', null]);
   });
 
   it('编辑时文件夹找不到也能照常保存其他信息；重新选择从原位置开始', async () => {
-    invoke.mockResolvedValueOnce(folder('/Users/lin/合同', false));
+    invoke.mockResolvedValueOnce(folder('/Users/me/合同', false));
     const confirmed = await mount(true);
     expect(invoke).toHaveBeenCalledWith('workspace:read-project-local-folder', { projectId: 'project' });
     expect(rowText()).toBe('~/合同workspace.project.modal.localFolderMissing');
     submit('save');
 
-    invoke.mockResolvedValueOnce(folder('/Users/lin/合同 2026'));
-    await pick('/Users/lin/合同 2026');
-    expect(openDirectoryDialog).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: '/Users/lin/合同' }));
+    invoke.mockResolvedValueOnce(folder('/Users/me/合同 2026'));
+    await pick('/Users/me/合同 2026');
+    expect(openDirectoryDialog).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: '/Users/me/合同' }));
     submit('save');
-    expect(confirmed.map(form => form.localFolder)).toEqual([undefined, '/Users/lin/合同 2026']);
+    expect(confirmed.map(form => form.localFolder)).toEqual([undefined, '/Users/me/合同 2026']);
   });
 
   it('选了不能用的位置：在这一行说明原因，保留原来的选择；再选一次时原因消失', async () => {
-    invoke.mockResolvedValueOnce(folder('/Users/lin/合同'));
+    invoke.mockResolvedValueOnce(folder('/Users/me/合同'));
     const confirmed = await mount(true);
     invoke.mockResolvedValueOnce({
       success: false,
       error: 'rejected',
       userMessage: { key: 'workspace.project.operation.localFolderNotAllowed' },
     });
-    await pick('/Users/lin');
+    await pick('/Users/me');
     expect(row().textContent).toContain('workspace.project.operation.localFolderNotAllowed');
     expect(rowText()).toBe('~/合同');
     await pick(null);

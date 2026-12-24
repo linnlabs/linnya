@@ -68,17 +68,17 @@ beforeEach(() => {
 describe('项目的本地文件夹', () => {
   it('随创建、AI 辅助创建和保存交给后端；新建时清空等于没选，编辑时没改过就不带', async () => {
     const { store, operations } = setup();
-    await operations.handleProjectDialogConfirm({ ...form, localFolder: '/Users/lin/合同' });
+    await operations.handleProjectDialogConfirm({ ...form, localFolder: '/Users/me/合同' });
     await operations.handleAiCreateProject({ ...form, name: '另一个', localFolder: null });
-    expect(createProject.mock.calls.map(([input]) => input.localFolder)).toEqual(['/Users/lin/合同', undefined]);
+    expect(createProject.mock.calls.map(([input]) => input.localFolder)).toEqual(['/Users/me/合同', undefined]);
 
-    for (const localFolder of [undefined, null, '/Users/lin/合同']) {
+    for (const localFolder of [undefined, null, '/Users/me/合同']) {
       const existing = store.projects.find(project => project.id === 'existing');
       if (!existing) throw new Error('Missing project');
       operations.promptEditSpecificProject(existing);
       await operations.handleProjectDialogConfirm({ ...form, localFolder });
     }
-    expect(updateProjectCatalog.mock.calls).toEqual([undefined, null, '/Users/lin/合同'].map(localFolder =>
+    expect(updateProjectCatalog.mock.calls).toEqual([undefined, null, '/Users/me/合同'].map(localFolder =>
       ['existing', { name: form.name, description: '', localFolder }]));
   });
 });

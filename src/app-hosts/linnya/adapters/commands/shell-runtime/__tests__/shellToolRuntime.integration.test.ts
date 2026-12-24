@@ -557,8 +557,8 @@ describe('ShellToolRuntime production orchestration', () => {
   });
 
   it('项目的本地文件夹以命令启动前读到的为准，等待审批时换掉或清空都算数', async () => {
-    let folder: string | undefined = '/Users/lin/旧合同';
-    let next: string | undefined = '/Users/lin/新合同';
+    let folder: string | undefined = '/Users/me/旧合同';
+    let next: string | undefined = '/Users/me/新合同';
     const f = fixture({
       immediate: true,
       onApprovalRequest: () => { folder = next; },
@@ -570,12 +570,12 @@ describe('ShellToolRuntime production orchestration', () => {
     next = undefined;
     await run('rm -r 旧稿');
 
-    expect(f.launches.map(launch => launch.local_folder)).toEqual(['/Users/lin/旧合同', '/Users/lin/新合同', undefined]);
+    expect(f.launches.map(launch => launch.local_folder)).toEqual(['/Users/me/旧合同', '/Users/me/新合同', undefined]);
   });
 
   it('在本地文件夹里删除或移动文件仍要审批，免审批只限本会话目录', async () => {
-    const f = fixture({ immediate: true, approvalChoice: 'allow_once', readLocalFolder: async () => '/Users/lin/合同' });
-    await f.runtime.executeShell(shellRequest({ command: 'rm -f /Users/lin/合同/旧稿.txt' }));
+    const f = fixture({ immediate: true, approvalChoice: 'allow_once', readLocalFolder: async () => '/Users/me/合同' });
+    await f.runtime.executeShell(shellRequest({ command: 'rm -f /Users/me/合同/旧稿.txt' }));
     expect(f.lifecycle).toContain('approval:requested');
   });
 
