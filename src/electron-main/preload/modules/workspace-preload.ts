@@ -65,6 +65,10 @@ export function buildWorkspacePreloadApi(ipcRenderer: IpcRenderer) {
     'workspace:list-projects': () => ipcRenderer.invoke('workspace:list-projects'),
     'workspace:update-project': (args: UpdateProjectArgs) => ipcRenderer.invoke('workspace:update-project', args),
     'workspace:delete-project': (args: DeleteProjectArgs) => ipcRenderer.invoke('workspace:delete-project', args),
+    'workspace:read-project-local-folder': (args: { projectId: string }) =>
+      ipcRenderer.invoke('workspace:read-project-local-folder', args),
+    'workspace:check-project-local-folder': (args: { path: string }) =>
+      ipcRenderer.invoke('workspace:check-project-local-folder', args),
     'workspace:list-nodes': (args: ListNodesArgs) => ipcRenderer.invoke('workspace:list-nodes', args),
     'workspace:list-vfs-nodes': (args: ListVfsNodesArgs) => ipcRenderer.invoke('workspace:list-vfs-nodes', args),
     'workspace:read-vfs-node': (args: ReadVfsNodeArgs) => ipcRenderer.invoke('workspace:read-vfs-node', args),

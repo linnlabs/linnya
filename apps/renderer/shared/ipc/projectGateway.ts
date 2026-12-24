@@ -2,6 +2,7 @@ import {
   ProjectCreatedResponseSchema,
   ProjectTemplateListResponseSchema,
   ProjectListResponseSchema,
+  ProjectLocalFolderResponseSchema,
   ProjectMutationResponseSchema,
   type ProjectCreationRequest,
   type ProjectUpdateRequest,
@@ -28,6 +29,14 @@ export const projectGateway = {
   },
   async update(input: ProjectUpdateRequest) {
     return ProjectMutationResponseSchema.parse(await invoke('workspace:update-project', input));
+  },
+  /** 没有登记文件夹时 data 为 null；`available` 为 false 表示现在找不到。 */
+  async readLocalFolder(projectId: string) {
+    return ProjectLocalFolderResponseSchema.parse(await invoke('workspace:read-project-local-folder', { projectId }));
+  },
+  /** 核对用户在系统窗口里选的文件夹，返回要登记的真实路径。 */
+  async checkLocalFolder(path: string) {
+    return ProjectLocalFolderResponseSchema.parse(await invoke('workspace:check-project-local-folder', { path }));
   },
   async delete(projectId: string) {
     return ProjectMutationResponseSchema.parse(
