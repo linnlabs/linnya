@@ -87,9 +87,9 @@ it('连线标签胶囊纹理按文案/主题/DPR 缓存：平移与缩放只更�
 
 it('同屏不同文案超过缓存上限：正在显示的贴图一张都不删，移走以后才收回', () => {
   const labels = new CanvasLineLabels();
-  const sync = (from: number, count: number) => labels.sync({
-    items: Array.from({ length: count }, (_, index) => ({ label: `关系${from + index}`, point: { x: index, y: 0 } })),
-    scale: 1, dark: false, ink: 0x112233, resolution: 2,
+  const sync = (from: number, count: number, scale = 1, name = (index: number) => `关系${index}`) => labels.sync({
+    items: Array.from({ length: count }, (_, index) => ({ label: name(from + index), point: { x: index, y: 0 } })),
+    scale, dark: false, ink: 0x112233, resolution: 2,
   });
   const shown = () => labels.container.children.flatMap(child => child instanceof Sprite && child.visible ? [child.texture] : []);
   try {
@@ -97,10 +97,15 @@ it('同屏不同文案超过缓存上限：正在显示的贴图一张都不删�
     expect(shown()).toHaveLength(300);
     // 已销毁的贴图没有来源，拿去画会抛错，整张画布停在那一帧。
     expect(shown().every(texture => !texture.destroyed && texture.source !== null)).toBe(true);
-    const first = shown()[0];
-    sync(300, 10);
-    expect(shown().every(texture => !texture.destroyed)).toBe(true);
-    expect(first.destroyed).toBe(true);
+    const made = shown();
+    // 缩到概览后一条都不画，也收回到上限以内。
+    sync(0, 300, 0);
+    expect(shown()).toEqual([]);
+    expect(made.filter(texture => texture.destroyed)).toHaveLength(44);
+    // 同名的连线再多也只占一张贴图，不能因此把旧文案都留着。
+    sync(0, 600, 1, () => '同名');
+    expect(new Set(shown()).size).toBe(1);
+    expect(made.filter(texture => texture.destroyed)).toHaveLength(45);
   } finally { labels.destroy(); }
 });
 

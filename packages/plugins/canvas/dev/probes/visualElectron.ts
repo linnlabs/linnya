@@ -52,7 +52,7 @@ async function evaluate(webContents: WebContents, expression: string): Promise<u
 }
 
 const GraphicsRestartSchema = SampledVisualSchema.extend({ body: z.string(), overview: z.string(), sourceBytes: z.literal(0) });
-/** 结束真实显卡进程，画布须自己恢复到逐像素相同：纸面、投影、标题、标签、连线文字、远景标题与正文都要重建。 */
+/** 结束真实显卡进程，画布须自己恢复到与之前一样：纸面、投影、标题、标签、连线文字、远景标题与正文都要重建。 */
 async function verifyGraphicsRestart(win: BrowserWindow) {
   const before = GraphicsRestartSchema.parse(await evaluate(win.webContents, 'window.prepareCanvasGraphicsRestartVisualProbe()'));
   // 先存下基准图，恢复超时也能看出原来该有什么。
@@ -67,12 +67,18 @@ async function verifyGraphicsRestart(win: BrowserWindow) {
   const compare = async (view: 'body' | 'overview') => {
     const a = reference[view];
     const b = await recordCanvasVisualFrame({ ...after, data: after[view] }, output, `graphics-restart-${view}-after`, softwareProfile);
-    let ink = 0, largest = 0;
-    for (let index = 0; index < a.pixels.length; index++) largest = Math.max(largest, Math.abs(a.pixels[index] - b.pixels[index]));
-    for (let index = 0; index < a.pixels.length; index += 4) if (a.pixels[index] < 180 && a.pixels[index + 1] < 180 && a.pixels[index + 2] < 180) ink++;
-    // 重新出的图与原来同尺寸、同采样；两次光栅的抗锯齿允许差一两级。
-    if (ink < 100 || a.pixels.length !== b.pixels.length || largest > 2) throw new Error(`graphics_restart_lost_pixels:${view}:${ink}:${largest}`);
-    return { ink, largest };
+    let ink = 0, largest = 0, changed = 0;
+    for (let index = 0; index < a.pixels.length; index += 4) {
+      let difference = 0;
+      for (let channel = 0; channel < 4; channel++) difference = Math.max(difference, Math.abs(a.pixels[index + channel] - b.pixels[index + channel]));
+      largest = Math.max(largest, difference);
+      if (difference > 4) changed++;
+      if (a.pixels[index] < 180 && a.pixels[index + 1] < 180 && a.pixels[index + 2] < 180) ink++;
+    }
+    // 重新出的图与原来同尺寸、同采样，边缘抗锯齿允许个别像素差几级。
+    // 少画任何一样（标签的两个字、印签、一条投影或边框），1 倍屏下也会多出一百多个变化的像素。
+    if (ink < 100 || a.pixels.length !== b.pixels.length || changed > 20) throw new Error(`graphics_restart_lost_pixels:${view}:${ink}:${changed}:${largest}`);
+    return { ink, changed, largest };
   };
   return { body: await compare('body'), overview: await compare('overview') };
 }

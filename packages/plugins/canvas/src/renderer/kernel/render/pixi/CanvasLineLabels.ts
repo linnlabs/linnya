@@ -8,6 +8,8 @@ import { canvasFitLineLabel, CANVAS_LINE_LABEL_FONT } from '../../geometry/canva
 
 interface PillTextureEntry {
   readonly texture: Texture;
+  /** 最近一次用到它的是第几轮 sync。 */
+  round: number;
 }
 
 export interface CanvasLineLabelPlacement {
@@ -37,6 +39,7 @@ export class CanvasLineLabels {
   private readonly sprites: Sprite[] = [];
   private measureContext: CanvasRenderingContext2D | null = null;
   private activeCount = 0;
+  private round = 0;
 
   private reader(): CanvasRenderingContext2D | null {
     if (this.measureContext) return this.measureContext;
@@ -59,6 +62,7 @@ export class CanvasLineLabels {
     const key = `${rawLabel}\u0000${dark ? 1 : 0}\u0000${ink}\u0000${dpr}`;
     const existing = this.cache.get(key);
     if (existing) {
+      existing.round = this.round;
       this.cache.delete(key);
       this.cache.set(key, existing);
       return existing.texture;
@@ -99,16 +103,16 @@ export class CanvasLineLabels {
         scaleMode: 'linear',
       }),
     });
-    this.cache.set(key, { texture });
+    this.cache.set(key, { texture, round: this.round });
     return texture;
   }
 
-  private trimCache(limit: number): void {
-    while (this.cache.size > limit) {
-      const oldest = this.cache.entries().next();
-      if (oldest.done) break;
-      this.cache.delete(oldest.value[0]);
-      oldest.value[1].texture.destroy(true);
+  /** 从最旧的删起，碰到这一轮用到的就停：它们都排在最后，销毁后的贴图没有来源，拿去画会抛错。 */
+  private trimCache(): void {
+    for (const [key, entry] of this.cache) {
+      if (this.cache.size <= MAX_CACHED_PILLS || entry.round === this.round) return;
+      this.cache.delete(key);
+      entry.texture.destroy(true);
     }
   }
 
@@ -124,14 +128,9 @@ export class CanvasLineLabels {
 
   sync(input: CanvasLineLabelSyncInput): void {
     const { items, scale, dark, ink, resolution } = input;
-    if (scale <= 0 || !items.length) {
-      if (this.container.visible) this.container.visible = false;
-      this.hideFrom(0);
-      return;
-    }
-    this.container.visible = true;
+    this.round++;
     let used = 0;
-    for (const item of items) {
+    for (const item of scale > 0 ? items : []) {
       const texture = this.pillTexture(item.label, dark, ink, resolution);
       if (!texture) continue;
       const sprite = this.slot(used++);
@@ -140,10 +139,10 @@ export class CanvasLineLabels {
       sprite.position.set(item.point.x, item.point.y);
       sprite.scale.set(scale);
     }
+    this.container.visible = used > 0;
     this.hideFrom(used);
-    // 整批画完再淘汰。这一批用到的都排在最后，按用量放宽上限，就不会删掉正在显示的贴图：
-    // 销毁后的贴图没有来源，拿去画会抛错。
-    this.trimCache(Math.max(MAX_CACHED_PILLS, used));
+    // 整批画完再淘汰；一条都不画时也要收，缩到概览后不必留着几百张。
+    this.trimCache();
   }
 
   private hideFrom(start: number): void {

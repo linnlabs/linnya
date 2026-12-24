@@ -29,7 +29,7 @@
       @pointerup="release"
       @pointercancel="release"
     >
-      <canvas ref="paper" class="canvas-minimap-paper" />
+      <canvas ref="paper" class="canvas-minimap-paper" @contextrestored="draw" />
       <div class="canvas-minimap-viewport" :style="viewportStyle" />
     </div>
   </div>
@@ -50,6 +50,7 @@ import {
 
 /**
  * 小地图：缩略只在内容或主题变化时重画；相机变化只移动视口框，平移缩放时不重画。
+ * 显卡进程重启会清空已画的内容，恢复后（contextrestored）也要重画一次。
  * 点或拖动小地图把那一点移到视口中央；“跳到分区”交给页面按定位命令飞过去（可用“返回原视角”退回）。
  */
 const SIZE = { width: 240, height: 150 } as const,

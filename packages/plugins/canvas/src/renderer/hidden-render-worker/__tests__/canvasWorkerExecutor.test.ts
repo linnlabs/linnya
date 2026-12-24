@@ -102,11 +102,11 @@ it('分批出图：全部装入后才截图，返回对应的快照序号', asyn
   expect(f.destroy).toHaveBeenCalledOnce();
 });
 
-it('两批之间显卡进程重启过：先装好的正文已经没了，整次明确失败，不交出缺内容的图', async () => {
+// 重启以后先装好的正文已经没了，而这一批自己是成功的，截图时内核也已恢复正常。
+it.each([1, 2])('画第 %i 批时显卡进程重启过：整次明确失败，后面的不再画，不交出缺内容的图', async lostAt => {
   const f = fixture();
   state.renderBatch.mockImplementation(async (batch: readonly unknown[]) => {
-    // 第二批还在画时丢失并恢复；这一批自己是成功的，截图时内核也已恢复正常。
-    if (state.renderBatch.mock.calls.length === 2) {
+    if (state.renderBatch.mock.calls.length === lostAt) {
       f.canvas.dispatchEvent(new Event('webglcontextlost'));
       f.canvas.dispatchEvent(new Event('webglcontextrestored'));
     }
@@ -115,6 +115,7 @@ it('两批之间显卡进程重启过：先装好的正文已经没了，整次�
   await expect(createCanvasWorkerExecutor()(request, new AbortController().signal)).rejects.toThrow(
     'canvas_graphics_context_lost'
   );
+  expect(state.renderBatch).toHaveBeenCalledTimes(lostAt);
   expect(f.captureImage).not.toHaveBeenCalled();
   expect(f.destroy).toHaveBeenCalledOnce();
 });

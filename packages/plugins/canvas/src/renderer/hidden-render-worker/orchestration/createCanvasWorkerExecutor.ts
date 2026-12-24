@@ -52,6 +52,7 @@ async function executeCanvasWorkerRequest(
     const graphics = new AbortController();
     const graphicsLost = () => graphics.abort(new Error('canvas_graphics_context_lost'));
     kernel.canvas.addEventListener('webglcontextlost', graphicsLost);
+    const usable = AbortSignal.any([signal, graphics.signal]);
     try {
       configureCanvasWorkerScene(kernel, request);
       const camera = kernel.readCamera();
@@ -64,7 +65,7 @@ async function executeCanvasWorkerRequest(
       const scale = Math.max(0.25, camera.zoom * request.dpr);
       // 前后台使用同一正文测高、裁切提示和批量paint，不另写一套逐片正文路径。
       for (let start = 0; start < cards.length; start += 32) {
-        signal.throwIfAborted();
+        usable.throwIfAborted();
         const batch = cards.slice(start, start + 32);
         const results = await renderBatch(
           batch.map(card => ({
@@ -73,7 +74,7 @@ async function executeCanvasWorkerRequest(
             scale,
             regions: splitCardRasterRegions(kernel.readVisibleCardRegions(card.id), scale),
           })),
-          signal
+          usable
         );
         const failed = results.find(result => result.kind === 'failed');
         if (failed) {
@@ -91,8 +92,7 @@ async function executeCanvasWorkerRequest(
             );
         });
       }
-      signal.throwIfAborted();
-      graphics.signal.throwIfAborted();
+      usable.throwIfAborted();
       const dataUrl = await kernel.captureImage(request.format, request.quality);
       return {
         status: 'rendered',

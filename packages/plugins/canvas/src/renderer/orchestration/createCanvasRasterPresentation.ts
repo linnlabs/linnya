@@ -417,6 +417,7 @@ class CanvasRasterPresentation {
         base: demand.base,
         portable: demand.portable,
         scale: demand.scale,
+        pixels: demand.card.width * demand.card.height * demand.scale ** 2,
         references: this.options.readReferences?.(demand.card) ?? [],
       });
     else this.options.kernel.closeRasterSource(id);

@@ -2,6 +2,7 @@ import { createTimer } from '@linnya/renderer-ui';
 import type { CanvasCardId } from '@plugin/canvas/shared';
 import {
   CANVAS_RASTER_MEMORY_BYTES,
+  CANVAS_RASTER_MEMORY_CARD_PIXELS,
   CANVAS_RASTER_MEMORY_WRITE_BATCH,
   CANVAS_RASTER_MEMORY_WRITE_DELAY_MS,
   type CanvasRasterMemoryCodec,
@@ -45,8 +46,14 @@ export function createCanvasRasterCapture(options: {
     for (const [id, stamp] of [...dirty].slice(0, limit)) {
       dirty.delete(id);
       const raster = ports.readSettled(id);
-      // 卡只露出一部分、高低两档并存，或已被更新的图替换：这次不记，原图也留着，等整张卡是同一档时再拼起来读回。
-      if (!raster || raster.key !== stamp.key) continue;
+      if (!raster) {
+        // 只露出一部分，或高低两档并存：这次不记，原图留着，等整张卡是同一档时再拼起来读回。
+        // 这一档整卡超过可记的大小时，凑齐了也不会记，原图就不用留。
+        if (stamp.pixels > CANVAS_RASTER_MEMORY_CARD_PIXELS) ports.closeSource(id);
+        continue;
+      }
+      // 已被更新的图替换，那一张会另外来记。
+      if (raster.key !== stamp.key) continue;
       const existing = records.get(id);
       if (existing?.portable === stamp.portable && existing.scale === stamp.scale) {
         ports.closeSource(id);
@@ -102,8 +109,8 @@ export function createCanvasRasterCapture(options: {
     }, delay);
   };
   return {
-    /** 画布打开后先排一轮。切回时看得见的卡可能全部直接复用，一张都不用写，没有这一轮就走不到 idle。 */
-    begin() {
+    /** 停顿后走一轮；没有要写的也会走到 idle。 */
+    schedule() {
       schedule(CANVAS_RASTER_MEMORY_WRITE_DELAY_MS);
     },
     note(id: CanvasCardId, stamp: CanvasRasterMemoryStamp) {

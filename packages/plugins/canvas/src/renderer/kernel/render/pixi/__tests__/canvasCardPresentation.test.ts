@@ -204,6 +204,30 @@ it('原图先上传再关掉：占用与覆盖照旧，不能再读回，也不�
   expect(bitmaps.readStats()).toMatchObject({ bitmapBytes: 0, bitmapSourceBytes: 0 });
 });
 
+it('只盖住一部分、高低两档并存、还在淡入时都读不回整卡，补齐同一档并淡完才行', () => {
+  const { bitmaps, view, context } = setup(note);
+  const frame = { x: 0, y: 0, width: 200, height: 140 };
+  const half = (scale: number, y: number) =>
+    bitmaps.install(
+      note.id,
+      'body',
+      [{ bitmap: new TestImageBitmap(200 * scale, 70 * scale), scale, x: 0, y, width: 200, height: 70 }],
+      view.body
+    );
+  half(2, 0);
+  expect(bitmaps.readSettled(note.id, frame)).toBeNull();
+  // 缩小后下半张补了低倍片：整张卡已经有图可看，但不是同一档。
+  half(1, 70);
+  expect(bitmaps.missing(note.id, 'body', [frame], { scale: 1, exact: false })).toEqual([]);
+  expect(bitmaps.readSettled(note.id, frame)).toBeNull();
+  context.renders++;
+  half(2, 70);
+  expect(bitmaps.isFading(note.id)).toBe(true);
+  expect(bitmaps.readSettled(note.id, frame)).toBeNull();
+  bitmaps.finishTransitions([note.id]);
+  expect(bitmaps.readSettled(note.id, frame)?.tiles).toHaveLength(2);
+});
+
 it('图形上下文丢失期间送来的图不接收，直接关掉', () => {
   const { presentation, bitmaps, context } = setup(note);
   context.lost = true;

@@ -65,6 +65,8 @@ export interface CanvasRasterMemoryStamp {
   readonly base: string;
   readonly portable: string;
   readonly scale: number;
+  /** 整张卡在这一档的像素数。 */
+  readonly pixels: number;
   readonly references: readonly string[];
 }
 export interface CanvasRememberedRaster {
