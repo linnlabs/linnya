@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { waitForMacOsWatchdogCleanup } from '../functions/macOsProcessGroupWatchdog';
 import {
   listMacOsProcessGroupMembers,
   parseMacOsProcessGroupListing,
@@ -36,5 +37,28 @@ describe.skipIf(globalThis.process.platform !== 'darwin')('listMacOsProcessGroup
     }
     await expect(waitForMacOsProcessGroupEmpty(processGroupId, 2_000)).resolves.toBe(true);
     await expect(listMacOsProcessGroupMembers(processGroupId)).resolves.toEqual([]);
+  });
+});
+
+// 父进程先报告子进程组号，再卡住自己 0.4 秒，期间已退出的子进程留作僵尸。
+const UNREAPED_CHILD = `
+  const child = require('node:child_process').spawn('/usr/bin/true', { detached: true, stdio: 'ignore' });
+  require('node:fs').writeSync(1, String(child.pid));
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400);
+`;
+
+describe.skipIf(globalThis.process.platform !== 'darwin')('waitForMacOsWatchdogCleanup', () => {
+  it('宽限期已过、组里只剩未回收的僵尸时继续等到组空，不把系统拒收信号当成收树失败', async () => {
+    const parent = spawn(process.execPath, ['-e', UNREAPED_CHILD], { stdio: ['ignore', 'pipe', 'ignore'] });
+    const processGroupId = await new Promise<number>((resolve, reject) => {
+      parent.stdout.once('data', (chunk: Buffer) => resolve(Number(chunk.toString())));
+      parent.once('error', reject);
+    });
+    await vi.waitFor(() => {
+      expect(() => process.kill(-processGroupId, 'SIGKILL')).toThrow(/EPERM/u);
+    }, { interval: 5 });
+
+    await expect(waitForMacOsWatchdogCleanup(processGroupId, Date.now())).resolves.toBeUndefined();
+    expect(() => process.kill(-processGroupId, 0)).toThrow(/ESRCH/u);
   });
 });

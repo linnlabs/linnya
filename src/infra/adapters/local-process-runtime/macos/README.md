@@ -20,7 +20,7 @@ macOS adapter 为一次命令创建独立进程组，并用系统策略和 owner
 - user cancel：发送 TERM，等待有限窗口，仍存活才 KILL。
 - hard timeout：记录 timed_out，再执行同样的整组清理。
 - App owner end：停止所有属于 conversation/App owner 的 execution。
-- `ESRCH` 表示目标已经不存在；`EPERM`、未知错误和观察超时不能默认为成功。
+- `ESRCH` 表示目标已经不存在。`EPERM` 可能只是组里剩下等待回收的僵尸，此时继续等到组空，超时才算失败；未知错误和观察超时不能默认为成功。
 
 普通 pipe 和 PTY 共用 [watchdog 脚本与回收流程](./functions/macOsProcessGroupWatchdog.ts)。控制通道同时承担指令传输与崩溃时的生命线。两种 wrapper 都将 fd 3 留给控制通道、fd 4 留给 ready 帧，用户命令不会继承这些描述符。
 
