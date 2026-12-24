@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { Container, Texture } from 'pixi.js';
+import { Container, Sprite, Texture, type TextureSource } from 'pixi.js';
 import { CanvasCardSchema, type CanvasCard, type CanvasCardId } from '../../../../../shared';
 import { DEFAULT_CANVAS_KERNEL_TEXT } from '../../../definitions/canvasKernelText';
 import { CanvasSpatialProjection } from '../../../geometry/CanvasSpatialProjection';
@@ -33,10 +33,12 @@ const note = CanvasCardSchema.parse({
 // 测试环境没有浏览器位图；Pixi 按 instanceof ImageBitmap 识别正文图来源，给它一个同形的类。
 class TestImageBitmap implements ImageBitmap {
   constructor(
-    readonly width: number,
-    readonly height: number
+    public width: number,
+    public height: number
   ) {}
-  close(): void {}
+  close(): void {
+    this.width = this.height = 0;
+  }
 }
 
 // 远景标题层构造时要一块2D画布；这里不画远景，只给它一个空上下文。
@@ -55,7 +57,8 @@ afterEach(() => {
 });
 
 // 真实的卡片投影、位图缓存、身份牌图集与遮挡投影；只把相机和视口固定在100%、整卡可见。
-function setup(card: CanvasCard) {
+function setup(card: CanvasCard, upload: (source: TextureSource) => void = () => {}) {
+  const context = { lost: false };
   const views = new Map<CanvasCardId, CanvasCardView>(),
     cards = new Map([[card.id, card]]),
     spatial = new CanvasSpatialProjection(),
@@ -70,6 +73,7 @@ function setup(card: CanvasCard) {
   const { bitmaps, identities } = createCanvasCardTextureCaches({
     textureBudgetBytes: 64 * 1024 * 1024,
     bitmapBudgetBytes: 64 * 1024 * 1024,
+    upload,
     readRenderCount: () => 0,
     requestDraw() {},
     changed() {},
@@ -102,7 +106,7 @@ function setup(card: CanvasCard) {
       isLifted: () => false,
       readRenders: () => 0,
       readResolution: () => 1,
-      readContextLost: () => false,
+      readContextLost: () => context.lost,
       readDestroyed: () => false,
     },
     reduced: false,
@@ -126,7 +130,7 @@ function setup(card: CanvasCard) {
   const view = presentation.createView(card);
   views.set(card.id, view);
   presentation.projectCards(true);
-  return { presentation, bitmaps, view };
+  return { presentation, bitmaps, view, context };
 }
 
 it('卡片只出过上半截正文时，露出的下半截先露纸面等补片，不在图上叠标题身份牌', () => {
@@ -157,4 +161,54 @@ it('卡片只出过上半截正文时，露出的下半截先露纸面等补片�
   presentation.setRasterScope(note.id, 'next-scope');
   presentation.projectCards(true);
   expect(view.label.visible).toBe(true);
+});
+
+it('原图先上传再关掉：占用与覆盖照旧，不能再读回，也不会被 Pixi 当成久未使用而卸载', () => {
+  const uploaded: number[] = [];
+  const { bitmaps, view } = setup(note, source => uploaded.push(source.resource.width));
+  const frame = { x: 0, y: 0, width: 200, height: 140 },
+    resolution = { scale: 2, exact: false };
+  const upper = new TestImageBitmap(400, 140),
+    lower = new TestImageBitmap(400, 140);
+  bitmaps.install(
+    note.id,
+    'body',
+    [{ bitmap: upper, scale: 2, x: 0, y: 0, width: 200, height: 70 }],
+    view.body
+  );
+  bitmaps.install(
+    note.id,
+    'body',
+    [{ bitmap: lower, scale: 2, x: 0, y: 70, width: 200, height: 70 }],
+    view.body
+  );
+  expect(bitmaps.readSettled(note.id, frame)?.tiles).toHaveLength(2);
+  const held = bitmaps.readStats();
+  expect(held.bitmapSourceBytes).toBe(held.bitmapBytes);
+
+  bitmaps.closeSources(note.id);
+  // 上传时原图还开着；先关再传，纹理里就只有空白。
+  expect(uploaded).toEqual([400, 400]);
+  expect([upper.width, lower.width]).toEqual([0, 0]);
+  expect(bitmaps.readStats()).toMatchObject({
+    bitmapBytes: held.bitmapBytes,
+    bitmapSourceBytes: 0,
+  });
+  expect(bitmaps.missing(note.id, 'body', [frame], resolution)).toEqual([]);
+  expect(bitmaps.readSettled(note.id, frame)).toBeNull();
+  for (const child of view.body.children)
+    if (child instanceof Sprite) expect(child.texture.source.autoGarbageCollect).toBe(false);
+
+  // 换成别的档位、清空时，占用归零，已经关掉的原图不再处理。
+  bitmaps.clear();
+  expect(bitmaps.readStats()).toMatchObject({ bitmapBytes: 0, bitmapSourceBytes: 0 });
+});
+
+it('图形上下文丢失期间送来的图不接收，直接关掉', () => {
+  const { presentation, bitmaps, context } = setup(note);
+  context.lost = true;
+  const bitmap = new TestImageBitmap(200, 140);
+  expect(presentation.setBitmap(note.id, note.revision, 'body', bitmap)).toBe(false);
+  expect(bitmap.width).toBe(0);
+  expect(bitmaps.has(note.id)).toBe(false);
 });

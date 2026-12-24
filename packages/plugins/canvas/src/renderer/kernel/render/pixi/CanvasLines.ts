@@ -474,6 +474,10 @@ export class CanvasLines {
     }
     return null;
   }
+  /** 标签贴图作废；下次 setCamera 按当前画面重画。 */
+  clearLabelTextures(): void {
+    this.lineLabels.clearTextures();
+  }
   readStats() {
     return { lineMeshBuilds: this.builds, visibleEdges: this.visibleCount };
   }

@@ -51,6 +51,27 @@ async function evaluate(webContents: WebContents, expression: string): Promise<u
   } finally { clearTimeout(timer); removeCrashListener(); }
 }
 
+const GraphicsRestartSchema = SampledVisualSchema.extend({ body: z.string(), overview: z.string(), sourceBytes: z.literal(0) });
+/** 结束真实显卡进程，画布须自己恢复到逐像素相同：纸面、投影、标题、标签、连线文字、远景标题与正文都要重建。 */
+async function verifyGraphicsRestart(win: BrowserWindow) {
+  const before = GraphicsRestartSchema.parse(await evaluate(win.webContents, 'window.prepareCanvasGraphicsRestartVisualProbe()'));
+  const graphics = app.getAppMetrics().find(metric => metric.type === 'GPU');
+  if (!graphics) throw new Error('graphics_process_missing');
+  process.kill(graphics.pid, 'SIGKILL');
+  const after = GraphicsRestartSchema.extend({ rejected: z.literal(true) }).parse(await evaluate(win.webContents, 'window.finishCanvasGraphicsRestartVisualProbe()'));
+  const compare = async (view: 'body' | 'overview') => {
+    const a = await recordCanvasVisualFrame({ ...before, data: before[view] }, output, `graphics-restart-${view}-before`, softwareProfile);
+    const b = await recordCanvasVisualFrame({ ...after, data: after[view] }, output, `graphics-restart-${view}-after`, softwareProfile);
+    let ink = 0, largest = 0;
+    for (let index = 0; index < a.pixels.length; index++) largest = Math.max(largest, Math.abs(a.pixels[index] - b.pixels[index]));
+    for (let index = 0; index < a.pixels.length; index += 4) if (a.pixels[index] < 180 && a.pixels[index + 1] < 180 && a.pixels[index + 2] < 180) ink++;
+    // 重新出的图与原来同尺寸、同采样；两次光栅的抗锯齿允许差一两级。
+    if (ink < 100 || a.pixels.length !== b.pixels.length || largest > 2) throw new Error(`graphics_restart_lost_pixels:${view}:${ink}:${largest}`);
+    return { ink, largest };
+  };
+  return { body: await compare('body'), overview: await compare('overview') };
+}
+
 async function captureComparison(win: BrowserWindow, state: z.infer<typeof prepared>, stem: string) {
   await writeFile(path.join(output, `${stem}-kernel-capture.json`), JSON.stringify({ dpr: state.dpr, pixi: state.pixi, kernelCapture: state.kernelCapture }, null, 2));
   // PNG裁切尺寸不能证明Kernel真的以同DPR绘制；1x画布在截图里放大成2x仍是不合格输入。
@@ -353,17 +374,6 @@ async function run() {
     }
     const fade = await verifyFade(win);
     const scene = await verifySceneVisual(win, output, evaluate, softwareProfile);
-    const context = SampledVisualSchema.extend({ before: z.string(), after: z.string(), rejected: z.boolean(), beforeStats: z.object({ cards: z.number(), bitmaps: z.number() }), afterStats: z.object({ cards: z.number(), bitmaps: z.number() }) })
-      .parse(await evaluate(win.webContents, 'window.prepareCanvasContextLossVisualProbe()'));
-    const contextSource = await recordCanvasVisualFrame({ ...context, data: context.before }, output, 'context-before', softwareProfile);
-    const contextTarget = await recordCanvasVisualFrame({ ...context, data: context.after }, output, 'context-restored', softwareProfile);
-    const contextBefore = contextSource.pixels, contextAfterImage = contextTarget.image, contextAfter = contextTarget.pixels;
-    let contextInk = 0, contextPreserved = 0;
-    for (let index = 0; index < contextBefore.length; index += 4) if (contextBefore[index] < 180 && contextBefore[index + 1] < 180 && contextBefore[index + 2] < 180) {
-      contextInk++; if (contextAfter[index] < 180 && contextAfter[index + 1] < 180 && contextAfter[index + 2] < 180) contextPreserved++;
-    }
-    if (contextInk < 100 || contextPreserved / contextInk < 0.95 || context.afterStats.cards !== context.beforeStats.cards || context.afterStats.bitmaps !== context.beforeStats.bitmaps) throw new Error('context_restore_content_missing');
-    await writeFile(path.join(output, 'context-restored.png'), contextAfterImage.toPNG());
     const editing = SampledVisualSchema.extend({ expected: z.string(), actual: z.string(), visible: z.number(), status: z.string(), again: z.string(), smoothing: z.string() })
       .parse(await evaluate(win.webContents, 'window.prepareCanvasEditingVisualProbe()'));
     const editingExpected = nativeImage.createFromDataURL(editing.expected), expectedPixels = editingExpected.toBitmap();
@@ -392,8 +402,10 @@ async function run() {
       if (fallbackInk < 100) throw new Error('unsupported_api_identity_is_empty');
       await writeFile(path.join(output, 'api-unavailable-identity.png'), fallbackImage.toPNG());
     } finally { unsupported.destroy(); }
+    // 放在最后：重启显卡进程会影响同一Electron里的所有窗口。
+    const graphicsRestart = await verifyGraphicsRestart(win);
     await writeFile(path.join(output, 'results.json'), JSON.stringify({ versions: process.versions, renderingProfile: softwareProfile ? 'offscreen-swiftshader' : 'offscreen', reports, lines: { dashInk, dashGap, dashPeriodRatio, looseEndpoints, colors: colorReports }, dragOcclusion, snapGuides, map: { mapInk, mapPreserved, ratio: mapPreserved / mapInk, selectedLabels }, thumbnails: thumbReports,
-      mixedLod: lodReports, fade, scene, editing: { visible: editing.visible, editingInk, ratio: editingIntersection / editingUnion, smoothing: editing.smoothing }, contextLoss: { rejected: context.rejected, contextInk, contextPreserved, ratio: contextPreserved / contextInk, before: context.beforeStats, after: context.afterStats }, apiFallback: { fallbackInk } }, null, 2));
+      mixedLod: lodReports, fade, scene, editing: { visible: editing.visible, editingInk, ratio: editingIntersection / editingUnion, smoothing: editing.smoothing }, graphicsRestart, apiFallback: { fallbackInk } }, null, 2));
     console.log(JSON.stringify(reports, null, 2));
   } finally { win.destroy(); }
 }

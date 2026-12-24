@@ -60,6 +60,7 @@ it('缺失身份牌先在独立任务准备，纯绘制帧只消费结果；销�
     readCaptureFrame: () => ({ width: 100, height: 80, background: 0xf2f3ee }),
     software: false,
     text: frameText,
+    lost() {},
     restored() {},
   });
   drawing.schedule();
@@ -101,7 +102,7 @@ it('出图在准备后读取当前尺寸，出图期间丢失并恢复的上下�
         finish = resolve;
       })
   );
-  const restored = vi.fn();
+  const notices: string[] = [];
   const drawing = new CanvasFrameDrawing(app, {
     readIdentities: () => ({
       needsPreparation: () => false,
@@ -113,7 +114,8 @@ it('出图在准备后读取当前尺寸，出图期间丢失并恢复的上下�
     readCaptureFrame: () => ({ width: size, height: 60, background: 0x222723 }),
     software: false,
     text: frameText,
-    restored,
+    lost: () => notices.push('lost'),
+    restored: () => notices.push('restored'),
   });
   const result = drawing.captureImage('jpeg', 0.8);
   expect(capture).toHaveBeenCalledWith(
@@ -124,8 +126,10 @@ it('出图在准备后读取当前尺寸，出图期间丢失并恢复的上下�
     })
   );
   app.canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+  // 丢失当场就要作废位图：恢复前若有人读回卡面，读到的是空白，还会被记到磁盘上。
+  expect(notices).toEqual(['lost']);
   app.canvas.dispatchEvent(new Event('webglcontextrestored'));
-  expect(restored).toHaveBeenCalledOnce();
+  expect(notices).toEqual(['lost', 'restored']);
   finish('data:image/jpeg;base64,old');
   await expect(result).rejects.toThrow('canvas_graphics_context_lost');
   drawing.stop();
@@ -152,6 +156,7 @@ it('改画布尺寸当场出帧：取消已排的动画帧，身份牌待准备�
     readCaptureFrame: () => ({ width: 100, height: 80, background: 0xf2f3ee }),
     software: false,
     text: frameText,
+    lost() {},
     restored() {},
   });
   drawing.schedule();
@@ -188,6 +193,7 @@ it('改画布尺寸时身份牌准备失败：仍出一帧清掉空白，原错�
     readCaptureFrame: () => ({ width: 100, height: 80, background: 0xf2f3ee }),
     software: false,
     text: frameText,
+    lost() {},
     restored() {},
   });
   expect(() => drawing.drawNow()).not.toThrow();
@@ -203,6 +209,7 @@ it('改显示尺寸交给缓冲管理：连续变化时留余量，精确调用�
     readCaptureFrame: () => ({ width: 100, height: 80, background: 0xf2f3ee }),
     software: false,
     text: frameText,
+    lost() {},
     restored() {},
   });
   drawing.resize(120, 80, undefined, true);

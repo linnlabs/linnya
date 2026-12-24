@@ -74,3 +74,12 @@ it('同页500标题整代替换及DPR升级后全部释放，旧页不早销或�
   expect(finalDestroyed).toHaveBeenCalledTimes(lastSources.size); expect(atlas.readBytes()).toBe(0);
   expect(atlas.readStats()).toMatchObject({ identityPages: 0, identityEntries: 0, identityActiveLabels: 0 });
 });
+
+it('页的像素没了之后整体重排：显示中的标题换到新画的页，隐藏的再显示时也重新画', () => {
+  const visible = active('可见'), hidden = active('隐藏'); atlas.flush(1); atlas.setActive(hidden, false);
+  const source = visible.texture.source, page = source.resource;
+  atlas.rebuild(); expect(atlas.readBytes()).toBe(0); expect(atlas.needsPreparation(1)).toBe(true);
+  atlas.flush(1); expect(visible.texture.source.resource).not.toBe(page); expect(hidden.texture).toBe(Texture.EMPTY);
+  atlas.setActive(hidden, true); atlas.flush(1);
+  expect(hidden.texture.source).toBe(visible.texture.source); expect(atlas.readStats().identityActiveLabels).toBe(2);
+});

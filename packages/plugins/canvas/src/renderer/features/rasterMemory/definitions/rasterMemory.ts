@@ -78,6 +78,8 @@ export interface CanvasRasterMemoryPorts {
   readSettled(
     id: CanvasCardId
   ): { readonly key: string; readonly tiles: readonly CanvasRasterTile[] } | null;
+  /** 见 CanvasKernel.closeRasterSource。 */
+  closeSource(id: CanvasCardId): void;
   hasCard(id: CanvasCardId): boolean;
   /** 读盘或解码完成，可以再问一次 recall。 */
   changed(): void;

@@ -45,11 +45,15 @@ export function createCanvasRasterCapture(options: {
     for (const [id, stamp] of [...dirty].slice(0, limit)) {
       dirty.delete(id);
       const existing = records.get(id);
-      if (existing?.portable === stamp.portable && existing.scale === stamp.scale) continue;
+      if (existing?.portable === stamp.portable && existing.scale === stamp.scale) {
+        ports.closeSource(id);
+        continue;
+      }
       const raster = ports.readSettled(id);
       // 卡只露出一部分或已被更新的图替换：这次不记，下次整卡出图时再记。
       if (!raster || raster.key !== stamp.key) continue;
       const captured = codec.capture(raster.tiles);
+      ports.closeSource(id);
       if (!captured) {
         options.forget(id);
         continue;

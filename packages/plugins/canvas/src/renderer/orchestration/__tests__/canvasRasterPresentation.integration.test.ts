@@ -76,13 +76,19 @@ function createKernel(cards: readonly CanvasCard[]) {
     scopes = new Map<CanvasCardId, string>();
   const installs: { id: CanvasCardId; key: string }[] = [],
     swapped: CanvasCardId[] = [],
+    closed: CanvasCardId[] = [],
     awaited: CanvasCardId[][] = [];
+  let lost = false;
   const kernel: CanvasRasterKernel = {
     canvas: document.createElement('canvas'),
     readCamera: () => ({ x: 0, y: 0, zoom: 1 }),
     readResolution: () => 1,
     isMoving: () => false,
-    readRenderStatus: () => ({ limited: false, phase: 'ready', message: null }),
+    readRenderStatus: () => ({
+      limited: lost,
+      phase: lost ? 'restoring' : 'ready',
+      message: null,
+    }),
     rasterCards: () => cards,
     readCard: id => cards.find(card => card.id === id) ?? null,
     readVisibleCardRegions: id =>
@@ -92,7 +98,9 @@ function createKernel(cards: readonly CanvasCard[]) {
     readMissingBitmapRegions: (id, key, regions) => (bitmaps.get(id) === key ? [] : regions),
     readRasterReceipt: () => null,
     readSettledRaster: () => null,
+    closeRasterSource: id => closed.push(id),
     setRasterTiles(id, _revision, key) {
+      if (lost) return false;
       bitmaps.set(id, key);
       installs.push({ id, key });
       return true;
@@ -106,7 +114,18 @@ function createKernel(cards: readonly CanvasCard[]) {
     finishRasterFade: id => swapped.push(id),
     screenToWorld: point => point,
   };
-  return { kernel, installs, swapped, awaited };
+  // 与真实内核一致：丢失当场清掉位图并拒收新图，恢复后才在画布上发事件。
+  const graphics = {
+    lose() {
+      lost = true;
+      bitmaps.clear();
+    },
+    restore() {
+      lost = false;
+      kernel.canvas.dispatchEvent(new Event('webglcontextrestored'));
+    },
+  };
+  return { kernel, installs, swapped, closed, awaited, graphics };
 }
 
 type Stamp = Parameters<CanvasRasterMemory['settled']>[1];
@@ -211,6 +230,55 @@ it('预览还没回来的文档卡不拖住别的卡，回来后单独出图', a
   view.state.loading.clear();
   view.raster.refresh();
   await vi.waitFor(() => expect(installed(view)).toEqual([note.id, report.id]));
+  // 没有卡面记忆的画布（历史预览）不会再读回，装入后原图马上放掉。
+  expect(view.closed).toEqual([note.id, report.id]);
+});
+
+it('图形上下文丢失期间不出图；恢复后可见的卡全部重新出图，丢失前失败过的也再试', async () => {
+  let broken = true;
+  const view = track(
+    open({
+      createContent: async card => {
+        if (card.id === report.id && broken) throw new Error('graphics_lost');
+        return document.createElement('div');
+      },
+    })
+  );
+  view.raster.refresh();
+  await vi.waitFor(() => expect(view.failures).toHaveLength(1));
+  expect(installed(view)).toEqual([note.id]);
+
+  view.graphics.lose();
+  view.raster.refresh();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  // 出了也没处放；一直不恢复时更不能反复出图空转。
+  expect(view.prepared).toEqual([note.id, report.id]);
+
+  broken = false;
+  view.graphics.restore();
+  await vi.waitFor(() => expect(installed(view)).toEqual([note.id, note.id, report.id]));
+  expect(view.failures).toHaveLength(1);
+});
+
+it('丢失前就开始、恢复后才画完的图可能是空白，不装入，等重新出的那张', async () => {
+  const held: (() => void)[] = [];
+  const view = track(
+    open({
+      createContent: async () => {
+        if (!held.length) await new Promise<void>(resolve => held.push(resolve));
+        return document.createElement('div');
+      },
+    })
+  );
+  view.raster.refresh();
+  await vi.waitFor(() => expect(held).toHaveLength(1));
+  view.graphics.lose();
+  view.graphics.restore();
+  held[0]();
+  await vi.waitFor(() => expect(installed(view)).toEqual([note.id, report.id]));
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(installed(view)).toEqual([note.id, report.id]);
+  expect(view.prepared).toEqual([note.id, note.id, report.id]);
 });
 
 it('重新打开：确认引用可见前只露纸面，确认后先画记住的卡面，内容没变时直接替换', async () => {
@@ -329,6 +397,7 @@ it('统一几何采样阶梯：40→41 卡不触发全屏换档重栅，缩小�
     },
     readRasterReceipt: () => null,
     readSettledRaster: () => null,
+    closeRasterSource() {},
     setRasterTiles(id, _revision, key, tiles) {
       const scale = tiles[0]?.scale ?? 1;
       installed.set(id, { key, scale });
@@ -413,41 +482,50 @@ it('切回画布时无外部引用的自包含文字卡在内容与档位一致�
   const noteInstalls = visit2.installs.filter(item => item.id === note.id);
   expect(noteInstalls).toHaveLength(1);
   expect(noteInstalls[0]?.key).not.toBe('remembered');
+  // 这张图就是磁盘上的记录，不会再读回，原图可以直接放掉；其余的等记忆记完再放。
+  expect(visit2.closed).toEqual([note.id]);
   expect(visit2.raster.readStats().completed).toBe(1); // 仅 report 需要重新光栅
 });
 
 it.each([
   { change: '卡面样式没变', next: 'style-a', reused: true },
   { change: '卡面样式更新了', next: 'style-b', reused: false },
-])('切回画布时$change：自包含文字卡按样式身份决定直接复用还是重新出图', async ({ next, reused }) => {
-  const first = createMemory(null);
-  track(open({ memory: first.memory })).raster.refresh();
-  await vi.waitFor(() => expect(first.settled.has(note.id)).toBe(true));
-  const stamp = first.settled.get(note.id);
-  if (!stamp) throw new Error('missing stamp');
+])(
+  '切回画布时$change：自包含文字卡按样式身份决定直接复用还是重新出图',
+  async ({ next, reused }) => {
+    const first = createMemory(null);
+    track(open({ memory: first.memory })).raster.refresh();
+    await vi.waitFor(() => expect(first.settled.has(note.id)).toBe(true));
+    const stamp = first.settled.get(note.id);
+    if (!stamp) throw new Error('missing stamp');
 
-  cardFaceStyle.version = next;
-  let available = true;
-  const again: CanvasRasterMemory = {
-    ready: Promise.resolve(),
-    connect() {},
-    remembers: id => id === note.id && available,
-    // 与真实卡面记忆一致：出图环境身份（base）对不上的记录不给出。
-    recall(id, base, authorized) {
-      if (id !== note.id || !available || base !== stamp.base) return null;
-      if (!authorized) return 'pending';
-      available = false;
-      return { bitmap: { width: 280, height: 180, close() {} }, portable: stamp.portable, scale: stamp.scale };
-    },
-    forget() {},
-    dismiss() {},
-    settled() {},
-    disconnect() {},
-  };
-  const view = track(open({ memory: again }));
-  view.raster.refresh();
-  await vi.waitFor(() => expect(view.installs.some(item => item.id === note.id)).toBe(true));
-  await new Promise(resolve => setTimeout(resolve, 20));
-  // 文档卡每次都重新出图；文字卡只在样式变了时才多出一张。
-  expect(view.raster.readStats().completed).toBe(reused ? 1 : 2);
-});
+    cardFaceStyle.version = next;
+    let available = true;
+    const again: CanvasRasterMemory = {
+      ready: Promise.resolve(),
+      connect() {},
+      remembers: id => id === note.id && available,
+      // 与真实卡面记忆一致：出图环境身份（base）对不上的记录不给出。
+      recall(id, base, authorized) {
+        if (id !== note.id || !available || base !== stamp.base) return null;
+        if (!authorized) return 'pending';
+        available = false;
+        return {
+          bitmap: { width: 280, height: 180, close() {} },
+          portable: stamp.portable,
+          scale: stamp.scale,
+        };
+      },
+      forget() {},
+      dismiss() {},
+      settled() {},
+      disconnect() {},
+    };
+    const view = track(open({ memory: again }));
+    view.raster.refresh();
+    await vi.waitFor(() => expect(view.installs.some(item => item.id === note.id)).toBe(true));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    // 文档卡每次都重新出图；文字卡只在样式变了时才多出一张。
+    expect(view.raster.readStats().completed).toBe(reused ? 1 : 2);
+  }
+);

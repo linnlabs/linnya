@@ -3,7 +3,10 @@ import { CanvasSelectionProjection } from './CanvasSelectionProjection';
 import { CanvasCardPreview } from './CanvasCardPreview';
 import { CanvasCardPresentation } from './CanvasCardPresentation';
 import { CanvasMapTitleOrder } from './CanvasMapTitleOrder';
-import { createCanvasCardBackgrounds } from './createCanvasCardBackground';
+import {
+  createCanvasCardBackgrounds,
+  repaintCanvasCardBackgrounds,
+} from './createCanvasCardBackground';
 import type { CanvasCardView } from './definitions/canvasCardView';
 import type { CanvasKernelOptions } from '../../definitions/canvasKernelOptions';
 import {
@@ -156,7 +159,8 @@ export class PixiCanvasKernel implements CanvasKernel {
         background: (this.appearance.chrome ?? canvasStandaloneChrome(this.appearance.dark))
           .background,
       }),
-      restored: () => this.refreshCamera(true),
+      lost: () => this.bitmaps.clear(),
+      restored: () => this.rebuildTextures(),
       software: this.software,
       text: this.text,
       notify: this.notify,
@@ -169,6 +173,7 @@ export class PixiCanvasKernel implements CanvasKernel {
     const caches = createCanvasCardTextureCaches({
       textureBudgetBytes: CANVAS_TEXTURE_BUDGET_BYTES,
       bitmapBudgetBytes: options.bitmapBudgetBytes ?? CANVAS_TEXTURE_BUDGET_BYTES,
+      upload: source => app.renderer.texture.initSource(source),
       readRenderCount: () => this.drawing.readRenderCount(),
       requestDraw: () => this.drawing.schedule(),
       changed: id => {
@@ -248,6 +253,17 @@ export class PixiCanvasKernel implements CanvasKernel {
       this.lines.above,
       this.mapLabels.sprite
     );
+  }
+  /**
+   * 上下文真正丢失的场合是显卡进程重启。二维画布的像素也在那个进程里，Pixi 照原来源重新上传只会得到空白，
+   * 所以纸面、标题和标签全部重画。正文位图在丢失当场就作废了，由出图方重新给；几何由 Pixi 自己恢复。
+   */
+  private rebuildTextures(): void {
+    repaintCanvasCardBackgrounds(this.backgrounds);
+    this.identities.rebuild();
+    this.mapLabels.rebuild();
+    this.lines.clearLabelTextures();
+    this.refreshCamera(true);
   }
   private updateLabels(): void {
     this.mapLabels.draw({
@@ -360,6 +376,9 @@ export class PixiCanvasKernel implements CanvasKernel {
   }
   readSettledRaster(id: CanvasCardId): ReturnType<CanvasKernel['readSettledRaster']> {
     return this.presentation.readSettledRaster(id);
+  }
+  closeRasterSource(id: CanvasCardId): void {
+    this.bitmaps.closeSources(id);
   }
   readRasterReceipt(id: CanvasCardId, key: string): ReturnType<CanvasKernel['readRasterReceipt']> {
     return this.presentation.readRasterReceipt(id, key);

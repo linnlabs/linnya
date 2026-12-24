@@ -1,4 +1,4 @@
-import type { Container } from 'pixi.js';
+import type { Container, TextureSource } from 'pixi.js';
 import type { CanvasCardId, CanvasRectangle } from '../../../../shared';
 import type { CanvasRasterTile } from '../../definitions/canvasKernel';
 import { intersectCanvasRegion, subtractCanvasRegions } from '../../geometry/canvasVisibleRegions';
@@ -19,11 +19,12 @@ interface Entry extends CanvasBitmapLayer {
 /** 当前采样与120ms退休层共用唯一位图owner及同一个有界LRU预算。 */
 export class CanvasBitmapCache {
   private readonly entries = new Map<CanvasCardId, Entry>();
-  private readonly resources = new CanvasBitmapResources();
+  private readonly resources;
   private readonly fades;
   constructor(
     private readonly options: {
       readonly budget: number;
+      readonly upload: (source: TextureSource) => void;
       readonly changed: (id: CanvasCardId) => void;
       readonly requestDraw: () => void;
       readonly readRenderCount: () => number;
@@ -31,6 +32,7 @@ export class CanvasBitmapCache {
       readonly reserveExternal?: (incomingBytes: number, currentBytes: number) => void;
     }
   ) {
+    this.resources = new CanvasBitmapResources(options.upload);
     this.fades = new CanvasBitmapFades({
       resources: this.resources,
       requestDraw: options.requestDraw,
@@ -226,11 +228,16 @@ export class CanvasBitmapCache {
     )
       return null;
     // 同键同采样下各片内容一致；按owner整片给出，重叠处先后覆盖结果相同。
-    const owners = new Set(entry.regions.map(region => region.owner));
-    return {
-      key: entry.key,
-      tiles: Array.from(owners, owner => ({ bitmap: owner.bitmap, ...owner.frame, scale })),
-    };
+    const tiles: CanvasRasterTile[] = [];
+    for (const owner of new Set(entry.regions.map(region => region.owner))) {
+      if (!owner.bitmap) return null;
+      tiles.push({ bitmap: owner.bitmap, ...owner.frame, scale });
+    }
+    return { key: entry.key, tiles };
+  }
+  closeSources(id: CanvasCardId): void {
+    for (const region of this.entries.get(id)?.regions ?? [])
+      this.resources.closeSource(region.owner);
   }
   readReceipt(
     id: CanvasCardId,
@@ -248,19 +255,23 @@ export class CanvasBitmapCache {
   readStats() {
     const current = new Set<CanvasBitmapRegion['owner']>();
     let currentBytes = 0,
+      sourceBytes = 0,
       rasterTiles = 0;
     for (const entry of this.entries.values())
       for (const region of entry.regions) {
         rasterTiles++;
         if (!current.has(region.owner)) {
           current.add(region.owner);
-          currentBytes += region.owner.bitmap.width * region.owner.bitmap.height * 4;
+          const bytes = region.owner.pixelWidth * region.owner.pixelHeight * 4;
+          currentBytes += bytes;
+          if (region.owner.bitmap) sourceBytes += bytes;
         }
       }
     const retiringTiles = this.fades.readRetiringTiles();
     return {
       bitmaps: this.entries.size,
       bitmapBytes: this.resources.readBytes(),
+      bitmapSourceBytes: sourceBytes,
       bitmapBudgetBytes: this.options.budget,
       fadingCards: this.fades.readCount(),
       retiringBytes: this.resources.readBytes() - currentBytes,

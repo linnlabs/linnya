@@ -67,19 +67,32 @@ function fixture(initial: readonly CanvasRasterMemoryRecord[] | Error = []) {
       return next;
     }),
   };
-  const cards = new Set<CanvasCardId>([c1, c2]);
+  const cards = new Set<CanvasCardId>([c1, c2]),
+    closed: CanvasCardId[] = [];
   const tile = { bitmap: bitmap(), x: 0, y: 0, width: 280, height: 180, scale: 1 };
   const ports: CanvasRasterMemoryPorts = {
     readSettled: cardId => {
       const key = settledRasters.get(cardId);
       return key === undefined ? null : { key, tiles: key === 'too-large' ? [] : [tile] };
     },
+    closeSource: cardId => closed.push(cardId),
     hasCard: cardId => cards.has(cardId),
     changed: vi.fn(),
   };
   const prepareReferences = vi.fn();
   const memory = createCanvasRasterMemory({ canvasId: 'canvas', store, codec, prepareReferences });
-  return { memory, store, codec, ports, disk, decoded, settledRasters, cards, prepareReferences };
+  return {
+    memory,
+    store,
+    codec,
+    ports,
+    disk,
+    decoded,
+    settledRasters,
+    cards,
+    closed,
+    prepareReferences,
+  };
 }
 
 beforeEach(() => {
@@ -128,7 +141,7 @@ it('记录读完之前就判定不可见的卡，读完后同样删除且不再�
   await vi.waitFor(() => expect(f.disk.has(c1)).toBe(false));
 });
 
-it('正式图装入并停顿后记下新画面；内容没变不重写，只露出一部分不记', async () => {
+it('正式图装入并停顿后记下新画面；内容没变不重写，只露出一部分不记，记完才放掉原图', async () => {
   const f = fixture([record(c1)]);
   await f.memory.ready;
   f.memory.connect(f.ports);
@@ -140,6 +153,7 @@ it('正式图装入并停顿后记下新画面；内容没变不重写，只露�
   expect(f.memory.remembers(c1)).toBe(false);
   await vi.advanceTimersByTimeAsync(CANVAS_RASTER_MEMORY_WRITE_DELAY_MS);
   expect(f.codec.capture).not.toHaveBeenCalled();
+  expect(f.closed).toEqual([c1]);
 
   // 内容变了：记下新画面。
   f.memory.settled(c1, stamp('light/2x/doc/ready:v2/bucket'));
@@ -154,6 +168,8 @@ it('正式图装入并停顿后记下新画面；内容没变不重写，只露�
     bytes: 2,
   });
   expect(f.disk.has(c2)).toBe(false);
+  // c2 补全后还要连同已有的几片一起读回，原图得留着。
+  expect(f.closed).toEqual([c1, c1]);
   await vi.waitFor(() => expect(f.store.prune).toHaveBeenCalledTimes(1));
 });
 
@@ -172,6 +188,8 @@ it('读回前位图已被更新的出图替换，或卡面超过像素上限时�
   expect(f.store.save).not.toHaveBeenCalled();
   expect(f.disk.get(c1)?.portable).toBe('light/2x/doc/ready:v1/bucket');
   await vi.waitFor(() => expect(f.disk.has(c2)).toBe(false));
+  // 太大的卡以后也不会记；c1 要等更新的那一张来登记。
+  expect(f.closed).toEqual([c2]);
 });
 
 it('关闭画布时把还没写的画面读回来，并删掉已不在画布上的卡', async () => {

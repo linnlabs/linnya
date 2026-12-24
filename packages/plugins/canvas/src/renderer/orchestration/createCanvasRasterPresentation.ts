@@ -107,6 +107,12 @@ class CanvasRasterPresentation {
     if (this.suspended()) this.cancelPending(id => !this.preparingEdits.has(id));
     else this.refresh();
   };
+  private readonly graphicsRestored = () => {
+    // 丢失前后画出来的图可能是空白，失败也不是内容的问题：在途的和失败记录一并作废，可见的卡重新出图。
+    this.cancelPending();
+    this.failed.clear();
+    this.refresh();
+  };
   constructor(private readonly options: CanvasRasterPresentationOptions) {
     this.rasterizer = createHtmlCardRasterizer({ host: options.host });
     this.cadence = createCanvasRasterCadence(() => this.refresh());
@@ -125,6 +131,7 @@ class CanvasRasterPresentation {
     this.queueCapacity = this.queue.readStats().capacity;
     options.memory?.connect({
       readSettled: id => options.kernel.readSettledRaster(id),
+      closeSource: id => options.kernel.closeRasterSource(id),
       hasCard: id => options.kernel.readCard(id) !== null,
       changed: () => this.schedule(),
     });
@@ -135,6 +142,8 @@ class CanvasRasterPresentation {
       passive: true,
     });
     options.kernel.canvas.addEventListener('pointerleave', this.pointerLeft);
+    // 内核先于这里登记同一事件，轮到这里时贴图已重建、可以接新图。
+    options.kernel.canvas.addEventListener('webglcontextrestored', this.graphicsRestored);
     this.installFontObserver();
   }
   private installFontObserver(): void {
@@ -149,7 +158,9 @@ class CanvasRasterPresentation {
     observer.observe(this.options.host, { attributes: true });
     this.fontObserver = observer;
   }
+  /** 窗口隐藏，或图形上下文丢失后还没恢复：出了图也没处放。 */
   private suspended(): boolean {
+    if (this.options.kernel.readRenderStatus().phase === 'restoring') return true;
     return (
       this.options.suspendWhenHidden !== false &&
       this.options.host.ownerDocument.visibilityState === 'hidden'
@@ -370,7 +381,10 @@ class CanvasRasterPresentation {
         },
       ]
     );
-    if (installed && !verifiedReusable) this.recalled.set(card.id, remembered);
+    if (!installed) return;
+    // 直接当正式图用的卡面本来就是读出来的记录，不会再读回。
+    if (verifiedReusable) kernel.closeRasterSource(card.id);
+    else this.recalled.set(card.id, remembered);
   }
   private publishAwaiting(visible: readonly CanvasCard[]): void {
     if (!this.options.memory) return;
@@ -390,13 +404,16 @@ class CanvasRasterPresentation {
     // 内容或采样变了才保留淡入。
     if (recalled?.portable === demand.portable && recalled.scale === demand.scale)
       this.options.kernel.finishRasterFade(id);
-    this.options.memory?.settled(id, {
-      key: demand.key,
-      base: demand.base,
-      portable: demand.portable,
-      scale: demand.scale,
-      references: this.options.readReferences?.(demand.card) ?? [],
-    });
+    const { memory } = this.options;
+    if (memory)
+      memory.settled(id, {
+        key: demand.key,
+        base: demand.base,
+        portable: demand.portable,
+        scale: demand.scale,
+        references: this.options.readReferences?.(demand.card) ?? [],
+      });
+    else this.options.kernel.closeRasterSource(id);
   }
   private fail(demand: CanvasRasterDemand, error: unknown): void {
     this.failed.set(demand.card.id, demand.key);
@@ -686,6 +703,7 @@ class CanvasRasterPresentation {
     this.options.kernel.canvas.removeEventListener('pointermove', this.pointerChanged, true);
     this.options.kernel.canvas.removeEventListener('wheel', this.pointerChanged, true);
     this.options.kernel.canvas.removeEventListener('pointerleave', this.pointerLeft);
+    this.options.kernel.canvas.removeEventListener('webglcontextrestored', this.graphicsRestored);
     this.queue.dispose();
     this.rasterizer.dispose();
   }

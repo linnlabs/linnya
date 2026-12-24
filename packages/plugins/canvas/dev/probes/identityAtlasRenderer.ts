@@ -131,7 +131,7 @@ async function hiddenLod() {
 async function sharedBudget() {
   const total = 2 * 1024 * 1024 + 20000, app = new Application();
   await app.init({ width: 200, height: 150, autoStart: false, preference: 'webgl' });
-  const caches = createCanvasCardTextureCaches({ textureBudgetBytes: total, bitmapBudgetBytes: 40000,
+  const caches = createCanvasCardTextureCaches({ upload() {}, textureBudgetBytes: total, bitmapBudgetBytes: 40000,
     readRenderCount: () => 0, requestDraw() {}, changed() {} });
   const body = new Container(), label = caches.identities.create('双向准入', 'card'); app.stage.addChild(body, label);
   const source = new OffscreenCanvas(100, 100), context = source.getContext('2d'); if (!context) throw new Error('shared_budget_fixture_context_missing');

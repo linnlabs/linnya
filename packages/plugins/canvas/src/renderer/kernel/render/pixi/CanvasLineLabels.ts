@@ -152,11 +152,17 @@ export class CanvasLineLabels {
     this.activeCount = start;
   }
 
-  destroy(): void {
-    this.container.removeFromParent();
-    this.container.destroy({ children: true, texture: false });
+  /** 已画好的胶囊全部作废，下次 sync 重画。 */
+  clearTextures(): void {
+    for (const sprite of this.sprites) sprite.texture = Texture.EMPTY;
     for (const entry of this.cache.values()) entry.texture.destroy(true);
     this.cache.clear();
+  }
+
+  destroy(): void {
+    this.clearTextures();
+    this.container.removeFromParent();
+    this.container.destroy({ children: true, texture: false });
     this.sprites.length = 0;
     this.activeCount = 0;
     this.measureContext = null;

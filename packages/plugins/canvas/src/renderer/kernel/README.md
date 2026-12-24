@@ -60,7 +60,9 @@ Pixi 用到的部件由`canvasPixiEnvironment`引入，只有绘制和滤镜。�
 
 WebGL适配器识别SwiftShader/llvmpipe软件绘图，交互模式自动将实际分辨率限制为1，缩到30%以下时不画底层与幽灵连线、卡片只画纸面（不画投影和发丝边框；软件绘图每帧耗时随每张卡的九宫格层数线性增长），并发送 `render-status` 的“性能受限”状态。`readResolution` 是正文光栅的目标比例；不能仍按窗口DPR生成高倍正文。后台出图明确使用 `renderingMode:'capture'`，保持请求DPR和图像合同，不静默降低导出质量。
 
-上下文丢失时保留元素和ImageBitmap，暂停绘制并报告恢复状态；此时或出图期间发生丢失，capture明确失败。Pixi恢复资源后重画同一内容。HTML-in-Canvas开关不可用时正式调度保留标题牌并报告正文能力不可用，不以空白图片冒充成功；真实禁用开关和context-loss像素恢复覆盖在visual probe。
+图形上下文真正丢失的场合是显卡进程重启。WebGL 资源、二维画布和 ImageBitmap 的像素都在那个进程里，会一起没有，Pixi 照原来源重新上传只会得到空白。所以丢失当场就清空正文位图、暂停绘制、拒收新图并报告恢复状态；此时或出图期间发生丢失，capture 明确失败。恢复后内核重画自己用二维画布画的贴图（纸面、标题、远景标题、连线标签，见 `rebuildTextures`），正文由出图编排监听画布的 `webglcontextrestored` 重新出图。以后新增常驻的二维画布贴图，要一起加进这次重画。`WEBGL_lose_context` 只丢 WebGL，发现不了漏掉的重画；visual probe 会真的结束显卡进程，再比较前后像素。
+
+HTML-in-Canvas 开关不可用时正式调度保留标题牌并报告正文能力不可用，不以空白图片冒充成功；真实禁用开关覆盖在 visual probe。
 
 验证：插件 typecheck、lint、test；真实 Electron 入口 `node packages/plugins/canvas/dev/probes/run-render-probe.mjs`。探针的三档场景验证几何、标题 LOD、线与平移，不代表完整业务 UI、全量正文位图吞吐和真实鼠标交互已验收。
 
@@ -88,7 +90,7 @@ CI可用 `CANVAS_PERFORMANCE_OFFSCREEN=1 node packages/plugins/canvas/dev/probes
 
 可见旧/新正文纹理在同一世界位置交叉淡入120ms，连续升级从当前混合权重继续。新层线性淡入并画在旧层上面，旧层按 `1 - p³` 退出（`canvasRetiringBitmapAlpha`）：正文位图是透明底上的字，旧层也线性退出时没变的字中点会淡四分之一，旧层不退则笔画边缘叠深，三次曲线落在两者之间。系统`prefers-reduced-motion`变化会立即完成当前替换并释放退休层；capture和软件GPU降级也立即替换。首图尚未显示时不为未见过的旧片制造淡入。退休层与新层共享唯一位图owner，均计入原256MiB预算；预算紧张先结束退休层，再淘汰LRU，不增加预算。alpha由任务脉冲准备，纯绘制RAF仍只绘制。
 
-外部内容身份只有授权范围（`setRasterScope`）变化才撤下已有位图；内容版本进入正文缓存键，键变了走上面的淡入替换，不先清空。`finishRasterFade(id)` 让调用方在确知新旧画面一致时立即结束替换。`readSettledRaster(id)` 只在这张卡没有替换在进行、只有一档采样且位图盖满整卡时返回当前缓存键和位图片，供卡面记忆读回；返回的位图仍归内核所有，调用方必须同步用完。`setRasterAwaited(ids)` 列出正在等上次画面的卡：这些卡只露纸面、不画身份牌，名单由出图编排随每次刷新更新，卡片不在名单里就恢复原规则。
+外部内容身份只有授权范围（`setRasterScope`）变化才撤下已有位图；内容版本进入正文缓存键，键变了走上面的淡入替换，不先清空。`finishRasterFade(id)` 让调用方在确知新旧画面一致时立即结束替换。`readSettledRaster(id)` 只在这张卡没有替换在进行、只有一档采样且位图盖满整卡时返回当前缓存键和位图片，供卡面记忆读回；返回的位图仍归内核所有，调用方必须同步用完。不会再读回时调 `closeRasterSource(id)`：ImageBitmap 的像素也在显卡进程里，留着等于每张卡存两份，所以先上传再关掉原图。画面、覆盖范围和占用统计都不变，只是之后 `readSettledRaster` 返回 null；关掉的纹理没有来源可以重传，不参加 Pixi 的久未使用清理，仍由位图缓存按预算淘汰。`readStats().bitmapSourceBytes` 是还存着两份的部分。`setRasterAwaited(ids)` 列出正在等上次画面的卡：这些卡只露纸面、不画身份牌，名单由出图编排随每次刷新更新，卡片不在名单里就恢复原规则。
 
 生命周期参考[MapLibre栅格淡入](https://maplibre.org/maplibre-style-spec/layers/#raster-fade-duration)及其[零时长仍保留旧瓦片的问题](https://github.com/maplibre/maplibre-gl-js/issues/2445)：禁用动效也要释放退休资源，不能只把时长设零。系统偏好使用原生[MediaQueryList变化事件](https://developer.mozilla.org/en-US/docs/Web/API/MediaQueryList)，不修改拖动等功能本身。
 
