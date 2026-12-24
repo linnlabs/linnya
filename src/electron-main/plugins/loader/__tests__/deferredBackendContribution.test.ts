@@ -304,11 +304,18 @@ describe('磁盘插件按首次业务调用加载', () => {
 
     // 开关别的插件会重建登记表。同一份清单若得到新的转发对象，正在运行的效果会被当成旧版本停掉。
     resetBackendPluginRegistrationForRuntimeChange();
+    clearBackendPluginIpcHandlersForTest();
     backendPluginRegistry.register(load());
     await syncBackendPluginRuntimeEffects(
       backendPluginRegistry.getRuntimeEffectRegistrations(null)
     );
     expect(steps()).toEqual(running);
+    backendPluginRegistry
+      .getIpcRegistrations(null)[0]
+      .register(manager, registerBackendPluginIpcHandler);
+    await expect(invokeBackendPluginIpcHandler('demo', 'write', event, null)).resolves.toBe(
+      manager
+    );
     expect(hasActiveBackendPluginWork()).toBe(true);
     expect(() => assertBackendPluginCanDeactivate('demo')).toThrow();
     await stopBackendPluginRuntimeEffects();
@@ -374,6 +381,8 @@ describe('磁盘插件按首次业务调用加载', () => {
     await expect(invoke()).rejects.toThrow(channel);
     fs.writeFileSync(path.join(pluginDir, 'index.cjs'), backend);
     await expect(invoke()).resolves.toMatchObject({ manager });
+    // 登记到一半的那份实例不能留用，修好后必须重新求值。
+    expect(steps().filter(step => step === 'load')).toHaveLength(2);
   });
 
   it('同步调用不能等待补做的异步启用', () => {
