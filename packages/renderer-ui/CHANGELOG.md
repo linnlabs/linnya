@@ -2,6 +2,15 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.49.0 - 2026-12-24
+
+- 包根新增 `OptionGroup`（及类型 `OptionGroupItem`、`OptionGroupProps`）：从几个短选项里选一个设置或显示方式。浅色凹槽，当前项抬起；可只显示图标或占满一行；值的类型从 `modelValue` 推出。`SegmentedTabs` 从此只用来切换页面内容。
+- 包根新增 `PopoverList`、`PopoverRow`、`PopoverText`、`PopoverSeparator`、`PopoverFooter`（及各自的类型）与 `POPOVER_INSET_CLASSES`：浮层里的行、小标题、说明、分隔线和底部操作，尺寸与 `CustomSelect` 的菜单同一组变量。
+- `DropdownPanel` 新增 `inset`，`ToolbarMenuButton` 新增 `panelInset`，取 `'list'`（4px）或 `'content'`（12px）；不传时和以前一样不留外沿。`DROPDOWN_SURFACE_CLASSES` 新增 `content`。
+- 新增 token `--popover-list-inset`、`--popover-row-height`、`--popover-row-gap`、`--popover-row-radius`、`--popover-row-inset`、`--popover-row-inset-with-icon`。
+- `CustomSelect` 菜单的分组标题左侧从 6px 改为 10px，与下面选项的文字对齐。
+- `ColorPickerPanel` 的分组标题、`TimePicker` 的时间列表改用上面的组件；分组标题从次级色改为三级色。
+
 ## 3.48.0 - 2026-12-24
 
 - 包根新增 `ColorSwatchGrid`（及类型 `ColorSwatchGridProps`、`ColorSwatchOption`、`ColorSwatchEmptyOption`、`ColorSwatchShape`）：一组可单选的色块。圆点用于文字、图标、线条颜色，方块用于背景与填充；10 个以内排一行，更多时每行 8 个；第一格可以是“无颜色”或默认颜色；Tab 只停一次，方向键在色块间移动。

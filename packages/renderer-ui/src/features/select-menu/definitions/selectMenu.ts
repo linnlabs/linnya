@@ -124,6 +124,9 @@ export interface DropdownPanelPositionStyle extends CSSProperties {
  */
 export const DROPDOWN_SURFACE_CLASSES = {
   root: 'linnya-dropdown-surface',
+  /** 自绘内容的 12px 外沿；与 `panel` 二选一。 */
+  content: 'linnya-dropdown-surface--content',
+  /** 不要内边距，由里面的整块内容自己铺满。只有 `root` 时是列表的 4px 外沿。 */
   panel: 'linnya-dropdown-surface--panel',
   portal: 'linnya-dropdown-surface--portal',
   minimal: 'linnya-dropdown-surface--minimal',

@@ -3,15 +3,13 @@ import { computed, onBeforeUnmount, onMounted, ref, watch, type Component } from
 import {
   BaseButton,
   CustomSelect,
-  SegmentedTabs,
+  OptionGroup,
   useHoverTooltipService,
   type CustomSelectOption,
-  type SegmentedTabItem,
 } from '@linnya/renderer-ui';
 import { LinnyaIcon } from '@linnya/renderer-ui/icons';
 import {
   BUILT_IN_RENDERER_UI_THEMES,
-  isRendererUiTheme,
   type RendererUiTheme,
 } from '@linnya/renderer-ui/theme';
 import { defaultGallerySchemeId, gallerySchemes } from 'virtual:linnya-ui-gallery-schemes';
@@ -73,8 +71,8 @@ const schemeOptions: CustomSelectOption<string>[] = schemeChoices.map(choice => 
   text: choice.label,
   value: choice.id,
 }));
-const themeTabs: SegmentedTabItem[] = BUILT_IN_RENDERER_UI_THEMES.map(theme => ({
-  id: theme,
+const themeOptions = BUILT_IN_RENDERER_UI_THEMES.map(theme => ({
+  value: theme,
   label: THEME_LABELS[theme],
 }));
 
@@ -93,10 +91,6 @@ function update(patch: Partial<GalleryLocation>, mode: 'push' | 'replace' = 'rep
   const url = `${window.location.pathname}${serializeGalleryLocation(location.value, defaultGallerySchemeId)}`;
   if (mode === 'push') window.history.pushState(null, '', url);
   else window.history.replaceState(null, '', url);
-}
-
-function selectTheme(value: string) {
-  if (isRendererUiTheme(value)) update({ theme: value });
 }
 
 function selectSection(section: GallerySectionId) {
@@ -158,11 +152,11 @@ onBeforeUnmount(() => {
           <p class="gallery__description">{{ activeSection.description }}</p>
         </div>
         <div class="gallery__controls">
-          <SegmentedTabs
+          <OptionGroup
             :model-value="location.theme"
-            :tabs="themeTabs"
-            aria-label="主题"
-            @update:model-value="selectTheme"
+            :options="themeOptions"
+            label="主题"
+            @update:model-value="theme => update({ theme })"
           />
           <CustomSelect
             v-if="!location.compare && schemeOptions.length > 1"

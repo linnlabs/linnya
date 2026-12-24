@@ -4,17 +4,9 @@
   gap: var(--space-3);
   /* 宽度跟着色块走，放进更宽的容器时列距不被拉开。 */
   width: fit-content;
-  padding: var(--popover-inset);
   user-select: none;
-}
-
-.shared-color-picker-panel--no-padding {
-  padding: 0;
 }
 
 .shared-color-picker-panel__title {
   margin-bottom: var(--space-2);
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
 }

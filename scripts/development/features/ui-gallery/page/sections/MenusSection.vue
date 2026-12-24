@@ -7,9 +7,16 @@ import {
   ColorSwatchGrid,
   CustomSelect,
   DropdownPanel,
+  POPOVER_INSET_CLASSES,
+  PopoverFooter,
+  PopoverList,
+  PopoverRow,
+  PopoverSeparator,
+  PopoverText,
   ToolbarButton,
   ToolbarColorButton,
   HoverTooltip,
+  IconButton,
   MonthCalendar,
   SimpleDatePicker,
   TextPopover,
@@ -156,9 +163,28 @@ function blockTextColor(value: string | null): string {
       <GalleryRow label="静态展开" align="start">
         <div class="menus__static menus__static--panel">
           <ToolbarButton label="更多" :active="true"><MoreIcon /></ToolbarButton>
-          <DropdownPanel :show="true" class="menus__dropdown menus__dropdown--text">
-            <p class="menus__dropdown-title">上下文用量</p>
-            <p class="menus__dropdown-body">已用 38%，约 48k / 128k tokens。接近上限时会自动压缩较早的对话。</p>
+          <DropdownPanel :show="true" inset="content" class="menus__dropdown menus__dropdown--text">
+            <PopoverText kind="title" as="p">上下文用量</PopoverText>
+            <PopoverText kind="note" as="p">已用 38%，约 48k / 128k tokens。接近上限时会自动压缩较早的对话。</PopoverText>
+            <PopoverFooter>
+              <PopoverRow label="查看明细" />
+            </PopoverFooter>
+          </DropdownPanel>
+        </div>
+        <div class="menus__static menus__static--panel">
+          <ToolbarButton label="列" :active="true"><MoreIcon /></ToolbarButton>
+          <DropdownPanel :show="true" inset="list" class="menus__dropdown menus__dropdown--text">
+            <PopoverText kind="label">显示的列</PopoverText>
+            <PopoverList>
+              <PopoverRow label="季度复盘" description="报告 / 2026"><template #leading><FolderIcon /></template></PopoverRow>
+              <PopoverRow label="访谈纪要" selected><template #leading><FolderIcon /></template></PopoverRow>
+              <PopoverRow split label="路线图">
+                <template #leading><FolderIcon /></template>
+                <template #trailing><IconButton size="xs" variant="ghost" label="固定"><PinIcon /></IconButton></template>
+              </PopoverRow>
+            </PopoverList>
+            <PopoverSeparator />
+            <PopoverRow label="恢复默认" />
           </DropdownPanel>
         </div>
       </GalleryRow>
@@ -221,7 +247,7 @@ function blockTextColor(value: string | null): string {
         <ColorSwatchGrid v-for="shape in (['round', 'square'] as const)" :key="shape" :shape="shape" label="颜色" :options="SWATCHES" :model-value="swatchColor" :empty-option="{ label: '无颜色' }" @select="swatchColor = $event" />
       </GalleryRow>
       <GalleryRow label="ColorEditor" align="start">
-        <div class="menus__panel menus__panel--inset">
+        <div class="menus__panel" :class="POPOVER_INSET_CLASSES.content">
           <ColorEditor :key="swatchColor ?? ''" :initial-color="swatchColor" @apply="swatchColor = $event" />
         </div>
       </GalleryRow>
@@ -247,7 +273,7 @@ function blockTextColor(value: string | null): string {
 
 .menus__static--panel {
   z-index: 0;
-  min-height: 140px; /* scale-exempt: 版面尺寸 */
+  min-height: 240px; /* scale-exempt: 版面尺寸 */
 }
 
 /* 点开的面板要盖住下面一行的静态面板：两者 z-index 相同，这里各自建层叠上下文并让上面一行在前。 */
@@ -266,20 +292,7 @@ function blockTextColor(value: string | null): string {
 }
 
 .menus__dropdown--text {
-  width: 260px; /* scale-exempt: 版面尺寸 */
-  padding: var(--space-3) var(--space-4);
-}
-
-.menus__dropdown-title {
-  margin: 0 0 var(--space-1);
-  font-weight: var(--font-weight-semibold);
-}
-
-.menus__dropdown-body {
-  margin: 0;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
+  width: 240px; /* scale-exempt: 版面尺寸 */
 }
 
 .menus__hover-target {
@@ -302,7 +315,4 @@ function blockTextColor(value: string | null): string {
   box-shadow: var(--shadow-floating-panel);
 }
 
-.menus__panel--inset {
-  padding: var(--popover-inset);
-}
 </style>

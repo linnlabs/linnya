@@ -18,7 +18,7 @@ deep import，或重新建立 Host 级通用组件杂物目录。完整消费示
 
 ## 公开入口
 
-- 包根：BaseButton、IconButton、`resolveIconButtonElement`、LinkButton、Skeleton、SkeletonBlock、SkeletonRows、CommandBar、FloatingToolbar、ToolbarGroup、ToolbarButton、ToolbarColorButton、ToolbarColorSymbol、ToolbarMenuButton、`containsWithControlledPopups`、DropdownPanel、DropdownTransition、ActionButtons、CharacterCount、CustomCheckbox、CustomRadio、Switch、TagChip、SegmentedTabs、PageSectionHeader、ScrollToBottomButton、MiddleTruncateText（及 `renderMiddleTruncateText`、`isMiddleTruncateTextTruncated`、纯函数 `splitMiddleTruncateText`；单行名称截中间，见[使用指南](./docs/usage-guide.md)“名称的中间截断”）、CustomTextInput、InlineTextInput、SecretInput、CustomTextarea、CustomNumberInput、CustomSlider、CustomSelect、BaseDropdown、TextPopover、Modal、AlertDialog、ImagePreviewModal、DataGrid（及纯函数 `parseTabularText`）、FilterMenu、FilterConditionChip、看板与详情栏样式原语（`BOARD_CLASSES` 等、`DETAIL_PANE_CLASSES`，见“看板与详情栏”）、NavList、NavListItem、`useModalPresence`、MonthCalendar、SimpleDatePicker、TimePicker、RecurrenceFields（及纯函数 `localDateTimeToDate`、`toLocalTime`、`toggleRecurrenceWeekday`）、ColorSwatchGrid、ColorPickerPanel、ColorEditor、DraggablePanel、HoverTooltip、NotificationBar、`useCopyFeedback`、`useActionFeedback`、`applyTextareaAutoResize`、锚定浮层定位（`useAnchoredPosition` 等，见“锚定浮层定位”）、颜色/面板/Tooltip 定位纯函数、Tooltip 窗口焦点 port、`useHoverTooltipService`、浮层栈（`useModalOverlay`、`useEscapeLayer`，弃用的 `useModalFocus`，见“浮层栈”）、`useImagePreviewSource`、界面调度函数（见“界面时序”）、Renderer UI overlay layer 常量/纯函数，以及对应公开 props/value/variant/option/section/geometry/notification/classNames 类型。`CustomSelect` 可通过 `optionLabelOverflow` 为受宽度约束的选项启用省略（末尾或中间，`middle-ellipsis` 用于文件名、文档名）或 hover 滚动，通过 `showOptionLabelTooltip` 控制被截断的长选项是否使用浏览器原生 tooltip（只在悬停时标签确实被截断才出现，文字完整可见的选项没有提示；信息面板的值也不拿值本身当提示），通过 `optionsMotionDirection` 指定面板在触发器下方还是上方（Portal 面板以它为首选、放不下翻到另一侧），`optionsGap` 指定面板离触发器的距离（默认 4px，工具条与底栏上的按钮式菜单传 8），`optionsAlign` 指定面板左沿（`start`，默认）还是右沿（`end`）对齐触发器，入场按它从对应的角长出来；`showSelectedCheckmark` 在可直接选中的选项右侧为选中项显示对勾（预留定宽槽位，默认关闭）；选项的 `toggle`（自 3.41.0）表示开关项，动作菜单里按 `menuitemcheckbox` 暴露，开着时只打勾、不铺选中底色；`searchable` 在菜单顶部加搜索框按选项文字与 `keywords` 筛选（自 3.35.0，见使用指南“菜单与下拉”）。`CustomSelect` 默认把面板挂到 body（`usePortalToBody` 默认 `true`）：弹窗、设置页和滚动容器里的菜单不会被祖先 `overflow` 裁切，层级用 `portalMenu` 盖过弹窗，Escape 与外部点击仍按浮层栈先后处理；确实需要留在原位的菜单显式传 `usePortalToBody: false`。挂到 body 时面板默认与触发器同宽，以像素给出的 `minWidth` 可以撑宽（不超过视口），翻转与收边都按这个宽度计算。选项可用 `description` 在标签下方加一行说明；`variant` 除 `danger` 外还有 `warning`，用警示色加粗标签，表达需要留意但不是破坏性的选项。`selected-value` 插槽可把触发器内容换成图标等；`triggerTooltip` 让触发器改用共享提示服务的悬停提示（不再有原生 `title`），没有 `triggerAriaLabel` 时它也是可访问名称。新增导出必须属于跨业务稳定 UI 能力，并同步 runtime entry catalog。
+- 包根：BaseButton、IconButton、`resolveIconButtonElement`、LinkButton、Skeleton、SkeletonBlock、SkeletonRows、CommandBar、FloatingToolbar、ToolbarGroup、ToolbarButton、ToolbarColorButton、ToolbarColorSymbol、ToolbarMenuButton、`containsWithControlledPopups`、DropdownPanel、DropdownTransition、PopoverList、PopoverRow、PopoverText、PopoverSeparator、PopoverFooter（及 `POPOVER_INSET_CLASSES`，见“浮层里的内容”）、ActionButtons、CharacterCount、CustomCheckbox、CustomRadio、Switch、TagChip、SegmentedTabs、OptionGroup、PageSectionHeader、ScrollToBottomButton、MiddleTruncateText（及 `renderMiddleTruncateText`、`isMiddleTruncateTextTruncated`、纯函数 `splitMiddleTruncateText`；单行名称截中间，见[使用指南](./docs/usage-guide.md)“名称的中间截断”）、CustomTextInput、InlineTextInput、SecretInput、CustomTextarea、CustomNumberInput、CustomSlider、CustomSelect、BaseDropdown、TextPopover、Modal、AlertDialog、ImagePreviewModal、DataGrid（及纯函数 `parseTabularText`）、FilterMenu、FilterConditionChip、看板与详情栏样式原语（`BOARD_CLASSES` 等、`DETAIL_PANE_CLASSES`，见“看板与详情栏”）、NavList、NavListItem、`useModalPresence`、MonthCalendar、SimpleDatePicker、TimePicker、RecurrenceFields（及纯函数 `localDateTimeToDate`、`toLocalTime`、`toggleRecurrenceWeekday`）、ColorSwatchGrid、ColorPickerPanel、ColorEditor、DraggablePanel、HoverTooltip、NotificationBar、`useCopyFeedback`、`useActionFeedback`、`applyTextareaAutoResize`、锚定浮层定位（`useAnchoredPosition` 等，见“锚定浮层定位”）、颜色/面板/Tooltip 定位纯函数、Tooltip 窗口焦点 port、`useHoverTooltipService`、浮层栈（`useModalOverlay`、`useEscapeLayer`，弃用的 `useModalFocus`，见“浮层栈”）、`useImagePreviewSource`、界面调度函数（见“界面时序”）、Renderer UI overlay layer 常量/纯函数，以及对应公开 props/value/variant/option/section/geometry/notification/classNames 类型。`CustomSelect` 可通过 `optionLabelOverflow` 为受宽度约束的选项启用省略（末尾或中间，`middle-ellipsis` 用于文件名、文档名）或 hover 滚动，通过 `showOptionLabelTooltip` 控制被截断的长选项是否使用浏览器原生 tooltip（只在悬停时标签确实被截断才出现，文字完整可见的选项没有提示；信息面板的值也不拿值本身当提示），通过 `optionsMotionDirection` 指定面板在触发器下方还是上方（Portal 面板以它为首选、放不下翻到另一侧），`optionsGap` 指定面板离触发器的距离（默认 4px，工具条与底栏上的按钮式菜单传 8），`optionsAlign` 指定面板左沿（`start`，默认）还是右沿（`end`）对齐触发器，入场按它从对应的角长出来；`showSelectedCheckmark` 在可直接选中的选项右侧为选中项显示对勾（预留定宽槽位，默认关闭）；选项的 `toggle`（自 3.41.0）表示开关项，动作菜单里按 `menuitemcheckbox` 暴露，开着时只打勾、不铺选中底色；`searchable` 在菜单顶部加搜索框按选项文字与 `keywords` 筛选（自 3.35.0，见使用指南“菜单与下拉”）。`CustomSelect` 默认把面板挂到 body（`usePortalToBody` 默认 `true`）：弹窗、设置页和滚动容器里的菜单不会被祖先 `overflow` 裁切，层级用 `portalMenu` 盖过弹窗，Escape 与外部点击仍按浮层栈先后处理；确实需要留在原位的菜单显式传 `usePortalToBody: false`。挂到 body 时面板默认与触发器同宽，以像素给出的 `minWidth` 可以撑宽（不超过视口），翻转与收边都按这个宽度计算。选项可用 `description` 在标签下方加一行说明；`variant` 除 `danger` 外还有 `warning`，用警示色加粗标签，表达需要留意但不是破坏性的选项。`selected-value` 插槽可把触发器内容换成图标等；`triggerTooltip` 让触发器改用共享提示服务的悬停提示（不再有原生 `title`），没有 `triggerAriaLabel` 时它也是可访问名称。新增导出必须属于跨业务稳定 UI 能力，并同步 runtime entry catalog。
 - 包根还导出[文本搜索](#文本搜索)纯函数 `matchSearchText`、`matchesSearchQuery`、按需加载拼音读音表的 `loadSearchPinyin` 与类型 `SearchMatchOptions`、`SearchTextMatch`、`SearchMatchRange`。
 - `/font-stack`：Office/CJK/Latin 候选字体栈、CSS `font-family` 格式化与公开结果类型；这是无 Vue、DOM、CSS、Host 状态的纯叶子入口。
 - `/icons`：无业务语义的平台图标。3.31.0 新增 `ArrowSortIcon`（排序）、`ChevronCircleIcon`（下拉选择）、`GridIcon`（网格）、`GroupListIcon`（分组列表）、`LineSpacingIcon`（行距）、`NumberSymbolIcon`（数字）、`PersonIcon`（人员）和 `StopCircleIcon`（停止）。
@@ -385,13 +385,50 @@ CustomSelect 统一拥有普通选择器、动作菜单、手动触发、Portal 
 
 `BaseDropdown` 只管理开关、点击外部关闭、Escape 和焦点归还，不接管业务面板内容。外部点击与 `CustomSelect`、`TextPopover` 共用同一条规则：只认浮层出现之后才开始的按压（`pointerdown` 或 `keydown`），打开它的那次点击、回车或空格冒泡到 document 时不会把它关掉，不靠延迟挂监听；因此挂载后没有任何按压、由代码直接调用的 `element.click()` 不会关闭浮层。公开 `DropdownActions` 提供 open、close 和 closeAndFocus；Apply 或局部 Escape 需要显式归还焦点时调用 closeAndFocus，外部点击关闭不抢焦点。Teleport 内容必须通过 `externalContentRef` 告知组件。独立业务面板需要复用标准浮层外观时，使用 `DROPDOWN_SURFACE_CLASSES` 提供的公开 surface 类，禁止借用 CustomSelect 内部面板类。
 
-`DropdownPanel`（自 2.5.0）为自定义表单面板提供受控 show、进退场动效和标准下拉表面，Editor 与 Slides 共同消费。它不伪装成选项列表，不管理业务草稿，也不决定位置：class/style/aria/data 与事件映射到真实面板，公开 element 供实际测量。业务只定制根节点外围位置、宽高与内容内边距，不覆盖内部 selector。需要开关／外部点击／Escape 时组合 BaseDropdown；内容只需普通文本时使用 TextPopover。
+`DropdownPanel`（自 2.5.0）为自定义表单面板提供受控 show、进退场动效和标准下拉表面，Editor 与 Slides 共同消费。它不伪装成选项列表，不管理业务草稿，也不决定位置：class/style/aria/data 与事件映射到真实面板，公开 element 供实际测量。业务只定制根节点外围位置与宽高，外沿用 `inset` 选 `list` 或 `content`，不覆盖内部 selector。需要开关／外部点击／Escape 时组合 BaseDropdown；内容只需普通文本时使用 TextPopover。
 
 DropdownPanel 与 CustomSelect 主菜单复用同一个 `DropdownTransition`（自 3.26.0 公开导出）：入场从浮层（或其定位容器）上 `--linnya-popup-origin` 指的角缩放出来、按 `--linnya-popup-enter` 位移，这两个变量由 `useAnchoredPosition` 按翻转后的实际落点写入；自己用 CSS 摆位置的 `DropdownPanel` 按 `direction` 从边的中点展开。退出面板立即 inert，动画结束移除；快速重开取消旧退出并恢复交互。prefers-reduced-motion 下取消过渡。
 
 自己管开关、外层是定位容器、里面是 `CustomSelect` 手动模式菜单的两层结构（块菜单、代码块语言菜单这类），外层用 `<DropdownTransition leave-only>` 包住：里面的菜单表面挂载时自己播入场，外层再播一次会叠成两层缩放；外层被 `v-if` 拿掉时里面来不及播退场，所以退场交给外层。外层定位用 `useAnchoredPosition`，入场方向变量随定位样式继承到里面的菜单表面。不要给菜单另写 `<Transition>`，`linnya-reuse/no-custom-menu-transition` 会拦下。局部表单的 Escape 可先停止冒泡取消草稿，再由外层关闭面板；这是非模态面板，不添加 focus trap 或菜单方向键规则。
 
 `TextPopover` 提供 click/hover 两种触发方式与 auto/top/bottom/left/right 定位。`content` 保留现有 HTML 渲染合同，只允许传入应用自身生成的可信内容；外部或用户输入应通过 content 插槽按普通文本渲染。
+
+### 浮层里的内容
+
+自 3.49.0 起，浮层的外沿、行、小标题和底部操作由本包提供，调用方不写行高、内边距和圆角。`CustomSelect` 的菜单读同一组 `--popover-*` 变量，所以自绘列表与标准菜单长得一样。
+
+**外沿。** 列表 4px，内容 12px：
+
+| 浮层 | 列表 | 内容 |
+| --- | --- | --- |
+| `DropdownPanel` | `inset="list"` | `inset="content"` |
+| `ToolbarMenuButton` 的 `#panel` | `panel-inset="list"` | `panel-inset="content"` |
+| 自己套 `DROPDOWN_SURFACE_CLASSES` 的节点 | 只用 `root` | `root` + `content` |
+
+`DROPDOWN_SURFACE_CLASSES.panel` 表示不留外沿，只给自带内边距的内容用。内容放进不留外沿的位置（`CustomSelect` 的 `color-picker` 插槽），或要按带外沿的框定位二级面板时，把 `POPOVER_INSET_CLASSES` 挂在内容自己的根节点上，这时外面不再给一次。
+
+**组件。**
+
+| 组件 | 说明 |
+| --- | --- |
+| `PopoverList` | 行的容器，行距 2px，自己纵向滚动；`as` 选 `div` / `ul` / `ol`，`element` 供滚动到某一行 |
+| `PopoverRow` | 一行。`label`、`description` 传文字，或用 `leading`、`label`、`description`、`trailing` 插槽；默认插槽替换整段文字。`role`、`aria-*`、`data-*` 落在行的根节点上 |
+| `PopoverText` | `kind`：`title` 面板标题、`label` 分组小标题、`note` 说明、`empty` 空状态 |
+| `PopoverSeparator` | 分组之间的细线 |
+| `PopoverFooter` | 最底下的可点行或一排无底色按钮；`align` 与 `divided` |
+
+- 行有三种形态：默认是按钮；`as="div"`、`"li"` 或 `"label"` 是普通容器，里面自己放控件；`split` 用于行尾带按钮的行，名称是真正的按钮、点击范围铺满整行，发 `activate`，行尾按钮不受影响。
+- `highlighted` 只在有键盘高亮时传布尔值，这时鼠标悬停不再另画底色，高亮由调用方在 `mousemove` 里更新；不传就是普通的悬停。
+- `PopoverFooter` 放在浮层最底部。内容浮层里它会向外伸出 8px，悬停底色离边 4px，文字仍与上面对齐；下面还要接别的内容时，间距要把这 8px 让出来。
+
+### 几选一的选项
+
+`OptionGroup`（自 3.49.0）从两到五个短选项里选一个，选中即生效；读屏语义是单选组，Tab 只停一次，方向键移动并选中，跳过禁用项。
+
+- `options` 是 `{ value, label, icon?, disabled? }`，值的类型从 `modelValue` 推出，不用在回调里再判断。
+- `label` 必填，是整组的读屏名称；`iconOnly` 只显示图标，`label` 改作提示。
+- `stretch` 占满一行，各格等宽；放在表单列里时宽度随输入框。
+- 切换的是另一页内容时用 `SegmentedTabs`，区分方法见[设计规范](./docs/design.md)“页签和选项控件不混用”。
 
 ## 锚定浮层定位
 

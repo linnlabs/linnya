@@ -1,8 +1,8 @@
 <template>
-  <div class="shared-color-picker-panel" :class="{ 'shared-color-picker-panel--no-padding': noPadding }">
+  <div class="shared-color-picker-panel" :class="{ [POPOVER_INSET_CLASSES.content]: !noPadding }">
     <div v-for="section in sections" :key="section.target" class="shared-color-picker-panel__section">
       <!-- 只有一组颜色时，入口按钮已经说明是什么颜色，不再重复标题；名称仍留给读屏。 -->
-      <div v-if="sections.length > 1" class="shared-color-picker-panel__title">{{ section.title }}</div>
+      <PopoverText v-if="sections.length > 1" kind="label" class="shared-color-picker-panel__title">{{ section.title }}</PopoverText>
       <ColorSwatchGrid
         :label="section.title"
         :shape="section.shape"
@@ -18,6 +18,7 @@
 <script setup lang="ts" generic="LabelKey extends string = string">
 import { computed } from 'vue';
 import { useSharedComponentLocalization } from '../../../localization';
+import { POPOVER_INSET_CLASSES, PopoverText } from '../../popover';
 import type {
   ColorPickerOption,
   ColorPickerPanelProps,

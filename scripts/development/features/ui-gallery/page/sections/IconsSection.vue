@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, type Component } from 'vue';
-import { CustomTextInput, SegmentedTabs, type SegmentedTabItem } from '@linnya/renderer-ui';
+import { CustomTextInput, OptionGroup, type OptionGroupItem } from '@linnya/renderer-ui';
 import * as icons from '@linnya/renderer-ui/icons';
 import GalleryBlock from '../ui/GalleryBlock.vue';
 import GalleryRow from '../ui/GalleryRow.vue';
@@ -32,14 +32,15 @@ const allIcons = Object.entries(icons)
   .map(([name, component]) => ({ name, component, props: ICON_PROPS[name] ?? {} }))
   .sort((left, right) => left.name.localeCompare(right.name));
 
-const SIZE_TABS: SegmentedTabItem[] = [
-  { id: '16', label: '16px' },
-  { id: '18', label: '18px' },
-  { id: '20', label: '20px' },
+type IconSize = '16' | '18' | '20';
+const SIZE_OPTIONS: readonly OptionGroupItem<IconSize>[] = [
+  { value: '16', label: '16px' },
+  { value: '18', label: '18px' },
+  { value: '20', label: '20px' },
 ];
 
 const filter = ref('');
-const size = ref('18');
+const size = ref<IconSize>('18');
 const visibleIcons = computed(() => {
   const keyword = filter.value.trim().toLowerCase();
   return keyword.length === 0 ? allIcons : allIcons.filter(icon => icon.name.toLowerCase().includes(keyword));
@@ -58,7 +59,7 @@ const visibleIcons = computed(() => {
     <GalleryBlock :title="`平台图标（${allIcons.length}）`" note="单色线性，颜色继承 currentColor。">
       <div class="icons__toolbar">
         <CustomTextInput v-model="filter" class="gallery-field" type="search" clearable placeholder="按名称筛选" aria-label="按名称筛选图标" />
-        <SegmentedTabs v-model="size" :tabs="SIZE_TABS" aria-label="图标尺寸" />
+        <OptionGroup v-model="size" :options="SIZE_OPTIONS" label="图标尺寸" />
       </div>
       <div class="icons__grid" :style="{ '--gallery-icon-size': `${size}px` }">
         <div v-for="icon in visibleIcons" :key="icon.name" class="icons__cell">

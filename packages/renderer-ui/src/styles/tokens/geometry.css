@@ -121,8 +121,24 @@
    */
   --modal-inset: 24px;
   --floating-panel-inset: 20px;
-  /* 小型浮层里放自绘内容（色板、日期、表单）时的内边距；选项菜单的内边距由菜单自己定。 */
+  /*
+   * 小型浮层只有两档外沿：放自绘内容（色板、日期、表单、说明）时 12px，放一行行选项时 4px。
+   * 行自带内边距和悬停底色，圆角比浮层小一档，正好与浮层圆角同心（8 - 4 = 4）。
+   * CustomSelect 的菜单、PopoverRow 与 PopoverText 都读这一组，改这里就全都跟着变。
+   */
   --popover-inset: var(--space-3);
+  --popover-list-inset: var(--space-1);
+  --popover-row-height: var(--control-height-sm);
+  --popover-row-gap: var(--space-0-5);
+  --popover-row-radius: var(--radius-sm);
+  --popover-row-inset: var(--space-2-5);
+  --popover-row-inset-with-icon: var(--space-1-5);
+  /* 小字的左右缩进、底部操作行向外伸出的距离：由浮层按所用的档位改写，这里是不在浮层里时的默认值。 */
+  --linnya-popover-text-inset: 0px;
+  --linnya-popover-label-block: 0px;
+  --linnya-popover-note-block: 0px;
+  --linnya-popover-footer-bleed: 0px;
+  --linnya-popover-footer-text-inset: var(--popover-row-inset);
   --modal-transition-enter:
     opacity var(--duration-medium) var(--ease-enter),
     transform var(--duration-medium) var(--ease-enter);
