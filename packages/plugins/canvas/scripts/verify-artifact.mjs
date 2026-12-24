@@ -9,7 +9,7 @@ import ts from 'typescript';
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const manifest = JSON.parse(await readFile(path.join(packageRoot, 'plugin.json'), 'utf8'));
 const zip = await JSZip.loadAsync(await readFile(path.join(packageRoot, 'dist/artifacts', `canvas-${manifest.version}.zip`)));
-const required = ['dist/backend/index.cjs', 'dist/backend/canvas-computation-worker.cjs', 'dist/backend/render-worker-preload.cjs',
+const required = ['dist/backend/index.cjs', 'dist/backend/declaration.cjs', 'dist/backend/canvas-computation-worker.cjs', 'dist/backend/render-worker-preload.cjs',
   'dist/cli/canvas-cli.cjs', 'dist/renderer/index.js', 'dist/renderer/renderer-stylesheets.json', 'dist/render-worker/worker.html', 'resources/skills/canvas/SKILL.md'];
 const files = Object.keys(zip.files).filter(file => !zip.files[file].dir);
 for (const file of required) assert(zip.file(file), `artifact missing ${file}`);
@@ -34,7 +34,13 @@ function declaredFunctions(source) {
   visit(source); return names;
 }
 // CLI 内联了整个公开 schemas 入口，任何公开合同的增补都会让它变大；预算只防意外带入大依赖，不卡合同的正常增长。
-for (const [name, outputPath, budget] of [['backend', 'dist/backend/index.cjs', 3 * 1024 ** 2], ['cli', 'dist/cli/canvas-cli.cjs', 3.2 * 1024 ** 2], ['computation', 'dist/backend/canvas-computation-worker.cjs', 5 * 1024 ** 2], ['preload', 'dist/backend/render-worker-preload.cjs', 2 * 1024 ** 2]]) {
+for (const [name, outputPath, budget] of [
+  ['declaration', 'dist/backend/declaration.cjs', 64 * 1024],
+  ['backend', 'dist/backend/index.cjs', 3 * 1024 ** 2],
+  ['cli', 'dist/cli/canvas-cli.cjs', 3.2 * 1024 ** 2],
+  ['computation', 'dist/backend/canvas-computation-worker.cjs', 5 * 1024 ** 2],
+  ['preload', 'dist/backend/render-worker-preload.cjs', 2 * 1024 ** 2],
+]) {
   const record = JSON.parse(await readFile(path.join(packageRoot, 'dist/.metadata', `${name}.json`), 'utf8'));
   const output = Object.entries(record.metafile.outputs).find(([file]) => path.resolve(record.workingDirectory, file) === path.join(packageRoot, outputPath));
   assert(output, `${name}: actual entry metadata missing`);
@@ -42,6 +48,7 @@ for (const [name, outputPath, budget] of [['backend', 'dist/backend/index.cjs', 
   const inputs = Object.entries(output[1].inputs).filter(([, data]) => data.bytesInOutput > 0).map(([file]) => normalize(path.resolve(record.workingDirectory, file)));
   assert(!inputs.some(input => /(?:__tests__|test-support|dev\/probes)/.test(input)), `${name}: test implementation bundled`);
   if (name !== 'computation') assert(!inputs.some(forbiddenShared), `${name}: ELK/Pixi/Renderer/Host implementation bundled`);
+  if (name === 'declaration') assert(!inputs.some(input => /\/zod(?:@|\/)/.test(input)), 'declaration bundled Zod');
   if (name === 'cli') assert(!inputs.some(forbiddenCli), 'CLI mutation runtime bundled');
   if (name === 'computation') {
     assert(inputs.some(input => /\/elkjs(?:@|\/)/.test(input)), 'ELK did not enter its computation worker');
@@ -51,7 +58,7 @@ for (const [name, outputPath, budget] of [['backend', 'dist/backend/index.cjs', 
     if (!dependency.external) continue;
     // 沙箱 preload 连 Node 内置模块都不能 require，只允许 electron。
     const permitted = name === 'preload' ? dependency.path === 'electron'
-      : isBuiltin(dependency.path) || name === 'backend' && /^(?:@app\/schemas(?:\/|$)|@plugin\/backend\/)/.test(dependency.path)
+      : isBuiltin(dependency.path) || (name === 'backend' || name === 'declaration') && /^(?:@app\/schemas(?:\/|$)|@plugin\/backend\/)/.test(dependency.path)
       || name === 'cli' && ['better-sqlite3', 'electron'].includes(dependency.path);
     assert(permitted, `${name}: unclosed runtime dependency ${dependency.path}`);
   }

@@ -64,6 +64,7 @@
   ],
   "entry": {
     "backend": "./dist/backend/index.cjs",
+    "backendDeclaration": "./dist/backend/declaration.cjs",
     "renderer": "./dist/renderer/index.js",
     "command": "./dist/cli/canvas-cli.cjs",
     "renderWorker": "./dist/render-worker/worker.html"

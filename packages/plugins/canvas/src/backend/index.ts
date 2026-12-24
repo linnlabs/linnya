@@ -6,14 +6,7 @@ import { executeCanvasCliCommand } from './orchestration/executeCanvasCliCommand
 import { createCanvasPluginCli } from './features/canvasCli';
 import { createCanvasCliFailureProjector } from './adapters/projectCanvasCliFailure';
 import { Logger } from '@plugin/backend/workspaceRuntime';
-import {
-  canvasManifest,
-  canvasPluginMeta,
-  CANVAS_CHANGED_CHANNEL,
-  CANVAS_GROUPS_CHANGED_CHANNEL,
-  CANVAS_HISTORY_BUDGET_CHANNEL,
-  CANVAS_RESTORED_CHANNEL,
-} from '../shared';
+import { canvasBackendMetadata, CANVAS_RUNTIME_EFFECT_ID } from './definitions/canvasBackend';
 import type { CanvasIpcServices } from './definitions/canvasIpcServices';
 import type { CanvasDatabase } from './definitions/canvasDatabase';
 import {
@@ -21,9 +14,9 @@ import {
   type CanvasDocumentRuntime,
 } from './orchestration/createCanvasDocumentRuntime';
 import { createCanvasDocumentHook } from './adapters/createCanvasDocumentHook';
-import { CANVAS_IPC_CHANNELS, registerCanvasIpc } from './adapters/registerCanvasIpc';
+import { CANVAS_IPC_CHANNELS } from './definitions/canvasIpcChannels';
+import { registerCanvasIpc } from './adapters/registerCanvasIpc';
 import { readCanvasServiceManagerDatabase } from './functions/readCanvasHostContext';
-import { canvasPluginMigrations } from './persistence/migrations';
 import { createCanvasHiddenWorkerDefinition } from './features/canvasRender';
 import { resolveCanvasArtifactPaths } from './functions/resolveCanvasArtifactPaths';
 import { createCanvasPreviewCapability } from './adapters/createCanvasPreviewCapability';
@@ -86,20 +79,10 @@ export function createCanvasBackendPlugin(): PluginBackendContribution<
         }),
       createCanvasCliFailureProjector(logger)
     ),
-    meta: canvasPluginMeta,
-    ownedTables: canvasManifest.ownedTables,
-    pluginMigrations: canvasPluginMigrations,
+    ...canvasBackendMetadata,
     documentTypeHooks: [
       createCanvasDocumentHook(runtimeFor, createCanvasPreviewCapability(capabilitiesFor)),
     ],
-    rendererPush: {
-      channels: [
-        CANVAS_CHANGED_CHANNEL,
-        CANVAS_GROUPS_CHANGED_CHANNEL,
-        CANVAS_HISTORY_BUDGET_CHANNEL,
-        CANVAS_RESTORED_CHANNEL,
-      ],
-    },
     hiddenWorkers: [createCanvasHiddenWorkerDefinition(paths)],
     skillResourceRoots: [paths.skillResourceRoot],
     ipc: {
@@ -111,7 +94,7 @@ export function createCanvasBackendPlugin(): PluginBackendContribution<
     },
     runtimeEffects: [
       {
-        id: 'canvas-document-runtime',
+        id: CANVAS_RUNTIME_EFFECT_ID,
         activate() {
           logger.debug('Canvas 已启用，文档运行态按数据库实例惰性装配');
         },

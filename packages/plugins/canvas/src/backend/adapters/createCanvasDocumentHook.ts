@@ -1,7 +1,7 @@
 import { buildDocumentView, sliceTextWindow } from '@app/schemas';
 import type { DocumentTypeBackendHook } from '@plugin/backend/documentTypeBackendHook';
-import { isPluginRuntimeEnabled } from '@plugin/backend/pluginRuntime';
-import { CANVAS_DOCUMENT_TYPE, CANVAS_FILE_EXTENSION, CANVAS_PLUGIN_ID } from '../../shared';
+import { canvasDocumentIdentity } from '../definitions/canvasDocumentHook';
+import { CANVAS_DOCUMENT_TYPE } from '../../shared/definitions/pluginMeta';
 import type { DocumentPreviewCapability } from '@plugin/backend/documentPreview';
 import type { CanvasDatabase } from '../definitions/canvasDatabase';
 import type { CanvasDocumentRuntime } from '../orchestration/createCanvasDocumentRuntime';
@@ -20,10 +20,7 @@ export function createCanvasDocumentHook(
     preview,
     history: createCanvasHistoryCapability(runtimeFor),
     versionDiff: createCanvasVersionDiffCapability(runtimeFor),
-    docType: CANVAS_DOCUMENT_TYPE,
-    displayName: '画布',
-    fileExtension: CANVAS_FILE_EXTENSION,
-    isEnabled: () => isPluginRuntimeEnabled(CANVAS_PLUGIN_ID),
+    ...canvasDocumentIdentity,
     createDocument(params) {
       const documentId = runtimeFor(readCanvasHostDatabase(params.context)).create(params);
       return { documentId };

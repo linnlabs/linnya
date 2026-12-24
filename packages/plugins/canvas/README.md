@@ -78,6 +78,17 @@ Backend 按数据库实例持有 `createCanvasHistoryRuntime`。组合入口位�
 
 ## Host 文档与生命周期
 
+画布完整后端包含正文校验、读写和排布等实现。日常启动只执行 `src/backend/declaration.ts`，枚举文件类型的
+`isEnabled` 和禁用时也可能执行的数据库迁移使用真实函数。清单与 `src/backend/index.ts` 共享
+`src/backend/definitions` 中的文档信息、版本对比模式、频道和隐藏窗口配置。推送频道与出图协议从
+`src/shared/definitions/canvasPushChannels.ts` 和 `src/shared/rendering/definitions/canvasRenderProtocol.ts`
+直接导入，避免启动时经汇总入口加载 Zod。
+
+文档、CLI、IPC 或隐藏窗口编解码首次被调用时，宿主才加载完整入口。此前 IPC 只登记转发函数，启用只记录意图。
+首次调用前，宿主用原服务补登记频道，再以插件身份同步启用。尚未加载时，停用会撤销启用意图，退出和工作查询不加载实现。
+画布没有私有工具上下文绑定，宿主也会跳过未加载插件的绑定迁移。四类规则见[后端清单](../../../docs/plugins/guides/03-backend-contribution.md#按首次调用加载)。
+随包安装和升级会在迁移前加载完整入口，以免迁移提交后才发现新版无法运行。旧宿主仍直接加载原入口。
+
 Backend contribution 按数据库实例拥有文档运行态，停用释放定时器、编辑声明与用户撤销栈。创建在同步事务内维护 Workspace 节点、Canvas 当前内容和初始搜索快照；只读 VFS 投影不能被普通文本写入覆盖。正式写入将文档引用、受管图片归属和节点时间加入同一事务，Agent 的项目归属在最终提交时复核。成功后才发布内容序号；通知失败不伪称回滚。
 
 搜索纯文本快照独立于历史版本：第一批脏内容启动 30 秒刷新，持续输入不会无限延后，关闭时刷新。引用投影使用 Workspace 当前路径；跨项目和已删除引用仅展示不可访问状态。快照按 UTF-8 限制为 1 MiB。Renderer `canvas:read` 可带视图身份登记删除框基线，`canvas:close` 释放视图。
@@ -151,7 +162,9 @@ Agent几何动效只消费正式增量中每张卡最后一次来源；用户提
 
 `pnpm run smoke:plugin:canvas:artifact`先构建schemas和Canvas独立制品，再用临时隔离根验证checksum/content BOM、正式disk Backend加载、Skill/worker/migration发现、无数据库的CLI help、编译CLI真实只读SQLite与写入拒绝、编译Node计算worker及正式Host HiddenWorker的PNG/JPEG/取消/字体/标签/图片路径。临时制品根与数据库测试后删除。干净全量[本地 CI](../../../scripts/development/features/local-ci/README.md)复用本轮官方插件验收的打包结果；两套验收各自启动隔离环境。
 
-三个Node entry各有独立esbuild元数据，main/CLI/compute预算分别3/3.2/5 MiB。CLI 对内联的 Markdown、schemas 合同和 SDK 只做语法约简，保留错误栈中的函数名及制品边界检查需要的标识符。ELK只进入计算worker；main/CLI拒绝Pixi、Renderer和Host业务装配。CLI仅内联两个公开只读SDK入口，虚拟Host specifier不得留到独立进程；native模块保留懒加载并通过正式CJS Host白名单解析。公开barrel产生的空初始化闭包可保留，但输出AST必须证明未保留可执行写函数体。Renderer、HTML worker、CSS与字体引用均验证实际zip闭包，不把开发探针、元数据或源码混进制品。独立读取使用产品提供的Electron Node ABI，help也可由普通Node运行。
+各入口独立记录 esbuild 元数据和 bundle trace。`dist/backend/declaration.cjs` 预算为 64 KiB，打包和隔离冒烟都逐项核对清单与完整后端。隔离探针 `dev/probes/backendArtifactSmoke.ts` 验证登记和启用后完整入口仍未执行，记录首次 CLI 调用耗时并复核再次调用的结果。
+
+main/CLI/compute 预算分别为 3/3.2/5 MiB。CLI 对内联的 Markdown、schemas 合同和 SDK 只做语法约简，保留错误栈中的函数名及制品边界检查需要的标识符。ELK只进入计算worker；main/CLI拒绝Pixi、Renderer和Host业务装配。CLI仅内联公开只读SDK入口，虚拟Host specifier不得留到独立进程；native模块保留懒加载并通过正式CJS Host白名单解析。公开barrel产生的空初始化闭包可保留，但输出AST必须证明未保留可执行写函数体。Renderer、HTML worker、CSS与字体引用均验证实际zip闭包，不把开发探针、元数据或源码混进制品。独立读取使用产品提供的Electron Node ABI，help也可由普通Node运行。
 
 交互显示与提交保持分离：吸附只在不超过3000个其他可见候选时开启，8屏幕像素阈值同时给出非持久参考线，Alt/取消/结束清除。除边缘与中线对齐外还吸等距：拖到同一排（交叉轴有重叠）邻卡旁边时，间距吸到与邻卡和再外一张相同，或夹在两张之间时左右相等，参考线画成两段带端点短线的间距标注；同一轴上对齐和等距都在阈值内时取修正量小的一方。拖动卡片时，卡中心会落进的分区（与提交时归区同一条中心落点规则，已在这个分区里的不算）画选中色描边，松手即归入；拖着分区连同成员走不提示。每次移动要做的落点判断（会换区的卡 × 分区）超过 30 万次时整次不提示，松手照常归区，避免上万张卡整板拖动时拖慢画面。连线卡身落点保存auto，16屏幕像素圆点保存固定边；开始抓手只影响临时新卡朝向，起点仍自动。上下文创建在打开选择器前冻结世界位置；文档选择和图片准备不会改成新的视口中心。对齐和等距分布跳过锁定卡，线菜单支持反转和端点导航。菜单项图标集中在 `canvasChrome` 的 `canvasMenuIcons`，浮条菜单与右键菜单的同一选项共用同一图标；连线、排布等画布专用图标放在 `renderer/icon/`，是 Linnya 图标库按同一规范生成的组件（同步时整份替换，不在这里手改），对齐、分布、层级沿用平台图标，与 Slides 一致。颜色在浮条、连线工具条和右键菜单里都用 renderer-ui 的共用颜色面板（`CanvasColorPalette` 包一层），卡片显示纸色、连线显示线色，当前颜色带选中环；不另画一套圆点。工具条上的下拉（顶部自动排布、缩放倍率、小地图跳到分区、选中浮条的颜色、“对齐与分布”与“更多”、连线样式与颜色）都用 renderer-ui 的 `ToolbarMenuButton`，箭头动效、弹出位置与关闭方式与平台其他下拉一致；右键菜单仍由 `CanvasPortalMenu` 按点击位置弹出。多选时对齐与等距分布收在浮条的“对齐与分布”下拉里（不足三张时分布置灰并说明原因），“更多”菜单不再重复这两组；右键菜单保留对齐、分布子菜单。指针悬停可移动的卡片时光标是张开的手，拖动时握拳，按住 Alt 拖动复制时显示复制光标，悬停连线时是手指。
 

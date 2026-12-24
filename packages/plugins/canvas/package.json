@@ -28,6 +28,7 @@
       ],
       "requiredOutputs": [
         "dist/backend/index.cjs",
+        "dist/backend/declaration.cjs",
         "dist/backend/canvas-computation-worker.cjs",
         "dist/backend/render-worker-preload.cjs",
         "dist/cli/canvas-cli.cjs",

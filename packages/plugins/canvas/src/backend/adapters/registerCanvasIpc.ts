@@ -32,30 +32,7 @@ import {
 import type { CanvasIpcServices } from '../definitions/canvasIpcServices';
 import { readCanvasTagCatalog } from '../features/canvasDocument';
 import type { CanvasDatabase } from '../definitions/canvasDatabase';
-
-export const CANVAS_IPC_CHANNELS = [
-  'canvas:read',
-  'canvas:commit',
-  'canvas:changes',
-  'canvas:editing',
-  'canvas:undo',
-  'canvas:close',
-  'canvas:groups',
-  'canvas:complete-group',
-  'canvas:review',
-  'canvas:withdraw',
-  'canvas:approval',
-  'canvas:import-image',
-  'canvas:prepare-image',
-  'canvas:read-image',
-  'canvas:context',
-  'canvas:clipboard',
-  'canvas:arrange',
-  'canvas:cancel-arrange',
-  'canvas:history-preview',
-  'canvas:history-budget',
-  'canvas:tags',
-] as const;
+import { CANVAS_IPC_CHANNELS } from '../definitions/canvasIpcChannels';
 
 /** 每个 channel 的业务处理；外层统一做启用检查、取消与失败投影。 */
 function createCanvasIpcHandlers(database: CanvasDatabase, services: () => CanvasIpcServices) {

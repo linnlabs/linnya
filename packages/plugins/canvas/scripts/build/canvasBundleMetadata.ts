@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { Plugin } from 'esbuild';
 
 /** 并行tsup entry各有独立元数据，不能写同一个metafile-cjs.json互相覆盖。 */
-export function canvasBundleMetadata(name: 'backend' | 'cli' | 'computation' | 'preload'): Plugin {
+export function canvasBundleMetadata(name: 'backend' | 'declaration' | 'cli' | 'computation' | 'preload'): Plugin {
   return { name: `canvas-${name}-metadata`, setup(build) {
     build.initialOptions.metafile = true;
     build.onEnd(async result => {
