@@ -49,8 +49,7 @@
           <ProjectLocalFolderField
             :project-id="isEditMode ? initialData?.id : undefined"
             :disabled="isProcessing"
-            @change="handleLocalFolderChange"
-            @reject="errorMessage = $event"
+            @change="localFolder = $event"
           />
         </div>
       </div>
@@ -235,11 +234,6 @@ const handleClose = () => {
 const autoResizeTextarea = () => {
   if (!descriptionTextarea.value) return;
   applyTextareaAutoResize(descriptionTextarea.value, { maxHeight: 200 });
-};
-
-const handleLocalFolderChange = (folderPath: string | null) => {
-  localFolder.value = folderPath;
-  errorMessage.value = '';
 };
 
 // 已有项目的编辑不处理关联；停用期间新建项目不提交先前尚未保存的关联草稿。

@@ -104,7 +104,7 @@ describe('项目弹窗的本地文件夹', () => {
     expect(confirmed.map(form => form.localFolder)).toEqual([undefined, '/Users/lin/合同 2026']);
   });
 
-  it('选了不能用的位置：在弹窗里说明原因，保留原来的选择', async () => {
+  it('选了不能用的位置：在这一行说明原因，保留原来的选择；再选一次时原因消失', async () => {
     invoke.mockResolvedValueOnce(folder('/Users/lin/合同'));
     const confirmed = await mount(true);
     invoke.mockResolvedValueOnce({
@@ -113,8 +113,10 @@ describe('项目弹窗的本地文件夹', () => {
       userMessage: { key: 'workspace.project.operation.localFolderNotAllowed' },
     });
     await pick('/Users/lin');
-    expect(document.querySelector('.error-message')?.textContent).toBe('workspace.project.operation.localFolderNotAllowed');
+    expect(row().textContent).toContain('workspace.project.operation.localFolderNotAllowed');
     expect(rowText()).toBe('~/合同');
+    await pick(null);
+    expect(row().textContent).not.toContain('workspace.project.operation.localFolderNotAllowed');
     submit('save');
     expect(confirmed.map(form => form.localFolder)).toEqual([undefined]);
   });
