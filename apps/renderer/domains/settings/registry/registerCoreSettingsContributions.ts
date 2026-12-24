@@ -1,10 +1,14 @@
 import { SkillManagementSettingsPage } from '@/domains/skills';
 import { defineAsyncComponent } from 'vue';
 import { registerSettingsContribution } from './settingsRegistry';
+import { useEnabledPluginsStore } from '@/app/plugins/enabledPluginsStore';
+import { getApplicationSurface } from '@/app/plugins/registry';
 import {
-  ModelRegistrationSettingsPage,
-  ModelConfigurationSettingsPage,
-  ModelManagementSettingsPage,
+  ChatModelsSettingsPage,
+  FileRecognitionSettingsPage,
+  ImageGenerationSettingsPage,
+  KnowledgeRetrievalSettingsPage,
+  MODEL_SETTINGS_PAGE_IDS,
 } from '@/domains/model-configuration';
 import { ensureSettingsLocalizationRegistered } from '../orchestration/ensureSettingsLocalizationRegistered';
 import { SETTINGS_MESSAGE_FALLBACKS } from '../definitions/settingsMessageCatalog';
@@ -12,7 +16,7 @@ import { SETTINGS_MESSAGE_FALLBACKS } from '../definitions/settingsMessageCatalo
 // 注册时只保留组件入口，用户进入对应 Tab 时再加载页面依赖。
 const AboutTab = defineAsyncComponent(() => import('../ui/tabs/AboutTab.vue'));
 const AppearanceTab = defineAsyncComponent(() => import('../ui/tabs/AppearanceTab.vue'));
-const ConversationTab = defineAsyncComponent(() => import('../ui/tabs/ConversationTab.vue'));
+const AiFeaturesTab = defineAsyncComponent(() => import('../ui/tabs/AiFeaturesTab.vue'));
 const KitGalleryTab = defineAsyncComponent(() => import('../ui/tabs/KitGalleryTab.vue'));
 const WebSearchTab = defineAsyncComponent(() => import('../ui/tabs/WebSearchTab.vue'));
 const CommandPermissionSettingsTab = defineAsyncComponent(() => import('../features/command-permission-settings/ui/CommandPermissionSettingsTab.vue'));
@@ -33,14 +37,6 @@ export function ensureCoreSettingsContributionsRegistered(): void {
     group: 'general',
     order: 10,
     component: AppearanceTab,
-  });
-  registerSettingsContribution({
-    id: 'conversation',
-    title: SETTINGS_MESSAGE_FALLBACKS['settings.tabs.conversation'],
-    titleMessageKey: 'settings.tabs.conversation',
-    group: 'general',
-    order: 20,
-    component: ConversationTab,
   });
   registerSettingsContribution({
     id: 'command-permission',
@@ -75,28 +71,51 @@ export function ensureCoreSettingsContributionsRegistered(): void {
     component: WebSearchTab,
   });
   registerSettingsContribution({
-    id: 'model',
-    title: SETTINGS_MESSAGE_FALLBACKS['settings.tabs.addModel'],
-    titleMessageKey: 'settings.tabs.addModel',
+    id: MODEL_SETTINGS_PAGE_IDS.chatModels,
+    title: SETTINGS_MESSAGE_FALLBACKS['settings.tabs.chatModels'],
+    titleMessageKey: 'settings.tabs.chatModels',
+    group: 'models',
+    order: 30,
+    component: ChatModelsSettingsPage,
+    headerMode: 'page',
+  });
+  registerSettingsContribution({
+    id: MODEL_SETTINGS_PAGE_IDS.imageGeneration,
+    title: SETTINGS_MESSAGE_FALLBACKS['settings.tabs.imageGeneration'],
+    titleMessageKey: 'settings.tabs.imageGeneration',
+    group: 'models',
+    order: 35,
+    component: ImageGenerationSettingsPage,
+    headerMode: 'page',
+  });
+  registerSettingsContribution({
+    id: MODEL_SETTINGS_PAGE_IDS.knowledgeRetrieval,
+    title: SETTINGS_MESSAGE_FALLBACKS['settings.tabs.knowledgeRetrieval'],
+    titleMessageKey: 'settings.tabs.knowledgeRetrieval',
+    group: 'models',
+    order: 40,
+    component: KnowledgeRetrievalSettingsPage,
+    headerMode: 'page',
+    // 这些模型只有知识库会用到。读的是插件的响应式状态，安装、停用后导航立即更新。
+    isAvailable: () =>
+      getApplicationSurface('knowledge-base', useEnabledPluginsStore().enabledPluginIds) !== null,
+  });
+  registerSettingsContribution({
+    id: MODEL_SETTINGS_PAGE_IDS.fileRecognition,
+    title: SETTINGS_MESSAGE_FALLBACKS['settings.tabs.fileRecognition'],
+    titleMessageKey: 'settings.tabs.fileRecognition',
+    group: 'models',
+    order: 45,
+    component: FileRecognitionSettingsPage,
+    headerMode: 'page',
+  });
+  registerSettingsContribution({
+    id: MODEL_SETTINGS_PAGE_IDS.aiFeatures,
+    title: SETTINGS_MESSAGE_FALLBACKS['settings.tabs.aiFeatures'],
+    titleMessageKey: 'settings.tabs.aiFeatures',
     group: 'models',
     order: 50,
-    component: ModelRegistrationSettingsPage,
-  });
-  registerSettingsContribution({
-    id: 'model-management',
-    title: SETTINGS_MESSAGE_FALLBACKS['settings.tabs.modelManagement'],
-    titleMessageKey: 'settings.tabs.modelManagement',
-    group: 'models',
-    order: 60,
-    component: ModelManagementSettingsPage,
-  });
-  registerSettingsContribution({
-    id: 'model-config',
-    title: SETTINGS_MESSAGE_FALLBACKS['settings.tabs.modelConfig'],
-    titleMessageKey: 'settings.tabs.modelConfig',
-    group: 'models',
-    order: 70,
-    component: ModelConfigurationSettingsPage,
+    component: AiFeaturesTab,
   });
   registerSettingsContribution({
     id: 'skills',

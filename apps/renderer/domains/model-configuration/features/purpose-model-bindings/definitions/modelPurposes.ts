@@ -146,15 +146,6 @@ export const DOCUMENT_AUXILIARY_MODEL_PURPOSES = selectPurposes(
   DOCUMENT_AUXILIARY_MODEL_PURPOSE_KEYS,
 );
 
-export const GLOBAL_AUXILIARY_MODEL_PURPOSE_KEYS = [
-  PromptKeys.CONVERSATION_TITLE,
-  PromptKeys.KNOWLEDGE_GRAPH_EXTRACTION,
-] as const satisfies readonly AuxiliaryModelPurposeKey[];
-
-export const GLOBAL_AUXILIARY_MODEL_PURPOSES = selectPurposes(
-  GLOBAL_AUXILIARY_MODEL_PURPOSE_KEYS,
-);
-
 export const CONVERSATION_AUXILIARY_MODEL_PURPOSES = selectPurposes([
   PromptKeys.CONVERSATION_TITLE,
 ]);

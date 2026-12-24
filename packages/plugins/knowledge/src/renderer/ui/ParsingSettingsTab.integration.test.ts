@@ -76,7 +76,7 @@ it('没选图谱抽取模型时打开图谱：警告通知、开关下方提示�
   const choose = warning()?.querySelector('button');
   if (!choose) throw new Error('Choose model action missing');
   choose.click();
-  expect(models.openModelConfiguration).toHaveBeenCalledTimes(1);
+  expect(models.openModelConfiguration).toHaveBeenCalledExactlyOnceWith('knowledge_retrieval');
 
   selectGraphExtractionModel('graph-model');
   await nextTick();

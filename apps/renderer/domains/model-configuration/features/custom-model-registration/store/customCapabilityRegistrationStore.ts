@@ -8,7 +8,6 @@ import type {
 export function createCustomCapabilityRegistrationStore(apiFormat: CustomCapabilityApiFormat) {
   const state = reactive<CustomCapabilityRegistrationState>({
     form: {
-      providerName: '',
       baseUrl: '',
       credentialSecret: '',
       apiFormat,

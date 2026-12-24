@@ -2,16 +2,33 @@ import { generationAvailability } from '@linnya/plugin-host-contract/renderer/ge
 import { watch } from 'vue';
 import { apiFetch, getApiBaseUrl } from '@shared/services/localApiClient';
 import { GenerationReadinessFactsSchema, PromptKeys } from '@app/schemas';
-import type { RendererModelConfigurationPort } from '@linnya/plugin-host-contract/renderer/modelConfiguration';
+import type {
+  ModelConfigurationTarget,
+  RendererModelConfigurationPort,
+} from '@linnya/plugin-host-contract/renderer/modelConfiguration';
 import {
   readEffectiveModelPurposeBinding,
   synchronizeModelCatalogSnapshot,
   readEffectiveAuxiliaryModelPurposeBinding,
   useModelCatalogReadModel,
   registerEmbeddingModelChangeImpactPort,
-  openEmbeddingModelRegistration,
+  openModelAddition,
+  MODEL_SETTINGS_PAGE_IDS,
+  type ModelSettingsPageId,
 } from '@/domains/model-configuration';
 import { useUIStore } from '@/shared/stores/ui';
+
+/**
+ * 键按 unknown 查：已发布的插件会把本函数直接绑在 @click 上，运行时收到的是鼠标事件而不是目标，
+ * 认不出的参数一律当作没传。
+ */
+const MODEL_CONFIGURATION_PAGES: ReadonlyMap<unknown, ModelSettingsPageId> = new Map<
+  ModelConfigurationTarget,
+  ModelSettingsPageId
+>([
+  ['image_generation', MODEL_SETTINGS_PAGE_IDS.imageGeneration],
+  ['knowledge_retrieval', MODEL_SETTINGS_PAGE_IDS.knowledgeRetrieval],
+]);
 
 /** 插件只取得有效选择与名称；Provider、连接和凭据不会进入该投影。 */
 export function createRendererModelConfigurationPort(): RendererModelConfigurationPort {
@@ -49,8 +66,10 @@ export function createRendererModelConfigurationPort(): RendererModelConfigurati
         useModelCatalogReadModel().models.value.map(model => [model.id, model.display_name, model.name, model.model_name]),
       ], listener, { deep: true });
     },
-    openModelConfiguration: () => useUIStore().openSettingsModal('model-config'),
-    openEmbeddingModelRegistration,
+    openModelConfiguration: target => useUIStore().openSettingsModal(
+      MODEL_CONFIGURATION_PAGES.get(target) ?? MODEL_SETTINGS_PAGE_IDS.chatModels,
+    ),
+    openEmbeddingModelRegistration: () => openModelAddition('embedding'),
     registerEmbeddingImpact: port => registerEmbeddingModelChangeImpactPort({
       findImpactedKnowledgeBases: modelId => port.findImpactedIndexes(modelId),
       findKnowledgeBasesUsingModel: modelId => port.findIndexesUsingModel(modelId),

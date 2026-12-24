@@ -6,7 +6,6 @@ import type {
 } from '@app/schemas/custom-api-onboarding';
 
 export interface CustomCapabilityDraft {
-  providerName: string;
   baseUrl: string;
   credentialSecret: string;
   apiFormat: CustomCapabilityApiFormat;
@@ -18,7 +17,6 @@ export interface CustomCapabilityDraft {
 
 /** 提交前校验可能失败、并显示在对应输入框下方的字段。 */
 export type CustomCapabilityValidatedField =
-  | 'providerName'
   | 'baseUrl'
   | 'credentialSecret'
   | 'modelId'
@@ -53,6 +51,5 @@ export interface CustomCapabilityRegistrationMessages {
   readonly testCancelled: string;
   readonly testCancelledKept: string;
   readonly callFailed: string;
-  readonly added: string;
   readonly savedSyncFailed: string;
 }

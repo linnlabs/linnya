@@ -4,11 +4,11 @@ import type {
 } from '../definitions/customCapabilityRegistration';
 import { describe, expect, it, vi } from 'vitest';
 import { createCustomCapabilityRegistrationSession } from './createCustomCapabilityRegistrationSession';
+import { suggestCapabilityProviderName } from '../functions/suggestCapabilityProviderName';
 import { CustomApiModelRegistrationError } from '../definitions/customApiModelRegistrationError';
 
 const messages: CustomCapabilityRegistrationMessages = {
   fieldErrors: {
-    providerName: '分组必填',
     baseUrl: '地址无效',
     credentialSecret: 'Key 必填',
     modelId: '模型 ID 必填',
@@ -18,7 +18,6 @@ const messages: CustomCapabilityRegistrationMessages = {
   testCancelled: '已取消',
   testCancelledKept: '取消并保留',
   callFailed: '调用失败',
-  added: '已添加',
   savedSyncFailed: '已保存，同步失败',
 };
 
@@ -33,8 +32,13 @@ function setup(kind: 'embedding' | 'rerank' | 'image_generation' = 'embedding') 
     updateProvider: vi.fn(),
   };
   const refresh = vi.fn(async () => {});
-  const session = createCustomCapabilityRegistrationSession(kind, refresh, messages, gateway);
-  session.setField('providerName', 'Fixture');
+  const session = createCustomCapabilityRegistrationSession(
+    kind,
+    refresh,
+    messages,
+    baseUrl => suggestCapabilityProviderName({ baseUrl, apiFormat: session.state.form.apiFormat, kindLabel: '嵌入模型', groups: [] }),
+    gateway
+  );
   session.setField('baseUrl', 'http://127.0.0.1:1234/v1');
   session.setField('credentialSecret', 'fixture-key');
   session.setField('modelId', 'embed-model');
@@ -50,6 +54,7 @@ describe('自定义能力模型表单会话', () => {
     expect(session.state.form.credentialSecret).toBe('fixture-key');
     expect(session.state.saved).toBe(false);
     await session.submit();
+    expect(gateway.register.mock.calls[0]?.[0].provider_name).toBe('127.0.0.1');
     expect(gateway.register).toHaveBeenCalledOnce();
     expect(refresh).toHaveBeenCalledOnce();
     expect(session.state.form.credentialSecret).toBe('');
@@ -71,7 +76,7 @@ describe('自定义能力模型表单会话', () => {
     await session.submit();
     expect(gateway.register).toHaveBeenCalledTimes(2);
     expect(session.state.saved).toBe(true);
-    expect(session.state.feedback).toBe(messages.savedSyncFailed);
+    expect(session.state.error).toBe(messages.savedSyncFailed);
     expect(session.state.form.credentialSecret).toBe('');
   });
   it('主动取消测试保留完整草稿，服务迟到成功不能显示成功或保存模型', async () => {

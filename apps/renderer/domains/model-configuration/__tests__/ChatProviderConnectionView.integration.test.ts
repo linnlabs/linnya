@@ -2,7 +2,6 @@
 
 import { createApp, nextTick, type App } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
-import { useUIStore } from '@/shared/stores/ui';
 import { useModelPickerStore } from '../features/model-picker/store/modelPickerStore';
 import type { OllamaModelDiscoveryPort } from '../features/ollama-model-registration/definitions/ollamaModelRegistrationGateway';
 import { ProviderAccountAuthorizationError } from '../features/provider-account-model-registration/definitions/providerAccountAuthorizationError';
@@ -19,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   getChatGptStatus: vi.fn(),
   authorizeChatGpt: vi.fn(),
   disconnectChatGpt: vi.fn(),
+  connected: vi.fn<(sourceId: string) => void>(),
 }));
 
 vi.mock(
@@ -81,8 +81,7 @@ vi.mock('@/domains/settings/public', async importOriginal => {
   };
 });
 
-import ModelRegistrationSettingsPage from '../ui/ModelRegistrationSettingsPage.vue';
-import { openEmbeddingModelRegistration } from '../orchestration/openEmbeddingModelRegistration';
+import ChatProviderConnectionView from '../ui/ChatProviderConnectionView.vue';
 
 async function flushUi(): Promise<void> {
   await Promise.resolve();
@@ -159,7 +158,7 @@ async function selectConnection(container: Element, optionText: string): Promise
   await flushUi();
 }
 
-describe('ModelRegistrationSettingsPage', () => {
+describe('供应商接入', () => {
   let app: App<Element> | undefined;
   let container: HTMLDivElement;
 
@@ -173,6 +172,7 @@ describe('ModelRegistrationSettingsPage', () => {
     mocks.getChatGptStatus.mockReset();
     mocks.authorizeChatGpt.mockReset();
     mocks.disconnectChatGpt.mockReset();
+    mocks.connected.mockReset();
     mocks.registerCustomApi.mockResolvedValue({ model_id: 'custom-model' });
     mocks.registerOllama.mockResolvedValue({
       model_id: 'ollama-model',
@@ -389,7 +389,7 @@ describe('ModelRegistrationSettingsPage', () => {
   });
 
   async function openLocalOllama(): Promise<HTMLElement> {
-    app = createApp(ModelRegistrationSettingsPage);
+    app = createApp(ChatProviderConnectionView, { standalone: false, onConnected: mocks.connected });
     app.use(createPinia());
     app.mount(container);
     await flushUi();
@@ -411,7 +411,7 @@ describe('ModelRegistrationSettingsPage', () => {
   }
 
   it('首屏展示常用 Provider、其他供应商和自定义 API 入口', async () => {
-    app = createApp(ModelRegistrationSettingsPage);
+    app = createApp(ChatProviderConnectionView, { standalone: false, onConnected: mocks.connected });
     app.use(createPinia());
     app.mount(container);
     await flushUi();
@@ -433,7 +433,7 @@ describe('ModelRegistrationSettingsPage', () => {
   });
 
   it('Provider 选择统一来自自定义入口和公开目录，内部 endpoint 不进入选项', async () => {
-    app = createApp(ModelRegistrationSettingsPage);
+    app = createApp(ChatProviderConnectionView, { standalone: false, onConnected: mocks.connected });
     app.use(createPinia());
     app.mount(container);
     await flushUi();
@@ -457,7 +457,7 @@ describe('ModelRegistrationSettingsPage', () => {
   });
 
   it('其他供应商选择后进入相同的 Provider 接入详情', async () => {
-    app = createApp(ModelRegistrationSettingsPage);
+    app = createApp(ChatProviderConnectionView, { standalone: false, onConnected: mocks.connected });
     app.use(createPinia());
     app.mount(container);
     await flushUi();
@@ -478,7 +478,7 @@ describe('ModelRegistrationSettingsPage', () => {
   ] as const)(
     '返回供应商选择后再次进入同一 $optionText，仍显示接入表单',
     async ({ entry, optionText, kind }) => {
-      app = createApp(ModelRegistrationSettingsPage);
+      app = createApp(ChatProviderConnectionView, { standalone: false, onConnected: mocks.connected });
       app.use(createPinia());
       app.mount(container);
       await flushUi();
@@ -491,7 +491,7 @@ describe('ModelRegistrationSettingsPage', () => {
       await enter();
       expect(container.querySelector(`[data-registration-kind="${kind}"]`)).not.toBeNull();
 
-      container.querySelector<HTMLButtonElement>('.model-registration-back-button')?.click();
+      container.querySelector<HTMLButtonElement>('.settings-page-back')?.click();
       await flushUi();
       expect(container.querySelector('.model-registration-quick-options')).not.toBeNull();
 
@@ -502,7 +502,7 @@ describe('ModelRegistrationSettingsPage', () => {
   );
 
   it.each(['opencode-go', 'zai'])(
-    '已连接 %s 入口仍可找到，并导航到相应管理页',
+    '已连接 %s 入口仍可找到，点击后回到模型列表并选中它',
     async connectionId => {
       if (connectionId === 'opencode-go') {
         mocks.loadProviders.mockResolvedValue({
@@ -557,7 +557,7 @@ describe('ModelRegistrationSettingsPage', () => {
         custom_models: [],
         unassigned_unadmitted_models: [],
       });
-      app = createApp(ModelRegistrationSettingsPage);
+      app = createApp(ChatProviderConnectionView, { standalone: false, onConnected: mocks.connected });
       app.use(pinia);
       app.mount(container);
       await flushUi();
@@ -572,8 +572,7 @@ describe('ModelRegistrationSettingsPage', () => {
       } else {
         await selectOtherProvider(container, `智谱 AI（GLM） · ${connectedLabel}`);
       }
-      expect(useUIStore().settingsInitialTabId).toBe('model-management');
-      expect(useModelPickerStore().managementProviderId).toBe('configured-target');
+      expect(mocks.connected).toHaveBeenCalledExactlyOnceWith('provider:configured-target');
       expect(container.querySelector('[data-registration-kind="direct-provider"]')).toBeNull();
     }
   );
@@ -601,7 +600,7 @@ describe('ModelRegistrationSettingsPage', () => {
       custom_models: [],
       unassigned_unadmitted_models: [],
     });
-    app = createApp(ModelRegistrationSettingsPage);
+    app = createApp(ChatProviderConnectionView, { standalone: false, onConnected: mocks.connected });
     app.use(pinia);
     app.mount(container);
     await flushUi();
@@ -612,12 +611,12 @@ describe('ModelRegistrationSettingsPage', () => {
     await flushUi();
     await selectConnection(container, 'ChatGPT 订阅');
     expect(mocks.getChatGptStatus).toHaveBeenCalledOnce();
-    expect(useUIStore().settingsInitialTabId).toBeNull();
+    expect(mocks.connected).not.toHaveBeenCalled();
     expect(container.querySelector('[data-registration-kind="direct-provider"]')).toBeNull();
   });
 
-  it('账号型 Provider 授权后自动刷新模型管理，不再要求手动添加模型', async () => {
-    app = createApp(ModelRegistrationSettingsPage);
+  it('账号型 Provider 授权后自动刷新模型列表，不再要求手动添加模型', async () => {
+    app = createApp(ChatProviderConnectionView, { standalone: false, onConnected: mocks.connected });
     app.use(createPinia());
     app.mount(container);
     await flushUi();
@@ -654,7 +653,7 @@ describe('ModelRegistrationSettingsPage', () => {
         message
       )
     );
-    app = createApp(ModelRegistrationSettingsPage);
+    app = createApp(ChatProviderConnectionView, { standalone: false, onConnected: mocks.connected });
     app.use(createPinia());
     app.mount(container);
     await flushUi();
@@ -684,7 +683,7 @@ describe('ModelRegistrationSettingsPage', () => {
     mocks.authorizeChatGpt.mockRejectedValue(
       new ProviderAccountAuthorizationError('provider_account.token_exchange_failed', message)
     );
-    app = createApp(ModelRegistrationSettingsPage);
+    app = createApp(ChatProviderConnectionView, { standalone: false, onConnected: mocks.connected });
     app.use(createPinia());
     app.mount(container);
     await flushUi();
@@ -704,7 +703,7 @@ describe('ModelRegistrationSettingsPage', () => {
   });
 
   it('切换 Provider 时只显示对应字段，并使用各自的容量来源', async () => {
-    app = createApp(ModelRegistrationSettingsPage);
+    app = createApp(ChatProviderConnectionView, { standalone: false, onConnected: mocks.connected });
     app.use(createPinia());
     app.mount(container);
     await flushUi();
@@ -823,7 +822,7 @@ describe('ModelRegistrationSettingsPage', () => {
     await vi.waitFor(() => expect(mocks.loadModelPicker).toHaveBeenCalledOnce());
     await flushUi();
     expect(container.querySelector('[data-registration-kind="ollama"]')).toBe(form);
-    expect(useUIStore().settingsInitialTabId).toBeNull();
+    expect(mocks.connected).toHaveBeenCalledExactlyOnceWith('provider:configured-ollama');
     expect(submit.textContent).toContain('settings.addModel.submit.success');
     expect(mocks.registerOllama).toHaveBeenCalledWith(expect.objectContaining({
       service_url: serviceUrl,
@@ -877,55 +876,8 @@ describe('ModelRegistrationSettingsPage', () => {
     }
   });
 
-  it('缺嵌入模型的引导直达自定义 API 嵌入表单；返回后再进自定义仍从对话模型开始', async () => {
-    const pinia = createPinia();
-    setActivePinia(pinia);
-    openEmbeddingModelRegistration();
-    expect(useUIStore().settingsModalVisible).toBe(true);
-    expect(useUIStore().settingsInitialTabId).toBe('model');
-
-    app = createApp(ModelRegistrationSettingsPage);
-    app.use(pinia);
-    app.mount(container);
-    await flushUi();
-
-    const modelKindTrigger = (): HTMLButtonElement | null | undefined =>
-      Array.from(container.querySelectorAll('.settings-row'))
-        .find(row => row.textContent?.includes('settings.addModel.modelKind.label'))
-        ?.querySelector<HTMLButtonElement>('.select-trigger');
-    expect(container.querySelector('.model-registration-quick-options')).toBeNull();
-    expect(providerTrigger(container).textContent).toContain(
-      'settings.addModel.provider.customOption'
-    );
-    expect(modelKindTrigger()?.textContent).toContain('settings.addModel.modelKind.embedding');
-    expect(container.querySelector('[data-registration-kind="custom-capability"]')).not.toBeNull();
-
-    container.querySelector<HTMLButtonElement>('.model-registration-back-button')?.click();
-    await flushUi();
-    await selectQuickOption(container, 'settings.addModel.quick.customApi');
-    expect(modelKindTrigger()?.textContent).toContain('settings.addModel.modelKind.chat');
-    expect(container.querySelector('[data-registration-kind="custom-provider"]')).not.toBeNull();
-  });
-
-  it('设置页手动打开“添加模型”时不受上一次引导影响，仍显示首屏入口', async () => {
-    const pinia = createPinia();
-    setActivePinia(pinia);
-    openEmbeddingModelRegistration();
-    app = createApp(ModelRegistrationSettingsPage);
-    app.use(pinia);
-    app.mount(container);
-    await flushUi();
-    app.unmount();
-
-    app = createApp(ModelRegistrationSettingsPage);
-    app.use(pinia);
-    app.mount(container);
-    await flushUi();
-    expect(container.querySelector('.model-registration-quick-options')).not.toBeNull();
-  });
-
   it('自定义 Provider 内部仍单独选择兼容格式', async () => {
-    app = createApp(ModelRegistrationSettingsPage);
+    app = createApp(ChatProviderConnectionView, { standalone: false, onConnected: mocks.connected });
     app.use(createPinia());
     app.mount(container);
     await flushUi();
@@ -955,7 +907,7 @@ describe('ModelRegistrationSettingsPage', () => {
     { name: '部分关闭', enabled: [true, false] },
     { name: '全部关闭', enabled: [false, false] },
   ])('自定义 Provider $name 后提交实际选择，再刷新模型事实源', async ({ enabled }) => {
-    app = createApp(ModelRegistrationSettingsPage);
+    app = createApp(ChatProviderConnectionView, { standalone: false, onConnected: mocks.connected });
     app.use(createPinia());
     app.mount(container);
     await flushUi();
@@ -1018,6 +970,9 @@ describe('ModelRegistrationSettingsPage', () => {
       expect(mocks.loadModels).toHaveBeenCalledOnce();
     });
     expect(mocks.loadModelPicker).toHaveBeenCalledOnce();
+    await vi.waitFor(() =>
+      expect(mocks.connected).toHaveBeenCalledExactlyOnceWith('custom:gateway.intranet')
+    );
     expect(mocks.registerCustomApi).toHaveBeenCalledWith(
       expect.objectContaining({
         base_url: 'http://gateway.intranet/v1',
@@ -1037,7 +992,7 @@ describe('ModelRegistrationSettingsPage', () => {
   it('自定义 Provider 的地址无效时，错误挂在 API 地址字段上，而不是“获取可用模型”旁', async () => {
     // 其他用例里的发现调用会留在共享 mock 上，这里只看本用例是否发起了请求。
     mocks.discoverModels.mockClear();
-    app = createApp(ModelRegistrationSettingsPage);
+    app = createApp(ChatProviderConnectionView, { standalone: false, onConnected: mocks.connected });
     app.use(createPinia());
     app.mount(container);
     await flushUi();
@@ -1075,7 +1030,7 @@ describe('ModelRegistrationSettingsPage', () => {
   });
 
   it('接入 OpenAI 时 Key 为空，错误挂在 API Key 字段上，不出现在“添加”按钮旁', async () => {
-    app = createApp(ModelRegistrationSettingsPage);
+    app = createApp(ChatProviderConnectionView, { standalone: false, onConnected: mocks.connected });
     app.use(createPinia());
     app.mount(container);
     await flushUi();

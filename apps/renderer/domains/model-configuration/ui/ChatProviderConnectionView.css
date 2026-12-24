@@ -1,7 +1,6 @@
-/* 模型注册组合页的补充控件样式。 */
-/* 表单行已迁到 Settings Kit，这里只留添加模型首屏入口与组合控件的补充。 */
+/* 表单行用 Settings Kit，这里只有供应商选择入口与组合控件的补充。 */
 
-.model-registration-settings-page .model-registration-quick-options {
+.chat-provider-connection-view .model-registration-quick-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
@@ -9,7 +8,7 @@
   max-width: 520px;
 }
 
-.model-registration-settings-page .model-registration-quick-option {
+.chat-provider-connection-view .model-registration-quick-option {
   display: flex;
   min-height: 40px;
   align-items: center;
@@ -27,29 +26,29 @@
     color var(--duration-micro) var(--ease-standard);
 }
 
-.model-registration-settings-page .model-registration-quick-option:hover {
+.chat-provider-connection-view .model-registration-quick-option:hover {
   background-color: var(--color-bg-hover);
 }
 
-.model-registration-settings-page .model-registration-quick-option:focus-visible {
+.chat-provider-connection-view .model-registration-quick-option:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
 
-.model-registration-settings-page .model-registration-quick-option-label {
+.chat-provider-connection-view .model-registration-quick-option-label {
   min-width: 0;
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   line-height: var(--line-height-normal);
 }
 
-.model-registration-settings-page .model-registration-connected {
+.chat-provider-connection-view .model-registration-connected {
   margin-left: auto;
   color: var(--color-text-secondary);
   font-size: var(--font-size-xs);
 }
 
-.model-registration-settings-page .model-registration-quick-option-icon {
+.chat-provider-connection-view .model-registration-quick-option-icon {
   display: block;
   flex-shrink: 0;
   width: var(--space-4);
@@ -60,34 +59,18 @@
     color var(--duration-micro) var(--ease-standard);
 }
 
-.model-registration-settings-page .model-registration-quick-option-icon.is-open {
+.chat-provider-connection-view .model-registration-quick-option-icon.is-open {
   transform: rotate(90deg);
 }
 
-.model-registration-settings-page .model-registration-other-provider {
+.chat-provider-connection-view .model-registration-other-provider {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
 }
 
-.model-registration-settings-page .model-registration-back-button {
-  margin-bottom: var(--space-4);
-  font-size: var(--font-size-xs);
-  line-height: var(--line-height-normal);
-}
-
-.model-registration-settings-page .model-registration-back-icon {
-  width: 14px;
-  height: 14px;
-}
-
-/* 返回按钮已经承担上一步导航，这里不再叠加 Settings Kit 的 26px 分区外边距。 */
-.model-registration-settings-page > .model-registration-back-button + .settings-section {
-  margin-top: 0;
-}
-
 @media (max-width: 620px) {
-  .model-registration-settings-page .model-registration-quick-options {
+  .chat-provider-connection-view .model-registration-quick-options {
     grid-template-columns: minmax(0, 1fr);
   }
 }

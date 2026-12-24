@@ -1,0 +1,18 @@
+/* 名称与页面左缘对齐；行内左右留白由悬停底色向外伸出，不把文字往里推。 */
+.added-capability-models {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.added-capability-models .settings-list-row {
+  padding: var(--space-1) 0;
+}
+
+.added-capability-models .settings-list.is-borderless .settings-list-row:hover {
+  background: transparent;
+}
+
+.added-capability-models .settings-list-row-trailing {
+  gap: var(--space-1);
+}

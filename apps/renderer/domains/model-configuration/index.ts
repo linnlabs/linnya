@@ -1,7 +1,13 @@
 import { defineAsyncComponent } from 'vue';
 
 // 公开组件保持同一合同；读取模型状态不应顺带加载整套设置表单。
-export const ModelRegistrationSettingsPage = defineAsyncComponent(() => import('./ui/ModelRegistrationSettingsPage.vue'));
+export const ChatModelsSettingsPage = defineAsyncComponent(() => import('./ui/ChatModelsSettingsPage.vue'));
+export const ImageGenerationSettingsPage = defineAsyncComponent(() => import('./ui/ImageGenerationSettingsPage.vue'));
+export const KnowledgeRetrievalSettingsPage = defineAsyncComponent(() => import('./ui/KnowledgeRetrievalSettingsPage.vue'));
+export const FileRecognitionSettingsPage = defineAsyncComponent(() => import('./ui/FileRecognitionSettingsPage.vue'));
+export { MODEL_SETTINGS_PAGE_IDS } from './definitions/modelSettingsPages';
+export type { AddableModelKind, ModelSettingsPageId } from './definitions/modelSettingsPages';
+export { openModelAddition } from './orchestration/openModelAddition';
 export { loadProviderCatalog, useProviderCatalogReadModel } from './features/provider-catalog';
 export type {
   ProviderCatalogGeneration,
@@ -50,8 +56,7 @@ export {
   DOCUMENT_AUXILIARY_MODEL_PURPOSE_KEYS,
   DOCUMENT_AUXILIARY_MODEL_PURPOSES,
   findAuxiliaryModelPurposeDefinition,
-  GLOBAL_AUXILIARY_MODEL_PURPOSE_KEYS,
-  GLOBAL_AUXILIARY_MODEL_PURPOSES,
+  CONVERSATION_AUXILIARY_MODEL_PURPOSES,
   isAuxiliaryModelPurposeKey,
   isDocumentUploadOcrModel,
   ModelPurposeReasoningStrategy,
@@ -81,15 +86,12 @@ export type {
 } from './features/purpose-model-bindings';
 export { deleteConfiguredModel } from './orchestration/deleteConfiguredModel';
 export { shouldPromptForModelSetup } from './functions/shouldPromptForModelSetup';
-export { openEmbeddingModelRegistration } from './orchestration/openEmbeddingModelRegistration';
 export { removeModelSource } from './orchestration/removeModelSource';
 export {
   getEmbeddingModelChangeImpactPort,
   registerEmbeddingModelChangeImpactPort,
   peekEmbeddingModelChangeImpactPort,
 } from './ports/embeddingModelChangeImpactPort';
-export const ModelConfigurationSettingsPage = defineAsyncComponent(() => import('./ui/ModelConfigurationSettingsPage.vue'));
-export const ModelManagementSettingsPage = defineAsyncComponent(() => import('./ui/ModelManagementSettingsPage.vue'));
 export { default as AuxiliaryModelPurposeSelectGroup } from './features/purpose-model-bindings/ui/AuxiliaryModelPurposeSelectGroup.vue';
 export type {
   EmbeddingModelChangeImpact,

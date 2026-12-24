@@ -1,9 +1,13 @@
 <template>
-  <SettingsPage class="model-registration-settings-page">
+  <SettingsPage
+    class="chat-provider-connection-view"
+    :title="title"
+    :back-label="backLabel"
+    @back="goBack"
+  >
     <SettingsSection
-      v-if="showQuickStart"
+      v-if="showProviderChoice"
       :title="settingsMessage('settings.addModel.quick.title')"
-      :description="settingsMessage('settings.addModel.quick.description')"
     >
       <div
         class="model-registration-quick-options"
@@ -79,87 +83,72 @@
       />
     </SettingsSection>
 
-    <template v-else>
-      <LinkButton
-        class="model-registration-back-button"
-        tone="secondary"
-        @click="returnToQuickStart"
+    <SettingsSection v-else>
+      <SettingsRow :label="settingsMessage('settings.addModel.provider.label')">
+        <CustomSelect
+          v-model="selectedProvider"
+          :options="providerOptions"
+          :title="settingsMessage('settings.addModel.provider.selectTitle')"
+          font-size="14px"
+        />
+        <SettingsFeedback
+          kind="error"
+          :message="providerCatalog.error.value || ''"
+        />
+      </SettingsRow>
+
+      <SettingsRow
+        v-if="selectedProvider !== CUSTOM_PROVIDER_SELECTION && connectionOptions.length > 1"
+        control="field"
+        :label="settingsMessage('settings.addModel.connection.label')"
+        :hint="settingsMessage('settings.addModel.connection.description')"
       >
-        <template #icon>
-          <ChevronIcon
-            direction="left"
-            class="model-registration-back-icon"
-          />
-        </template>
-        {{ settingsMessage('settings.addModel.quick.back') }}
-      </LinkButton>
+        <SettingsChoiceGroup
+          :model-value="selectedConnection"
+          :options="connectionOptions"
+          name="model-registration-connection"
+          @update:model-value="selectedConnection = $event"
+        />
+      </SettingsRow>
 
-      <SettingsSection :title="settingsMessage('settings.addModel.provider.title')">
-        <SettingsRow
-          :label="settingsMessage('settings.addModel.provider.label')"
-          :hint="settingsMessage('settings.addModel.provider.description')"
-        >
-          <CustomSelect
-            v-model="selectedProvider"
-            :options="providerOptions"
-            :title="settingsMessage('settings.addModel.provider.selectTitle')"
-            font-size="14px"
-          />
-          <SettingsFeedback
-            kind="error"
-            :message="providerCatalog.error.value || ''"
-          />
-        </SettingsRow>
-
-        <SettingsRow
-          v-if="selectedProvider !== CUSTOM_PROVIDER_SELECTION && connectionOptions.length > 1"
-          control="field"
-          :label="settingsMessage('settings.addModel.connection.label')"
-          :hint="settingsMessage('settings.addModel.connection.description')"
-        >
-          <SettingsChoiceGroup
-            :model-value="selectedConnection"
-            :options="connectionOptions"
-            name="model-registration-connection"
-            @update:model-value="selectedConnection = $event"
-          />
-        </SettingsRow>
-
-        <CustomApiModelRegistrationForm
-          v-if="selectedProvider === CUSTOM_PROVIDER_SELECTION"
-          :initial-model-kind="customInitialModelKind"
-          :refresh-model-catalog="refreshModelCatalogAfterRegistration"
-        />
-        <OllamaModelRegistrationForm
-          v-else-if="localRuntimeProviderConnectionDefinitionId"
-          :key="localRuntimeProviderConnectionDefinitionId"
-          :provider-connection-definition-id="localRuntimeProviderConnectionDefinitionId"
-          :refresh-model-catalog="refreshModelCatalogAfterRegistration"
-        />
-        <ProviderAccountModelRegistrationPanel
-          v-else-if="accountProviderConnectionDefinitionId"
-          :key="accountProviderConnectionDefinitionId"
-          :provider-connection-definition-id="accountProviderConnectionDefinitionId"
-          :refresh-model-catalog="refreshModelCatalogAfterRegistration"
-        />
-        <DirectProviderOnboardingPanel
-          v-else-if="apiKeyProviderConnectionDefinitionId"
-          :key="apiKeyProviderConnectionDefinitionId"
-          :provider-connection-definition-id="apiKeyProviderConnectionDefinitionId"
-          :refresh-model-catalog="refreshModelCatalogAfterRegistration"
-        />
-      </SettingsSection>
-    </template>
+      <CustomLanguageModelRegistrationForm
+        v-if="selectedProvider === CUSTOM_PROVIDER_SELECTION"
+        :refresh-model-catalog="refreshModelCatalogAfterRegistration"
+        @registered="emit('connected', customModelSourceId($event))"
+      />
+      <OllamaModelRegistrationForm
+        v-else-if="localRuntimeProviderConnectionDefinitionId"
+        :key="localRuntimeProviderConnectionDefinitionId"
+        :provider-connection-definition-id="localRuntimeProviderConnectionDefinitionId"
+        :refresh-model-catalog="refreshModelCatalogAfterRegistration"
+        @registered="handleLocalRuntimeRegistered(localRuntimeProviderConnectionDefinitionId)"
+      />
+      <ProviderAccountModelRegistrationPanel
+        v-else-if="accountProviderConnectionDefinitionId"
+        :key="accountProviderConnectionDefinitionId"
+        :provider-connection-definition-id="accountProviderConnectionDefinitionId"
+        :refresh-model-catalog="refreshModelCatalogAfterRegistration"
+      />
+      <DirectProviderOnboardingPanel
+        v-else-if="apiKeyProviderConnectionDefinitionId"
+        :key="apiKeyProviderConnectionDefinitionId"
+        :provider-connection-definition-id="apiKeyProviderConnectionDefinitionId"
+        :refresh-model-catalog="refreshModelCatalogAfterRegistration"
+      />
+    </SettingsSection>
   </SettingsPage>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import type { CustomCapabilityModelKind } from '@app/schemas/custom-api-onboarding';
 import type { CustomSelectClassNames, CustomSelectOption } from '@linnya/renderer-ui';
-import { CustomSelect, LinkButton } from '@linnya/renderer-ui';
+import { CustomSelect } from '@linnya/renderer-ui';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
-import { useModelPickerReadModel } from '../features/model-picker';
+import {
+  configuredProviderSourceId,
+  customModelSourceId,
+  useModelPickerReadModel,
+} from '../features/model-picker';
 import {
   SettingsChoiceGroup,
   SettingsFeedback,
@@ -169,10 +158,7 @@ import {
   useSettingsLocalization,
 } from '@/domains/settings/public';
 import { DirectProviderOnboardingPanel } from '../features/direct-provider-onboarding';
-import {
-  CustomApiModelRegistrationForm,
-  takeRequestedCustomCapabilityModelKind,
-} from '../features/custom-model-registration';
+import { CustomLanguageModelRegistrationForm } from '../features/custom-model-registration';
 import { OllamaModelRegistrationForm } from '../features/ollama-model-registration';
 import { ProviderAccountModelRegistrationPanel } from '../features/provider-account-model-registration';
 import { loadProviderCatalog, useProviderCatalogReadModel } from '../features/provider-catalog';
@@ -191,19 +177,25 @@ import {
   resolveModelRegistrationConnectionSelection,
 } from '../functions/buildModelRegistrationProviderOptions';
 import { refreshModelCatalogAfterRegistration } from '../orchestration/refreshModelCatalogAfterRegistration';
-import { openConfiguredProviderManagement } from '../orchestration/openConfiguredProviderManagement';
-import './ModelRegistrationSettingsPage.css';
+import './ChatProviderConnectionView.css';
+
+/** 选择供应商并完成接入。没有任何供应商时它就是“对话模型”页本身，此时没有上一级。 */
+const props = defineProps<{ readonly standalone: boolean }>();
+const emit = defineEmits<{
+  back: [];
+  /** 接入完成；参数是模型列表里对应来源的 ID，返回后直接选中它。 */
+  connected: [sourceId: string];
+}>();
 
 const { settingsMessage } = useSettingsLocalization();
 const providerCatalog = useProviderCatalogReadModel();
 const modelPicker = useModelPickerReadModel();
 
-const showQuickStart = ref(true);
+const showProviderChoice = ref(true);
 const selectedProvider = ref<ModelRegistrationProviderSelection>(CUSTOM_PROVIDER_SELECTION);
 const selectedConnection = ref('');
 const selectedOtherProvider = ref<ModelRegistrationProviderSelection | null>(null);
 const preferredConnectionDefinitionId = ref<string | null>(null);
-const customInitialModelKind = ref<'chat' | CustomCapabilityModelKind>('chat');
 const otherProviderSelectClassNames: CustomSelectClassNames = {
   trigger: 'model-registration-quick-option',
   selectedValue: 'model-registration-quick-option-label',
@@ -287,8 +279,33 @@ function connectedLabel(label: string, connected: boolean | undefined): string {
 }
 
 watch(configuredProviderForManagement, provider => {
-  if (provider) openConfiguredProviderManagement(provider.configured_provider_id);
+  if (provider) emit('connected', configuredProviderSourceId(provider.configured_provider_id));
 });
+
+const title = computed(() =>
+  settingsMessage(
+    props.standalone && showProviderChoice.value
+      ? 'settings.tabs.chatModels'
+      : 'settings.models.add.chat'
+  )
+);
+/** 每次只退一级：接入表单退回供应商选择，供应商选择退回“对话模型”。 */
+const backLabel = computed(() => {
+  if (!showProviderChoice.value) return settingsMessage('settings.addModel.quick.back');
+  return props.standalone ? undefined : settingsMessage('settings.tabs.chatModels');
+});
+
+function goBack(): void {
+  if (showProviderChoice.value) emit('back');
+  else returnToProviderChoice();
+}
+
+function handleLocalRuntimeRegistered(connectionDefinitionId: string): void {
+  const provider = modelPicker.snapshot.value?.providers.find(
+    candidate => candidate.provider_connection_definition_id === connectionDefinitionId
+  );
+  if (provider) emit('connected', configuredProviderSourceId(provider.configured_provider_id));
+}
 
 /** 选择首屏入口后进入原有详情页，保留 Provider 下拉和接入方式选择。 */
 function enterProvider(
@@ -298,7 +315,7 @@ function enterProvider(
   preferredConnectionDefinitionId.value = preferredConnectionId ?? null;
   selectedProvider.value = provider;
   selectedConnection.value = '';
-  showQuickStart.value = false;
+  showProviderChoice.value = false;
   // 再次进入同一 Provider 时下拉值不变，watch 不会触发，这里必须同步解析接入方式。
   syncConnectionSelection();
 }
@@ -316,9 +333,8 @@ function handleOtherProviderSelection(value: string | number | boolean | null): 
   enterProvider(value);
 }
 
-function returnToQuickStart(): void {
-  showQuickStart.value = true;
-  customInitialModelKind.value = 'chat';
+function returnToProviderChoice(): void {
+  showProviderChoice.value = true;
   selectedOtherProvider.value = null;
   preferredConnectionDefinitionId.value = null;
 }
@@ -343,13 +359,6 @@ watch([selectedProvider, providerOptions, connectionOptions], syncConnectionSele
 watch(selectedOtherProvider, value => {
   if (value) handleOtherProviderSelection(value);
 });
-
-// 别处请求直达某类自定义能力（如知识库缺嵌入模型）时，首帧就显示目标表单，不先闪出首屏入口。
-const requestedCustomModelKind = takeRequestedCustomCapabilityModelKind();
-if (requestedCustomModelKind) {
-  customInitialModelKind.value = requestedCustomModelKind;
-  enterCustomProvider();
-}
 
 onMounted(async () => {
   try {

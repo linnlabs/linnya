@@ -7,7 +7,7 @@
       <div class="parsing-settings-section">
         <div class="field-header">
           <label class="field-label">{{ knowledgeBaseMessage('knowledgeBase.parsing.settings.title') }}</label>
-          <BaseButton variant="plain" @click="openModelParsingSettings">
+          <BaseButton variant="plain" @click="openKnowledgeModelSettings">
             <template #icon><SettingsIcon /></template>
             {{ knowledgeBaseMessage('knowledgeBase.parsing.modelSettings.open') }}
           </BaseButton>
@@ -18,6 +18,7 @@
             <div class="kb-parsing-option-label">
               <span class="option-title">
                 {{ knowledgeBaseMessage('knowledgeBase.parsing.graph.title') }}
+                <StatusBadge class="graph-experimental-badge" :label="knowledgeBaseMessage('knowledgeBase.parsing.graph.experimental')" />
                 <span class="scope-hint">{{ knowledgeBaseMessage('knowledgeBase.parsing.scope.current') }}</span>
               </span>
               <p class="parsing-option-description">
@@ -25,7 +26,7 @@
               </p>
               <p v-if="showGraphExtractionModelNotice" class="parsing-option-warning" role="status">
                 {{ knowledgeBaseMessage('knowledgeBase.parsing.graph.modelMissing') }}
-                <button type="button" class="parsing-option-link" @click="openModelConfiguration">
+                <button type="button" class="parsing-option-link" @click="openKnowledgeModelSettings">
                   {{ knowledgeBaseMessage('knowledgeBase.parsing.graph.chooseModel') }}
                 </button>
               </p>
@@ -81,7 +82,7 @@ import { showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime'
 import { useKnowledgeBaseLocalization } from './useKnowledgeBaseLocalization'
 import { useGraphExtractionModelNotice } from '../orchestration/useGraphExtractionModelNotice'
 import { SettingsIcon } from '@linnya/renderer-ui/icons';
-import { BaseButton, CustomSelect, Switch } from '@linnya/renderer-ui';
+import { BaseButton, CustomSelect, StatusBadge, Switch } from '@linnya/renderer-ui';
 
 /**
  * 解析设置属于“当前选中的知识库”：
@@ -108,7 +109,7 @@ const localEnableGraphIndexing = ref(false)
 const {
   graphExtractionModelMissing,
   showGraphExtractionModelNotice,
-  openModelConfiguration,
+  openKnowledgeModelSettings,
 } = useGraphExtractionModelNotice(localEnableGraphIndexing)
 
 // --- Computed ---
@@ -147,10 +148,6 @@ const storeEnableGraphIndexing = computed(() => {
 })
 
 // --- Methods ---
-const openModelParsingSettings = () => {
-  openModelConfiguration()
-}
-
 const updatePdfParsingStrategy = (strategy) => {
   const newValue = strategy === 'forceOcr'
   localForceVisionMode.value = newValue

@@ -99,7 +99,7 @@ describe('projectModelVisibilitySources', () => {
     );
   });
 
-  it('同一品牌配置多个 connection 时在模型管理中明确标注接入方式', () => {
+  it('同一品牌配置多个 connection 时在来源列表中明确标注接入方式', () => {
     const sources = projectModelVisibilitySources(
       {
         providers: [
@@ -186,5 +186,46 @@ describe('projectModelVisibilitySources', () => {
         source => source.kind
       )
     ).toEqual(['custom_provider']);
+  });
+
+  it('只列对话模型：混有其他种类的来源单独记下它们，纯能力分组不列，空的对话分组保留', () => {
+    const model = (id: string, capability: string) => ({
+      materialized: true as const,
+      model_config_id: id,
+      display_name: id,
+      picker_enabled: true,
+      runtime_available: true,
+      capabilities: [capability],
+      image_input: false,
+    });
+    const group = (name: string, models: ReturnType<typeof model>[]) => ({
+      provider_id: `custom:${name}`,
+      provider_name: name,
+      models,
+      unadmitted_models: [],
+    });
+    const sources = projectModelVisibilitySources(
+      {
+        providers: [],
+        custom_models: [],
+        unassigned_unadmitted_models: [],
+        custom_providers: [
+          group('混合分组', [model('chat-1', 'chat'), model('image-1', 'image_generation')]),
+          { ...group('只有嵌入', [model('embed-1', 'embedding')]), capability_api_format: 'openai_embeddings' },
+          { ...group('空的对话分组', []), api_format: 'openai_compatible' },
+        ],
+      },
+      { customModels: '自定义模型', unassigned: '未归类的配置' }
+    );
+    expect(
+      sources.map(source => [
+        source.displayName,
+        source.models.map(item => item.display_name),
+        source.kind === 'custom_provider' ? source.otherKindModels.map(item => item.display_name) : [],
+      ])
+    ).toEqual([
+      ['混合分组', ['chat-1'], ['image-1']],
+      ['空的对话分组', [], []],
+    ]);
   });
 });

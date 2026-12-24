@@ -5,13 +5,12 @@
       :key="purpose.purposeKey"
       :label="settingsMessage(modelPurposeLabelKey(purpose.purposeKey))"
       :label-for="`${idPrefix}-${purpose.purposeKey}`"
-      :hint="settingsMessage(modelPurposeDescriptionKey(purpose.purposeKey))"
     >
       <CustomSelect
         :id="`${idPrefix}-${purpose.purposeKey}`"
         :model-value="getPurposeModelValue(purpose.purposeKey)"
         :options="getPurposeModelOptions(purpose)"
-        :placeholder="settingsMessage('settings.modelConfig.auxiliary.placeholder')"
+        :placeholder="placeholder ?? settingsMessage('settings.modelConfig.auxiliary.placeholder')"
         :title="settingsMessage('settings.modelConfig.auxiliary.selectTitle')"
         :disabled="modelCatalog.activeOperation !== null"
         font-size="14px"
@@ -26,29 +25,32 @@ import { computed } from 'vue';
 import { CustomSelect } from '@linnya/renderer-ui';
 import { SettingsRow, useSettingsLocalization } from '@/domains/settings/public';
 import { useModelCatalogStore } from '../../model-catalog';
-import { buildConversationModelSelectOptions, useModelPickerReadModel } from '../../model-picker';
+import {
+  buildConversationModelSelectOptions,
+  useModelPickerReadModel,
+  type ConversationModelSelectOption,
+} from '../../model-picker';
 import {
   ModelPurposeDefaultStrategy,
   type AuxiliaryModelPurposeDefinition,
   type AuxiliaryModelPurposeKey,
 } from '../definitions/modelPurposes';
-import type { SettingsModelSelectOption } from '../../model-catalog/definitions/modelSelectOptions';
 import {
   setAuxiliaryModelPurposeBinding,
   useModelPurposeBindings,
 } from '../orchestration/modelPurposeBindings';
-import {
-  modelPurposeDescriptionKey,
-  modelPurposeLabelKey,
-} from '../functions/modelPurposePresentation';
+import { modelPurposeLabelKey } from '../functions/modelPurposePresentation';
 
 const props = withDefaults(
   defineProps<{
     purposes: readonly AuxiliaryModelPurposeDefinition[];
     idPrefix?: string;
+    /** 没有默认模型的用途用它说明“未选择”的后果。 */
+    placeholder?: string;
   }>(),
   {
     idPrefix: 'auxiliaryModelSelect',
+    placeholder: undefined,
   }
 );
 
@@ -86,8 +88,8 @@ function setPurposeModelValue(purposeKey: AuxiliaryModelPurposeKey, value: strin
 
 function getPurposeModelOptions(
   purpose: AuxiliaryModelPurposeDefinition
-): SettingsModelSelectOption[] {
-  const options: SettingsModelSelectOption[] = [];
+): ConversationModelSelectOption[] {
+  const options: ConversationModelSelectOption[] = [];
 
   if (purpose.defaultStrategy === ModelPurposeDefaultStrategy.PRIMARY_MODEL) {
     options.push(

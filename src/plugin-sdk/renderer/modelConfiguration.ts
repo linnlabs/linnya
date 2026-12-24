@@ -1,5 +1,6 @@
 import type {
   EmbeddingIndexChangeImpactPort,
+  ModelConfigurationTarget,
   PluginAuxiliaryModelPurpose,
   PluginModelPurpose,
   RendererModelConfigurationPort,
@@ -39,8 +40,8 @@ export function readModelDisplayName(modelId: string): string | null {
 export function subscribeModelConfigurationChanges(listener: () => void): () => void {
   return port().subscribeChanges(listener);
 }
-export function openModelConfiguration(): void {
-  port().openModelConfiguration();
+export function openModelConfiguration(target?: ModelConfigurationTarget): void {
+  port().openModelConfiguration(target);
 }
 export function openEmbeddingModelRegistration(): void {
   port().openEmbeddingModelRegistration();

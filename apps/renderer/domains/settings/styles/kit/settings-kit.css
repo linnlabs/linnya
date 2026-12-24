@@ -64,6 +64,11 @@
   margin-bottom: var(--space-4);
 }
 
+/* 只有一行标题时与右侧操作居中；带说明时仍从顶部对齐，否则按钮会落在说明旁边。 */
+.settings-section-header:not(:has(.settings-section-description)) {
+  align-items: center;
+}
+
 .settings-section-heading-area {
   min-width: 0;
 }

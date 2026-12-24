@@ -10,6 +10,7 @@ import {
 } from '../fileLinks';
 import { handleTableShortcut } from '../../shared/functions/handleTableShortcut';
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
+import type { BaseGenerationSettings } from '../../../shared/definitions/generation';
 import { BaseBoardView, resolveBoardGroupColumn } from '../board';
 import { BaseGalleryView } from '../gallery';
 import { useRecoveredGeneration } from './recoveredGeneration';
@@ -66,7 +67,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   editing: [active: boolean];
   settings: [patch: ViewSettings];
-  openModelSettings: [];
+  openModelSettings: [kind: BaseGenerationSettings['kind']];
   importCsv: [];
 }>();
 const toolbar = shallowRef<InstanceType<typeof BaseGridViewToolbar> | null>(null);
@@ -495,7 +496,7 @@ defineExpose({ dismissCellSelection, handleShortcut });
           @clear-filter="clearActiveFilter"
           :show-import-csv="true"
           @import-csv="emit('importCsv')"
-          @open-model-settings="emit('openModelSettings')"
+          @open-model-settings="emit('openModelSettings', $event)"
           @open-row-detail="detailController.openFromView"
           @open-cell="review.openCell"
           :table="tableWindow"
