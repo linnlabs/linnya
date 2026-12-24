@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema, TrimmedStringSchema } from './scalar-schemas';
 
 export const CUSTOM_AGENT_NAME_MAX_LENGTH = 40;
 export const CUSTOM_AGENT_DESCRIPTION_MAX_LENGTH = 200;
@@ -16,7 +17,7 @@ export function customAgentNameKey(name: string): string {
   return name.normalize('NFKC').trim().toLowerCase();
 }
 
-const IdSchema = z.string().trim().min(1);
+const IdSchema = TrimmedStringSchema;
 const CustomAgentNameSchema = z
   .string()
   .trim()
@@ -101,7 +102,7 @@ export const CustomAgentIconSchema = z.discriminatedUnion('kind', [
 ]);
 export type CustomAgentIcon = z.infer<typeof CustomAgentIconSchema>;
 
-const SkillNameSchema = z.string().min(1);
+const SkillNameSchema = NonEmptyStringSchema;
 
 export const CustomAgentSkillsSchema = z.discriminatedUnion('mode', [
   z.strictObject({ mode: z.literal('all') }),
@@ -127,11 +128,9 @@ export type CustomAgentPermissionCap = z.infer<typeof CustomAgentPermissionCapSc
 
 export const CustomAgentDefinitionSchema = z.strictObject({
   name: CustomAgentNameSchema,
-  description: z.string()
-    .min(1)
+  description: NonEmptyStringSchema
     .max(CUSTOM_AGENT_DESCRIPTION_MAX_LENGTH, { error: `说明最多 ${CUSTOM_AGENT_DESCRIPTION_MAX_LENGTH} 个字符` }),
-  systemPrompt: z.string()
-    .min(1)
+  systemPrompt: NonEmptyStringSchema
     .max(CUSTOM_AGENT_SYSTEM_PROMPT_MAX_LENGTH, { error: `系统提示词最多 ${CUSTOM_AGENT_SYSTEM_PROMPT_MAX_LENGTH} 个字符` }),
   icon: CustomAgentIconSchema,
   color: CustomAgentColorSchema,
@@ -149,7 +148,7 @@ export type CustomAgentDefinition = z.infer<typeof CustomAgentDefinitionSchema>;
 /** 定义里的字段名，按合同顺序；版本对比和改动卡片共用同一份。 */
 export const CustomAgentFieldSchema = CustomAgentDefinitionSchema.keyof();
 
-const EpochMsSchema = z.number().int().nonnegative();
+const EpochMsSchema = NonNegativeIntegerSchema;
 const VersionSchema = z.number().int().min(1);
 
 export const CustomAgentSchema = z.strictObject({

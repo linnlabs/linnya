@@ -8,6 +8,7 @@ import {
   CustomAgentSchema,
   CustomAgentVersionSchema,
 } from './custom-agents';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema, TrimmedStringSchema } from './scalar-schemas';
 
 /**
  * 界面读写自定义 Agent 的请求与结果。写操作的修改人由 App Server 记为 `{ kind: 'user' }`，
@@ -30,8 +31,8 @@ export const CONVERSATION_RUN_CUSTOM_AGENTS_UNDO_CHANNEL = 'conversation-run-cus
 /** Agent 或版本变化后的失效通知，不带内容。 */
 export const CUSTOM_AGENTS_CHANGED_CHANNEL = 'custom-agents:changed' as const;
 
-const IdSchema = z.string().trim().min(1);
-const EpochMsSchema = z.number().int().nonnegative();
+const IdSchema = TrimmedStringSchema;
+const EpochMsSchema = NonNegativeIntegerSchema;
 const VersionSchema = z.number().int().min(1);
 
 const DefinitionFields = CustomAgentDefinitionSchema.shape;
@@ -81,7 +82,7 @@ export const CustomAgentDetailSchema = z.strictObject({
 
 export const CustomAgentTombstoneSchema = z.strictObject({
   id: IdSchema,
-  name: z.string().min(1),
+  name: NonEmptyStringSchema,
   icon: CustomAgentIconSchema,
   color: CustomAgentColorSchema,
   deleted_at: EpochMsSchema,
@@ -147,7 +148,7 @@ export const CustomAgentRestoreVersionRequestSchema = z.strictObject({
 }).strict();
 
 const failureSchemas = [
-  z.strictObject({ status: z.literal('failed'), code: z.literal('name_conflict'), name: z.string().min(1) }).strict(),
+  z.strictObject({ status: z.literal('failed'), code: z.literal('name_conflict'), name: NonEmptyStringSchema }).strict(),
   z.strictObject({ status: z.literal('failed'), code: z.literal('version_conflict'), currentVersion: VersionSchema }).strict(),
   z.strictObject({ status: z.literal('failed'), code: z.literal('not_found') }).strict(),
   z.strictObject({ status: z.literal('failed'), code: z.literal('deleted'), deletedAt: EpochMsSchema }).strict(),
@@ -175,7 +176,7 @@ export const ConversationRunCustomAgentsRequestSchema = z.strictObject({
 
 export const ConversationRunCustomAgentSchema = z.strictObject({
   agent_id: IdSchema,
-  name: z.string().min(1),
+  name: NonEmptyStringSchema,
   icon: CustomAgentIconSchema,
   color: CustomAgentColorSchema,
   action: z.enum(['created', 'updated']),

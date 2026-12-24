@@ -103,8 +103,8 @@ export type ConversationUiWindowLeadingTurn = z.infer<typeof ConversationUiWindo
 
 /** 一轮里真正派出去帮忙的用户 Agent；同一编号按出现顺序只留一次。 */
 export const ConversationUiWindowTurnAgentSchema = z.object({
-  agent_id: z.string().trim().min(1),
-  name: z.string().trim().min(1),
+  agent_id: TrimmedStringSchema,
+  name: TrimmedStringSchema,
 }).strict();
 export type ConversationUiWindowTurnAgent = z.infer<typeof ConversationUiWindowTurnAgentSchema>;
 
