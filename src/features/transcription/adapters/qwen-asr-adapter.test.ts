@@ -20,12 +20,14 @@ describe('QwenASRAdapter', () => {
 
   it('sends one documented DashScope request with system context before audio', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
-      choices: [{
-        message: {
-          content: '产品评审完成。',
-          annotations: [{ type: 'audio_info', language: 'zh' }],
-        },
-      }],
+      output: {
+        choices: [{
+          message: {
+            content: [{ text: '产品评审完成。' }],
+            annotations: [{ type: 'audio_info', language: 'zh' }],
+          },
+        }],
+      },
     }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
     vi.stubGlobal('fetch', fetchMock);
     const adapter = new QwenASRAdapter({
