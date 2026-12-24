@@ -51,7 +51,8 @@ async function evaluate(webContents: WebContents, expression: string): Promise<u
   } finally { clearTimeout(timer); removeCrashListener(); }
 }
 
-const GraphicsRestartSchema = SampledVisualSchema.extend({ body: z.string(), overview: z.string(), sourceBytes: z.literal(0) });
+// 有显卡时原图上传后就关掉，重启后没有来源可以重传，测的正是这种状态；软件绘制一直留着原图（见 Kernel README）。
+const GraphicsRestartSchema = SampledVisualSchema.extend({ body: z.string(), overview: z.string(), sourceBytes: softwareProfile ? z.number().positive() : z.literal(0) });
 /** 结束真实显卡进程，画布须自己恢复到与之前一样：纸面、投影、标题、标签、连线文字、远景标题与正文都要重建。 */
 async function verifyGraphicsRestart(win: BrowserWindow) {
   const before = GraphicsRestartSchema.parse(await evaluate(win.webContents, 'window.prepareCanvasGraphicsRestartVisualProbe()'));
