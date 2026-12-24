@@ -15,13 +15,11 @@
     <SidebarListNav
       v-if="effectiveSidebarNav === 'list'"
       :active-scene="activeScene"
-      :is-custom-agents-active="activeScene === 'custom-agents'"
       :is-plugin-store-active="isPluginStoreActive()"
       :is-scheduled-tasks-active="activeScene === 'scheduled-tasks'"
       :scheduled-tasks-unread="scheduledTasksStore.unreadTotal"
       @new-conversation="handleNewConversation"
       @knowledge-base-click="handleKnowledgeBaseClick"
-      @custom-agents-click="handleOpenCustomAgents(null)"
       @plugin-store-click="handlePluginStoreClick"
       @scheduled-tasks-click="handleOpenScheduledTasks(null)"
     />
@@ -31,7 +29,6 @@
       :project-name="projectNavProjectName"
       :sidebar-mode="sidebarMode"
       :overview-selected="activeScene === 'project-overview'"
-      :custom-agents-selected="activeScene === 'custom-agents'"
       :scheduled-tasks-selected="activeScene === 'scheduled-tasks'"
       :scheduled-tasks-unread="navigationScope.currentProjectId ? scheduledTasksStore.unreadInProject(navigationScope.currentProjectId) : 0"
       :chat-search-query="projectChatSearchQuery"
@@ -40,7 +37,6 @@
       :create-options="projectCreateOptions"
       @back="handleBackToList"
       @open-overview="handleOpenCurrentProjectOverview"
-      @open-custom-agents="handleOpenCustomAgents(navigationScope.currentProjectId ?? null)"
       @open-scheduled-tasks="handleOpenScheduledTasks(navigationScope.currentProjectId ?? null)"
       @set-mode="setSidebarMode"
       @new-conversation="handleNewConversation"
@@ -569,14 +565,6 @@ const handleOpenScheduledTasks = async (projectId) => {
     await getWorkspaceNavigationPort().openScheduledTasks({ projectId });
   } catch (error) {
     console.warn('[WorkspaceSidebarSurface] 打开定时任务已取消：', error);
-  }
-};
-
-const handleOpenCustomAgents = async (projectId) => {
-  try {
-    await getWorkspaceNavigationPort().openCustomAgents({ projectId });
-  } catch (error) {
-    console.warn('[WorkspaceSidebarSurface] 打开 Agent 管理已取消：', error);
   }
 };
 

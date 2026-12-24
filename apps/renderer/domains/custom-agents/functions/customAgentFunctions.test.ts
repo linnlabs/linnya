@@ -446,7 +446,7 @@ describe('customAgentHistory', () => {
     expect(rows).toEqual([
       { key: 'model', label: '模型', value: '旧模型（不可用）' },
       { key: 'permission', label: '权限', value: '只读' },
-      { key: 'skills', label: '技能', value: 'linnya-markdown、uninstalled-brand-guide · 未安装' },
+      { key: 'skills', label: 'Skill', value: 'linnya-markdown、uninstalled-brand-guide · 未安装' },
       { key: 'projects', label: '项目', value: '新品发布' },
       { key: 'invocable', label: '其他 Agent 可以主动找它', value: '开启' },
       { key: 'canDelegate', label: '可以派活给其他 Agent', value: '开启' },

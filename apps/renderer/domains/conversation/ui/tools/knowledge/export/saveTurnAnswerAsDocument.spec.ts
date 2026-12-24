@@ -112,7 +112,7 @@ beforeEach(async () => {
   const unused = async () => true;
   registerWorkspaceNavigationPort({
     openDocument, openWorkspace: unused, openEmptyProjectFiles: unused, openKnowledgeBase: unused,
-    openPluginStore: unused, openProjectOverview: unused, openScheduledTasks: unused, openCustomAgents: unused, openDocumentTarget: unused,
+    openPluginStore: unused, openProjectOverview: unused, openScheduledTasks: unused, openDocumentTarget: unused,
     openDocumentByNodeType: unused, openConversation: unused, closeWorkspaceDocument: async () => {},
     toggleWorkspacePanePlacement: () => {}, toggleWorkspaceRightPaneVisibility: () => {},
     returnToWorkspace: unused, openDraftConversation: unused,

@@ -1,13 +1,11 @@
 import type { MessageCatalogContribution } from '@app/localization';
 
 /**
- * Agent 管理页界面文案。中文是默认值；键名即合同，组件和 functions 只经 CustomAgentMessageResolver 取。
+ * “我的 Agent”设置页与相关对话卡片的文案。中文是默认值；键名即合同，组件和 functions 只经 CustomAgentMessageResolver 取。
  */
 export const CUSTOM_AGENT_MESSAGE_FALLBACKS = {
-  'customAgents.title': 'Agent',
-  'customAgents.subtitle': '为不同工作准备的助手，在对话里输入 @ 选用。',
+  'customAgents.title': '我的 Agent',
   'customAgents.newAgent': '新建 Agent',
-  'customAgents.group.mine': '我的 Agent',
   'customAgents.group.builtin': '内置',
   'customAgents.filter.allProjects': '全部项目',
   'customAgents.filter.ariaLabel': '按项目筛选',
@@ -39,14 +37,14 @@ export const CUSTOM_AGENT_MESSAGE_FALLBACKS = {
   'customAgents.editor.permissionFollow': '跟随对话',
   'customAgents.editor.permissionStandard': '最高到标准',
   'customAgents.editor.permissionReadOnly': '只读',
-  'customAgents.editor.skills': '技能',
+  'customAgents.editor.skills': 'Skill',
   'customAgents.editor.skillsAll': '全部',
   'customAgents.editor.skillsCount': '已选 {count} 项',
   'customAgents.editor.skillsSelectAll': '全选',
   'customAgents.editor.skillsNone': '不用',
   'customAgents.editor.skillUninstalled': '{name} · 未安装',
-  'customAgents.editor.searchSkills': '搜索技能',
-  'customAgents.editor.noMatchingSkills': '没有匹配的技能',
+  'customAgents.editor.searchSkills': '搜索 Skill',
+  'customAgents.editor.noMatchingSkills': '没有匹配的 Skill',
   'customAgents.editor.projects': '项目',
   'customAgents.editor.addProject': '添加项目',
   'customAgents.editor.searchProjects': '搜索项目',
@@ -75,7 +73,7 @@ export const CUSTOM_AGENT_MESSAGE_FALLBACKS = {
   'customAgents.validation.descriptionTooLong': '说明最多 {max} 个字符。',
   'customAgents.validation.systemPromptRequired': '请填写系统提示词。',
   'customAgents.validation.systemPromptTooLong': '系统提示词最多 {max} 个字符。',
-  'customAgents.validation.skillsTooMany': '最多指定 {max} 项技能。',
+  'customAgents.validation.skillsTooMany': '最多指定 {max} 个 Skill。',
   'customAgents.validation.projectsTooMany': '最多关联 {max} 个项目。',
 
   'customAgents.error.nameConflict': '这个名称已被占用，请换一个。',
@@ -148,9 +146,9 @@ export const CUSTOM_AGENT_MESSAGE_FALLBACKS = {
   'customAgents.card.modelLine': '模型：{model}',
   'customAgents.card.modelUnavailable': '已不可用',
   'customAgents.card.permissionLine': '权限：{permission}',
-  'customAgents.card.skillsAll': '用全部技能',
-  'customAgents.card.skillsCount': '用 {count} 个技能',
-  'customAgents.card.skillsNone': '不用技能',
+  'customAgents.card.skillsAll': '用全部 Skill',
+  'customAgents.card.skillsCount': '用 {count} 个 Skill',
+  'customAgents.card.skillsNone': '不用 Skill',
   'customAgents.card.undoUpdated': '已撤销对“{name}”的修改',
   'customAgents.card.undoDeleted': '已撤销，“{name}”已删除',
   'customAgents.card.undoChangedLater': '它后来又被修改过，没有撤销',
@@ -159,10 +157,8 @@ export const CUSTOM_AGENT_MESSAGE_FALLBACKS = {
 export type CustomAgentMessageKey = keyof typeof CUSTOM_AGENT_MESSAGE_FALLBACKS;
 
 const EN: Readonly<Record<CustomAgentMessageKey, string>> = {
-  'customAgents.title': 'Agents',
-  'customAgents.subtitle': 'Assistants for different work. Type @ in a conversation to pick one.',
+  'customAgents.title': 'My agents',
   'customAgents.newAgent': 'New Agent',
-  'customAgents.group.mine': 'My Agents',
   'customAgents.group.builtin': 'Built-in',
   'customAgents.filter.allProjects': 'All projects',
   'customAgents.filter.ariaLabel': 'Filter by project',

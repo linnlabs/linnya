@@ -48,11 +48,6 @@ export interface WorkspaceNavigationPort {
    * 进入定时任务页。带项目时侧栏保持在该项目、当前项目的任务列在前；`scheduledTaskId` 指定选中的任务。
    */
   openScheduledTasks(request: { readonly projectId: string | null; readonly scheduledTaskId?: string | null }): Promise<boolean>;
-  /**
-   * 进入 Agent 管理页。从项目侧栏进入时带 `projectId`（新建默认带上该项目并保持项目侧栏）；全局侧栏进入为 null。
-   * `agentId` 指定打开该 Agent 的编辑页。
-   */
-  openCustomAgents(request?: { readonly projectId?: string | null; readonly agentId?: string | null }): Promise<boolean>;
   /** 离开整页，恢复进入前的工作区：文档重新载入，对话、两栏摆放和侧栏回到原样。 */
   returnToWorkspace(): Promise<boolean>;
   /**

@@ -154,7 +154,7 @@ import {
   useModelPurposeBindings,
 } from '@/domains/model-configuration';
 import { useNavigationScope } from '@/app/navigation';
-import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
+import { openCustomAgentsSettings } from '@/domains/custom-agents';
 import { useChatFlowOrchestrator } from '../services/orchestration/chatFlowOrchestrator';
 import {
   useActiveAgentChoice,
@@ -482,11 +482,7 @@ const modelSelectOptions = conversationModelSelection.modelSelectOptions;
 const handlePrimaryModelChange = conversationModelSelection.selectPrimaryModelMenuValue;
 
 const openModelSettings = () => uiStore.openSettingsModal('model-management');
-const openCustomAgentsPage = () => {
-  void getWorkspaceNavigationPort().openCustomAgents({
-    projectId: navigationScope.currentProjectId,
-  });
-};
+const openCustomAgentsPage = () => openCustomAgentsSettings({ projectId: navigationScope.currentProjectId });
 const openModelSetup = (): void => {
   uiStore.openSettingsModal('model');
 };
@@ -512,7 +508,7 @@ const checkBeforeSend = (): boolean => {
     action: {
       label: block.actionLabel,
       onClick: () => {
-        void getWorkspaceNavigationPort().openCustomAgents({
+        openCustomAgentsSettings({
           projectId: navigationScope.currentProjectId,
           agentId: block.rawAgentId,
         });

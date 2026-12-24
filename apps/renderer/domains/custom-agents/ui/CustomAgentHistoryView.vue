@@ -1,7 +1,7 @@
 <!--
   Agent 历史版本只读查看页：与编辑页同页切换，不弹窗、不另开页面。
   顶部“‹ 返回编辑”与编辑页的“‹ Agent”在同一位置；头部显示所选版本头像、名称、“{谁} {时间} 保存”与“恢复这一版”；
-  左栏只读展示说明和系统提示词，右栏 280px 放版本列表（最新在上）和只读设置行。
+  左栏只读展示说明和系统提示词，右栏 240px 放版本列表（最新在上）和只读设置行。
 -->
 <template>
   <div class="custom-agent-history" data-testid="custom-agent-history">
@@ -86,6 +86,7 @@
             </h2>
             <div
               class="custom-agent-history__readonly-box custom-agent-history__readonly-box--prompt"
+              data-linnya-scrollbar="large"
               data-testid="custom-agent-history-prompt"
             >
               {{ selectedVersion.definition.systemPrompt }}

@@ -4,6 +4,8 @@ export type SettingsContributionGroup =
   | 'general'
   | 'document-types'
   | 'models'
+  /** 用户的 Agent、Skill 与外部 Agent。 */
+  | 'agents'
   | 'about';
 
 export interface SettingsContribution {

@@ -69,7 +69,7 @@ import { startScheduledConversationViewedReporting } from './workflows/scheduled
 import { startScheduledConversationHistorySync } from './workflows/scheduled-tasks/orchestration/startScheduledConversationHistorySync'
 import { startConversationActivityLifecycle } from '../domains/conversation/features/conversation-activity'
 import { startScheduledTasksAppLifecycle } from '../domains/scheduled-tasks'
-import { startCustomAgentsLifecycle } from '../domains/custom-agents'
+import { ensureCustomAgentsSettingsContributionRegistered, startCustomAgentsLifecycle } from '../domains/custom-agents'
 import { useUpdateActions } from './update/runtime'
 import {
   ensureHostPerfBudgetsRegistered,
@@ -120,6 +120,7 @@ pinia.use(createPersistedState({ debug: import.meta.env.DEV }))
 
 ensureCoreSettingsContributionsRegistered()
 ensureEditorDocumentSettingsContributionRegistered()
+ensureCustomAgentsSettingsContributionRegistered()
 migrateLegacyEditorDocumentSettings()
 ensureLayoutLocalizationRegistered()
 ensureSharedComponentLocalizationRegistered()

@@ -572,7 +572,7 @@ describe('ModelRegistrationSettingsPage', () => {
       } else {
         await selectOtherProvider(container, `智谱 AI（GLM） · ${connectedLabel}`);
       }
-      expect(useUIStore().settingsInitialTabId).toBe('model-management');
+      expect(useUIStore().settingsRequest?.tabId).toBe('model-management');
       expect(useModelPickerStore().managementProviderId).toBe('configured-target');
       expect(container.querySelector('[data-registration-kind="direct-provider"]')).toBeNull();
     }
@@ -612,7 +612,7 @@ describe('ModelRegistrationSettingsPage', () => {
     await flushUi();
     await selectConnection(container, 'ChatGPT 订阅');
     expect(mocks.getChatGptStatus).toHaveBeenCalledOnce();
-    expect(useUIStore().settingsInitialTabId).toBeNull();
+    expect(useUIStore().settingsRequest).toBeNull();
     expect(container.querySelector('[data-registration-kind="direct-provider"]')).toBeNull();
   });
 
@@ -823,7 +823,7 @@ describe('ModelRegistrationSettingsPage', () => {
     await vi.waitFor(() => expect(mocks.loadModelPicker).toHaveBeenCalledOnce());
     await flushUi();
     expect(container.querySelector('[data-registration-kind="ollama"]')).toBe(form);
-    expect(useUIStore().settingsInitialTabId).toBeNull();
+    expect(useUIStore().settingsRequest).toBeNull();
     expect(submit.textContent).toContain('settings.addModel.submit.success');
     expect(mocks.registerOllama).toHaveBeenCalledWith(expect.objectContaining({
       service_url: serviceUrl,
@@ -882,7 +882,7 @@ describe('ModelRegistrationSettingsPage', () => {
     setActivePinia(pinia);
     openEmbeddingModelRegistration();
     expect(useUIStore().settingsModalVisible).toBe(true);
-    expect(useUIStore().settingsInitialTabId).toBe('model');
+    expect(useUIStore().settingsRequest?.tabId).toBe('model');
 
     app = createApp(ModelRegistrationSettingsPage);
     app.use(pinia);

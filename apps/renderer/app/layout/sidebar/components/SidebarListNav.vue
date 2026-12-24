@@ -86,7 +86,7 @@
 import { computed, ref, shallowRef, watch, type ComponentPublicInstance } from 'vue';
 import { isRecord } from '@linnya/foundation';
 import { createPointAnchor, NavListItem, type AnchoredAnchor } from '@linnya/renderer-ui';
-import { AddIcon, AppsIcon, ClockIcon, MoreIcon, PersonIcon } from '@linnya/renderer-ui/icons';
+import { AddIcon, AppsIcon, ClockIcon, MoreIcon } from '@linnya/renderer-ui/icons';
 import { useApplicationSurface } from '@/app/plugins/composables';
 import { useLocalization } from '@/app/localization';
 import { useLayoutLocalization } from '@/app/layout/composables/useLayoutLocalization';
@@ -102,7 +102,6 @@ import SidebarListNavMenus, { type SidebarNavContextMenuModel } from './SidebarL
 
 const props = defineProps<{
   activeScene: string;
-  isCustomAgentsActive: boolean;
   isPluginStoreActive: boolean;
   isScheduledTasksActive: boolean;
   /** 全部定时任务里完成后还没打开过的运行次数。 */
@@ -112,7 +111,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   'new-conversation': [];
   'knowledge-base-click': [];
-  'custom-agents-click': [];
   'plugin-store-click': [];
   'scheduled-tasks-click': [];
 }>();
@@ -161,15 +159,6 @@ const availableEntries = computed<readonly SidebarNavEntryDescriptor[]>(() => {
     });
   }
   entries.push(
-    {
-      id: 'custom-agents',
-      label: layoutMessage('layout.sidebar.nav.agents'),
-      icon: PersonIcon,
-      selected: props.isCustomAgentsActive,
-      open: () => emit('custom-agents-click'),
-      testId: 'sidebar-custom-agents',
-      ariaCurrent: props.isCustomAgentsActive ? 'page' : undefined,
-    },
     {
       id: 'plugins',
       label: layoutMessage('layout.sidebar.nav.plugins'),

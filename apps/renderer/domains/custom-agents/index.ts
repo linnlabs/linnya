@@ -1,5 +1,3 @@
-import { defineAsyncComponent } from 'vue';
-
 export { customAgentsClient } from './adapters/customAgentsClient';
 export type { BuiltinAgentSummary, CustomAgentDraft, CustomAgentFieldErrors } from './definitions/customAgentDraft';
 export type { CustomAgentMessageKey } from './definitions/customAgentMessageCatalog';
@@ -49,6 +47,7 @@ export {
   type SaveCustomAgentOutcome,
   type SaveCustomAgentRequest,
 } from './orchestration/customAgentEditorFlow';
+export { openCustomAgentsSettings } from './orchestration/openCustomAgentsSettings';
 export { refreshCustomAgents } from './orchestration/refreshCustomAgents';
 export { startCustomAgentsLifecycle } from './orchestration/startCustomAgentsLifecycle';
 export {
@@ -75,6 +74,10 @@ export {
   type RecentlyDeletedCustomAgentsDeps,
   type RenameRestoreModalState,
 } from './orchestration/useRecentlyDeletedCustomAgents';
+export {
+  registerCustomAgentsHostPort,
+  type CustomAgentsHostPort,
+} from './registry/customAgentsHostPort';
+export { ensureCustomAgentsSettingsContributionRegistered } from './registry/registerCustomAgentsSettingsContribution';
 export { useCustomAgentsStore, type CustomAgentsLoadState } from './store/customAgentsStore';
 export { useCustomAgentLocalization } from './ui/useCustomAgentLocalization';
-export const CustomAgentsView = defineAsyncComponent(() => import('./ui/CustomAgentsView.vue'));

@@ -122,6 +122,7 @@ import type {
 import {
   containsWithControlledPopups,
   DropdownPanel,
+  rendererUiOverlayLayer,
   SegmentedTabs,
   useAnchoredPosition,
   useEscapeLayer,
@@ -178,12 +179,18 @@ const tabs = computed<readonly SegmentedTabItem[]>(() => [
   { id: 'text', label: iconLibraryMessage('iconLibrary.picker.tab.text') },
 ]);
 
-const { style: floatingStyle } = useAnchoredPosition({
+const { style: anchoredStyle } = useAnchoredPosition({
   anchor: () => props.anchor,
   floating: floatingElement,
   open: () => props.open,
   placement: { side: 'bottom', align: 'start', gap: 8, viewportMargin: 12 },
 });
+
+// 浮层挂在 body 上，常从设置窗这类弹窗里打开；层级与挂到 body 的菜单相同，才不会被弹窗盖住。
+const floatingStyle = computed(() => ({
+  ...anchoredStyle.value,
+  zIndex: rendererUiOverlayLayer('portalMenu'),
+}));
 
 useEscapeLayer({
   active: () => props.open,

@@ -12,7 +12,6 @@ const KnowledgeBasePage = defineAsyncComponent(() => import('./pages/KnowledgeBa
 const PluginStorePage = defineAsyncComponent(() => import('./pages/PluginStorePage/PluginStorePage.vue'));
 const ProjectOverviewPage = defineAsyncComponent(() => import('./pages/ProjectOverviewPage/ProjectOverviewPage.vue'));
 const ScheduledTasksPage = defineAsyncComponent(() => import('./pages/ScheduledTasksPage/ScheduledTasksPage.vue'));
-const CustomAgentsPage = defineAsyncComponent(() => import('./pages/CustomAgentsPage/CustomAgentsPage.vue'));
 
 // Stores
 import { useLayoutStore } from './layout/store/layoutStore';
@@ -72,6 +71,8 @@ import { registerRunScheduledTasksPort } from '@/domains/conversation/features/r
 import { createRunScheduledTasksPort } from './workflows/conversation-run-scheduled-tasks/orchestration/createRunScheduledTasksPort';
 import { registerRunCustomAgentsPort } from '@/domains/conversation/features/run-custom-agents';
 import { createRunCustomAgentsPort } from './workflows/conversation-run-custom-agents/orchestration/createRunCustomAgentsPort';
+import { registerCustomAgentsHostPort } from '@/domains/custom-agents';
+import { createCustomAgentsHostPort } from './workflows/custom-agents-settings/orchestration/createCustomAgentsHostPort';
 import { registerUserAgentDirectoryPort } from '@/domains/conversation/features/user-agents';
 import { createUserAgentDirectoryPort } from './workflows/user-agent-directory/orchestration/createUserAgentDirectoryPort';
 
@@ -98,6 +99,7 @@ registerDocumentTypePresentationPort({ readIcon: readDocumentTypeIcon, readPrevi
 registerRunDocumentChangesPort(createRunDocumentChangesPort());
 registerRunScheduledTasksPort(createRunScheduledTasksPort());
 registerRunCustomAgentsPort(createRunCustomAgentsPort());
+registerCustomAgentsHostPort(createCustomAgentsHostPort());
 registerUserAgentDirectoryPort(createUserAgentDirectoryPort());
 useWorkspaceVfsRuntimeContextSync();
 useProjectDocumentSurfacePreparation();
@@ -141,7 +143,6 @@ const projectOverviewProjectId = computed(() => (
   scene.value.kind === 'project-overview' ? scene.value.projectId : null
 ));
 const scheduledTasksScene = computed(() => (scene.value.kind === 'scheduled-tasks' ? scene.value : null));
-const customAgentsScene = computed(() => (scene.value.kind === 'custom-agents' ? scene.value : null));
 // 浮动工具条仅服务于编辑器选区；在首次打开 Markdown 编辑器时再加载并常驻，避免首屏拉入编辑器依赖与 CSS。
 const shouldMountFloatingToolbar = ref(false);
 watch(
@@ -260,10 +261,6 @@ onUnmounted(() => {
     <ScheduledTasksPage
       v-else-if="scheduledTasksScene"
       :scene="scheduledTasksScene"
-    />
-    <CustomAgentsPage
-      v-else-if="customAgentsScene"
-      :scene="customAgentsScene"
     />
   </AppLayout>
   <FloatingToolbarContainer v-if="shouldMountFloatingToolbar" />

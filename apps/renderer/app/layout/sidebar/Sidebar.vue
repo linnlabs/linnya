@@ -78,6 +78,7 @@ const { startResize, resizeTo, cleanup: cleanupResize } = useSidebarResize({
  * 处理"知识库"点击事件
  */
 const handleKnowledgeBaseClick = () => {
+  layoutStore.setSidebarNav('list');
   void navigation.openKnowledgeBase().catch((error: unknown) => {
     console.warn('[Sidebar] 切换知识库已取消：', error);
   });
@@ -87,6 +88,7 @@ const handleKnowledgeBaseClick = () => {
  * 处理"插件"点击事件
  */
 const handlePluginStoreClick = () => {
+  layoutStore.setSidebarNav('list');
   void navigation.openPluginStore().catch((error: unknown) => {
     console.warn('[Sidebar] 切换插件页已取消：', error);
   });

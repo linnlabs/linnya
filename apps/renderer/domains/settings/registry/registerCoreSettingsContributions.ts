@@ -51,14 +51,6 @@ export function ensureCoreSettingsContributionsRegistered(): void {
     component: CommandPermissionSettingsTab,
   });
   registerSettingsContribution({
-    id: 'external-agents',
-    title: SETTINGS_MESSAGE_FALLBACKS['settings.tabs.externalAgents'],
-    titleMessageKey: 'settings.tabs.externalAgents',
-    group: 'general',
-    order: 35,
-    component: AgentSkillSetupTab,
-  });
-  registerSettingsContribution({
     id: 'storage-space',
     title: SETTINGS_MESSAGE_FALLBACKS['settings.tabs.storageSpace'],
     titleMessageKey: 'settings.tabs.storageSpace',
@@ -102,10 +94,18 @@ export function ensureCoreSettingsContributionsRegistered(): void {
     id: 'skills',
     title: SETTINGS_MESSAGE_FALLBACKS['settings.tabs.skills'],
     titleMessageKey: 'settings.tabs.skills',
-    group: 'document-types',
+    group: 'agents',
     order: 80,
     component: SkillManagementSettingsPage,
     headerMode: 'page',
+  });
+  registerSettingsContribution({
+    id: 'external-agents',
+    title: SETTINGS_MESSAGE_FALLBACKS['settings.tabs.externalAgents'],
+    titleMessageKey: 'settings.tabs.externalAgents',
+    group: 'agents',
+    order: 85,
+    component: AgentSkillSetupTab,
   });
   registerSettingsContribution({
     id: 'about',

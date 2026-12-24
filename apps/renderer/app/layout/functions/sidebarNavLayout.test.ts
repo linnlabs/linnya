@@ -30,13 +30,6 @@ function makeDescriptors(options: { includeKnowledgeBase?: boolean; scheduledUnr
   }
   list.push(
     {
-      id: 'custom-agents',
-      label: 'Agent',
-      icon: DummyIcon,
-      selected: selectedId === 'custom-agents',
-      open: () => {},
-    },
-    {
       id: 'plugins',
       label: '插件',
       icon: DummyIcon,
@@ -69,7 +62,7 @@ describe('侧边栏入口布局规则', () => {
     expect(isDefaultSidebarNavLayout(restored)).toBe(true);
 
     const moved = moveSidebarNavEntry(DEFAULT_SIDEBAR_NAV_LAYOUT, 'scheduled-tasks', 'knowledge-base');
-    expect(moved.entries.map(item => item.id)).toEqual(['scheduled-tasks', 'knowledge-base', 'custom-agents', 'plugins']);
+    expect(moved.entries.map(item => item.id)).toEqual(['scheduled-tasks', 'knowledge-base', 'plugins']);
     expect(isDefaultSidebarNavLayout(moved)).toBe(false);
   });
 
@@ -90,7 +83,6 @@ describe('侧边栏入口布局规则', () => {
     });
     expect(normalized.entries).toEqual([
       { id: 'knowledge-base', visible: true },
-      { id: 'custom-agents', visible: true },
       { id: 'plugins', visible: true },
       { id: 'scheduled-tasks', visible: false },
     ]);
@@ -108,7 +100,6 @@ describe('侧边栏入口布局规则', () => {
     expect(insertedMiddle.entries).toEqual([
       { id: 'scheduled-tasks', visible: true },
       { id: 'knowledge-base', visible: false },
-      { id: 'custom-agents', visible: true },
       { id: 'plugins', visible: true },
     ]);
 
@@ -122,7 +113,6 @@ describe('侧边栏入口布局规则', () => {
     });
     expect(insertedHead.entries).toEqual([
       { id: 'knowledge-base', visible: true },
-      { id: 'custom-agents', visible: true },
       { id: 'plugins', visible: true },
       { id: 'scheduled-tasks', visible: false },
     ]);
@@ -133,7 +123,6 @@ describe('侧边栏入口布局规则', () => {
     let layout = moveSidebarNavEntry(DEFAULT_SIDEBAR_NAV_LAYOUT, 'knowledge-base', 'plugins');
     layout = hideSidebarNavEntry(layout, 'knowledge-base');
     expect(layout.entries).toEqual([
-      { id: 'custom-agents', visible: true },
       { id: 'plugins', visible: true },
       { id: 'knowledge-base', visible: false },
       { id: 'scheduled-tasks', visible: true },
@@ -141,9 +130,9 @@ describe('侧边栏入口布局规则', () => {
 
     // 知识库停用：投影和面板里都不出现知识库
     const whileDisabled = projectSidebarNavEntries(layout, makeDescriptors({ includeKnowledgeBase: false }));
-    expect(whileDisabled.shown.map(item => item.id)).toEqual(['custom-agents', 'plugins', 'scheduled-tasks']);
+    expect(whileDisabled.shown.map(item => item.id)).toEqual(['plugins', 'scheduled-tasks']);
     expect(whileDisabled.hidden).toEqual([]);
-    expect(whileDisabled.panelItems.map(item => item.id)).toEqual(['custom-agents', 'plugins', 'scheduled-tasks']);
+    expect(whileDisabled.panelItems.map(item => item.id)).toEqual(['plugins', 'scheduled-tasks']);
 
     // 停用期间操作其他项（例如把定时任务移到最前），知识库的隐藏态与相对位置仍保存在 layout 中
     const afterReorder = moveSidebarNavEntry(layout, 'scheduled-tasks', 'plugins');
@@ -151,11 +140,10 @@ describe('侧边栏入口布局规则', () => {
       afterReorder,
       makeDescriptors({ includeKnowledgeBase: true, selectedId: 'knowledge-base' }),
     );
-    expect(afterReenabled.shown.map(item => item.id)).toEqual(['custom-agents', 'scheduled-tasks', 'plugins']);
+    expect(afterReenabled.shown.map(item => item.id)).toEqual(['scheduled-tasks', 'plugins']);
     expect(afterReenabled.hidden.map(item => item.id)).toEqual(['knowledge-base']);
     expect(afterReenabled.hasSelectedHidden).toBe(true);
     expect(afterReenabled.panelItems.map(item => ({ id: item.id, visible: item.visible }))).toEqual([
-      { id: 'custom-agents', visible: true },
       { id: 'scheduled-tasks', visible: true },
       { id: 'plugins', visible: true },
       { id: 'knowledge-base', visible: false },

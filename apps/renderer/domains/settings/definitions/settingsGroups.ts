@@ -9,6 +9,7 @@ import type { SettingsMessageKey } from './settingsMessages';
 export const SETTINGS_GROUP_ORDER: readonly SettingsContributionGroup[] = [
   'general',
   'models',
+  'agents',
   'document-types',
   'about',
 ];
@@ -22,6 +23,7 @@ export const SETTINGS_GROUP_TITLE_KEYS: Readonly<
 > = {
   general: 'settings.groups.general',
   models: 'settings.groups.models',
+  agents: 'settings.groups.agents',
   'document-types': 'settings.groups.documentTypes',
   about: null,
 };

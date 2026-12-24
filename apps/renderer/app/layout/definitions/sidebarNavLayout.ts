@@ -9,7 +9,6 @@ export const SIDEBAR_NAV_LAYOUT_VERSION = 1;
  */
 export const DEFAULT_SIDEBAR_NAV_IDS = [
   'knowledge-base',
-  'custom-agents',
   'plugins',
   'scheduled-tasks',
 ] as const;
