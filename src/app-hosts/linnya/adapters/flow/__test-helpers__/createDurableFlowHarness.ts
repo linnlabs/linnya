@@ -31,6 +31,7 @@ import { FlowIncomingEventPreparer } from '../incoming-events/orchestration/prep
 import { AgentRunnerService } from '../flow.agent-runner.service';
 import { FlowOrchestrator } from '../flow.orchestrator';
 import { createProjectMetadataReader } from '../orchestration/createProjectMetadataReader';
+import { createHostProjectLocalFolders } from '../../project-local-folder';
 import { PendingUserInputRegistry } from '../pending-user-inputs/pendingUserInputRegistry';
 import { createClaimRevocationNoticeStore } from '../../persistence/claim-revocation-notices';
 import type { BaseTool, ToolRuntimePort } from 'src/tools/types';
@@ -190,7 +191,7 @@ export async function createDurableFlowHarness(
     persistence,
     new FlowIncomingEventPreparer({ kind: 'disabled' }),
     runtime,
-    createProjectMetadataReader(createProjectLifecycle(db)),
+    createProjectMetadataReader(createProjectLifecycle(db), createHostProjectLocalFolders(db)),
     pendingUserInputs,
   );
   return {

@@ -1,4 +1,8 @@
-import { ProjectNotFoundError, type ProjectLifecyclePort } from 'src/domains/projects';
+import {
+  ProjectNotFoundError,
+  type ProjectLifecyclePort,
+  type ProjectLocalFolders,
+} from 'src/domains/projects';
 import type { ProjectMetadataReader } from '../definitions/projectMetadataReader';
 
 /**
@@ -6,12 +10,19 @@ import type { ProjectMetadataReader } from '../definitions/projectMetadataReader
  * 靠请求自带名称和描述时，这些运行的 Agent 看不到自己在哪个项目里工作。
  */
 export function createProjectMetadataReader(
-  projects: Pick<ProjectLifecyclePort, 'get'>
+  projects: Pick<ProjectLifecyclePort, 'get'>,
+  localFolders: Pick<ProjectLocalFolders, 'read'>
 ): ProjectMetadataReader {
   return async projectId => {
     try {
       const project = projects.get(projectId);
-      return { id: project.id, name: project.name, description: project.description ?? undefined };
+      const folder = await localFolders.read(projectId);
+      return {
+        id: project.id,
+        name: project.name,
+        description: project.description ?? undefined,
+        ...(folder ? { localFolder: { path: folder.path, available: folder.available } } : {}),
+      };
     } catch (error) {
       if (error instanceof ProjectNotFoundError) return undefined;
       throw error;

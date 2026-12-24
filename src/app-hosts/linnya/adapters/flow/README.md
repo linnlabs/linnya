@@ -61,9 +61,10 @@ Flow 不负责：
 或其它业务。接纳后的 Host 请求交给后续冻结，持久化后的准备只刷新 context history，保留原
 请求和 effective options。resume 跳过此扩展点，仍从原 descriptor 恢复。
 
-首次准备按请求里的项目编号从数据库读取[项目信息](./orchestration/createProjectMetadataReader.ts)，再交给上述接纳。
+首次准备按请求里的项目编号从数据库读取[项目信息](./orchestration/createProjectMetadataReader.ts)（名称、描述、[本地文件夹](../../../../domains/projects/README.md#本地文件夹)），再交给上述接纳。
 定时任务、命令行和外部 Agent 只带编号，得到的内容与界面发起的运行相同；界面随消息带来的名称和描述不作数。
-读到的内容随请求冻结，continue / resume 不重读，所以改动从下一条消息生效。项目已不存在时保留请求自带的内容。
+读到的内容随请求冻结，continue / resume 不重读，所以改动从下一条消息生效。
+冻结的本地文件夹只用来告诉 Agent 位置；命令能不能写进去，由[命令执行](../commands/shell-runtime/README.md)在每条命令启动时重新读取。项目已不存在时保留请求自带的内容。
 上下文用量估算使用同一个读取端口。
 
 首次准备还会读取 AgentDefinition 的可选 `hostEntry`，在 run admission 前生成并校验固定工具

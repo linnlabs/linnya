@@ -92,9 +92,11 @@ Workspace documents. /tmp is shared across conversations and is outside Linnya's
 cleanup; prefer the current directory unless the user requests another permitted location.
 
 On macOS, commands at the standard permission level can write only inside this conversation's
-work directory. Anywhere else, including /tmp, fails with "Operation not permitted". The permission
-level causes this, so rewording the command or retrying does not help: write inside the work
-directory, or tell the user that this location needs full access for the conversation.`;
+work directory and, if the project context names one, the project's local folder. Anywhere else,
+including /tmp, fails with "Operation not permitted", and so do files that other programs run on
+their own, such as git hooks and editor or shell settings. The permission level causes this, so
+rewording the command or retrying does not help: write inside an allowed directory, or tell the
+user that this location needs full access for the conversation.`;
 
   readonly parameters: ToolParameterSchema = {
     type: 'object',
