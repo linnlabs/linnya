@@ -154,6 +154,9 @@ export const AGENT_PORTRAITS = [
   { id: 'yinshi', title: '殷实', titleEn: 'Yin Shi', look: '栗色大马尾像松鼠尾巴，捧着橡果，看着飘落的叶子' },
   { id: 'shenfu', title: '沈浮', titleEn: 'Shen Fu', look: '淡紫色水母头，双手托腮' },
   { id: 'pingan', title: '平安', titleEn: 'Ping An', look: '红色双马尾，别着苹果发夹，正在啃苹果' },
+  { id: 'jin-yiye', title: '金一叶', titleEn: 'Jin Yiye', look: '金色短发，头顶翘着一缕，低头看书，手里捏着一片银杏叶' },
+  { id: 'wenyan', title: '温言', titleEn: 'Wen Yan', look: '黑色短发，戴粉色毛绒耳罩和米色围巾，笑着挥手' },
+  { id: 'renyou', title: '任由', titleEn: 'Ren You', look: '灰紫色卷发，一只白猫趴在头上睡觉，双手扶着猫，一脸无奈' },
 ] as const;
 
 export type AgentPortraitId = (typeof AGENT_PORTRAITS)[number]['id'];

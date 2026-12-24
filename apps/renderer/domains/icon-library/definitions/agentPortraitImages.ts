@@ -2,12 +2,15 @@ import type { AgentPortraitId } from '@app/schemas/agent-icons';
 import changqing from '../assets/portraits/changqing.svg?url';
 import chengzhen from '../assets/portraits/chengzhen.svg?url';
 import gushi from '../assets/portraits/gushi.svg?url';
+import jinYiye from '../assets/portraits/jin-yiye.svg?url';
 import lanBuyi from '../assets/portraits/lan-buyi.svg?url';
 import linnya from '../assets/portraits/linnya.svg?url';
 import pingan from '../assets/portraits/pingan.svg?url';
 import puying from '../assets/portraits/puying.svg?url';
+import renyou from '../assets/portraits/renyou.svg?url';
 import shenfu from '../assets/portraits/shenfu.svg?url';
 import shujuan from '../assets/portraits/shujuan.svg?url';
+import wenyan from '../assets/portraits/wenyan.svg?url';
 import yinshi from '../assets/portraits/yinshi.svg?url';
 import yiran from '../assets/portraits/yiran.svg?url';
 import zhenYizhan from '../assets/portraits/zhen-yizhan.svg?url';
@@ -32,4 +35,7 @@ export const AGENT_PORTRAIT_IMAGES: Readonly<Record<AgentPortraitId, string>> = 
   yinshi,
   shenfu,
   pingan,
+  'jin-yiye': jinYiye,
+  wenyan,
+  renyou,
 };
