@@ -57,7 +57,12 @@ if (props.projectId !== undefined) {
   });
 }
 
+/** 从打开系统窗口到核对完，这一行不接受别的操作：连点两下会排着队再弹一个窗口，中途清空会被晚到的结果盖回来。 */
+let choosing = false;
+
 async function choose() {
+  if (choosing) return;
+  choosing = true;
   rejection.value = '';
   try {
     const chosen = await chooseProjectLocalFolder(
@@ -70,10 +75,13 @@ async function choose() {
   } catch (error) {
     console.error('[ProjectLocalFolderField] 选择本地文件夹失败:', error);
     rejection.value = resolveWorkspaceOperationError(error, workspaceMessage, 'workspace.project.operation.localFolderUnreadable');
+  } finally {
+    choosing = false;
   }
 }
 
 function clear() {
+  if (choosing) return;
   folder.value = null;
   rejection.value = '';
   emit('change', null);

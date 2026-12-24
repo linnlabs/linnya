@@ -121,6 +121,26 @@ describe('项目弹窗的本地文件夹', () => {
     expect(confirmed.map(form => form.localFolder)).toEqual([undefined]);
   });
 
+  it('连点两下只打开一个系统窗口；核对完之前清空不算数，完成后照常能清', async () => {
+    invoke.mockResolvedValueOnce(folder('/Users/me/旧合同'));
+    const confirmed = await mount(true);
+    let finishCheck: (value: unknown) => void = () => {};
+    invoke.mockReturnValueOnce(new Promise(resolve => { finishCheck = resolve; }));
+    openDirectoryDialog.mockResolvedValue({ success: true, data: { canceled: false, filePaths: ['/Users/me/合同'] } });
+    buttons()[0]?.click();
+    buttons()[0]?.click();
+    await settle();
+    buttons()[1]?.click();
+    finishCheck(folder('/Users/me/合同'));
+    await settle();
+    expect(openDirectoryDialog).toHaveBeenCalledTimes(1);
+    expect(rowText()).toBe('~/合同');
+    buttons()[1]?.click();
+    await settle();
+    submit('save');
+    expect(confirmed.map(form => form.localFolder)).toEqual([null]);
+  });
+
   it('读不到登记时留空，不说成“没有文件夹”', async () => {
     invoke.mockRejectedValueOnce(new Error('backend unavailable'));
     await mount(true);
