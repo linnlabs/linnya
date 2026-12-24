@@ -41,11 +41,11 @@ function readCatalog(plugin: PluginBackendContribution, root: string) {
 const source = 'const title = "首次读取";';
 
 function prepareDocument(db: Database.Database, plugin: PluginBackendContribution) {
-  db.exec(`CREATE TABLE workspace_nodes(id TEXT PRIMARY KEY, project_id TEXT, type TEXT, deleted_at INTEGER);
-    INSERT INTO workspace_nodes VALUES ('deck', 'project', 'slides', NULL)`);
   const adapter = adaptPluginMigrationDatabase(db);
-  const { pluginMigrations } = plugin;
-  assert(pluginMigrations);
+  const { pluginMigrations, documentTypeHooks } = plugin;
+  assert(pluginMigrations && documentTypeHooks);
+  db.exec('CREATE TABLE workspace_nodes(id TEXT PRIMARY KEY, project_id TEXT, type TEXT, deleted_at INTEGER)');
+  db.prepare("INSERT INTO workspace_nodes VALUES ('deck', 'project', ?, NULL)").run(documentTypeHooks[0].docType);
   db.transaction(() => {
     for (const migration of pluginMigrations) migration.up(adapter);
     db.prepare(`INSERT INTO presentation_documents
