@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { ConversationSelectedAgentIdSchema } from '@app/schemas';
 import type { ScheduledTaskNotification } from '@app/schemas/scheduled-tasks';
-import { RunIdSchema } from '@linnlabs/linnkit/contracts';
 import { createProjectLifecycle } from 'src/domains/projects';
 import { deriveConversationWorkDirectoryIdentity } from 'src/domains/conversation-files';
 import { DEFAULT_COMMAND_PERMISSION_SETTINGS, serializeCommandPermissionSettings } from 'src/domains/commands/features/permission-settings';
