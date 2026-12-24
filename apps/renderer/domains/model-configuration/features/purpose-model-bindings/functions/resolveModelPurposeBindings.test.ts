@@ -8,12 +8,14 @@ import {
   ModelPurposeDefaultStrategy,
   ModelPurposeReasoningStrategy,
 } from '../definitions/modelPurposes';
+import { modelSupportsBindingSlot } from './modelCapabilities';
 import {
   resolveAuxiliaryModelId,
   resolveAuxiliaryModelMode,
   resolveAuxiliaryPurposeExecutionBinding,
   resolveImageGenerationModelId,
   resolveImageVisionModelId,
+  resolvePdfOcrModelId,
   resolvePrimaryModelId,
   resolvePrimaryReasoningEffort,
   type ModelPurposeResolutionContext,
@@ -111,6 +113,22 @@ describe('model purpose resolution', () => {
     ];
 
     expect(resolveImageVisionModelId(context(models))).toBe('page-vision');
+  });
+
+  it('只收图片的 OCR 模型也能识别 PDF，可以选用；没有选择时优先直接收整份文档的', () => {
+    const ocr = (id: string, mode: 'document_upload' | 'page_image'): ModelCatalogItem => ({
+      id,
+      catalog_source: 'user',
+      capabilities: ['document_ocr'],
+      ui_visibility: [],
+      document_ocr_route: { mode },
+    });
+    const pageImage = ocr('page-image', 'page_image');
+    const upload = ocr('upload', 'document_upload');
+
+    expect(resolvePdfOcrModelId(context([pageImage]))).toBe('page-image');
+    expect(resolvePdfOcrModelId(context([pageImage, upload]))).toBe('upload');
+    expect(modelSupportsBindingSlot(pageImage, 'pdf_ocr')).toBe(true);
   });
 
   it('图片生成在没有显式选择时使用目录中的有效默认模型', () => {

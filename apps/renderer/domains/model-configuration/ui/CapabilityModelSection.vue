@@ -1,7 +1,7 @@
 <template>
   <SettingsSection :title="settingsMessage(presentation.labelKey)">
     <template #actions>
-      <AddModelButton
+      <SettingsAddButton
         :label="settingsMessage(presentation.addKey)"
         @click="emit('add', kind)"
       />
@@ -23,7 +23,12 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { CustomCapabilityModelKind } from '@app/schemas/custom-api-onboarding';
-import { SettingsRow, SettingsSection, useSettingsLocalization } from '@/domains/settings/public';
+import {
+  SettingsAddButton,
+  SettingsRow,
+  SettingsSection,
+  useSettingsLocalization,
+} from '@/domains/settings/public';
 import { CAPABILITY_MODEL_KINDS } from '../definitions/capabilityModelKinds';
 import { useModelPickerReadModel } from '../features/model-picker';
 import {
@@ -31,7 +36,6 @@ import {
   projectCapabilityModels,
 } from '../functions/projectCapabilityModels';
 import AddedCapabilityModelList from './AddedCapabilityModelList.vue';
-import AddModelButton from './AddModelButton.vue';
 import CapabilityModelSelectRow from './CapabilityModelSelectRow.vue';
 
 /** 同一页里有多类模型时，每类一节：选用、已添加和添加按钮在一起。 */

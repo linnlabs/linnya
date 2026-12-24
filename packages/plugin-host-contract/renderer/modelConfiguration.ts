@@ -32,7 +32,7 @@ export interface GenerationAvailability {
 export declare function readGenerationAvailability(): Promise<GenerationAvailability>;
 
 /** 打开模型设置时直达的页面；不传时打开“对话模型”。 */
-export type ModelConfigurationTarget = 'image_generation' | 'knowledge_retrieval';
+export type ModelConfigurationTarget = 'image_generation' | 'knowledge_retrieval' | 'file_recognition';
 
 export interface RendererModelConfigurationPort {
   readGenerationAvailability(): Promise<GenerationAvailability>;

@@ -36,7 +36,6 @@ export {
   readEffectiveModelPurposeBinding,
   captureModelPurposeSnapshot,
   readPrimaryReasoningEffort,
-  readSelectedModelPurposeBinding,
   setAuxiliaryModelMode,
   setAuxiliaryModelPurposeBinding,
   setModelPurposeBinding,

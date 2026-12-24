@@ -246,7 +246,9 @@ describe('添加与直达', () => {
     await fill('API Key', 'fixture-key');
     await fill('模型 ID', 'image-model');
     await click('添加');
-    expect(mocks.registerCapability.mock.calls[0]?.[0]).toMatchObject({ provider_name: 'relay.test' });
+    expect(mocks.registerCapability.mock.calls[0]?.[0]).toMatchObject({
+      provider_name: 'relay.test · 图片生成',
+    });
     expect(heading()).toBe('图片生成');
     expect(listedModels()).toEqual(['new-image']);
   });

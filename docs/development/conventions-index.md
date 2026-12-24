@@ -70,7 +70,7 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | 延迟、防抖、轮询、按帧合并 | renderer-ui 调度函数；ESLint 禁止直接调 `setTimeout`、`requestAnimationFrame` | [界面时序](../../packages/renderer-ui/README.md#界面时序) |
 | 显示时间、数字、大小，排序比较 | Renderer 本地化；业务模块不直接调 `Intl` | [本地化](../../apps/renderer/app/localization/README.md) |
 | 颜色运算：对比度、色相、色域 | `@linnya/color-core` | [Color core](../../packages/color-core/README.md) |
-| 设置页的布局 | 设置页 Tab 布局规范 | [设置页布局](../../apps/renderer/app/styles/setting-layout-conventions.md) |
+| 设置页的布局、添加按钮、反馈与列表 | Settings Kit | [Settings Kit](../../apps/renderer/domains/settings/docs/settings-kit.md) |
 | 新增顶层场景或前端 domain；store、functions、orchestration 怎么分 | 场景导航、domain 目录约定、状态方向门禁 | [Renderer domains](../../apps/renderer/domains/README.md)、[代码质量第 6 节](./code-quality.md#6-全仓审计的方法与边界) |
 | 当前项目与界面导航 | `app/navigation` | [导航](../../apps/renderer/app/navigation/README.md) |
 | 在真实 Desktop 里验界面 | Desktop 探针 `pnpm -s probe` | [Desktop 探针](../../scripts/development/features/desktop-probe/README.md) |

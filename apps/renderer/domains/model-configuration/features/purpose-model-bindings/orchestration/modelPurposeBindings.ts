@@ -103,7 +103,7 @@ export function setPrimaryReasoningEffort(effort: ReasoningEffort | null): void 
   useModelPurposeBindingsStore().setPrimaryReasoningEffort(modelId, effort);
 }
 
-export function readSelectedModelPurposeBinding(slot: ModelBindingSlot): string | null {
+function readSelectedModelPurposeBinding(slot: ModelBindingSlot): string | null {
   const store = useModelPurposeBindingsStore();
   if (slot === 'primary') return store.primaryModelId;
   if (slot === 'embedding') return store.embeddingModelId;

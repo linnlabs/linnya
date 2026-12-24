@@ -13,6 +13,7 @@ import {
 } from '../definitions/modelPurposes';
 import {
   isDocumentUploadOcrModel,
+  isPdfOcrModel,
   modelHasCapability,
   modelHasVisibility,
 } from './modelCapabilities';
@@ -173,7 +174,8 @@ export function resolveRerankModelId(context: ModelPurposeResolutionContext): st
 
 export function resolvePdfOcrModelId(context: ModelPurposeResolutionContext): string | null {
   const defaultId = firstModelId(context.models, model => modelHasCapability(model, 'pdf_ocr_default'))
-    ?? firstModelId(context.models, isDocumentUploadOcrModel);
+    ?? firstModelId(context.models, isDocumentUploadOcrModel)
+    ?? firstModelId(context.models, isPdfOcrModel);
   return resolveAvailableSelection(context, context.selections.pdfOcrModelId, defaultId);
 }
 

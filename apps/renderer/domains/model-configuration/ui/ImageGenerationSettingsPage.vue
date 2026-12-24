@@ -10,7 +10,7 @@
     :title="settingsMessage('settings.tabs.imageGeneration')"
   >
     <template #actions>
-      <AddModelButton
+      <SettingsAddButton
         :label="settingsMessage('settings.models.add.imageGeneration')"
         @click="addition.start(KIND)"
       />
@@ -38,7 +38,12 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { SettingsPage, SettingsSection, useSettingsLocalization } from '@/domains/settings/public';
+import {
+  SettingsAddButton,
+  SettingsPage,
+  SettingsSection,
+  useSettingsLocalization,
+} from '@/domains/settings/public';
 import { useModelPickerReadModel } from '../features/model-picker';
 import {
   hasCapabilityModelEntries,
@@ -47,7 +52,6 @@ import {
 import type { ModelSettingsEntry } from '../definitions/modelSettingsPages';
 import { useModelAddition } from '../orchestration/useModelAddition';
 import AddedCapabilityModelList from './AddedCapabilityModelList.vue';
-import AddModelButton from './AddModelButton.vue';
 import AvailableProviderModelList from './AvailableProviderModelList.vue';
 import CapabilityModelAdditionView from './CapabilityModelAdditionView.vue';
 import CapabilityModelSelectRow from './CapabilityModelSelectRow.vue';

@@ -83,6 +83,15 @@ it('没选图谱抽取模型时打开图谱：警告通知、开关下方提示�
   expect(warning()).toBeNull();
 });
 
+it('解析设置右上角的入口打开“文件识别”页：文档识别和图片识别用哪个模型在那里选', () => {
+  const entry = Array.from(container.querySelectorAll('button')).find(
+    item => item.textContent?.trim() === '文件识别设置'
+  );
+  if (!entry) throw new Error('File recognition entry missing');
+  entry.click();
+  expect(models.openModelConfiguration).toHaveBeenCalledExactlyOnceWith('file_recognition');
+});
+
 it('已选图谱抽取模型时打开图谱不重复提示；关闭图谱后不再提示缺模型', async () => {
   selectGraphExtractionModel('graph-model');
   await toggleGraph();

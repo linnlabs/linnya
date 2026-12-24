@@ -10,7 +10,7 @@
     :title="settingsMessage('settings.tabs.chatModels')"
   >
     <template #actions>
-      <AddModelButton
+      <SettingsAddButton
         :label="settingsMessage('settings.models.add.chat')"
         @click="addition.start('chat')"
       />
@@ -39,6 +39,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import {
+  SettingsAddButton,
   SettingsFeedback,
   SettingsPage,
   SettingsSection,
@@ -51,7 +52,6 @@ import ModelVisibilitySettingsSection from '../features/model-picker/ui/ModelVis
 import { activateConfiguredProviderModel } from '../orchestration/activateConfiguredProviderModel';
 import type { ModelSettingsEntry } from '../definitions/modelSettingsPages';
 import { useModelAddition } from '../orchestration/useModelAddition';
-import AddModelButton from './AddModelButton.vue';
 import ChatProviderConnectionView from './ChatProviderConnectionView.vue';
 import ModelSlotSelectRow from './ModelSlotSelectRow.vue';
 

@@ -28,6 +28,7 @@ const MODEL_CONFIGURATION_PAGES: ReadonlyMap<unknown, ModelSettingsPageId> = new
 >([
   ['image_generation', MODEL_SETTINGS_PAGE_IDS.imageGeneration],
   ['knowledge_retrieval', MODEL_SETTINGS_PAGE_IDS.knowledgeRetrieval],
+  ['file_recognition', MODEL_SETTINGS_PAGE_IDS.fileRecognition],
 ]);
 
 /** 插件只取得有效选择与名称；Provider、连接和凭据不会进入该投影。 */

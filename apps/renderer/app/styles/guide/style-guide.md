@@ -18,7 +18,7 @@ applies_to: apps/renderer/**
 - App/Domain 专属 Token 与主题装配：`apps/renderer/app/styles/`
 - Renderer UI 详细用法：`packages/renderer-ui/docs/usage-guide.md`
 - 滚动容器：`packages/renderer-ui/src/scroll/README.md`
-- 设置页布局：`apps/renderer/app/styles/setting-layout-conventions.md`
+- 设置页布局：`apps/renderer/domains/settings/docs/settings-kit.md`
 
 ---
 

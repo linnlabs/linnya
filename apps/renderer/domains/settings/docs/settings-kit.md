@@ -12,6 +12,7 @@ import {
   SettingsSwitchRow,
   SettingsChoiceGroup,
   SettingsActions,
+  SettingsAddButton,
   SettingsFeedback,
   SettingsState,
   SettingsList,
@@ -154,6 +155,10 @@ import {
 | `busy` | `boolean?` | 读取中，输出 `aria-busy` |
 
 `badge` 用于「实验性」这类小标签，与 `SettingsSection` 的 `badge` 都由 `@linnya/renderer-ui` 的 `StatusBadge` 绘制。
+
+### `SettingsAddButton`
+
+新增一项的入口（添加供应商、添加嵌入模型）。放在 `SettingsPage` 或 `SettingsSection` 的 `actions` 插槽，只有 `label` 一个 prop。各页不要另选按钮的大小、颜色或圆角。
 
 ### `SettingsActions` / `SettingsFeedback`
 

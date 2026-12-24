@@ -7,7 +7,7 @@
       <div class="parsing-settings-section">
         <div class="field-header">
           <label class="field-label">{{ knowledgeBaseMessage('knowledgeBase.parsing.settings.title') }}</label>
-          <BaseButton variant="plain" @click="openKnowledgeModelSettings">
+          <BaseButton variant="plain" @click="openModelConfiguration('file_recognition')">
             <template #icon><SettingsIcon /></template>
             {{ knowledgeBaseMessage('knowledgeBase.parsing.modelSettings.open') }}
           </BaseButton>
@@ -78,6 +78,7 @@
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
 import { useKnowledgeBase } from '../runtime.js'
+import { openModelConfiguration } from '@plugin/renderer/modelConfiguration'
 import { showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime'
 import { useKnowledgeBaseLocalization } from './useKnowledgeBaseLocalization'
 import { useGraphExtractionModelNotice } from '../orchestration/useGraphExtractionModelNotice'

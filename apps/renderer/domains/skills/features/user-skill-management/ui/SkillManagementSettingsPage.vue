@@ -15,7 +15,7 @@
         </IconButton>
         <BaseButton
           variant="outline"
-          tone="info"
+          tone="accent"
           size="sm"
           :disabled="state.busy"
           @click="install"

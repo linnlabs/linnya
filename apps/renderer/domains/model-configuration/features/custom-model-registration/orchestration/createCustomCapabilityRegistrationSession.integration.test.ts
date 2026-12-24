@@ -54,7 +54,7 @@ describe('自定义能力模型表单会话', () => {
     expect(session.state.form.credentialSecret).toBe('fixture-key');
     expect(session.state.saved).toBe(false);
     await session.submit();
-    expect(gateway.register.mock.calls[0]?.[0].provider_name).toBe('127.0.0.1');
+    expect(gateway.register.mock.calls[0]?.[0].provider_name).toBe('127.0.0.1 · 嵌入模型');
     expect(gateway.register).toHaveBeenCalledOnce();
     expect(refresh).toHaveBeenCalledOnce();
     expect(session.state.form.credentialSecret).toBe('');

@@ -7,7 +7,10 @@ import {
   type CustomCapabilityApiFormat,
   type CustomCapabilityModelKind,
 } from '@app/schemas/custom-api-onboarding';
-import type { CustomApiProviderConnection } from '../features/custom-model-registration';
+import {
+  describeCapabilityProvider,
+  type CustomApiProviderConnection,
+} from '../features/custom-model-registration';
 import { resolveModelProviderSourceName } from '../features/model-picker';
 import { resolveCapabilityModelKind } from './resolveCapabilityModelKind';
 
@@ -102,7 +105,7 @@ export function projectCapabilityModels(
       added.push({
         modelId: model.model_config_id,
         displayName: model.display_name,
-        sourceName: group.provider_name,
+        sourceName: describeCapabilityProvider(group),
         runtimeAvailable: model.runtime_available,
         connection,
       });
