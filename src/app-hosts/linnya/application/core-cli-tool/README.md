@@ -14,7 +14,7 @@ linnya tools call core_cli
 
 ## 白名单与权限
 
-- 命令目录和运行时共用 `@app/schemas/linnya-commands` 的 `CORE_CLI_EXTERNAL_ALLOWED_SUBCOMMANDS`。参数先经白名单检查（开放 `history`、`diff`、`restore` 与 `agents`；`--help` 仅列出外部允许的子命令），其余 Shell 命令（如 `schedules`、`conversations`、`changes` 等）在 `prepare` 之前以 `permission_denied` 拒绝。
+- 命令目录和运行时共用 `@app/schemas/linnya-commands` 的 `CORE_CLI_EXTERNAL_ALLOWED_SUBCOMMANDS`。参数先经白名单检查（开放 `history`、`diff`、`restore`、`agents` 与只读的 `icons`；`--help` 仅列出外部允许的子命令），其余 Shell 命令（如 `schedules`、`conversations`、`changes` 等）在 `prepare` 之前以 `permission_denied` 拒绝。
 - `internal_data_access` 与 `permission_level` 由共享执行核心 `invokePluginCliContribution` 按运行启动时冻结的权限快照统一裁决；Host 推理固定不可用（`hostInference: { status: 'unavailable' }`）。
 - `restore` 要求 `--to` 指定目标编号并用 `--yes` 明确确认，声明内部数据写权限。`read_only` 或禁用内部数据的会话在执行前被拒绝。执行者随命令桥传到文档恢复事务，沿用原有变更登记。
 - `agents` 读取用户自定义 Agent，写操作沿用内部数据写权限；写时执行者取 Host 冻结的运行记录，外部入口记为 `external`，定时运行、子运行和选中其他 Agent 的运行拒绝。

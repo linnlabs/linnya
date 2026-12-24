@@ -67,7 +67,9 @@ export function createRunCustomAgentsPort(): RunCustomAgentsPort {
         icon: item.icon,
         color: item.color,
         deleted: false,
-        summary: formatRunCustomAgentChangedFields(item.changed_fields, message),
+        summary: item.undone
+          ? message('customAgents.card.undone')
+          : formatRunCustomAgentChangedFields(item.changed_fields, message),
         detail: null,
         actions,
       };

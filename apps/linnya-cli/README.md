@@ -529,7 +529,7 @@ CLI 的 `web_search` 只允许普通搜索，`deep_search=true` 明确拒绝，�
 
 Linnya Agent 在对话的 Shell 里也有 `linnya`：`history`、`diff`、`restore`、`changes`、`conversations`、`schema`、`props`、`query`、`links`、`palette`、`image`、`icons`、`agents`、`schedules`
 （见 [Agent Shell 内建 CLI](../../src/app-hosts/linnya/application/core-cli/README.md)）。两边命令集不同，但共用一份命令目录
-（`@app/schemas/linnya-commands`）：`linnya --help` 末尾的 “All linnya commands” 在两种环境一字不差，写明每条命令在哪里可用；其中 `history`、`diff`、`restore` 与 `agents` 同时支持经 `linnya tools call core_cli` 在外部无模型入口调用。
+（`@app/schemas/linnya-commands`）：`linnya --help` 末尾的 “All linnya commands” 在两种环境一字不差，写明每条命令在哪里可用；其中 `history`、`diff`、`restore`、`agents` 与 `icons` 同时支持经 `linnya tools call core_cli` 在外部无模型入口调用。
 
 在终端里调用仅限 Shell 的命令（例如 `linnya changes`）返回用法错误（退出码 2），`message` 说明它只在 Linnya 对话里可用，
 并提示用 `linnya send` 请 Linnya Agent 去做；无模型的版本查询、对比与恢复请走 [core_cli](#查询比较和恢复文档版本)。

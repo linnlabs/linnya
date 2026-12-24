@@ -182,6 +182,8 @@ export const ConversationRunCustomAgentSchema = z.strictObject({
   changed_fields: z.array(CustomAgentFieldSchema),
   deleted: z.boolean(),
   can_undo: z.boolean(),
+  /** 这一轮的修改已经被撤回到改之前那一版；新建被撤销看 deleted。 */
+  undone: z.boolean(),
 }).strict();
 
 export const ConversationRunCustomAgentsResultSchema = z.strictObject({

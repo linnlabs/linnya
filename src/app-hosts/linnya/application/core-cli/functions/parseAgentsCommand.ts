@@ -27,7 +27,7 @@ export const AGENTS_USAGE = [
   '  --color and --icon-color apply to builtin and text icons only.',
   '  --skills all|none|name,name',
   '  --model follow|<model id>',
-  '  --permission follow|standard|read_only',
+  '  --permission follow|standard|read_only (follow is the widest: same as the conversation)',
   '  --projects this|all|<id>,<id>',
   '  --callable on|off',
   '  --can-delegate on|off',

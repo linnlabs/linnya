@@ -65,7 +65,7 @@ export function agentSkillFileSegments(target: AgentSkillTarget, scope: AgentSki
 
 const SKILL_BODY = `---
 name: ${LINNYA_AGENT_SKILL_NAME}
-description: Create and edit documents, slide decks and canvases in the user's Linnya desktop app. Use when the user asks to make, update or review something in Linnya ("用 Linnya 做……"), or wants a deck, document or canvas kept in their Linnya workspace.
+description: Create and edit documents, slide decks and canvases in the user's Linnya desktop app, and set up the user's own Linnya agents. Use when the user asks to make, update or review something in Linnya ("用 Linnya 做……"), wants a deck, document or canvas kept in their Linnya workspace, or wants a Linnya agent created or changed.
 ---
 
 # Linnya
@@ -85,10 +85,11 @@ In PowerShell, call the Windows entry as \`& "$env:USERPROFILE\\.linnya\\bin\\li
 2. \`linnya --help\` prints the complete, current command reference and workflow. Take every command and option from it rather than from memory: it always matches the installed version, and this file deliberately does not repeat it.
 3. \`linnya projects\` lists the user's projects. Work inside the project the user names; ask when it is unclear.
 
-## Two ways to work
+## Ways to work
 
 - Do the work yourself, without using the user's Linnya model: write and edit files with \`linnya tools call\`, and run plugin commands (for example checking, rendering and exporting a slide deck) with \`linnya tools call plugin_cli\`. Linnya's own authoring guides are available through \`linnya skills list\` and \`linnya skills read NAME\`; read the guide for a document type before you write that type.
 - Hand a task to a Linnya agent with \`linnya send\`, then follow it with \`linnya status --watch\`. This uses the models configured in Linnya.
+- To create or change one of the user's own Linnya agents, read \`linnya skills read linnya-agents\`, then run its commands through \`linnya tools call core_cli\`. \`linnya --help\` says where the prompt file goes.
 
 ## Rules
 

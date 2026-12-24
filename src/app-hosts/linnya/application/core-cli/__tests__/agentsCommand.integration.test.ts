@@ -295,8 +295,9 @@ describe('linnya agents create', () => {
     expect(ignoredColor.stderr).toContain('color_not_applicable');
     expect(ignoredColor.stderr).toContain('portrait:zhouyou:<background color>');
 
-    const unknown = await run(['update', id, '--icon', 'portrait:nobody'], context);
+    const unknown = await run(['update', id, '--icon', 'portrait:周游'], context);
     expect(unknown.stderr).toContain('icon_not_found');
+    expect(unknown.stderr).toContain('zhouyou  周游');
     const solid = await run(['update', id, '--icon', 'portrait:zhouyou:teal-solid'], context);
     expect(solid).toMatchObject({ exitCode: 2, stdout: '' });
 

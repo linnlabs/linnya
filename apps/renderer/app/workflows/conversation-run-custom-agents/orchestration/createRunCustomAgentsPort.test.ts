@@ -77,6 +77,7 @@ const updatedItem: ConversationRunCustomAgent = {
   changed_fields: ['description'],
   deleted: false,
   can_undo: true,
+  undone: false,
 };
 
 describe('createRunCustomAgentsPort', () => {
@@ -107,6 +108,13 @@ describe('createRunCustomAgentsPort', () => {
       root_run_ids: ['run-1'],
       agent_id: 'agent-1',
     });
+  });
+
+  it('修改撤销后，卡片写已撤销，不再说改了哪些字段，也不再给撤销', async () => {
+    mocks.listForConversationRuns.mockResolvedValue({ agents: [{ ...updatedItem, can_undo: false, undone: true }] });
+    const [card] = await createRunCustomAgentsPort().list({ conversationId: 'conv-1', rootRunIds: ['run-1'] });
+    expect(card).toMatchObject({ summary: 'customAgents.card.undone', deleted: false });
+    expect(card?.actions.map(action => action.id)).toEqual(['view']);
   });
 
   it('查看 Agent 时带上当前所在范围的项目', async () => {

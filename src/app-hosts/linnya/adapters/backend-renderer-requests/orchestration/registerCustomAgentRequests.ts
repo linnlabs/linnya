@@ -180,6 +180,7 @@ export function registerCustomAgentRequests(
         changed_fields: change.changedFields,
         deleted: change.deleted,
         can_undo: change.canUndo,
+        undone: change.undone,
       })),
     });
   });

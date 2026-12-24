@@ -46,7 +46,7 @@ metadata:
 
 ## 命令
 
-提示词先写进当前对话目录的文件，再用 `--prompt-file` 传进去；不要塞进命令行参数。
+提示词先用 Shell 写进当前对话目录的文件（例如 `cat > review.md <<'EOF'`），再用 `--prompt-file` 传进去；不要塞进命令行参数。`write_file` 只能写项目文档，写不了这个文件。
 
 ```bash
 linnya agents list
@@ -63,13 +63,14 @@ linnya agents create --name 起标题 --description 给一段内容起三个标�
 | `--icon-color` | 图标颜色：同上八种，或 `follow` 跟随背景 | `follow` |
 | `--skills` | `all`、`none`，或用逗号分开的技能名（只能用这些） | `all` |
 | `--model` | `follow`（跟随对话），或模型编号 | `follow` |
-| `--permission` | `follow`、`standard`、`read_only`；只会更严，不会超过对话的权限 | `follow` |
+| `--permission` | `follow`（跟对话一样，最宽）、`standard`（最多到标准）、`read_only` | `follow` |
 | `--projects` | `this`、`all`，或用逗号分开的项目编号 | 对话有项目时是 `this` |
 | `--callable` | `on`、`off`：别的 Agent 能不能主动找它；用户 @ 它不受影响 | `on` |
 | `--can-delegate` | `on`、`off`：它能不能再找别的 Agent | `off` |
 
 除了名称、说明和提示词，其余用默认值就好；只在用户提到，或明显需要时才改，例如只看不改的检查用 `read_only`。
 内置图标和手绘人物用 `linnya icons list` 查，人物后面写着长相。用户想要人物头像时按名称和工作内容挑一个合适的；`--color` 和 `--icon-color` 对人物不起作用，背景写在 `--icon` 里。
+权限不会超过对话当时的权限。用户要“最大权限”就用 `follow`，并说明命令要不要逐条批准由对话的权限决定；不要承诺“不用再确认”，也不要把它写进提示词。
 用户点名某个模型时，先把说的名字填给 `--model`；对不上会列出可用模型的编号和名字，再用编号执行一次。
 
 ## 修改

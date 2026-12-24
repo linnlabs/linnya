@@ -404,6 +404,8 @@ export function createCustomAgents(store: CustomAgentStorePort, options: CustomA
           changedFields,
           deleted: record.deletedAt !== null,
           canUndo: canUndoRunEdit(record, last.version),
+          // 撤销会紧接着留下一版“恢复自改之前那一版”，之后再改也不影响这个事实。
+          undone: before !== null && store.readVersion(record.id, last.version + 1)?.restoredFrom === before.version,
         }];
       });
     },

@@ -14,7 +14,7 @@ export interface LinnyaCommandEntry {
 }
 
 // 外部帮助与 Host 准入共享这份清单，新增 Shell 命令不会自动开放给外部工具。
-export const CORE_CLI_EXTERNAL_ALLOWED_SUBCOMMANDS = Object.freeze(['history', 'diff', 'restore', 'agents'] as const);
+export const CORE_CLI_EXTERNAL_ALLOWED_SUBCOMMANDS = Object.freeze(['history', 'diff', 'restore', 'agents', 'icons'] as const);
 
 export const LINNYA_COMMANDS: readonly LinnyaCommandEntry[] = [
   { name: 'doctor', environment: 'terminal', summary: 'Check the CLI build, the App connection and its capabilities' },
@@ -46,7 +46,7 @@ export const LINNYA_COMMANDS: readonly LinnyaCommandEntry[] = [
   { name: 'links', environment: 'agent_shell', summary: 'Read references between documents' },
   { name: 'palette', environment: 'agent_shell', summary: 'Suggest, check and record colour palettes' },
   { name: 'image', environment: 'agent_shell', summary: 'Process images in the conversation directory' },
-  { name: 'icons', environment: 'agent_shell', summary: 'List built-in agent icons' },
+  { name: 'icons', environment: 'agent_shell', summary: 'List built-in agent icons and portraits' },
   { name: 'agents', environment: 'agent_shell', summary: 'List, show, create and update custom agents' },
   { name: 'schedules', environment: 'agent_shell', summary: 'Manage scheduled tasks' },
 ];
@@ -75,7 +75,7 @@ export function formatLinnyaCommandOverview(current: LinnyaCommandEnvironment): 
     ...sections,
     "  Plugin commands (linnya-<plugin>, for example linnya-slides) run in the agent's shell;",
     '  from a terminal, run them with: linnya tools call plugin_cli',
-    '  From a terminal, run history, diff, restore and agents with: linnya tools call core_cli --project ID --args-json \'{"argv":["history","workspace:/..."]}\'',
+    '  From a terminal, run history, diff, restore, agents and icons with: linnya tools call core_cli --project ID --args-json \'{"argv":["history","workspace:/..."]}\'',
   ].join('\n');
 }
 

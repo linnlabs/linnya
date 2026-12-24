@@ -1,4 +1,4 @@
-import { isAgentIconId, isAgentPortraitId } from '@app/schemas/agent-icons';
+import { AGENT_PORTRAITS, isAgentIconId, isAgentPortraitId } from '@app/schemas/agent-icons';
 import {
   CUSTOM_AGENT_SYSTEM_PROMPT_MAX_LENGTH,
   customAgentNameKey,
@@ -71,7 +71,9 @@ function requireIcon(icon: CustomAgentIcon): CustomAgentIcon {
     throw new AgentsCommandInputError(`icon_not_found Unknown built-in icon "${icon.id}". Run \`linnya icons list\`.`);
   }
   if (icon.kind === 'portrait' && !isAgentPortraitId(icon.id)) {
-    throw new AgentsCommandInputError(`icon_not_found Unknown portrait "${icon.id}". Run \`linnya icons list\`.`);
+    // 用户说的是人物的名字或长相，编号只有这里能查到，所以一起列出来。
+    const available = AGENT_PORTRAITS.map(portrait => `${portrait.id}  ${portrait.title}  ${portrait.look}`).join('\n');
+    throw new AgentsCommandInputError(`icon_not_found Unknown portrait "${icon.id}". Available:\n${available}`);
   }
   return icon;
 }
