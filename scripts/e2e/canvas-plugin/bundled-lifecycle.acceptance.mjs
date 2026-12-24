@@ -83,7 +83,7 @@ try {
   let canvasId;
   await evidence.check('真实界面：在项目文件里新建画布、写一张文字卡并保存', async () => {
     await clickNamed('button', '打开项目', 'aside');
-    await clickNamed('button', '文件', 'aside');
+    await clickNamed('radio', '文件', 'aside');
     await clickNamed('button', '画布', 'aside');
     await run('wait', '--selector', '[role="toolbar"][aria-label="画布命令"]', '--timeout', '30000');
     await clickNamed('button', '新建文字卡');
@@ -164,7 +164,7 @@ try {
     await run('click', '--selector', '.plugin-store-back-button').catch(() => {});
     await clickNamed('button', '默认项目 打开项目 更多选项', 'aside').catch(() => {});
     await clickNamed('button', '打开项目', 'aside');
-    await clickNamed('button', '文件', 'aside');
+    await clickNamed('radio', '文件', 'aside');
     await run('click', 'text=未命名画布');
     // 卡片画在位图上，页面里没有这段文字；全选后由读屏说明念出来，以此证明卡片真的回来了。
     // 画布元素先于文档出现，命令条出来才说明文档已经载入、能接按键。

@@ -84,7 +84,7 @@ export async function runSidebarPilot(run, seed) {
     await run.action('回到种子项目行', 'hover', first);
     const actualDelayMs = await run.interruptClicks(`展开后进入项目（${delay}ms）`, first,
       css(`${freshRow.selector} .project-row-actions button:first-child`), delay);
-    await click('切换到文件树', named('文件'));
+    await click('切换到文件树', named('文件', 'radio'));
     const { sidebar } = await run.scene();
     run.check('interrupt', `展开项目后快速进入（${delay}ms）`, Boolean(sidebar?.rows && sidebar.height > 0 && sidebar.bottomPadding <= 1),
       { requestedDelayMs: delay, actualDelayMs, sidebar });
@@ -170,12 +170,12 @@ export async function runSidebarPilot(run, seed) {
   run.check('form', '重新加载后名称仍在数据库', run.readNode(project, renamed)?.id === original.id);
   const reloaded = await run.scene();
   if (!reloaded.text.includes(renamed)) {
-    if (!reloaded.entries.some(entry => entry.visible && entry.name === '文件' && entry.role === 'button')) {
+    if (!reloaded.entries.some(entry => entry.visible && entry.name === '文件' && entry.role === 'radio')) {
       const target = findProject(reloaded);
       await run.action('重载后悬停种子项目', 'hover', { entry: target });
       await click('重载后打开种子项目', css(`${target.selector} .project-row-actions button:first-child`));
     }
-    await click('重载后打开文件页', named('文件'));
+    await click('重载后打开文件页', named('文件', 'radio'));
   }
 
   // 删除放最后，且实例的工作区已经由 seed 单独克隆。

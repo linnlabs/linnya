@@ -60,7 +60,7 @@ try {
   await click('关闭设置');
   let projectId;
   await evidence.check('新建项目保留下拉尚未点加号的知识库，关联编辑持久保存', async () => {
-    await run('click', 'text=新项目');
+    await click('新建项目');
     await run('type', projectName);
     await click('选择要关联的知识库');
     await run('click', `text=${kbName}`);
@@ -101,7 +101,7 @@ try {
   assert.ok(projectRow >= 0);
   const open = rows.slice(projectRow + 1).find(line => line.includes('button "打开项目"'));
   await run('click', open.match(/@(n\d+)/)[0]);
-  await click('文件');
+  await run('click', await ref('文件', 'radio'));
   await run('click', 'text=Surface A');
   await run('wait', '--text', original);
   await evidence.check('A打开时右键B，冻结项目与B身份，只摄入B的正文', async () => {
@@ -147,8 +147,7 @@ try {
     await run('wait', '--selector', '.add-to-kb-body');
     assert.equal((await evaluate("return await window.electronAPI.plugins.setEnabled('knowledge',false);")).success, true);
     await run('wait', '--selector', '.add-to-kb-body', '--state', 'detached');
-    const visible = await evaluate("return {entry:!!document.querySelector('[data-linnya-tooltip=\"知识库\"]'),association:[...document.querySelectorAll('button')].some(e=>e.textContent.trim()==='管理知识库'),editor:[...document.querySelectorAll('.ProseMirror')].map(e=>e.textContent)};");
-    assert.equal(visible.entry, false);
+    const visible = await evaluate("return {association:[...document.querySelectorAll('button')].some(e=>e.textContent.trim()==='管理知识库'),editor:[...document.querySelectorAll('.ProseMirror')].map(e=>e.textContent)};");
     assert.equal(visible.association, false);
     assert.ok(visible.editor.includes(original));
     await run('click', 'text=Surface B', '--button', 'right');
@@ -156,7 +155,13 @@ try {
     await run('shot');
     await run('press', 'Escape');
     assert.equal((await evaluate("return await window.electronAPI.plugins.setEnabled('knowledge',true);")).success, true);
-    await run('wait', '--selector', '[data-linnya-tooltip="知识库"]');
+    // 项目侧栏里没有常驻的知识库入口，以文件右键菜单重新出现“添加到知识库”为启用完成。
+    await until(async () => {
+      await run('click', 'text=Surface B', '--button', 'right');
+      const { snapshot: menu } = await run('snapshot', '--max-lines', '120');
+      await run('press', 'Escape');
+      return menu;
+    }, menu => menu.includes('添加到知识库'), '重新启用后右键菜单没有恢复');
     assert.deepEqual(new Set(await invoke('list-project-kb-links', { projectId })), new Set(['default', kb.id]));
     evidence.json('disabled-surfaces', visible);
   });
