@@ -290,10 +290,11 @@ export const SHARED_IMPLEMENTATION_RULES: readonly SharedImplementationRule[] = 
   },
   {
     id: 'SCHEMAS-scalar-schemas',
-    pattern: /\bz\s*\.string\(\)\s*(?:\.trim\(\)\s*)?\.min\(1\)|\bz\s*\.number\(\)\s*\.int\(\)\s*\.(?:positive|nonnegative)\(\)/gu,
+    // zod 的 int()、nonempty() 简写与长写法结果一样，一起拦；先限长再判断空白的写法报错顺序不同，不算重复。
+    pattern: /\bz\s*\.string\(\)\s*(?:(?:\.trim\(\)\s*)?\.(?:min\(1\)|nonempty\(\))|\.refine\([^\n]*'String must contain non-whitespace content')|\bz\s*\.(?:number\(\)\s*\.)?int\(\)\s*\.(?:positive|nonnegative)\(\)/gu,
     wholeSource: true,
     scope: ['packages/schemas/src/'],
     owners: ['packages/schemas/src/scalar-schemas.ts'],
-    use: '合同里的非空文字、正整数、非负整数用同目录的 scalar-schemas（NonEmptyStringSchema、TrimmedStringSchema、PositiveIntegerSchema、NonNegativeIntegerSchema），需要更多限制时接着往后写；每份重复写法都会多占常驻内存。',
+    use: '合同里的非空文字、正整数、非负整数用包内的 src/scalar-schemas（NonEmptyStringSchema、TrimmedStringSchema、NonBlankStringSchema、PositiveIntegerSchema、NonNegativeIntegerSchema），需要更多限制时接着往后写；每份重复写法都会多占常驻内存。',
   },
 ];
