@@ -16,6 +16,10 @@
           class="settings-section-heading"
         >
           {{ title }}
+          <StatusBadge
+            v-if="badge"
+            :label="badge"
+          />
         </h3>
         <p
           v-if="description"
@@ -39,8 +43,12 @@
 </template>
 
 <script setup lang="ts">
+import { StatusBadge } from '@linnya/renderer-ui';
+
 defineProps<{
   title?: string;
+  /** 分区标题旁的状态标签，例如“实验性”；需要与 title 一起使用。 */
+  badge?: string;
   /** 分区说明，放在分区标题下方、第一行控件之前。 */
   description?: string;
 }>();
