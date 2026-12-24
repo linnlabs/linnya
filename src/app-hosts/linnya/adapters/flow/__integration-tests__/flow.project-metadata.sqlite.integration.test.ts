@@ -47,16 +47,15 @@ async function open(...args: Parameters<typeof createDurableFlowHarness> extends
   const projectId = projects.create({ name: '采购合同整理', description: '按到期时间提醒续签' });
   const localFolders = createHostProjectLocalFolders(fixture.db);
   /** 在磁盘上真的建一个文件夹并登记给项目，返回登记的真实路径。 */
-  const useFolder = async (name: string) => {
+  const useFolder = async (name: string, ownerId = projectId) => {
     const folder = join(directory, name);
     mkdirSync(folder);
     const { path } = await localFolders.admit(folder);
-    localFolders.save(projectId, path);
+    localFolders.save(ownerId, path);
     return path;
   };
   let timestamp = 0;
-  /** 默认和定时任务、命令行一样只带项目编号。 */
-  const send = (text: string, metadata: { name?: string; description?: string } = {}) => {
+  const send = (text: string, context: Pick<NonNullable<ConversationNextRequest['options']>, 'project_metadata' | 'document_list'> = {}) => {
     const request: ConversationNextRequest = {
       conversation_id: conversationId,
       project_id: projectId,
@@ -64,7 +63,7 @@ async function open(...args: Parameters<typeof createDurableFlowHarness> extends
       options: {
         promptKey: 'default',
         model_id: 'scripted-test-model',
-        project_metadata: { id: projectId, ...metadata },
+        ...context,
       },
     };
     return fixture.flow.next(request, () => {});
@@ -80,14 +79,28 @@ function projectContext(call: ScriptedLlmCall | undefined): string | undefined {
 
 it('只带项目编号的入口也看得到项目名称和描述；改名从下一条消息生效，界面带来的旧值不算数', async () => {
   const f = await open([{ contentChunks: ['一'] }, { contentChunks: ['二'] }]);
-  await f.send('整理合同');
+  await f.send('整理合同', { project_metadata: { id: f.projectId } });
   f.projects.update(f.projectId, { name: '合同归档', description: '' });
-  await f.send('再看一遍', { name: '采购合同整理', description: '按到期时间提醒续签' });
+  await f.send('再看一遍', { project_metadata: { id: f.projectId, name: '采购合同整理', description: '按到期时间提醒续签' } });
 
   expect(f.ai.getCalls().map(projectContext)).toEqual([
     'project name: 采购合同整理\nproject description: 按到期时间提醒续签',
     'project name: 合同归档',
   ]);
+});
+
+it('只传项目编号或附带另一个项目的旧信息时，模型只看到当前项目的文件夹', async () => {
+  const f = await open([{ contentChunks: ['一'] }, { contentChunks: ['二'] }]);
+  const contracts = await f.useFolder('合同');
+  const otherProject = f.projects.create({ name: '报销' });
+  const receipts = await f.useFolder('票据', otherProject);
+  await f.send('查找合同');
+  await f.send('继续整理', { project_metadata: { id: otherProject, name: '报销' }, document_list: '差旅发票' });
+
+  const contexts = f.ai.getCalls().map(projectContext);
+  expect(contexts).toEqual([expect.stringContaining(contracts), expect.stringContaining(contracts)]);
+  expect(contexts[1]).not.toContain(receipts);
+  expect(contexts[1]).not.toContain('差旅发票');
 });
 
 it('有本地文件夹时写明位置；文件夹不见了如实说明，取消后不再提', async () => {

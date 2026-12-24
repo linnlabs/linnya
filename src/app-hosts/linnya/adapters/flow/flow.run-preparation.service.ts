@@ -178,7 +178,7 @@ export class FlowRunPreparationService {
 
     if (admitNewRequest) assertAgentNewRunAvailable(builtRequest.promptKey);
     const agentInvokeReq = admitNewRequest
-      ? resolveAgentRequestAdmission(await this.withStoredProject(builtRequest), {
+      ? resolveAgentRequestAdmission(await this.withStoredProject(builtRequest, req.project_id), {
           history: contextHistoryEvents,
           hostToolCall: effectiveOptions?.host_tool_call,
         })
@@ -206,9 +206,18 @@ export class FlowRunPreparationService {
    * 所有入口在这里汇合，项目名称、描述以数据库为准：有的入口只带编号，界面带来的也可能是改名前的。
    * 接纳后随原请求冻结，继续与审批响应不重读，所以改动从下一条消息生效。
    */
-  private async withStoredProject(request: AgentInvokeRequest): Promise<AgentInvokeRequest> {
-    const projectId = request.project_metadata?.id;
-    const project = projectId ? await this.readProjectMetadata(projectId) : undefined;
+  private async withStoredProject(
+    request: AgentInvokeRequest,
+    conversationProjectId: string | undefined
+  ): Promise<AgentInvokeRequest> {
+    const metadataId = request.project_metadata?.id;
+    const projectId = conversationProjectId ?? metadataId;
+    if (!projectId) return request;
+    const project = await this.readProjectMetadata(projectId);
+    // 名称、目录和文件清单来自同一份界面上下文，不能把上一个项目的材料带进当前会话。
+    if (metadataId && metadataId !== projectId) {
+      return { ...request, project_metadata: project, document_list: undefined };
+    }
     return project ? { ...request, project_metadata: project } : request;
   }
 }
