@@ -3,11 +3,16 @@
 
 /* --- Page --- */
 
+/*
+ * 壳层标题与页面自带页头共用，随内容一起滚动。
+ * 最小高度取操作按钮的高度：有没有按钮，标题和正文都落在同一位置，切换设置页时不跳。
+ */
 .settings-page-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
+  min-height: var(--control-height-sm);
   margin-bottom: var(--space-6);
 }
 
@@ -26,10 +31,13 @@
 .settings-page-title {
   min-width: 0;
   margin: 0;
+  overflow: hidden;
   font-size: var(--font-size-title);
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-title);
   color: var(--color-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .settings-page-actions {
@@ -123,8 +131,9 @@
   padding-right: var(--space-4);
 }
 
+/* 让标签首行与标准高度控件里的文字在同一水平线上：（控件高 32 − 标签行高 21）/ 2，取最近的间距档。 */
 .settings-row:is(.is-control-field, .is-control-fill).is-align-top > .settings-row-label-area {
-  padding-top: 7px;
+  padding-top: var(--space-1-5);
 }
 
 /* 控件贴右：开关这类固定宽度控件不该占掉一整列，把空间还给文案。 */

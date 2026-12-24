@@ -32,7 +32,7 @@ describe('设置页头所有权', () => {
     container.querySelector<HTMLButtonElement>('[data-tab-id="appearance"]')?.click();
     await nextTick();
     expect(container.querySelectorAll('h2')).toHaveLength(1);
-    expect(container.querySelector('.settings-modal-panel-title')?.textContent).toBe('外观');
+    expect(container.querySelector('.settings-page-title')?.textContent?.trim()).toBe('外观');
   });
 });
 

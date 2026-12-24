@@ -125,23 +125,10 @@
 }
 
 /* 标题与内容共用同一列并居中，两侧留白始终相等。 */
-.settings-modal-panel-body > .settings-modal-panel-title,
+.settings-modal-panel-body > .settings-page-header,
 .settings-modal-panel-body > .settings-tab-content {
   max-width: 720px;
   margin-inline: auto;
-}
-
-/* 标题随内容一起向上滚动，只有关闭按钮固定。 */
-.settings-modal-panel-title {
-  /* 下方留白刻意大于分区内的行间距，让标题和正文之间有一次呼吸。 */
-  margin-block: 0 34px;
-  overflow: hidden;
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-tight);
-  color: var(--color-text-primary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* tabpanel 需要能被键盘聚焦以滚动，焦点环只在键盘导航时出现。 */
