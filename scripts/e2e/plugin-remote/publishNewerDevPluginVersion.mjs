@@ -71,6 +71,7 @@ exports.backendPlugin = {
  * 用同一个包装函数改写新版本的后端入口，返回新的 entry。启动清单和完整后端必须一起改：
  * 清单只登记，完整后端首次使用才执行，只改一份会因为版本对不上被拒绝安装。
  * 包装函数的最后一个参数是占位，只有清单会收到。
+ * 新版本从上一版的包解出来，那里可能已经包过一层，所以按文件名找回原始入口再包，不会越包越多。
  */
 export function wrapBackendEntries({ staged, manifest, wrapper, args }) {
   const entry = { ...manifest.entry };
@@ -80,9 +81,9 @@ export function wrapBackendEntries({ staged, manifest, wrapper, args }) {
     ['backendDeclaration', ", require('@plugin/backend/pluginContribution').onFirstUse"],
   ]) {
     if (!manifest.entry[key]) continue;
-    const original = path.posix.basename(manifest.entry[key]);
+    const original = path.posix.basename(manifest.entry[key]).replace(/^probe-/u, '');
     entry[key] = `./dist/backend/probe-${original}`;
-    writeFileSync(path.join(staged, entry[key]), `exports.backendPlugin = require('./${wrapper}')(require('./${original}').backendPlugin, ${values}${placeholder});\n`, { flag: 'wx' });
+    writeFileSync(path.join(staged, entry[key]), `exports.backendPlugin = require('./${wrapper}')(require('./${original}').backendPlugin, ${values}${placeholder});\n`);
   }
   return entry;
 }
