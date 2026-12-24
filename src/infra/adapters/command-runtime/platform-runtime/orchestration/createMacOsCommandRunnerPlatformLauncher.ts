@@ -58,6 +58,7 @@ export function createMacOsCommandRunnerPlatformLauncher(
         ...createCommandLaunchInvocation(launch, options?.internalEnvironment),
         permissionLevel: launch.permission.effective_level,
         conversationRoot: launch.conversation_root,
+        localFolder: launch.local_folder,
       }, options);
     } catch (error) {
       throw createPipePlatformLaunchError({
@@ -104,6 +105,7 @@ export function createMacOsCommandRunnerPlatformLauncher(
         ...createCommandLaunchInvocation(launch, options?.internalEnvironment),
         permissionLevel: launch.permission.effective_level,
         conversationRoot: launch.conversation_root,
+        localFolder: launch.local_folder,
         terminalSize: launch.terminal_size,
       }, options);
     } catch (error) {

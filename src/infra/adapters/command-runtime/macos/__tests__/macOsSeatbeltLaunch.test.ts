@@ -189,6 +189,19 @@ describe.skipIf(globalThis.process.platform !== 'darwin')(
       }
     });
 
+    it('本地文件夹的保护名单与 SRT 自己的名单相同：按 SRT 的起点再算一份，规则没有任何变化', async () => {
+      const params = await resolveMacOsSandboxParamsFromConfig({
+        command: 'echo local-folder',
+        customConfig: {
+          filesystem: createMacOsCommandFilesystemPolicy({
+            permissionLevel: 'standard', conversationRoot: await createTempRoot(), localFolder: process.cwd(),
+          }),
+        },
+      });
+      const srtOnly = buildMacOsSeatbeltPlan(params, { logTag: 'local-folder' });
+      expect(buildMacOsSeatbeltPlan(params, { logTag: 'local-folder', localFolder: process.cwd() })).toEqual(srtOnly);
+    });
+
     it('受限读写、glob/literal 路径、分组 deny、凭据屏蔽与 gitSafeDirectories 与 SRT 0.0.81 逐字一致', async () => {
       const root = await createTempRoot();
       const projectDir = path.join(root, 'project');
