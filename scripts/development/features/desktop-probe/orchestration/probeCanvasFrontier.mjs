@@ -143,7 +143,7 @@ async function readonly({ run, open, pick, button, key, elements, view }) {
 async function fileTree({ run, open, click, elements, key, view }, seed) {
   await open('blank', '从项目文件拖入');
   await click('打开合成项目', '.project-row button[aria-label="打开项目"]');
-  await click('项目文件', '.project-nav-tab[aria-label="文件"]');
+  await click('项目文件', '.project-nav-tabs [data-option-value="files"]');
   await run.match('!!document.querySelector(".file-tree-view .tree-item")', '文件树');
   await open('blank', '项目文件与当前画布');
   const to = { point: await view('(() => {const b=v.stage.getBoundingClientRect();return [b.right-125,b.top+230]})()') };

@@ -1,17 +1,6 @@
 .editor-citation-popover {
   position: fixed;
   z-index: var(--linnya-ui-layer-tooltip);
-  /*
-   * 这里的卡片样式对齐 LatexInputPanel 的浮层风格。
-   * editor 专属根类避免撞上 conversation 域的 .citation-popover。
-   */
-  background-color: var(--color-bg-surface);
-  border: 0.5px solid var(--color-border-default);
-  border-radius: var(--radius-lg);
-  box-shadow:
-    0 20px 25px -5px color-mix(in srgb, var(--color-black) 10%, transparent),
-    0 10px 10px -5px color-mix(in srgb, var(--color-black) 4%, transparent);
-  padding: var(--popover-inset);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -26,11 +15,6 @@
 
 .editor-citation-popover .popover-title {
   flex: 1;
-  font-size: var(--font-size-prose);
-  /* 标题不需要加粗，保持与正文一致的正常字重。 */
-  font-weight: var(--font-weight-regular);
-  color: var(--color-text-primary);
-  line-height: var(--line-height-prose);
   display: -webkit-box;
   line-clamp: 2;
   -webkit-line-clamp: 2;
@@ -101,13 +85,6 @@
 .editor-citation-popover .source-badge.manual {
   background-color: var(--color-warning-bg);
   color: var(--color-warning-text);
-}
-
-.editor-citation-popover .popover-footer {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-2);
 }
 
 .editor-citation-popover .btn-icon {

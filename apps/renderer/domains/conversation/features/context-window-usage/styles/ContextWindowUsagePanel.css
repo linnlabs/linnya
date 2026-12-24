@@ -1,6 +1,5 @@
 .usage-breakdown-panel {
   width: 100%;
-  padding: var(--popover-inset);
   color: var(--color-text-primary);
 }
 

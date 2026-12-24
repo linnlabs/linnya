@@ -451,7 +451,7 @@
 .document-tab.is-active .document-tab__close,
 .document-tab__close:focus-visible,
 .document-tab-strip__list-item:hover .document-tab__close,
-.document-tab-strip__list-item.is-active .document-tab__close {
+.document-tab-strip__list-item:focus-within .document-tab__close {
   opacity: 1;
 }
 
@@ -494,54 +494,6 @@
   z-index: var(--linnya-ui-layer-popover);
   width: 260px;
   max-height: 320px;
-  padding: var(--space-1-5);
-  overflow: auto;
-}
-
-.document-tab-strip__filter {
-  box-sizing: border-box;
-  width: 100%;
-  height: 28px;
-  padding: 0 var(--space-2);
-  border: 0;
-  border-radius: var(--radius-md);
-  background: var(--color-bg-field);
-  font: inherit;
-  font-size: var(--font-size-sm);
-  color: var(--color-text-primary);
-  outline: none;
-}
-
-.document-tab-strip__list-caption {
-  padding: var(--space-2) var(--space-2) var(--space-0-5);
-  font-size: var(--font-size-caption);
-  color: var(--color-text-tertiary);
-}
-
-.document-tab-strip__list-item {
-  display: flex;
-  gap: var(--space-1-5);
-  align-items: center;
-  height: 30px;
-  padding: 0 var(--space-1) 0 var(--space-2);
-  border-radius: var(--radius-md);
-  font-size: var(--font-size-sm);
-  color: var(--color-text-primary);
-  cursor: default;
-}
-
-.document-tab-strip__list-item:hover {
-  background: var(--color-bg-hover);
-}
-
-.document-tab-strip__list-item.is-active {
-  background: var(--color-bg-active);
-}
-
-.document-tab-strip__list-empty {
-  padding: var(--space-3) var(--space-2);
-  font-size: var(--font-size-footnote);
-  color: var(--color-text-tertiary);
 }
 
 .document-tab-strip__menu {

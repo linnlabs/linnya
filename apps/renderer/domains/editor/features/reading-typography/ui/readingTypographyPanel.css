@@ -1,19 +1,11 @@
 /* 阅读排版浮层：外壳与入场动画来自 DropdownPanel，这里只排内部。 */
 .reading-typography-panel {
   width: 300px;
-  padding: var(--popover-inset);
-  box-sizing: border-box;
 }
 .reading-typography-panel__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-}
-.reading-typography-panel__title {
-  margin: 0;
-  font-size: var(--font-size-body);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-primary);
 }
 .reading-typography-panel__hint,
 .reading-typography-panel__shortcut {
@@ -33,9 +25,6 @@
 }
 .reading-typography-panel__legend {
   margin-bottom: var(--space-1-5);
-  padding: 0;
-  font-size: var(--font-size-footnote);
-  color: var(--color-text-secondary);
 }
 .reading-typography-panel__fonts {
   display: flex;

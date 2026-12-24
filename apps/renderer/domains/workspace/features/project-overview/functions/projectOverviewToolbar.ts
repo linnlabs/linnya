@@ -36,18 +36,6 @@ export function countProjectOverviewFilterConditions(filters: ProjectOverviewFil
     + filters.where.length;
 }
 
-export function clearProjectOverviewFilterField(
-  filters: ProjectOverviewFilters,
-  field: ProjectOverviewFilterField,
-): ProjectOverviewFilters {
-  switch (field) {
-    case 'nodeType': return { ...filters, nodeType: null };
-    case 'modified': return { ...filters, modified: 'any' };
-    case 'location': return { ...filters, location: null };
-    case 'tags': return { ...filters, tags: [] };
-  }
-}
-
 /** 字段条件界面上只能清除，不能编辑：编辑要另造一套条件编辑器，等真有需要再说。 */
 export function removeProjectOverviewFieldCondition(filters: ProjectOverviewFilters, index: number): ProjectOverviewFilters {
   return { ...filters, where: filters.where.filter((_, position) => position !== index) };

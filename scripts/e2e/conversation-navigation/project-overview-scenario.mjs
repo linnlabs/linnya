@@ -49,7 +49,15 @@ export async function runProjectOverviewScenario({ cdp, evaluate, waitFor, proje
     await waitFor(() => evaluate(cdp, `Boolean(${option})`), `筛选选项 ${match}`);
     await evaluate(cdp, `${option}.click()`);
   };
-  const clearFilter = row => evaluate(cdp, `document.querySelector('${filterRow(row)} .project-overview-filter-panel__clear').click()`);
+  // 每行选回第一项“全部 / 不限”就是清除这一项条件。
+  const clearFilter = async row => {
+    await openFilterPanel();
+    await evaluate(cdp, `document.querySelector('${filterRow(row)} button[aria-haspopup]').click()`);
+    // 正在退场的旧菜单带 inert，要避开。
+    const first = `Array.from(document.querySelectorAll('[role="listbox"] [role="option"]')).find(el=>!el.closest('[inert]'))`;
+    await waitFor(() => evaluate(cdp, `Boolean(${first})`), '筛选选项“全部”');
+    await evaluate(cdp, `${first}.click()`);
+  };
   const columnsButton = `document.querySelector('.project-overview-toolbar button[aria-label="显示的列"]')`;
   const chooseHeaderMenu = async (header, label) => {
     await evaluate(cdp, `document.querySelector('${header} .project-overview__header-button').click()`);
@@ -91,7 +99,7 @@ export async function runProjectOverviewScenario({ cdp, evaluate, waitFor, proje
   await setSearch('储能');
   await waitFor(() => evaluate(cdp, `document.querySelectorAll('.project-overview__row').length === 1 && document.querySelector('.project-overview__row').textContent.includes('行业报告')`), '正文搜索');
   await setSearch('');
-  const filterCount = `document.querySelector('.project-overview-filter-button .project-overview-toolbar__count')?.textContent.trim() ?? '0'`;
+  const filterCount = `(document.querySelector('.project-overview-filter-button .project-overview-toolbar__count')?.textContent.trim() ?? '0')`;
   await selectFilter(1, '文档');
   await waitFor(() => evaluate(cdp, `${filterCount} === '1'`), '类型筛选');
   await clearFilter(1);

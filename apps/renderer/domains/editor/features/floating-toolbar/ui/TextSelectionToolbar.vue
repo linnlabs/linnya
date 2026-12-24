@@ -73,6 +73,7 @@
       <!-- 链接：图标本身就是动作入口，不画下拉箭头；打开时记下选区，输入框抢走焦点后仍知道给哪段文字加链接。 -->
       <ToolbarMenuButton
         :label="editorMessage('editor.floatingToolbar.link')"
+        panel-inset="content"
         :active="isLinkActive"
         :arrow="false"
         @open="prepareLinkPanel"
@@ -116,6 +117,7 @@
 
       <ToolbarMenuButton
         :label="editorMessage('editor.floatingToolbar.textColor')"
+        panel-inset="content"
         @open="syncCurrentTextColor"
       >
         <ToolbarColorSymbol
@@ -138,6 +140,7 @@
       </ToolbarMenuButton>
       <ToolbarMenuButton
         :label="editorMessage('editor.floatingToolbar.textHighlight')"
+        panel-inset="content"
         @open="syncCurrentTextHighlight"
       >
         <ToolbarColorSymbol

@@ -5,37 +5,35 @@
   >
     <LatexBlockPreview :source="latexStore.currentSource" @mousedown.prevent @activate="handleSubmit" />
   </Teleport>
-  <!-- 进出场用共享的下拉过渡：从贴着公式的那个角长出来，翻到上方时原点跟着换。 -->
-  <DropdownTransition>
-    <div
-      ref="panelContainerRef"
-      v-if="latexStore.isPanelVisible"
-      class="latex-input-panel"
-      :style="panelStyle"
-      @keydown.esc="handleEscapeKey"
-    >
-      <div class="latex-panel-main-content">
-        <textarea
-          ref="inputRef"
-          :value="latexStore.currentSource" 
-          @input="handleInput"
-          @keydown.enter="handleEnterKey"
-          class="latex-panel-textarea"
-          :placeholder="editorMessage('editor.latexBlock.input.placeholder')"
-          spellcheck="false"
-        ></textarea>
-        <div class="latex-panel-buttons">
-          <BaseButton variant="plain" tone="accent" @click="handleSubmit" :disabled="!latexStore.isSourceValid">{{ editorMessage('editor.latexBlock.input.confirm') }}</BaseButton>
-          <BaseButton variant="plain" @click="handleCancel">{{ editorMessage('editor.latexBlock.input.cancel') }}</BaseButton>
-        </div>
+  <DropdownPanel
+    ref="panelContainerRef"
+    :show="latexStore.isPanelVisible"
+    inset="content"
+    class="latex-input-panel"
+    :style="panelStyle"
+    @keydown.esc="handleEscapeKey"
+  >
+    <div class="latex-panel-main-content">
+      <textarea
+        ref="inputRef"
+        :value="latexStore.currentSource" 
+        @input="handleInput"
+        @keydown.enter="handleEnterKey"
+        class="latex-panel-textarea"
+        :placeholder="editorMessage('editor.latexBlock.input.placeholder')"
+        spellcheck="false"
+      ></textarea>
+      <div class="latex-panel-buttons">
+        <BaseButton variant="plain" tone="accent" @click="handleSubmit" :disabled="!latexStore.isSourceValid">{{ editorMessage('editor.latexBlock.input.confirm') }}</BaseButton>
+        <BaseButton variant="plain" @click="handleCancel">{{ editorMessage('editor.latexBlock.input.cancel') }}</BaseButton>
       </div>
-      <div v-if="!latexStore.isSourceValid && latexStore.currentSource.trim() !== ''" class="latex-panel-error">
-        {{ editorMessage('editor.latexBlock.input.invalidFormula') }}
-      </div>
-      <!-- ++ 新增符号面板 ++ -->
-      <SymbolPalette @insert-symbol="handleInsertSymbol" />
     </div>
-  </DropdownTransition>
+    <div v-if="!latexStore.isSourceValid && latexStore.currentSource.trim() !== ''" class="latex-panel-error">
+      {{ editorMessage('editor.latexBlock.input.invalidFormula') }}
+    </div>
+    <!-- ++ 新增符号面板 ++ -->
+    <SymbolPalette @insert-symbol="handleInsertSymbol" />
+  </DropdownPanel>
 </template>
 
 <script setup>
@@ -48,7 +46,7 @@ import SymbolPalette from './SymbolPalette.vue';
 import LatexBlockPreview from './LatexBlockPreview.vue';
 import { useEditorLocalization } from '../../../ui/useEditorLocalization';
 import { useIsBlockActionMenuOpen } from '../../../features/blockActionMenu/readModel';
-import { applyTextareaAutoResize, BaseButton, DropdownTransition, useAnchoredPosition, useFrameBatch } from '@linnya/renderer-ui';
+import { applyTextareaAutoResize, BaseButton, DropdownPanel, useAnchoredPosition, useFrameBatch } from '@linnya/renderer-ui';
 
 // --- Store and Editor ---
 const latexStore = useLatexEditorStore();
@@ -63,7 +61,7 @@ const inputRef = ref(null);
 // 面板贴在公式下方 8px（与其他锚点浮层一致），放不下时翻到上方；打开期间跟随滚动。
 const anchored = useAnchoredPosition({
   anchor: () => latexStore.referenceElement,
-  floating: panelContainerRef,
+  floating: () => panelContainerRef.value?.element,
   open: () => latexStore.isPanelVisible,
   placement: { side: 'bottom', align: 'start', gap: 8, viewportMargin: 5 },
 });
@@ -185,7 +183,8 @@ const handleCancel = async () => {
 
 // Handle click outside
 const handleClickOutside = (event) => {
-  if (panelContainerRef.value && !panelContainerRef.value.contains(event.target)) {
+  const panel = panelContainerRef.value?.element;
+  if (panel && !panel.contains(event.target)) {
     if (latexStore.referenceElement && latexStore.referenceElement.contains(event.target)) {
       return; 
     }

@@ -7,6 +7,7 @@
     <DropdownPanel
       ref="panelRef"
       :show="open"
+      inset="list"
       class="sidebar-customize-panel"
       role="dialog"
       tabindex="-1"

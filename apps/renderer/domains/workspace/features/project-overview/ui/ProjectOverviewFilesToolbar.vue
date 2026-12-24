@@ -34,7 +34,6 @@
           :fixed="fixedConditions"
           :labels="filterPanelLabels"
           @change="(id, value) => emit('filter-change', id, value)"
-          @clear="id => emit('filter-clear', id)"
           @clear-fixed="index => emit('condition-clear', index)"
           @clear-all="emit('clear-all')"
         />
@@ -46,6 +45,7 @@
           :model-value="sort.key"
           :show-selected-checkmark="true"
           :arrow="false"
+          panel-inset="list"
           @select="choice => emit('sort', choice)"
         >
           <ArrowSortIcon :direction="sortIsDefault ? 'both' : sort.direction === 'asc' ? 'up' : 'down'" />
@@ -188,7 +188,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:query': [value: string];
   'filter-change': [field: ProjectOverviewFilterField, value: string];
-  'filter-clear': [field: ProjectOverviewFilterField];
   'condition-clear': [index: number];
   'clear-all': [];
   sort: [choice: ProjectSortMenuChoice<ProjectOverviewSortKey>];
@@ -204,7 +203,6 @@ const emit = defineEmits<{
 const { workspaceMessage } = useWorkspaceLocalization();
 
 const filterPanelLabels = computed<ProjectOverviewFilterPanelLabels>(() => ({
-  clearRow: label => workspaceMessage('workspace.projectOverview.filterPanel.clearRow', { label }),
   clearCondition: text => workspaceMessage('workspace.projectOverview.filterPanel.clearCondition', { text }),
   fixedHeading: workspaceMessage('workspace.projectOverview.filterPanel.fixedHeading'),
   clearAll: workspaceMessage('workspace.projectOverview.filterPanel.clearAll'),
