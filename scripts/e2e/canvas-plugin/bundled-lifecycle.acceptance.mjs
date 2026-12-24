@@ -165,7 +165,12 @@ try {
     await clickNamed('button', '打开项目', 'aside');
     await clickNamed('button', '文件', 'aside');
     await run('click', 'text=未命名画布');
-    await run('wait', '--text', CARD_TEXT, '--timeout', '30000');
+    // 卡片画在位图上，页面里没有这段文字；全选后由读屏说明念出来，以此证明卡片真的回来了。
+    const stage = '.canvas-stage canvas[role="application"]';
+    await run('wait', '--selector', stage, '--timeout', '30000');
+    await run('eval', `document.querySelector(${json(stage)}).focus()`);
+    await run('press', 'Meta+A');
+    await run('wait', '--expr', `document.querySelector('.canvas-accessible-summary')?.textContent.includes(${json(CARD_TEXT)})`, '--timeout', '30000');
     await run('shot');
   });
 } catch (error) {
