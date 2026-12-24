@@ -1,0 +1,12 @@
+/* 状态小标签：提醒色浅底配提醒色文字，跟在标题或选项名称后面。 */
+.linnya-ui-status-badge {
+  flex-shrink: 0;
+  padding: 1px var(--space-1-5);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-caption);
+  color: var(--color-warning-text);
+  white-space: nowrap;
+  background-color: var(--color-warning-bg);
+  border-radius: var(--radius-sm);
+}

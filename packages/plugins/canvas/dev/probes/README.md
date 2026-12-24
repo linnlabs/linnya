@@ -20,6 +20,8 @@ node packages/plugins/canvas/dev/probes/run-render-probe.mjs
 
 2026-11-03 的 Electron 43.8.1 / Chromium 150 / macOS arm64 实测：普通隐藏 1×1 窗口可测高，但绘制结果完全透明；offscreen 窗口可测高、输出非空像素并成功上传 WebGL。两种窗口的默认 DPR 不同（普通 2、offscreen 1），因此业务请求必须传入目标 DPR，不能依赖窗口默认值。长卡这里只绘制 280×360 的可见框，没有分配全文纹理；不会据此宣称全量性能已通过。
 
+Electron 45.8.2 / Chromium 156 不再绘制视口外的内容，1×1 窗口在两种模式下都画出空白；探针因此改用 1600×900 的窗口，两种模式都能画。产品的受管 worker 仍以 1×1 创建，出图前先按 `renderViewport` 把窗口调到出图尺寸，不受影响。
+
 相关事实以 [Electron offscreen 文档](https://www.electronjs.org/docs/latest/tutorial/offscreen-rendering)和 [Chrome HTML-in-Canvas 文档](https://developer.chrome.com/docs/web-platform/html-in-canvas/2d)为参考，实际能力以本探针结果为准。
 
 DOM、位图、Pixi 三个对照区按同一字体和当前 DPR 比较。CI 桌面不一定容纳整个对照区，因此保持原排版与窗口尺寸，按实际可见内容视口滚动并等待真实绘制，再用 [Electron 45 的 capturePage](https://github.com/electron/electron/blob/v45.8.2/docs/api/web-contents.md#contentscapturepagerect-opts) 逐块截取。每块按实际滚动位置（包括末块被浏览器限制的位置）和 DPR 直接复制物理像素，排除滚动条，要求完整覆盖；所有出口恢复原滚动位置。每块原始 PNG、视口/尺寸事实及完整拼接图均保存，范围或尺寸不匹配即失败，不补空白、不插值、不降低 DPR 或内容对比阈值。
@@ -71,6 +73,8 @@ Dawn内部观测使用已核[Chromium156的明确类别映射](https://github.co
 每段报告同时保存既有采集器的`frameIntervalsMs`原始间隔，不新增逐帧工作。平均、p95和最大值不足以证明常用档掉帧比例；验收需明确60Hz的16.667ms参考、超时间隔占比，以及长停顿漏掉的参考帧机会，另保留实际120Hz参考结果。历史缺原始间隔的报告不能反推这些比例。
 
 scene视觉夹具只在自己的页面临时固定`performance.now`，按明确逻辑时间采样120ms纹理替换与160/200ms场景淡入。真实timer、RAF、Pixi、GPU和正文receipt不替换，采样前有界等待生产脉冲及实际主画布draw；首显必须为当前新像素且尚未完整，终点仍检查资源释放与完整draw。所有出口恢复原时钟。这样CI长暂停不会把64ms中间态推过终点，硬件性能探针仍使用真实时钟。做法参考[Playwright受控时钟](https://playwright.dev/docs/clock)，这里不模拟其timer/RAF调度。
+
+visual 入口在最后真的结束一次显卡进程，等画布自己恢复，再比较前后的近景和远景（任一通道差超过 4 级的像素不多于 20 个；少画一个标签或一条投影都会超过 100 个），并要求丢失当场的导出明确失败。比较的是稳定后的出图结果，不是屏幕上的第一帧。`WEBGL_lose_context` 只丢 WebGL，二维画布和 ImageBitmap 的像素还在，所以测不出贴图没有重建。这一步放在最后，因为显卡进程由同一个 Electron 里的所有窗口共用。
 
 `CANVAS_PERFORMANCE_PAINT_TRACE=1`仅诊断Linux软件绘图的paint兑现：记录原生requestPaint、真实paint、drawElementImage、逐片复制和bitmap transfer的真实时钟及尺寸/片数/测高卡数，保留既有timeout白名单现场，不记录正文。原生this/重载参数/返回值/异常不变，finally恢复全部descriptor；不开启时不安装观察器，也不进入生产插件入口。输出固定为独立`_dev_data/canvas-paint-diagnostic/`，不会覆盖六行counts原件，结果明确diagnostic/profiling且无硬件资格。可配既有`CANVAS_PERFORMANCE_BODY_PROFILE=1`和单例筛选；单例只作诊断，完整六行门禁仍需原样通过，不能仅延长2000ms paint或5000ms等待时限。
 

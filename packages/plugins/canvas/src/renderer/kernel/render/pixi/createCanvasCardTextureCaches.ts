@@ -1,3 +1,4 @@
+import type { TextureSource } from 'pixi.js';
 import type { CanvasCardId } from '../../../../shared';
 import { CanvasBitmapCache } from './CanvasBitmapCache';
 import { CanvasIdentityAtlas } from './CanvasIdentityAtlas';
@@ -6,6 +7,7 @@ import { CanvasIdentityAtlas } from './CanvasIdentityAtlas';
 export function createCanvasCardTextureCaches(options: {
   readonly textureBudgetBytes: number;
   readonly bitmapBudgetBytes: number;
+  readonly upload: (source: TextureSource) => void;
   readonly readRenderCount: () => number;
   readonly requestDraw: () => void;
   readonly changed: (id: CanvasCardId) => void;
@@ -17,6 +19,7 @@ export function createCanvasCardTextureCaches(options: {
   });
   const bitmaps = new CanvasBitmapCache({
     budget: options.bitmapBudgetBytes,
+    upload: options.upload,
     readAvailableBudget: () => options.textureBudgetBytes - identities.readBytes(),
     reserveExternal: (incoming, current) =>
       identities.trimTo(

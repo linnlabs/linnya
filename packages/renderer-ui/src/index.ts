@@ -53,6 +53,7 @@ export {
   Skeleton,
   SkeletonBlock,
   SkeletonRows,
+  StatusBadge,
   resolveHoverTooltipPosition,
   useActionFeedback,
   useCopyFeedback,

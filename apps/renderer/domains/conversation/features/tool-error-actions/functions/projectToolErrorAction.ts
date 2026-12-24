@@ -1,4 +1,5 @@
 import { IMAGE_GENERATION_TOOL_ERROR_CODES } from '@app/schemas';
+import { MODEL_SETTINGS_PAGE_IDS } from '@/domains/model-configuration';
 import type { ToolErrorAction } from '../definitions/toolErrorAction';
 
 /**
@@ -11,6 +12,6 @@ export function projectToolErrorAction(errorCode: string | undefined): ToolError
   return {
     messageKey: 'conversation.tool.error.imageModelNotConfigured',
     actionLabelKey: 'conversation.tool.error.configureImageModel',
-    settingsTabId: 'model',
+    settingsTabId: MODEL_SETTINGS_PAGE_IDS.imageGeneration,
   };
 }

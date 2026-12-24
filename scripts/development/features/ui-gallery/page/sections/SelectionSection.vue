@@ -8,6 +8,7 @@ import {
   OptionGroup,
   SegmentedTabs,
   Switch,
+  StatusBadge,
   TagChip,
   type SegmentedTabItem,
 } from '@linnya/renderer-ui';
@@ -155,6 +156,7 @@ function removeTag(tag: string) {
     </GalleryBlock>
 
     <GalleryBlock title="标签">
+      <GalleryRow label="StatusBadge"><StatusBadge label="实验性" /></GalleryRow>
       <GalleryRow label="TagChip">
         <TagChip label="研究" />
         <TagChip label="项目文件夹"><template #icon><FolderIcon /></template></TagChip>

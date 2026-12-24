@@ -92,8 +92,8 @@ it('检索遇到向量服务启动失败：按当前语言显示原因，不显�
 
 it('检索遇到嵌入模型失败：按原因和当前语言显示该怎么修，不显示后端原文，也不当成没有结果', async () => {
   const cases = [
-    { key: 'knowledgeBase.search.error.embeddingModelUnavailable', en: /^Search failed: the embedding model .* is unavailable .*Settings › Models/u, zh: /^检索失败：知识库使用的嵌入模型不可用.*设置 › 模型/u },
-    { key: 'knowledgeBase.search.error.embeddingCredential', en: /^Search failed: the embedding model has no API key.*Settings › Models\.$/u, zh: /^检索失败：嵌入模型缺少 API Key.*设置 › 模型/u },
+    { key: 'knowledgeBase.search.error.embeddingModelUnavailable', en: /^Search failed: the embedding model .* is unavailable .*Settings › Knowledge Retrieval/u, zh: /^检索失败：知识库使用的嵌入模型不可用.*设置 › 知识库检索/u },
+    { key: 'knowledgeBase.search.error.embeddingCredential', en: /^Search failed: the embedding model has no API key.*Settings › Knowledge Retrieval\.$/u, zh: /^检索失败：嵌入模型缺少 API Key.*设置 › 知识库检索/u },
     { key: 'knowledgeBase.search.error.embeddingRequestFailed', en: /^Search failed: the embedding model request failed.*Try again later/u, zh: /^检索失败：调用嵌入模型失败.*请稍后重试/u },
   ] as const;
   for (const { key, en, zh } of cases) {

@@ -54,7 +54,7 @@ OAuth 流程可能在请求打开浏览器后继续等回调。要探索完整�
 | `pnpm -s probe seed s4 --name sample-s4` | 创建 240 个项目，并在富项目里写 12 层目录与 24 份深层 Markdown。可用 `--projects` 调整项目数。 |
 | `pnpm -s probe explore sidebar --name sidebar-run --from sample-s4` | 从停止的合成种子做 APFS 写时复制分叉。在分叉中检查项目和文件树菜单、悬停、展开与收起、改名和删除。 |
 | `pnpm -s probe explore overview --name overview-run --from sample-s2` | 通过项目菜单打开概览，按文档类型筛选并保存。右键删除当前筛选，比对默认「全部文件」与工具条。 |
-| `pnpm -s probe explore settings --name settings-run --from sample-s2` | 验证添加模型的往返与取消、空表单和非法 URL、回环发现模型、保存及重载。模型夹具只返回固定目录，测试不调用真实服务。 |
+| `pnpm -s probe explore settings --name settings-run --from sample-s2` | 验证“对话模型”页添加供应商的往返与取消、空表单和非法 URL、回环发现模型、保存及重载。模型夹具只返回固定目录，测试不调用真实服务。 |
 | `pnpm -s probe seed chat --name sample-chat --window hidden` | 创建合成项目、手册、长对话、引用、附件及成功和失败的工具历史。模型只使用本次进程持有的回环脚本。 |
 | `pnpm -s probe explore chat --name chat-run --from sample-chat --window hidden --max-actions 1500 --max-seconds 1800` | 串行执行对话运行、历史和无模型引导。`--checks-only` 只执行第一份副本的运行专项。 |
 | `pnpm -s probe seed editor --name sample-editor --window hidden` | 创建普通文档和虚拟渲染长文，使用开发 CLI 与真实编辑器交互写入合成内容。 |

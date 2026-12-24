@@ -1,5 +1,6 @@
 import '@linnya/renderer-ui/tokens.css';
 import '@linnya/document-preview/style.css';
+import { sleep } from '@linnya/foundation';
 import { readCanvasVisualSampling, assertSoftwareVisualSampling } from './visualSampling';
 import { waitForCanvasPerformanceDraw } from './waitForCanvasPerformanceDraw';
 import './sceneVisualRenderer';
@@ -170,24 +171,50 @@ async function thumbnailVisual() {
 }
 Object.defineProperty(window, 'prepareCanvasThumbnailVisualProbe', { value: thumbnailVisual });
 
-async function contextLossVisual() {
-  await prepare('light', 'paper'); const kernel = previousKernel; if (!kernel) throw new Error('context_fixture_missing');
-  const before = await kernel.captureImage('png'), beforeStats = kernel.readStats();
-  const gl = kernel.canvas.getContext('webgl2') ?? kernel.canvas.getContext('webgl'), extension = gl?.getExtension('WEBGL_lose_context');
-  if (!extension) throw new Error('context_loss_extension_unavailable');
-  const wait = async (phase: string) => {
-    const started = performance.now();
-    while (kernel.readRenderStatus().phase !== phase && performance.now() - started < 5000) await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-    if (kernel.readRenderStatus().phase !== phase) throw new Error(`context_phase_not_reached:${phase}`);
-  };
-  extension.loseContext(); await wait('restoring');
-  let rejected = false; try { await kernel.captureImage('png'); } catch (error) { rejected = error instanceof Error && error.message === 'canvas_graphics_context_lost'; }
-  if (!rejected) throw new Error('lost_context_export_was_not_rejected');
-  extension.restoreContext(); await wait('ready');
-  await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-  return { before, after: await kernel.captureImage('png'), beforeStats, afterStats: kernel.readStats(), rejected, dpr: kernel.readResolution(), sampling: readCanvasVisualSampling(kernel, 'capture') };
+// 由Electron端真的结束显卡进程。二维画布和位图的像素也在那个进程里；WEBGL_lose_context只丢WebGL，测不出贴图没重建。
+let graphicsRestart: { readonly kernel: CanvasKernel; readonly raster: ReturnType<typeof createCanvasRasterPresentation>;
+  readonly ids: readonly CanvasCard['id'][]; readonly errors: readonly string[]; readonly lost: Promise<boolean> } | undefined;
+async function graphicsRestartFrames() {
+  if (!graphicsRestart) throw new Error('graphics_restart_fixture_missing');
+  const { kernel, raster, ids, errors } = graphicsRestart, near = { x: 20, y: 20, zoom: 1 }, started = performance.now();
+  // 只等，不催：恢复后重新出图必须是产品自己发起的。30秒只防挂死，共享runner上显卡进程重启和重编着色器都慢；出图失败立即报错。
+  while (kernel.readRenderStatus().phase !== 'ready' || !raster.readReadiness(ids).complete || kernel.readStats().fadingCards) {
+    if (errors.length || performance.now() - started > 30000) throw new Error(`graphics_restart_body_not_ready:${errors}:${JSON.stringify(raster.readReadiness(ids))}`);
+    await sleep(20);
+  }
+  const body = await kernel.captureImage('png'); kernel.setCamera({ x: 20, y: 20, zoom: 0.2 });
+  const overview = await kernel.captureImage('png'); kernel.setCamera(near); raster.refresh();
+  return { body, overview, sourceBytes: kernel.readStats().bitmapSourceBytes, dpr: kernel.readResolution(), sampling: readCanvasVisualSampling(kernel, 'interactive') };
 }
-Object.defineProperty(window, 'prepareCanvasContextLossVisualProbe', { value: contextLossVisual });
+async function graphicsRestartVisual() {
+  previousKernel?.destroy(); document.body.replaceChildren(); document.body.style.fontFamily = 'system-ui';
+  const host = document.createElement('div'), staging = document.createElement('div'); host.style.cssText = 'width:900px;height:600px'; document.body.append(host, staging);
+  const kernel = await createPixiCanvasKernel({ host, width: 900, height: 600, resolution: devicePixelRatio }); previousKernel = kernel;
+  const common = { schemaVersion: 1, revision: 1, order: 'a0', locked: false, createdBy: source, updatedBy: source, createdAt: 0, updatedAt: 0 }, base = { ...common, parentId: null };
+  const text = (value: string) => ({ contentVersion: 1, content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: value }] }] } });
+  const cards = [
+    CanvasCardSchema.parse({ ...base, id: 'c1', type: 'text', color: 'white', x: 20, y: 20, width: 300, height: 180, tags: ['tag'], status: 'status', data: text('显卡进程重启后正文仍在 English') }),
+    CanvasCardSchema.parse({ ...base, id: 'c2', type: 'text', color: 'green', x: 470, y: 120, width: 300, height: 180, data: text('第二张卡在分区里') }),
+  ];
+  const section = CanvasCardSchema.parse({ ...base, id: 'c3', type: 'section', color: 'white', order: 'a', x: 430, y: 60, width: 380, height: 300, data: { title: '分区标题' } });
+  const edge = CanvasEdgeSchema.parse({ ...common, id: 'e1', type: 'edge', color: 'white', from: { kind: 'card', cardId: 'c1', side: 'auto' }, to: { kind: 'card', cardId: 'c2', side: 'auto' }, lineStyle: 'curve', linePattern: 'solid', direction: 'forward', label: '依据' });
+  kernel.setTagNames(new Map([['tag', { id: 'tag', name: '观测' }], ['status', { id: 'status', name: '进行中' }]]));
+  kernel.setElements([section, ...cards, edge]); kernel.setCamera({ x: 20, y: 20, zoom: 1 });
+  const errors: string[] = [], raster = createCanvasRasterPresentation({ host: staging, kernel, suspendWhenHidden: false,
+    readAppearance: () => ({ dark: false, material: 'paper', overview: 'titles' }), reportFailure: message => errors.push(message) });
+  // 丢失当场导出必须明确失败，不能给出缺内容的图。
+  const lost = new Promise<boolean>(resolve => kernel.canvas.addEventListener('webglcontextlost', () => {
+    kernel.captureImage('png').then(() => resolve(false), (error: unknown) => resolve(error instanceof Error && error.message === 'canvas_graphics_context_lost'));
+  }, { once: true }));
+  graphicsRestart = { kernel, raster, ids: cards.map(card => card.id), errors, lost }; raster.refresh();
+  return graphicsRestartFrames();
+}
+Object.defineProperty(window, 'prepareCanvasGraphicsRestartVisualProbe', { value: graphicsRestartVisual });
+Object.defineProperty(window, 'finishCanvasGraphicsRestartVisualProbe', { value: async () => {
+  if (!graphicsRestart) throw new Error('graphics_restart_fixture_missing');
+  try { return { rejected: await graphicsRestart.lost, ...await graphicsRestartFrames() }; }
+  finally { graphicsRestart.raster.dispose(); graphicsRestart = undefined; }
+} });
 
 async function unsupportedApiVisual() {
   previousKernel?.destroy(); document.body.replaceChildren();

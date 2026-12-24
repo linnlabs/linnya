@@ -64,7 +64,7 @@ export async function prepareOfflineModelCatalog(root) {
     custom_api_groups: [{ name: group, inference_endpoint_ids: [endpointId] }],
     models: [retired, providerRetired, { ...image.model, inference_endpoint_id: endpointId }],
   }), { mode: 0o600 });
-  // 正式来源归属仍在，模型管理才能在用户更新 Key 后原位修复这个停用成员。
+  // 正式来源归属仍在，对话模型页才能在用户更新 Key 后原位修复这个停用成员。
   writeFileSync(join(models, 'provider_configurations.json'), JSON.stringify({
     version: '3.0.0', last_updated: '2026-01-01T00:00:00.000Z', legacy_formal_provider_migration: 'completed',
     configured_providers: [{ id: configuredSource, provider_definition_id: bundledConnection, provider_connection_definition_id: bundledConnection,
@@ -79,7 +79,7 @@ export async function exerciseSettingsCoverage(run, check, session) {
   const ready = selector => run.match(`Boolean(document.querySelector(${JSON.stringify(selector)})?.getClientRects().length)`, selector);
 
   await check('给合成模型添加视觉能力', async () => {
-    await click('打开合成模型管理', tab('model-management'));
+    await click('打开对话模型', tab('chat-models'));
     const source = (await run.scene()).entries.find(entry => entry.at && entry.role === 'button' && entry.name === 'Probe Local Provider');
     await click('选中回环模型来源', { entry: source });
     const model = '.model-visibility-model-list [data-model-id]:has(.settings-list-row-title)';
@@ -133,8 +133,10 @@ export async function exerciseSettingsCoverage(run, check, session) {
   });
 
   await check('选择辅助与图像生成模型', async () => {
-    await click('打开模型选择配置', tab('model-config'));
-    const auxiliary = '[id^="globalAuxiliaryModelSelect"] .select-trigger';
+    await click('打开 AI 功能', tab('ai-features'));
+    // 默认使用推荐配置，关闭后才出现各用途的选择框。
+    await click('关闭推荐配置', css('label.switch-control:has(input[aria-label="使用推荐的配置"])'));
+    const auxiliary = '[id^="conversationAuxiliaryModelSelect"] .select-trigger';
     await ready(auxiliary);
     await click('打开辅助模型选择器', css(auxiliary));
     await click('绑定合成辅助模型', { name: 'probe-aux-model', role: 'option' });
@@ -142,16 +144,16 @@ export async function exerciseSettingsCoverage(run, check, session) {
 
     // 只绑定离线目录里的图像模型。该设置只改偏好，不执行模型。
     const image = '#imageGenerationModelSelect .select-trigger';
+    await click('打开图片生成', tab('image-generation'));
+    await ready(image);
     await click('打开图像生成模型选择器', css(image));
     await click('绑定合成图像模型', option('probe-offline-image'));
     await run.match(`document.querySelector(${JSON.stringify(image)})?.innerText.includes('probe-offline-image')`, '显示已绑定的合成图像模型');
   });
 
   await check('切换 OCR 输入方式', async () => {
-    await click('打开添加模型类别', tab('model'));
-    await click('打开自定义 API', { name: '自定义 API', role: 'button' });
-    await click('打开模型类型选择器', css('.custom-api-model-registration > :first-child .select-trigger'));
-    await click('选择文档识别', option('document_ocr'));
+    await click('打开文件识别', tab('file-recognition'));
+    await click('打开文档识别模型的添加表单', { name: '添加文档识别模型', role: 'button' });
     const ocrRow = await run.evaluate(`Array.from(document.querySelectorAll('[data-registration-kind="custom-capability"] > .settings-row'))
       .findIndex(row => row.querySelector('.settings-row-label')?.textContent.trim() === '输入方式')`);
     const ocr = css(`[data-registration-kind="custom-capability"] > .settings-row:nth-child(${ocrRow + 1}) .select-trigger`);
@@ -162,7 +164,7 @@ export async function exerciseSettingsCoverage(run, check, session) {
   });
 
   await check('查看离线失效模型', async () => {
-    await click('打开模型管理', tab('model-management'));
+    await click('回到对话模型', tab('chat-models'));
     await click('打开离线未归类来源', { name: '未归类的配置 1 个无效', role: 'button' });
     await click('打开失效模型移除确认', css('.model-visibility-invalid button[aria-label*="Probe Retired Model"]'));
     await press('取消移除失效模型', 'Escape');

@@ -81,12 +81,15 @@
           tabindex="0"
           :aria-labelledby="tabButtonId(activeContribution.id)"
         >
-          <h2
+          <!-- 与页面自带的页头共用同一套版式，切换设置页时标题和正文才不会上下跳。 -->
+          <header
             v-if="activeContribution.headerMode !== 'page'"
-            class="settings-modal-panel-title"
+            class="settings-page-header"
           >
-            {{ getTabTitle(activeContribution) }}
-          </h2>
+            <h2 class="settings-page-title">
+              {{ getTabTitle(activeContribution) }}
+            </h2>
+          </header>
           <component
             :is="activeContribution.component"
             :key="activeContribution.id"

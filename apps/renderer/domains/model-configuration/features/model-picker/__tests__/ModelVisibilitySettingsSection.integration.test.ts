@@ -86,11 +86,12 @@ describe('ModelVisibilitySettingsSection Provider 操作', () => {
   let app: App<Element> | undefined;
   let host: HTMLDivElement;
 
-  function mountSection(): void {
+  function mountSection(initialSourceId?: string): void {
     const pinia = getActivePinia();
     if (!pinia) throw new Error('Pinia instance missing');
     app = createApp(ModelVisibilitySettingsSection, {
       activateProviderModel: vi.fn(async () => undefined),
+      initialSourceId,
     });
     app.use(pinia);
     app.mount(host);
@@ -300,7 +301,7 @@ describe('ModelVisibilitySettingsSection Provider 操作', () => {
     expect(host.textContent).toContain('Relay');
   });
 
-  it('最后一个空分组删除成功后读取失败，空态仍展示已提交删除的同步失败提示', async () => {
+  it('最后一个空分组删除成功后读取失败，仍展示已提交删除的同步失败提示', async () => {
     const actual = await vi.importActual<
       typeof import('../../../orchestration/removeCustomApiProviderModels')
     >('../../../orchestration/removeCustomApiProviderModels');
@@ -340,7 +341,6 @@ describe('ModelVisibilitySettingsSection Provider 操作', () => {
     expect(removeProvider).toHaveBeenCalledExactlyOnceWith({ provider_name: 'Relay' });
     expect(useModelPickerStore().snapshot?.custom_providers).toEqual([]);
     expect(host.querySelector('.model-visibility-source-tab')).toBeNull();
-    expect(host.textContent).toContain('settings.modelPicker.empty');
     expect(host.textContent).toContain('settings.modelPicker.removedSyncFailed');
     expect(host.textContent).not.toContain('picker unavailable');
   });
@@ -410,7 +410,7 @@ describe('ModelVisibilitySettingsSection Provider 操作', () => {
     expect(mocks.refreshProviderModels).not.toHaveBeenCalled();
   });
 
-  it('管理页按导航指定的连接打开，而不是总选第一个供应商', async () => {
+  it('刚接入的供应商回到列表时直接选中，而不是总选第一个', async () => {
     const current = useModelPickerStore().snapshot;
     const first = current?.providers[0];
     if (!current || !first) throw new Error('初始快照缺失');
@@ -426,8 +426,7 @@ describe('ModelVisibilitySettingsSection Provider 操作', () => {
         },
       ],
     });
-    useModelPickerStore().selectManagementProvider('target');
-    mountSection();
+    mountSection('provider:target');
     await flushUi();
     expect(host.querySelector('.model-visibility-models-header h4')?.textContent).toContain(
       'OpenCode Go'

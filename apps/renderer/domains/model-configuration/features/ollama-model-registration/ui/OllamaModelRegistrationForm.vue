@@ -128,6 +128,7 @@ const props = defineProps<{
   readonly providerConnectionDefinitionId: string;
   readonly refreshModelCatalog: () => Promise<void>;
 }>();
+const emit = defineEmits<{ registered: [] }>();
 const { settingsMessage } = useSettingsLocalization();
 const status = reactive<OllamaRegistrationFormStatus>({
   isSubmitting: false,
@@ -193,6 +194,7 @@ async function synchronizeSavedModel(): Promise<void> {
     await props.refreshModelCatalog();
     catalogSyncFailed.value = false;
     showSuccess();
+    emit('registered');
   } catch (error: unknown) {
     console.warn('[CustomModelRegistration] Ollama 模型已保存，目录同步失败', {
       errorName: error instanceof Error ? error.name : 'UnknownError',

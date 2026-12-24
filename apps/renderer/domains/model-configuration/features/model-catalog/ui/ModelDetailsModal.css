@@ -52,6 +52,12 @@
   color: var(--color-text-primary);
 }
 
+/* 与密钥占位同一行：这里改的是整个连接的地址和密钥。 */
+.model-details-content .model-details-edit-connection {
+  flex-shrink: 0;
+  font-size: var(--font-size-footnote);
+}
+
 .model-details-content .error-message {
   padding: var(--space-2) var(--space-3);
   margin-top: 15px;

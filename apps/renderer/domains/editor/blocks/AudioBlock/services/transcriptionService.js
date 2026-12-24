@@ -2,7 +2,7 @@
 // 该文件负责与后端的音频转录API进行通信。
 
 import { apiFetch, getApiBaseUrl } from '../../../../../shared/services/aiService/common';
-import { readSelectedModelPurposeBinding } from '@/domains/model-configuration';
+import { readEffectiveModelPurposeBinding } from '@/domains/model-configuration';
 import { resolveCurrentEditorMessage } from '../../../functions/resolveCurrentEditorMessage';
 import { buildAudioBlockFileTooLargeError } from '../functions/audioBlockPresentation';
 import { resolveCurrentSystemOperationFailure } from '../../../../../app/system/functions/resolveCurrentSystemOperationFailure';
@@ -45,8 +45,8 @@ export const transcribeAudio = async (audioBlob, mimeType, filename = null, dura
       throw new Error(resolveCurrentEditorMessage('editor.audioBlock.error.apiBaseUrlUnavailable'));
     }
 
-    // 获取用户选择的转录模型ID
-    const transcriptionModelId = readSelectedModelPurposeBinding('transcription');
+    // 用设置页显示的那一个：没有主动选过时是默认生效的模型，不能让后端另挑。
+    const transcriptionModelId = readEffectiveModelPurposeBinding('transcription');
 
     const formData = new FormData();
     // 使用提供的文件名或生成一个
@@ -67,7 +67,6 @@ export const transcribeAudio = async (audioBlob, mimeType, filename = null, dura
       formData.append('duration', duration.toString());
     }
 
-    // 传递用户选择的转录模型ID
     if (transcriptionModelId) {
       formData.append('modelId', transcriptionModelId);
     }

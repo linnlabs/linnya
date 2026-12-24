@@ -3,6 +3,7 @@
 // 用法与取舍见 apps/renderer/domains/settings/docs/settings-kit.md。
 
 export { default as SettingsActions } from './SettingsActions.vue';
+export { default as SettingsAddButton } from './SettingsAddButton.vue';
 export { default as SettingsChoiceGroup } from './SettingsChoiceGroup.vue';
 export { default as SettingsFeedback } from './SettingsFeedback.vue';
 export { default as SettingsList } from './SettingsList.vue';

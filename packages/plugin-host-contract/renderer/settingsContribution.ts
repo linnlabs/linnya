@@ -2,10 +2,11 @@ import type { Component } from 'vue';
 
 export type SettingsContributionGroup =
   | 'general'
-  | 'document-types'
   | 'models'
-  /** 用户的 Agent、Skill 与外部 Agent。 */
+  /** 用户的 Agent、Skill、网络搜索、命令权限与外部 Agent。 */
   | 'agents'
+  | 'document-types'
+  | 'development'
   | 'about';
 
 export interface SettingsContribution {

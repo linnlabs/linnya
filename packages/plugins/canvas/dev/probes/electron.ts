@@ -19,9 +19,10 @@ const results: ProbeResult[] = [];
 app.on('window-all-closed', () => {});
 
 async function probe(mode: 'hidden' | 'offscreen'): Promise<void> {
+  // Electron 45 起不再绘制视口外的内容，要画的区域必须在窗口里；产品的后台出图也是先把窗口调到出图尺寸。
   const win = new BrowserWindow({
-    width: 1,
-    height: 1,
+    width: 1600,
+    height: 900,
     show: false,
     webPreferences: {
       sandbox: true,

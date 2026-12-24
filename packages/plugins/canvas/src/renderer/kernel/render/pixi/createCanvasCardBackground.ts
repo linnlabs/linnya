@@ -127,3 +127,14 @@ export function createCanvasCardBackgrounds() {
     shadowDark: createCanvasCardShadow('card', true),
   };
 }
+
+/** 显卡进程重启后二维画布的内容也没了：每张贴图重画一份，换给仍在使用的纹理。 */
+export function repaintCanvasCardBackgrounds(
+  textures: ReturnType<typeof createCanvasCardBackgrounds>
+): void {
+  const repainted = Object.values(createCanvasCardBackgrounds());
+  for (const [index, { source }] of Object.values(textures).entries()) {
+    source.resource = repainted[index].source.resource;
+    source.update();
+  }
+}

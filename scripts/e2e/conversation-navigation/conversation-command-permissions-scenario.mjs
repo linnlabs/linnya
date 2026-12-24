@@ -116,7 +116,7 @@ export async function runConversationCommandPermissionsScenario({
       await pressAt(covered);
       await waitFor(async () => {
         const modal = await readSettingsModal();
-        return modal.visible && modal.tab === 'model';
+        return modal.visible && modal.tab === 'chat-models';
       }, '点底栏位置打开模型设置');
       await closeSettingsModal();
       await registerFixtureModel();

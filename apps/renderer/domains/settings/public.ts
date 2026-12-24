@@ -7,6 +7,7 @@ export { useSettingsPageLeaveCheck, useSettingsSubpageScroll } from './orchestra
 export { useSettingsLocalization } from './ui/useSettingsLocalization';
 export {
   SettingsActions,
+  SettingsAddButton,
   SettingsChoiceGroup,
   SettingsFeedback,
   SettingsList,

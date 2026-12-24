@@ -18,17 +18,11 @@
           data-testid="custom-agent-project-filter"
           @update:model-value="value => emit('update:projectFilter', value ?? ALL_PROJECTS_FILTER)"
         />
-        <BaseButton
-          variant="outline"
-          tone="accent"
-          size="lg"
-          shape="pill"
+        <SettingsAddButton
+          :label="customAgentMessage('customAgents.newAgent')"
           data-testid="custom-agent-new"
           @click="emit('create')"
-        >
-          <template #icon><AddIcon /></template>
-          {{ customAgentMessage('customAgents.newAgent') }}
-        </BaseButton>
+        />
       </div>
     </template>
 
@@ -123,7 +117,7 @@ import {
 } from '@linnya/renderer-ui';
 import { AddIcon } from '@linnya/renderer-ui/icons';
 import { EntityGlyphAvatar } from '@/domains/icon-library';
-import { SettingsPage } from '@/domains/settings/public';
+import { SettingsAddButton, SettingsPage } from '@/domains/settings/public';
 import type { BuiltinAgentSummary } from '../definitions/customAgentDraft';
 import { ALL_PROJECTS_FILTER, filterCustomAgentsByProject } from '../functions/customAgentFilters';
 import type { CustomAgentDeletedItem } from '../orchestration/useRecentlyDeletedCustomAgents';

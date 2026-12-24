@@ -18,7 +18,7 @@ export function ensureCustomAgentsSettingsContributionRegistered(): void {
     title: CUSTOM_AGENT_MESSAGE_FALLBACKS['customAgents.title'],
     titleMessageKey: 'customAgents.title',
     group: 'agents',
-    order: 75,
+    order: 65,
     component: CustomAgentsSettingsPage,
     headerMode: 'page',
   });

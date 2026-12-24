@@ -70,7 +70,6 @@
 1	MOTION-02-non-compositor-motion	apps/renderer/domains/editor/styles/features/ai-writing/AiWriting.css
 1	SCALE-06-z-index	apps/renderer/domains/editor/styles/features/ai-writing/AiWriting.css
 1	SCALE-05-spacing	apps/renderer/domains/editor/styles/features/block-history/BlockHistoryLayout.css
-1	SCALE-05-spacing	apps/renderer/domains/editor/styles/features/document-settings/EditorAiInteractionSettingsSection.css
 1	MOTION-02-non-compositor-motion	apps/renderer/domains/editor/styles/features/outline/OutlineItem.css
 2	MOTION-02-non-compositor-motion	apps/renderer/domains/editor/styles/features/outline/OutlineToggleButton.css
 1	MOTION-02-non-compositor-motion	apps/renderer/domains/editor/styles/features/review/ReviewDashboard.css
@@ -86,9 +85,9 @@
 1	MOTION-02-non-compositor-motion	apps/renderer/domains/plugin-store/styles/components/PluginStoreView.css
 1	SCALE-03-line-height	apps/renderer/domains/plugin-store/styles/components/PluginStoreView.css
 8	SCALE-05-spacing	apps/renderer/domains/plugin-store/styles/components/PluginStoreView.css
-3	SCALE-05-spacing	apps/renderer/domains/settings/styles/components/SettingsModal.css
+2	SCALE-05-spacing	apps/renderer/domains/settings/styles/components/SettingsModal.css
 2	SCALE-05-spacing	apps/renderer/domains/settings/styles/components/StorageSpaceSettingsTab.css
-4	SCALE-05-spacing	apps/renderer/domains/settings/styles/kit/settings-kit.css
+3	SCALE-05-spacing	apps/renderer/domains/settings/styles/kit/settings-kit.css
 4	SCALE-05-spacing	apps/renderer/domains/settings/styles/setting-content.css
 1	MOTION-02-non-compositor-motion	apps/renderer/domains/workspace/styles/components/sidebar/CreateProjectModal.css
 1	SCALE-05-spacing	apps/renderer/domains/workspace/styles/components/sidebar/CreateProjectModal.css

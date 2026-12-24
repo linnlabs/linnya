@@ -151,6 +151,8 @@ export interface CanvasKernel {
   readSettledRaster(
     id: CanvasCardId
   ): { readonly key: string; readonly tiles: readonly CanvasRasterTile[] } | null;
+  /** 这张卡的原图不再需要读回：关掉它，像素只留纹理里的一份。之后 readSettledRaster 对这些图返回 null。 */
+  closeRasterSource(id: CanvasCardId): void;
   invalidateBitmaps(): void;
   setAppearance(appearance: CanvasAppearance): void;
   /**
@@ -198,6 +200,8 @@ export interface CanvasKernel {
     readonly edges: number;
     readonly bitmaps: number;
     readonly bitmapBytes: number;
+    /** 其中还留着原图的部分：这些像素在显卡进程里各有两份。 */
+    readonly bitmapSourceBytes: number;
     readonly renders: number;
     readonly bitmapBudgetBytes: number;
     readonly rasterTiles: number;

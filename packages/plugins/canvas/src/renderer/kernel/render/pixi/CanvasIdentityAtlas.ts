@@ -132,6 +132,11 @@ export class CanvasIdentityAtlas {
       if (!page.active) this.destroyPage(page);
     }
   }
+  /** 页的内容随显卡进程一起没了：全部作废，正在显示的标题重新排到新页上，隐藏的等再显示时补。 */
+  rebuild(): void {
+    for (const page of [...this.pages]) this.destroyPage(page);
+    for (const binding of this.bindings.values()) if (binding.active) this.pending.add(binding);
+  }
   private createPage(width: number, height: number, resolution: number): Page {
     const pageWidth = Math.max(1024, width),
       pageHeight = Math.max(512, height),

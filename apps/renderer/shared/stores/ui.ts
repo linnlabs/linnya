@@ -104,15 +104,6 @@ export const useUIStore = defineStore('ui', {
       this.fontSmoothing = enabled;
     },
     
-    // 切换设置模态窗口显示状态
-    toggleSettingsModal() {
-      if (this.settingsModalVisible) {
-        this.closeSettingsModal();
-        return;
-      }
-      this.openSettingsModal();
-    },
-
     /**
      * 打开设置弹窗，并可选定位到指定 tab、把参数交给那一页。
      *

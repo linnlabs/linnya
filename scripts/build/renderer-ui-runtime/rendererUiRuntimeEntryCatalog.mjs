@@ -64,6 +64,7 @@ export const rendererUiRuntimeEntries = Object.freeze([
     'Skeleton',
     'SkeletonBlock',
     'SkeletonRows',
+    'StatusBadge',
     'Switch',
     'TagChip',
     'TextPopover',

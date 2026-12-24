@@ -2,6 +2,10 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.50.0 - 2026-12-24
+
+- 包根新增 `StatusBadge`：名称旁的状态小标签（例如“实验性”），提醒色浅底配提醒色文字。设置里搜索引擎旁原有的小标签已改用它，外观不变。
+
 ## 3.49.0 - 2026-12-24
 
 - 包根新增 `OptionGroup`（及类型 `OptionGroupItem`、`OptionGroupProps`）：从几个短选项里选一个设置或显示方式。浅色凹槽，当前项抬起；可只显示图标或占满一行；值的类型从 `modelValue` 推出。`SegmentedTabs` 从此只用来切换页面内容。

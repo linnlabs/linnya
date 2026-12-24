@@ -1,6 +1,7 @@
 import {
   CUSTOM_CAPABILITY_API_FORMATS,
   CustomCapabilityModelCommandSchema,
+  type CustomCapabilityApiFormat,
   type CustomCapabilityModelKind,
 } from '@app/schemas/custom-api-onboarding';
 import type {
@@ -19,6 +20,8 @@ export function createCustomCapabilityRegistrationSession(
   kind: CustomCapabilityModelKind,
   refresh: () => Promise<void>,
   messages: CustomCapabilityRegistrationMessages,
+  /** 分组名在提交时按最新的分组列表推出，不进草稿。 */
+  resolveProviderName: (baseUrl: string, apiFormat: CustomCapabilityApiFormat) => string,
   gateway: CustomCapabilityRegistrationGateway = httpCustomCapabilityGateway
 ) {
   const format = CUSTOM_CAPABILITY_API_FORMATS.find(item => item.kind === kind);
@@ -29,7 +32,10 @@ export function createCustomCapabilityRegistrationSession(
   async function run(action: 'test' | 'save') {
     if (disposed || store.state.busy || store.state.saved) return;
     const parsed = CustomCapabilityModelCommandSchema.safeParse(
-      buildCustomCapabilityRequest(store.state.form)
+      buildCustomCapabilityRequest(
+        store.state.form,
+        resolveProviderName(store.state.form.baseUrl, store.state.form.apiFormat)
+      )
     );
     if (!parsed.success) {
       const { fields, hasUnmapped } = resolveCustomCapabilityIssueFields(parsed.error.issues);
@@ -53,9 +59,9 @@ export function createCustomCapabilityRegistrationSession(
         store.saved();
         try {
           await refresh();
-          store.setFeedback(messages.added);
         } catch {
-          store.setFeedback(messages.savedSyncFailed);
+          // 已经保存，只是列表没读回来；留在表单说明情况，保存按钮保持不可用以免重复添加。
+          store.setError(messages.savedSyncFailed);
         }
       }
     } catch (failure: unknown) {
