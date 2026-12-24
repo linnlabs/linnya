@@ -432,7 +432,7 @@
   box-sizing: border-box;
   min-width: 300px;
   max-height: min(420px, 50vh);
-  padding: var(--space-1);
+  padding: var(--popover-list-inset);
   overflow-y: auto;
   border-radius: var(--radius-lg);
   background: var(--color-bg-elevated);
@@ -446,14 +446,14 @@
   border-top: var(--border-width-hairline) solid var(--color-border-light);
 }
 .canvas-agent-review-error {
-  padding: var(--space-1-5) var(--space-2);
+  padding: var(--space-1-5) var(--popover-row-inset);
 }
 .canvas-agent-review-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--space-1-5) var(--space-2);
+  padding: var(--space-1-5) var(--popover-row-inset);
 }
 .canvas-agent-title {
   color: var(--color-text-primary);
@@ -467,37 +467,20 @@
   white-space: nowrap;
 }
 .canvas-agent-groups {
-  display: flex;
-  flex-direction: column;
+  flex-shrink: 0;
   padding-bottom: var(--space-1);
 }
 .canvas-review-targets {
   flex-shrink: 0;
   padding: var(--space-1) 0;
 }
-.canvas-review-target {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-.canvas-review-target .canvas-panel-row {
-  display: flex;
-  gap: var(--space-2);
-  min-width: 0;
-  white-space: nowrap;
-}
 .canvas-review-target-kind {
-  flex-shrink: 0;
+  margin-inline-end: var(--space-1);
   color: var(--color-text-tertiary);
   font-size: var(--font-size-footnote);
 }
-.canvas-review-target .canvas-panel-row--active .canvas-review-target-kind {
+.canvas-panel-row[aria-current='true'] .canvas-review-target-kind {
   color: inherit;
-}
-.canvas-review-target-title {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .canvas-agent-review-foot {
   display: flex;
@@ -517,7 +500,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  padding: var(--space-1-5) var(--space-2);
+  padding: var(--space-1-5) var(--popover-row-inset);
   list-style: none;
   border-radius: var(--radius-sm);
   cursor: pointer;

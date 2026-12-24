@@ -1,5 +1,5 @@
 <template>
-  <div class="canvas-color-palette">
+  <div class="canvas-color-palette" :class="POPOVER_INSET_CLASSES.content">
     <ColorSwatchGrid
       autofocus
       :shape="kind === 'line' ? 'round' : 'square'"
@@ -12,7 +12,11 @@
 </template>
 <script setup lang="ts">
 import { computed } from 'vue';
-import { ColorSwatchGrid, type ColorSwatchOption } from '@linnya/renderer-ui';
+import {
+  ColorSwatchGrid,
+  POPOVER_INSET_CLASSES,
+  type ColorSwatchOption,
+} from '@linnya/renderer-ui';
 import type { CanvasColor } from '@plugin/canvas/shared';
 import type { CanvasSwatchKind } from '../definitions/canvasSwatch';
 import { readCanvasSwatchStyle } from '../functions/readCanvasSwatchStyle';

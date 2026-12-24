@@ -36,57 +36,6 @@
   background: var(--color-border-default);
 }
 
-/* 分段视图开关：浅色凹槽 + 抬起的当前项。 */
-.deck-navigator .deck-navigator__views {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--color-bg-subtle);
-  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--color-text-primary) 6%, transparent);
-}
-
-.deck-navigator .deck-navigator__view {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 22px;
-  padding: 0;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--color-text-tertiary);
-  cursor: pointer;
-  outline: none;
-  transition:
-    background-color 0.16s ease,
-    color 0.16s ease,
-    box-shadow 0.16s ease;
-}
-
-.deck-navigator .deck-navigator__icon {
-  width: 16px;
-  height: 16px;
-}
-
-.deck-navigator .deck-navigator__view:hover:not(.deck-navigator__view--active) {
-  color: var(--color-text-secondary);
-}
-
-.deck-navigator .deck-navigator__view--active {
-  background: var(--color-bg-default);
-  color: var(--color-text-primary);
-  box-shadow:
-    0 0 0 0.5px color-mix(in srgb, var(--color-text-primary) 8%, transparent),
-    0 1px 2px var(--shadow-color-xs);
-}
-
-.deck-navigator .deck-navigator__view:focus-visible {
-  box-shadow: 0 0 0 2px var(--color-border-focus);
-}
-
 /* 禁用态已是占位色，呼吸从禁用的样子往下变淡再回来，看得出“在处理”而不是“不可用”。 */
 @keyframes deck-navigator-pending {
   0%,

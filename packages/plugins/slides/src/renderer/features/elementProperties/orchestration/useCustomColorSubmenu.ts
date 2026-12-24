@@ -3,7 +3,7 @@ import { computed, nextTick, ref, type Ref } from 'vue';
 
 /** 表单子菜单需要保留正在输入/拖动的草稿；不能沿用选项菜单「离开即关」的焦点规则。 */
 export function useCustomColorSubmenu(options: {
-  readonly trigger: Readonly<Ref<HTMLButtonElement | null>>;
+  readonly trigger: Readonly<Ref<HTMLElement | null>>;
   readonly panel: Readonly<Ref<HTMLElement | null>>;
   /** 色板外框：子菜单贴着它的左右外沿展开。 */
   readonly surface: Readonly<Ref<HTMLElement | null>>;

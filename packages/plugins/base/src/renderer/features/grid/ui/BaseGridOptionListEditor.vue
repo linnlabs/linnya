@@ -149,6 +149,7 @@ const removedWarningText = computed(() => {
         :data-option-color="item.color || 'none'"
       >
         <ToolbarMenuButton
+          panel-inset="content"
           class="base-grid__option-color"
           :label="colorButtonLabel(item.color)"
           :disabled="busy"
@@ -161,16 +162,14 @@ const removedWarningText = computed(() => {
             :data-selected-color-swatch="item.color || 'none'"
           />
           <template #panel="{ close }">
-            <div class="base-grid__option-color-panel">
-              <ColorSwatchGrid
-                autofocus
-                :label="colorButtonLabel(item.color)"
-                :options="colorSwatches"
-                :empty-option="{ label: tGrid('base.grid.optionColor.none') }"
-                :model-value="item.color || null"
-                @select="pickColor(item.key, $event, close)"
-              />
-            </div>
+            <ColorSwatchGrid
+              autofocus
+              :label="colorButtonLabel(item.color)"
+              :options="colorSwatches"
+              :empty-option="{ label: tGrid('base.grid.optionColor.none') }"
+              :model-value="item.color || null"
+              @select="pickColor(item.key, $event, close)"
+            />
           </template>
         </ToolbarMenuButton>
         <div class="base-grid__option-name">

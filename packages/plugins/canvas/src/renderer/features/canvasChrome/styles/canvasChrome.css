@@ -75,9 +75,6 @@
   z-index: var(--linnya-ui-layer-portal-menu);
   width: max-content;
 }
-.canvas-color-palette {
-  padding: var(--popover-inset);
-}
 .canvas-color-swatch {
   display: inline-block;
   box-sizing: border-box;
@@ -91,7 +88,7 @@
   border-radius: var(--radius-full);
 }
 
-/* 浮层面板：平台浮层表面，不另画闭合边框以外的分区框。 */
+/* 浮层面板：表面、外沿、行与小字都来自 Renderer UI 的浮层组件，这里只管停靠位置和大小。 */
 .canvas-floating-panel {
   position: absolute;
   /* 命令条下方：顶部留白 + 工具条高度（28px 控件 + 上下 4px）+ 间距。 */
@@ -99,11 +96,8 @@
   right: var(--space-3);
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  box-sizing: border-box;
   width: min(360px, calc(100% - var(--space-6)));
   max-height: 60%;
-  padding: var(--space-2);
   overflow: hidden;
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
@@ -118,59 +112,15 @@
   min-width: 0;
 }
 .canvas-panel-meta {
-  margin: 0;
-  padding-inline: var(--space-2);
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
   font-variant-numeric: tabular-nums;
 }
 .canvas-panel-error {
-  margin: 0;
   color: var(--color-error-text);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
 }
-.canvas-panel-list {
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  overflow-y: auto;
-  list-style: none;
-}
-.canvas-panel-row {
-  display: block;
-  box-sizing: border-box;
-  width: 100%;
-  padding: var(--space-1-5) var(--space-2);
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-text-primary);
-  font: inherit;
-  text-align: left;
+.canvas-search-hit {
+  flex: 1;
+  min-width: 0;
   overflow-wrap: anywhere;
-  cursor: pointer;
-  transition: background-color var(--duration-micro) var(--ease-standard);
-}
-.canvas-panel-row:hover {
-  background: var(--color-bg-hover);
-}
-.canvas-panel-row--active {
-  background: var(--color-accent-bg);
-  color: var(--color-accent-text);
-}
-.canvas-panel-row-title {
-  display: block;
-}
-.canvas-panel-row small {
-  display: block;
-  overflow: hidden;
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* 底部状态区：进度、提示、错误按顺序堆叠，与审阅面板同靠右缘，位于其上方。 */

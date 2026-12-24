@@ -89,39 +89,27 @@
 .file-links-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-0-5);
+  gap: var(--popover-row-gap);
   min-width: 0;
   width: 100%;
 }
 
+/*
+ * 行的外形来自 renderer-ui 的 PopoverRow，详情与弹出列表同一种行。详情里没有面板外沿，底色向两侧伸出，图标才和字段名对齐。
+ * 整行不是一个动作（点文件名才打开），鼠标保持默认箭头。
+ */
 .file-links-list__item {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-1-5);
-  margin: 0 calc(-1 * var(--space-1-5));
-  border-radius: var(--radius-md);
-}
-
-.file-links-list__item:hover {
-  background-color: var(--color-bg-hover);
+  width: auto;
+  margin-inline: calc(-1 * var(--popover-row-inset-with-icon));
+  cursor: default;
 }
 
 .file-links-list__icon {
-  flex: 0 0 auto;
-  width: var(--space-4);
-  height: var(--space-4);
-  margin-top: var(--space-0-5);
   color: var(--color-text-secondary);
 }
 
 .file-links-list__item:not([data-tone='normal']) .file-links-list__icon {
   color: var(--color-text-muted);
-}
-
-.file-links-list__text {
-  flex: 1 1 auto;
-  min-width: 0;
 }
 
 .file-links-list__name {
@@ -152,12 +140,7 @@
 }
 
 .file-links-list__meta {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
+  display: block;
 }
 
 /* 行内操作只在悬停或键盘聚焦时出现（设计规范 9.6）。 */
@@ -180,19 +163,15 @@
 
 /* ---------- 格子的弹出列表（和图片列的弹出编辑同一个外壳） ---------- */
 .file-links-popover {
-  /* 外壳（.base-grid__floating-editor）最宽 340px，已含内边距；内容按外壳减两侧内边距定宽，否则外壳会横向溢出。 */
-  width: calc(340px - 2 * var(--space-2));
+  /* 外壳（.base-grid__floating-editor）最宽 340px，已含外沿；内容按外壳减两侧外沿定宽，否则外壳会横向溢出。 */
+  width: calc(340px - 2 * var(--popover-list-inset));
 }
 
 .file-links-popover__list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-0-5);
   max-height: 260px;
-  overflow-y: auto;
 }
 
-/* 弹出列表里行的底色就停在外壳内边距上，四边离外壳一样远（与选项列表相同）；只有详情里才向两侧伸出。 */
+/* 弹出列表里行的底色就停在外沿上，四边离外壳一样远；只有详情里才向两侧伸出。 */
 .file-links-popover__list .file-links-list__item {
   margin: 0;
 }
@@ -241,21 +220,15 @@
 
 /* ---------- 打不开时的就近说明 ---------- */
 .file-open-notice {
-  width: 300px;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-1);
-}
-
-.file-open-notice__title {
-  margin: 0;
-  color: var(--color-text-primary);
-  font-weight: var(--font-weight-semibold, 600);
+  box-sizing: border-box;
+  width: 324px;
 }
 
 .file-open-notice__body {
-  margin: 0;
   color: var(--color-text-secondary);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
 }
 
 .file-open-notice__actions {

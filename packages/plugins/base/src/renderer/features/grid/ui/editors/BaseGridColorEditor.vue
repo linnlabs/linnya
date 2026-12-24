@@ -6,6 +6,8 @@ import {
   CustomTextInput,
   DropdownPanel,
   IconButton,
+  PopoverFooter,
+  PopoverText,
   rendererUiOverlayLayer,
   useAnchoredPosition,
   useEscapeLayer,
@@ -201,7 +203,7 @@ onMounted(() => focusRow(rows.value.length - 1));
 </script>
 
 <template>
-  <div ref="editor" class="base-grid__popover-body" data-editor-type="color">
+  <div ref="editor" class="base-grid__popover-body base-grid__popover-body--content" data-editor-type="color">
     <div ref="list" class="base-grid__color-editor-list">
       <div v-for="(row, index) in rows" :key="row.key" class="base-grid__color-editor-row">
         <IconButton
@@ -241,11 +243,17 @@ onMounted(() => focusRow(rows.value.length - 1));
         </IconButton>
       </div>
     </div>
-    <p v-if="value === undefined" class="base-grid__popover-error" role="alert">
+    <PopoverText
+      v-if="value === undefined"
+      kind="note"
+      as="p"
+      class="base-grid__popover-error"
+      role="alert"
+    >
       {{ tGrid('base.grid.validation.invalidColor') }}
-    </p>
+    </PopoverText>
 
-    <div class="base-grid__popover-footer">
+    <PopoverFooter align="between" divided>
       <BaseButton
         variant="plain"
         size="sm"
@@ -266,12 +274,13 @@ onMounted(() => focusRow(rows.value.length - 1));
       >
         {{ tGrid('base.grid.action.done') }}
       </BaseButton>
-    </div>
+    </PopoverFooter>
 
     <Teleport to="body">
       <DropdownPanel
         ref="picker"
         :show="picking !== null"
+        inset="content"
         class="base-grid__color-picker"
         :style="pickerStyle"
         role="dialog"

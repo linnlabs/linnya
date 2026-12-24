@@ -440,7 +440,7 @@ describe('BaseGrid 图片格大图预览与粘贴/拖入上传', () => {
       const popover = document.body.querySelector<HTMLElement>('[data-editor-type="image"]');
       expect(popover).not.toBeNull();
       // 浮层里仅保留一句空态文案，不重复出现“没有匹配的项目图片”
-      expect(popover!.querySelectorAll('.base-grid__popover-empty')).toHaveLength(1);
+      expect(popover!.querySelectorAll('[data-popover-empty="true"]')).toHaveLength(1);
       expect(popover!.querySelector('[data-image-library="true"]')).toBeNull();
       // 打开浮层后单元格标记 popover-editing 以隐藏格内“+ 选择图片”触发器
       expect(r1ImgCell.getAttribute('data-popover-editing')).toBe('true');

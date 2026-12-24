@@ -4,6 +4,7 @@ import type { JsonValue } from '@app/schemas';
 import {
   DROPDOWN_SURFACE_CLASSES,
   DropdownTransition,
+  PopoverText,
   isModalOverlayOpen,
   rendererUiOverlayLayer,
   useAnchoredPosition,
@@ -83,6 +84,7 @@ const isChoiceOrDate = computed(
     props.session.columnType === 'datetime'
 );
 
+// 颜色、日期、周期是一块内容，取内容档外沿；选项、关系、负责人、图片、文件是一行行的列表。
 const isContentEditor = computed(() =>
   ['color', 'date', 'datetime', 'recurrence'].includes(props.session.columnType)
 );
@@ -139,7 +141,7 @@ defineExpose({ update });
         v-bind="$attrs"
         :class="[
           DROPDOWN_SURFACE_CLASSES.root,
-          DROPDOWN_SURFACE_CLASSES.panel,
+          isContentEditor && DROPDOWN_SURFACE_CLASSES.content,
           'base-grid__floating-editor',
         ]"
         :style="panelStyle"
@@ -147,68 +149,69 @@ defineExpose({ update });
         :data-editor-column-id="session.columnId"
         @mousedown.stop
       >
-        <div
-          class="base-grid__floating-editor-inner"
-          :class="{ 'base-grid__floating-editor-inner--content': isContentEditor }"
+        <slot name="notice" />
+
+        <BaseGridChoiceAndDateEditor
+          v-if="isChoiceOrDate"
+          :session="session"
+          :can-create-option="canCreateOption"
+          :creating-option="creatingOption"
+          :translate="translate"
+          @update:draft="emit('update:draft', $event)"
+          @update:draft-value="emit('update:draftValue', $event)"
+          @update:filter-query="emit('update:filterQuery', $event)"
+          @commit="emit('commit', $event)"
+          @commit-value="(val, reason) => emit('commitValue', val, reason)"
+          @create-option="emit('createOption', $event)"
+          @cancel="emit('cancel')"
+        />
+
+        <BaseGridColorEditor
+          v-else-if="session.columnType === 'color'"
+          :session="session"
+          :translate="translate"
+          @update:draft-value="emit('update:draftValue', $event)"
+          @commit-value="(val, reason) => emit('commitValue', val, reason)"
+        />
+
+        <BaseGridStructuredEditor
+          v-else
+          :session="session"
+          :table="table"
+          :creating-linked-row="creatingLinkedRow"
+          :translate="translate"
+          @update:draft-value="emit('update:draftValue', $event)"
+          @update:filter-query="emit('update:filterQuery', $event)"
+          @commit="emit('commit', $event)"
+          @commit-value="(val, reason) => emit('commitValue', val, reason)"
+          @create-linked-row="emit('createLinkedRow', $event)"
+          @cancel="emit('cancel')"
+        />
+
+        <PopoverText
+          v-if="resolvedError && !session.conflict"
+          kind="note"
+          as="p"
+          class="base-grid__popover-error"
+          role="alert"
         >
-          <slot name="notice" />
-
-          <BaseGridChoiceAndDateEditor
-            v-if="isChoiceOrDate"
-            :session="session"
-            :can-create-option="canCreateOption"
-            :creating-option="creatingOption"
+          {{ resolvedError }}
+          <BaseGridOpenConflictButton
+            v-if="session.uniqueConflict"
             :translate="translate"
-            @update:draft="emit('update:draft', $event)"
-            @update:draft-value="emit('update:draftValue', $event)"
-            @update:filter-query="emit('update:filterQuery', $event)"
-            @commit="emit('commit', $event)"
-            @commit-value="(val, reason) => emit('commitValue', val, reason)"
-            @create-option="emit('createOption', $event)"
-            @cancel="emit('cancel')"
+            @open="emit('openConflictRecord')"
           />
+        </PopoverText>
 
-          <BaseGridColorEditor
-            v-else-if="session.columnType === 'color'"
-            :session="session"
-            :translate="translate"
-            @update:draft-value="emit('update:draftValue', $event)"
-            @commit-value="(val, reason) => emit('commitValue', val, reason)"
-          />
-
-          <BaseGridStructuredEditor
-            v-else
-            :session="session"
-            :table="table"
-            :creating-linked-row="creatingLinkedRow"
-            :translate="translate"
-            @update:draft-value="emit('update:draftValue', $event)"
-            @update:filter-query="emit('update:filterQuery', $event)"
-            @commit="emit('commit', $event)"
-            @commit-value="(val, reason) => emit('commitValue', val, reason)"
-            @create-linked-row="emit('createLinkedRow', $event)"
-            @cancel="emit('cancel')"
-          />
-
-          <p v-if="resolvedError && !session.conflict" class="base-grid__popover-error" role="alert">
-            {{ resolvedError }}
-            <BaseGridOpenConflictButton
-              v-if="session.uniqueConflict"
-              :translate="translate"
-              @open="emit('openConflictRecord')"
-            />
-          </p>
-
-          <BaseGridConflictPanel
-            v-if="session.conflict"
-            :conflict="session.conflict"
-            :submitting="session.submitting"
-            variant="embedded"
-            :translate="translate"
-            @use-latest="emit('resolveConflictUseLatest')"
-            @use-mine="emit('resolveConflictUseMine')"
-          />
-        </div>
+        <BaseGridConflictPanel
+          v-if="session.conflict"
+          :conflict="session.conflict"
+          :submitting="session.submitting"
+          variant="embedded"
+          :translate="translate"
+          @use-latest="emit('resolveConflictUseLatest')"
+          @use-mine="emit('resolveConflictUseMine')"
+        />
       </div>
     </DropdownTransition>
   </Teleport>

@@ -49,10 +49,7 @@
   height: 16px;
 }
 .slides-element-property-popover {
-  box-sizing: border-box;
-  min-width: 224px;
-  outline: none;
-  padding: var(--popover-inset);
+  min-width: 200px;
 }
 /* 行距由容器给，首尾不带外边距，四边才都等于面板内边距。 */
 .slides-element-property-popover--fields {
@@ -74,40 +71,10 @@
 
 .slides-element-color {
   display: grid;
-  gap: var(--space-1-5);
-}
-/* 悬停底色向左右和底部各伸出 6px，离面板边缘三边相等；行内的色块仍与上面的色板左对齐。 */
-.slides-element-color__custom {
-  display: flex;
-  align-items: center;
   gap: var(--space-2);
-  box-sizing: border-box;
-  height: 28px;
-  margin: 0 calc(-1 * var(--space-1-5)) calc(-1 * var(--space-1-5));
-  padding: 0 var(--space-1-5);
-  border: none;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--font-size-body);
-  text-align: left;
-  cursor: pointer;
 }
-.slides-element-color__custom:hover:not(:disabled),
-.slides-element-color__custom--open {
+.slides-element-color__custom[aria-expanded='true'] {
   background: var(--color-bg-hover);
-}
-.slides-element-color__custom:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
-.slides-element-color__custom:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-.slides-element-color__caption {
-  flex: 1;
 }
 .slides-element-color__chevron {
   width: 14px;
@@ -115,7 +82,6 @@
   color: var(--color-text-tertiary);
 }
 .slides-element-color__swatch {
-  flex: none;
   width: 16px;
   height: 16px;
   border-radius: var(--radius-sm);
@@ -132,7 +98,6 @@
 }
 .slides-element-color__submenu {
   width: max-content;
-  padding: var(--popover-inset);
 }
 
 /* AI 入口位于浮条最前面，用品牌标志和强调色与属性按钮区分。 */

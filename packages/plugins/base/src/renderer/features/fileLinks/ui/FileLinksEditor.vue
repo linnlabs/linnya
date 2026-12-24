@@ -5,7 +5,7 @@
  * 改动都通过 commit 交回网格编辑会话写入，撤销也走网格的撤销栈。
  */
 import type { HostFileLocator, JsonValue } from '@app/schemas';
-import { BaseButton } from '@linnya/renderer-ui';
+import { BaseButton, PopoverFooter, PopoverList, PopoverText } from '@linnya/renderer-ui';
 import { AddIcon, FolderAddIcon } from '@linnya/renderer-ui/icons';
 import { onBeforeUnmount, shallowRef, watch } from 'vue';
 import type { GridTranslateFn } from '../../grid/messages';
@@ -114,11 +114,15 @@ function onPaste(event: ClipboardEvent): void {
     @drop="onDrop"
     @paste="onPaste"
   >
-    <div v-if="items.length === 0" class="base-grid__popover-empty">{{ text('base.file.empty') }}</div>
-    <div v-else class="file-links-popover__list">
+    <PopoverText v-if="items.length === 0" kind="empty">{{ text('base.file.empty') }}</PopoverText>
+    <PopoverList v-else class="file-links-popover__list">
       <FileLinksList :items="items" :text="text" :writable="true" @action="onAction" />
-    </div>
-    <div v-if="runtime.available" class="base-grid__popover-footer" :class="{ 'base-grid__popover-footer--bare': items.length === 0 }">
+    </PopoverList>
+    <PopoverFooter
+      v-if="runtime.available"
+      :divided="items.length > 0"
+      :class="{ 'base-grid__popover-footer--bare': items.length === 0 }"
+    >
       <span class="base-grid__popover-footer-left">
         <BaseButton variant="secondary" size="sm" :disabled="submitting" data-file-pick="file" @click="pick('file')">
           <template #icon><AddIcon /></template>
@@ -129,6 +133,6 @@ function onPaste(event: ClipboardEvent): void {
           {{ text('base.file.pickFolder') }}
         </BaseButton>
       </span>
-    </div>
+    </PopoverFooter>
   </div>
 </template>

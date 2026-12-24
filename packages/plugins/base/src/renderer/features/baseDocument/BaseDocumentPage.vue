@@ -4,10 +4,10 @@ import { useLocalization } from '@app/localization';
 import { MoreIcon } from '@linnya/renderer-ui/icons';
 import {
   AlertDialog,
-  CustomCheckbox,
   BaseDropdown,
-  IconButton,
+  CustomCheckbox,
   DROPDOWN_SURFACE_CLASSES,
+  IconButton,
 } from '@linnya/renderer-ui';
 import { baseText } from '../localization/messages';
 import TableViewActions from './TableViewActions.vue';
@@ -64,11 +64,7 @@ const statusChangeTarget = computed(() => {
           <!-- CSV 进度和弹窗属于同一会话；收起入口时保留组件，弹窗由它传送到宿主浮层。 -->
           <div
             v-show="isOpen"
-            :class="[
-              DROPDOWN_SURFACE_CLASSES.root,
-              DROPDOWN_SURFACE_CLASSES.panel,
-              'base-document__csv-menu',
-            ]"
+            :class="[DROPDOWN_SURFACE_CLASSES.root, 'base-document__csv-menu']"
             @click="close()"
           >
             <CsvTransfer

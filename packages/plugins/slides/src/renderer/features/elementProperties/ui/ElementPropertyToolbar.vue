@@ -181,6 +181,7 @@
       <ToolbarMenuButton
         v-if="canEditSize"
         data-property="size"
+        panel-inset="content"
         :label="message('slides.elementProperties.size')"
         :arrow="false"
         :disabled="busy"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { CustomCheckbox, ToolbarButton } from '@linnya/renderer-ui';
+import { CustomCheckbox, PopoverList, PopoverRow, ToolbarButton } from '@linnya/renderer-ui';
 import { OptionsIcon } from '@linnya/renderer-ui/icons';
 import type { BaseGridColumn } from '../../features/grid';
 import { useCardFieldPicker } from '../orchestration/useCardFieldPicker';
@@ -59,16 +59,20 @@ const {
       class="base-card-fields__popover"
       :[popoverAttribute]="true"
     >
-      <div
-        v-for="col in configurableColumns"
-        :key="col.id"
-        class="base-toolbar-panel__row"
-        :[toggleAttribute]="col.id"
-        @click="toggleCardColumn(col.id)"
-      >
-        <CustomCheckbox :model-value="selectedCardIds.has(col.id)" />
-        <span class="base-toolbar-panel__row-label">{{ col.label }}</span>
-      </div>
+      <PopoverList>
+        <PopoverRow
+          v-for="col in configurableColumns"
+          :key="col.id"
+          as="div"
+          :label="col.label"
+          :[toggleAttribute]="col.id"
+          @click="toggleCardColumn(col.id)"
+        >
+          <template #leading>
+            <CustomCheckbox :model-value="selectedCardIds.has(col.id)" />
+          </template>
+        </PopoverRow>
+      </PopoverList>
     </BaseToolbarPanel>
   </div>
 </template>

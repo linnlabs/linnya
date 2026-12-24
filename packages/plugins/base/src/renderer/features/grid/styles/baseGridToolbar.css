@@ -139,8 +139,7 @@
 /* ---------- 排序、筛选、显示的列浮层 ---------- */
 
 /*
- * 外壳、标题、分隔线、底部操作、空状态与可勾选行都来自插件共用的 BaseToolbarPanel（shared/ui/toolbarPanel.css），
- * 数值与 CustomSelect 菜单一致。这里只写各面板自己的宽度和条件行布局；控件间距一律取面板内边距同值的 --space-1。
+ * 外壳来自插件共用的 BaseToolbarPanel，行、小标题、底部操作和空状态来自 renderer-ui 的浮层组件。这里只写各面板自己的宽度和条件行布局；控件间距一律取面板内边距同值的 --space-1。
  */
 
 .base-grid-toolbar__popover--sort {
@@ -159,14 +158,6 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-}
-
-/* 与标题、菜单分组标题同一左缩进。 */
-.base-grid-toolbar__filter-head-label {
-  padding-inline-start: var(--space-1-5);
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
 }
 
 .base-grid-toolbar__filter-match {
@@ -346,15 +337,11 @@
 }
 
 .base-grid-toolbar__columns-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-0-5);
   max-height: 320px;
   overflow-x: hidden;
-  overflow-y: auto;
 }
 
-/* 行的外形来自 .base-toolbar-panel__row；这里只有拖动中、已隐藏与落点指示线。 */
+/* 行的外形来自 PopoverRow；这里只有拖动中、已隐藏与落点指示线。 */
 .base-grid-toolbar__columns-row--dragging {
   opacity: 0.55;
 }

@@ -5,6 +5,10 @@ import {
   CustomTextInput,
   IconButton,
   ImagePreviewModal,
+  PopoverFooter,
+  PopoverList,
+  PopoverRow,
+  PopoverText,
 } from '@linnya/renderer-ui';
 import { AddIcon, CheckmarkIcon, DeleteIcon, ImageIcon, SearchIcon } from '@linnya/renderer-ui/icons';
 import { computed, ref, shallowRef, watch } from 'vue';
@@ -213,9 +217,9 @@ const showCellEmptyState = computed(() => !hasCellImages.value && !showLibraryNo
     @dragleave="onPopoverDragLeave"
     @drop="onPopoverDrop"
   >
-    <div v-if="showCellEmptyState" class="base-grid__popover-empty">
+    <PopoverText v-if="showCellEmptyState" kind="empty" data-popover-empty="true">
       {{ tGrid('base.grid.image.empty') }}
-    </div>
+    </PopoverText>
     <div v-else-if="hasCellImages && parsedAssets" class="base-grid__image-popover-list">
       <div
         v-for="assetId in parsedAssets.assetIds"
@@ -267,9 +271,9 @@ const showCellEmptyState = computed(() => !hasCellImages.value && !showLibraryNo
       </div>
     </div>
 
-    <div
+    <PopoverFooter
       v-if="table.pickImageAssets"
-      class="base-grid__popover-footer"
+      :divided="hasCellImages"
       :class="{ 'base-grid__popover-footer--bare': !hasCellImages }"
     >
       <BaseButton
@@ -282,16 +286,16 @@ const showCellEmptyState = computed(() => !hasCellImages.value && !showLibraryNo
         <template #icon><AddIcon /></template>
         {{ tGrid('base.grid.image.pickLocal') }}
       </BaseButton>
-    </div>
+    </PopoverFooter>
 
     <div
       v-if="showImageLibrarySection"
       class="base-grid__image-library"
       data-image-library="true"
     >
-      <div class="base-grid__picker-group-title" role="presentation">
+      <PopoverText kind="label" role="presentation">
         {{ tGrid('base.grid.image.libraryTitle') }}
-      </div>
+      </PopoverText>
       <CustomTextInput
         control-class="base-table-text-control"
         type="search"
@@ -305,26 +309,26 @@ const showCellEmptyState = computed(() => !hasCellImages.value && !showLibraryNo
       >
         <template #icon><SearchIcon /></template>
       </CustomTextInput>
-      <div v-if="showLibraryNoMatch" class="base-grid__popover-empty">
+      <PopoverText v-if="showLibraryNoMatch" kind="empty" data-popover-empty="true">
         {{ tGrid('base.grid.image.libraryEmpty') }}
-      </div>
-      <div v-else class="base-grid__choice-scroll" data-linnya-scrollbar="small">
-        <div class="base-grid__picker-list" role="listbox">
-          <button
-            v-for="candidate in imageLibraryItems"
-            :key="candidate.assetId"
-            type="button"
-            role="option"
-            class="base-grid__picker-option base-grid__picker-option--media"
-            :class="{
-              'base-grid__picker-option--selected': parsedAssets?.assetIds.includes(
-                candidate.assetId
-              ),
-            }"
-            :aria-selected="parsedAssets?.assetIds.includes(candidate.assetId) ? 'true' : 'false'"
-            :data-image-library-item="candidate.assetId"
-            @click="appendAndCommitAssets([candidate.assetId])"
-          >
+      </PopoverText>
+      <PopoverList
+        v-else
+        class="base-grid__choice-scroll"
+        role="listbox"
+        data-linnya-scrollbar="small"
+      >
+        <PopoverRow
+          v-for="candidate in imageLibraryItems"
+          :key="candidate.assetId"
+          role="option"
+          :label="candidate.label"
+          :selected="parsedAssets?.assetIds.includes(candidate.assetId)"
+          :aria-selected="parsedAssets?.assetIds.includes(candidate.assetId) ? 'true' : 'false'"
+          :data-image-library-item="candidate.assetId"
+          @click="appendAndCommitAssets([candidate.assetId])"
+        >
+          <template #leading>
             <span class="base-grid__thumb" aria-hidden="true">
               <img
                 v-if="table.resolveAssetUrl?.(candidate.assetId)"
@@ -334,13 +338,12 @@ const showCellEmptyState = computed(() => !hasCellImages.value && !showLibraryNo
               />
               <ImageIcon v-else class="base-grid__thumb-fallback" />
             </span>
-            <span class="base-grid__picker-option-label">{{ candidate.label }}</span>
-            <span class="base-grid__picker-option-check" aria-hidden="true">
-              <CheckmarkIcon v-if="parsedAssets?.assetIds.includes(candidate.assetId)" />
-            </span>
-          </button>
-        </div>
-      </div>
+          </template>
+          <template v-if="parsedAssets?.assetIds.includes(candidate.assetId)" #trailing>
+            <CheckmarkIcon aria-hidden="true" />
+          </template>
+        </PopoverRow>
+      </PopoverList>
     </div>
 
     <ImagePreviewModal

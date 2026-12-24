@@ -3,6 +3,7 @@
   <div
     ref="surface"
     class="slides-element-color"
+    :class="POPOVER_INSET_CLASSES.content"
     @keydown.esc="dismissCustom"
   >
     <ColorSwatchGrid
@@ -14,33 +15,38 @@
       :disabled="disabled"
       @select="selectPreset"
     />
-    <button
-      ref="trigger"
-      class="slides-element-color__custom"
-      :class="{ 'slides-element-color__custom--open': open }"
-      type="button"
-      :aria-pressed="isCustom"
-      :aria-expanded="open"
-      :aria-controls="open ? submenuId : undefined"
-      :disabled="disabled"
-      @mouseenter="show()"
-      @mouseleave="scheduleClose"
-      @click="show(true)"
-      @keydown="handleRowKeydown"
-    >
-      <span
-        class="slides-element-color__swatch"
-        :class="[`slides-element-color__swatch--${kind}`, { 'slides-element-color__swatch--current': isCustom }]"
-        :style="{ '--slides-custom-color': color ?? 'transparent' }"
-      />
-      <span class="slides-element-color__caption">{{ message('slides.elementProperties.customColor') }}</span>
-      <ChevronIcon direction="right" class="slides-element-color__chevron" />
-    </button>
+    <PopoverFooter>
+      <PopoverRow
+        ref="triggerRow"
+        class="slides-element-color__custom"
+        :label="message('slides.elementProperties.customColor')"
+        :aria-pressed="isCustom"
+        :aria-expanded="open"
+        :aria-controls="open ? submenuId : undefined"
+        :disabled="disabled"
+        @mouseenter="show()"
+        @mouseleave="scheduleClose"
+        @click="show(true)"
+        @keydown="handleRowKeydown"
+      >
+        <template #leading>
+          <span
+            class="slides-element-color__swatch"
+            :class="[`slides-element-color__swatch--${kind}`, { 'slides-element-color__swatch--current': isCustom }]"
+            :style="{ '--slides-custom-color': color ?? 'transparent' }"
+          />
+        </template>
+        <template #trailing>
+          <ChevronIcon direction="right" class="slides-element-color__chevron" />
+        </template>
+      </PopoverRow>
+    </PopoverFooter>
     <!-- 留在色板菜单的 DOM 里：点子菜单仍算点在菜单内，焦点归属不变；fixed 定位不受色板滚动裁剪。 -->
     <DropdownPanel
       :id="submenuId"
       ref="submenu"
       :show="open"
+      inset="content"
       class="slides-element-color__submenu"
       :style="submenuStyle"
       role="group"
@@ -65,7 +71,14 @@
 
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue';
-import { ColorEditor, ColorSwatchGrid, DropdownPanel } from '@linnya/renderer-ui';
+import {
+  ColorEditor,
+  ColorSwatchGrid,
+  DropdownPanel,
+  POPOVER_INSET_CLASSES,
+  PopoverFooter,
+  PopoverRow,
+} from '@linnya/renderer-ui';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
 import { ELEMENT_PROPERTY_COLOR_OPTIONS } from '../definitions/elementPropertyPalette';
 import { useCustomColorSubmenu } from '../orchestration/useCustomColorSubmenu';
@@ -79,8 +92,10 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ select: [color: string] }>();
 const { elementPropertyMessage: message } = useElementPropertyLocalization();
+// 外沿挂在自己身上而不是交给面板：二级面板要贴着整块色板的外边展开，得量得到带外沿的框。
 const surface = ref<HTMLDivElement | null>(null);
-const trigger = ref<HTMLButtonElement | null>(null);
+const triggerRow = ref<InstanceType<typeof PopoverRow> | null>(null);
+const trigger = computed(() => triggerRow.value?.element ?? null);
 const submenu = ref<InstanceType<typeof DropdownPanel> | null>(null);
 const submenuId = useId();
 const { open, style: submenuStyle, show, pin, close, keepOpen, scheduleClose, handleRowKeydown } = useCustomColorSubmenu({
