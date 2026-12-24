@@ -134,8 +134,6 @@ export class PixiCanvasKernel implements CanvasKernel {
     this.text = options.text ?? DEFAULT_CANVAS_KERNEL_TEXT;
     this.mapLabels = new CanvasMapLabels(this.text.blankTitle);
     this.canvas = app.canvas;
-    // 命中由空间索引和原生DOM事件负责，Pixi只绘制，避免第二套隐式全树扫描。
-    app.stage.eventMode = 'none';
     this.capture = options.renderingMode === 'capture';
     this.software = initial.software;
     this.reduced = this.software && options.renderingMode !== 'capture';
