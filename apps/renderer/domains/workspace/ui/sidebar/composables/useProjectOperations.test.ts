@@ -11,12 +11,13 @@ import type { ProjectOperationsOptions } from '../definitions/projectOperations'
  */
 const createProject = vi.hoisted(() => vi.fn());
 const refreshProjectCatalog = vi.hoisted(() => vi.fn(async () => undefined));
+const updateProjectCatalog = vi.hoisted(() => vi.fn(async () => undefined));
 const listTemplates = vi.hoisted(() => vi.fn());
 
 vi.mock('@/shared/ipc/projectGateway', () => ({ projectGateway: { create: createProject, listTemplates } }));
 vi.mock('../../../features/project-catalog', () => ({
   refreshProjectCatalog,
-  updateProjectCatalog: vi.fn(async () => undefined),
+  updateProjectCatalog,
 }));
 vi.mock('../../useWorkspaceLocalization', () => ({
   useWorkspaceLocalization: () => ({
@@ -60,7 +61,26 @@ beforeEach(() => {
   createProject.mockResolvedValue({ success: true, data: { projectId: 'project-new' } });
   refreshProjectCatalog.mockReset();
   refreshProjectCatalog.mockResolvedValue(undefined);
+  updateProjectCatalog.mockClear();
   listTemplates.mockReset();
+});
+
+describe('项目的本地文件夹', () => {
+  it('随创建、AI 辅助创建和保存交给后端；新建时清空等于没选，编辑时没改过就不带', async () => {
+    const { store, operations } = setup();
+    await operations.handleProjectDialogConfirm({ ...form, localFolder: '/Users/lin/合同' });
+    await operations.handleAiCreateProject({ ...form, name: '另一个', localFolder: null });
+    expect(createProject.mock.calls.map(([input]) => input.localFolder)).toEqual(['/Users/lin/合同', undefined]);
+
+    for (const localFolder of [undefined, null, '/Users/lin/合同']) {
+      const existing = store.projects.find(project => project.id === 'existing');
+      if (!existing) throw new Error('Missing project');
+      operations.promptEditSpecificProject(existing);
+      await operations.handleProjectDialogConfirm({ ...form, localFolder });
+    }
+    expect(updateProjectCatalog.mock.calls).toEqual([undefined, null, '/Users/lin/合同'].map(localFolder =>
+      ['existing', { name: form.name, description: '', localFolder }]));
+  });
 });
 
 describe('带模板新建项目', () => {

@@ -1,8 +1,8 @@
 import { computed, onBeforeUnmount, onMounted } from 'vue';
 import type { ManagedSkill, SkillManagementRequest } from '@app/schemas';
 import { confirm } from '@shared/composables/confirmDialog';
+import { pickLocalFolder } from '@shared/ipc/localFolderPicker';
 import { executeSkillManagement } from '../infrastructure/skillManagementGateway';
-import { pickSkillFolder } from '../infrastructure/skillFolderPicker';
 import { useSkillManagementStore } from '../store/skillManagementStore';
 import { useSkillMessages } from '../definitions/messages';
 import { groupSkills } from '../functions/groupSkills';
@@ -142,7 +142,7 @@ export function useSkillManagement(options: { autoRefresh?: boolean } = {}) {
 
   /** 选文件夹并校验：文件夹的选择、取消、环境不支持、内容无效都在这里统一成反馈。 */
   async function chooseValidatedFolder() {
-    const picked = await pickSkillFolder(message('chooseFolder'));
+    const picked = await pickLocalFolder(message('chooseFolder'));
     if (picked.status === 'unavailable') { fail(new Error(message('pickerUnavailable'))); return null; }
     if (picked.status === 'canceled') return null;
     store.apply({ busy: true, feedback: null });
