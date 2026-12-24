@@ -236,17 +236,11 @@ function validateExtractedPlugin(extractDir: string, pluginId: string, version: 
     );
   }
 
-  if (
-    manifest.entry.backend &&
-    !fs.existsSync(resolveInsideDirectory(extractDir, manifest.entry.backend))
-  ) {
-    throw new PluginOperationError('artifact-integrity', `插件 artifact 缺少 backend 入口: ${manifest.entry.backend}`, { pluginId });
-  }
-  if (
-    manifest.entry.renderer &&
-    !fs.existsSync(resolveInsideDirectory(extractDir, manifest.entry.renderer))
-  ) {
-    throw new PluginOperationError('artifact-integrity', `插件 artifact 缺少 renderer 入口: ${manifest.entry.renderer}`, { pluginId });
+  // 与随包安装一致，声明过的入口都要在制品里。漏掉的文件要在写入安装记录之前发现。
+  for (const [name, entry] of Object.entries(manifest.entry)) {
+    if (entry && !fs.existsSync(resolveInsideDirectory(extractDir, entry))) {
+      throw new PluginOperationError('artifact-integrity', `插件 artifact 缺少 ${name} 入口: ${entry}`, { pluginId });
+    }
   }
   return manifest;
 }

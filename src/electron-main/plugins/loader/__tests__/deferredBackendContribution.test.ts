@@ -96,7 +96,10 @@ const backend = `
         return args.text ? { success: true } : { success: false, error: 'empty text' };
       }
       getExecutionSummary(text) { return text + ':' + this.#calls; }
-      streaming = { emitPlaceholder: true, describe() { return this.getExecutionSummary('stream'); } };
+      streaming = (tool => ({
+        emitPlaceholder: true,
+        describe() { return [this.emitPlaceholder, tool.getExecutionSummary('stream')]; },
+      }))(this);
       run(args, context) {
         if (args.error) throw args.error;
         this.#calls++;
@@ -115,7 +118,7 @@ const backend = `
       channels: ['read', 'write'],
       register(manager, register) {
         services = manager;
-        record('register');
+        record('register:' + manager.actor()?.kind);
         register('demo', 'read', (event, payload) => ({ manager, event, payload, actor: manager.actor() }));
         register('demo', 'write', async () => manager);
       },
@@ -212,7 +215,7 @@ describe('磁盘插件按首次业务调用加载', () => {
     if (!policy || !('describe' in policy) || typeof policy.describe !== 'function') {
       throw new Error('缺少嵌套策略方法');
     }
-    expect(policy.describe()).toBe('stream:1');
+    expect(policy.describe()).toEqual([true, 'stream:1']);
     expect(steps()).toEqual(['load', 'tool']);
 
     registry.withdrawPluginTools('demo');
@@ -255,20 +258,16 @@ describe('磁盘插件按首次业务调用加载', () => {
     expect(steps()).toEqual(['load', 'tool']);
   });
 
-  it('轻量查询不加载，文档同步读取保留调用者、位置、参数和 SDK 作用域，旧入口仍直接执行', () => {
+  it('轻量查询不加载，文档同步读取在真实对象上执行并保留参数和 SDK 作用域，旧入口仍直接执行', () => {
     writePlugin(pluginDir, backend);
     const original: unknown = Reflect.get(Module, '_load');
     const hook = load().documentTypeHooks?.[0];
     expect(hook?.isEnabled?.()).toBe(true);
     expect(steps()).toEqual([]);
     expect(Reflect.get(Module, '_load')).toBe(original);
-    expect(hook?.readVfsContent?.call({ displayName: '投影' }, read)).toEqual({
-      contentType: 'text/plain',
-      text: '投影示',
-    });
+    expect(hook?.readVfsContent?.(read)).toEqual({ contentType: 'text/plain', text: 'Demo示' });
     expect(Reflect.get(Module, '_load')).toBe(original);
-    expect(hook?.readVfsContent?.(read)?.text).toBe('Demo示');
-    expect(steps()).toEqual(['load', 'read', 'read']);
+    expect(steps()).toEqual(['load', 'read']);
 
     pluginDir = path.join(root, 'legacy');
     writePlugin(pluginDir, backend, '1.0.0', false);
@@ -276,11 +275,13 @@ describe('磁盘插件按首次业务调用加载', () => {
     expect(steps()).toEqual(['load']);
   });
 
-  it('IPC 首次调用先用原服务注册，再按宿主顺序以插件身份启用，业务仍记在用户头上', async () => {
+  it('IPC 首次调用以插件身份用原服务注册、按宿主顺序启用，业务仍记在用户头上，重建登记表不打断运行', async () => {
     writePlugin(pluginDir, backend);
     const contribution = load();
     backendPluginRegistry.register(contribution);
-    const manager = { actor: currentActionActor, activated: vi.fn() };
+    // 启用时宿主可能立刻回调插件刚登记的能力，不能因此再加载一遍。
+    const activated = vi.fn(() => contribution.documentTypeHooks?.[0].readVfsContent?.(read));
+    const manager = { actor: currentActionActor, activated };
     const [ipc] = backendPluginRegistry.getIpcRegistrations(null);
     ipc.register(manager, registerBackendPluginIpcHandler);
     const effects = backendPluginRegistry.getRuntimeEffectRegistrations(null).reverse();
@@ -291,14 +292,23 @@ describe('磁盘插件按首次业务调用加载', () => {
       invokeBackendPluginIpcHandler('demo', 'read', event, 'payload')
     );
     expect(result).toEqual({ manager, event, payload: 'payload', actor: { kind: 'user' } });
-    expect(manager.activated.mock.calls).toEqual([
+    expect(activated.mock.calls).toEqual([
       [{ kind: 'plugin', pluginId: 'demo' }],
       [{ kind: 'plugin', pluginId: 'demo' }],
     ]);
     await expect(invokeBackendPluginIpcHandler('demo', 'write', event, null)).resolves.toBe(
       manager
     );
-    expect(steps()).toEqual(['load', 'register', 'second', 'first']);
+    const running = ['load', 'register:plugin', 'second', 'read', 'first', 'read'];
+    expect(steps()).toEqual(running);
+
+    // 开关别的插件会重建登记表。同一份清单若得到新的转发对象，正在运行的效果会被当成旧版本停掉。
+    resetBackendPluginRegistrationForRuntimeChange();
+    backendPluginRegistry.register(load());
+    await syncBackendPluginRuntimeEffects(
+      backendPluginRegistry.getRuntimeEffectRegistrations(null)
+    );
+    expect(steps()).toEqual(running);
     expect(hasActiveBackendPluginWork()).toBe(true);
     expect(() => assertBackendPluginCanDeactivate('demo')).toThrow();
     await stopBackendPluginRuntimeEffects();
@@ -349,13 +359,19 @@ describe('磁盘插件按首次业务调用加载', () => {
     expect(hook?.readVfsContent?.(read)?.text).toBe('Demo示');
   });
 
-  it('声明频道未登记时不执行业务，修好后仍能用原有的转发入口', async () => {
-    writePlugin(pluginDir, backend.replace("register('demo', 'write', async () => manager);", ''));
+  it.each([
+    ['声明的频道没有登记', '', 'demo/write'],
+    ['登记了没有声明的频道', "register('demo', 'extra', async () => manager);", 'demo/extra'],
+  ])('%s时不执行业务，修好后仍能用原有的转发入口', async (_name, registration, channel) => {
+    writePlugin(
+      pluginDir,
+      backend.replace("register('demo', 'write', async () => manager);", registration)
+    );
     const contribution = load();
     const manager = { actor: currentActionActor };
     contribution.ipc?.register(manager, registerBackendPluginIpcHandler);
     const invoke = () => invokeBackendPluginIpcHandler('demo', 'read', null, null);
-    await expect(invoke()).rejects.toThrow('demo/write');
+    await expect(invoke()).rejects.toThrow(channel);
     fs.writeFileSync(path.join(pluginDir, 'index.cjs'), backend);
     await expect(invoke()).resolves.toMatchObject({ manager });
   });

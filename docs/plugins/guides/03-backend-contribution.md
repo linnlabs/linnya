@@ -37,19 +37,21 @@
 ## 按首次调用加载
 
 重型后端可另交一份相同类型的清单。静态数据从窄的定义模块共享。启动、空闲查询和迁移会用到的轻函数，如
-`isEnabled`、建表和迁移函数，直接提供真实实现。文档操作、CLI 准备和隐藏窗口编解码等业务函数可填写
+`isEnabled`、`readProjectCharCount`、建表和迁移函数，直接提供真实实现。宿主会为任何项目逐个询问所有插件，
+这类函数写成占位，打开没有该类文档的项目也会加载整个后端。文档操作、CLI 准备和隐藏窗口编解码等业务函数可填写
 `@plugin/backend/pluginContribution` 的 `onFirstUse`。完整后端不能使用占位。合同与实现分别见
 `packages/plugin-host-contract/backend/pluginContribution.ts` 和 `src/plugin-sdk/backend/pluginContribution.ts`。
 
 `src/electron-main/plugins/loader/deferredBackendContribution.ts` 只沿普通对象和数组绑定占位。
-首次业务调用同步加载完整入口，补齐登记和启用，再按原位置、接收者和参数调用，保留同步返回值或原 Promise。
+首次业务调用以插件为执行者同步加载完整入口，补齐登记和启用，再在完整后端的同一位置用原参数调用，
+保留同步返回值或原 Promise。
 集合和清单里的真实函数保留原引用。除工具类外，其他类也保留原引用。以下五类位置由宿主单独处理。
 
 | 位置 | 完整入口尚未加载时 | 首次加载或加载后 |
 |---|---|---|
-| `toolClasses[]` | 工具表照常实例化清单类，读取真实名称、说明、参数和策略。只绑定实例自身及其嵌套普通对象、数组里的占位 | 首次调用占位时按原下标创建真实工具，同一清单实例的所有转发都以该真实实例为接收者 |
+| `toolClasses[]` | 工具表照常实例化清单类，读取真实名称、说明、参数和策略。只绑定实例自身及其嵌套普通对象、数组里的占位 | 首次调用占位时按原下标创建真实工具，同一清单实例的所有转发共用这个真实工具 |
 | `ipc.register` | 依照 `ipc.channels` 登记转发处理函数 | 用原服务对象补登记全部处理函数，频道缺失或越权即失败 |
-| `runtimeEffects[].activate` | 按宿主调用顺序记录启用意图 | 以插件为执行者按序补做。补做必须同步完成，返回 Promise 会报错 |
+| `runtimeEffects[].activate` | 按宿主调用顺序记录启用意图 | 按序补做。补做必须同步完成，返回 Promise 会报错 |
 | 运行效果的停用、退出和查询 | `deactivate` 撤销待启用项，`beginDeactivation`、`getDeactivationBlocker` 返回空，`hasActiveWork` 返回假 | 转交真实运行效果 |
 | `toolContextBindingMigrators[].migrate` | 尚无插件私有绑定，直接返回 | 转交真实迁移函数 |
 

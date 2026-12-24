@@ -18,20 +18,18 @@ type LoadBackend = (prepare: PrepareBackend) => PluginBackendContribution;
 // registry 重建时，CLI 和运行效果都用引用识别同一个实例。与 Node 的清单模块同寿命，不能按插件 ID 跨版本复用。
 const boundDeclarations = new WeakMap<PluginBackendContribution, PluginBackendContribution>();
 
-function invokeAt(
-  root: object,
-  path: ContributionPath,
-  receiver: unknown,
-  args: unknown[]
-): unknown {
+/** 在真实对象上调用，this 与直接加载时相同。清单对象只有数据和占位，没有完整后端的私有状态。 */
+function invokeAt(root: object, path: ContributionPath, args: unknown[]): unknown {
+  let owner: unknown;
   let target: unknown = root;
   for (const key of path) {
-    target = typeof target === 'object' && target !== null ? Reflect.get(target, key) : undefined;
+    owner = target;
+    target = typeof owner === 'object' && owner !== null ? Reflect.get(owner, key) : undefined;
   }
   if (typeof target !== 'function' || target === onFirstUse) {
     throw new Error(`插件完整后端缺少函数: ${path.join('.')}`);
   }
-  return Reflect.apply(target, receiver, args);
+  return Reflect.apply(target, owner, args);
 }
 
 /** 只复制包含占位的分支，不能改写 require 缓存里的原清单，也不能展开 Set、类实例或真函数。 */
@@ -83,8 +81,7 @@ function deferredToolClass(
 
     constructor() {
       super();
-      // 工具表每次重建都会创建新实例。校验、执行和摘要须共享这个实例自己的真实工具，
-      // 包括从嵌套策略对象取出单独调用的函数，不能把清单或策略对象当作 this。
+      // 工具表每次重建都会创建新实例。校验、执行、摘要和嵌套策略须共享这个实例自己的真实工具。
       let tool: ToolInstance | undefined;
       bindPlaceholders(
         this,
@@ -96,7 +93,7 @@ function deferredToolClass(
               if (!Tool) throw new Error(`插件完整后端缺少工具: ${trigger}`);
               tool = new Tool();
             }
-            return invokeAt(tool, path, tool, args);
+            return invokeAt(tool, path, args);
           },
         'instance'
       );
@@ -120,11 +117,15 @@ export function deferredBackendContribution(
     if (loaded) return loaded;
     const startedAt = performance.now();
     try {
-      // 所有补登记都成功才发布实例。失败时仍保留宿主已给出的登记和启用意图。
-      loaded = load(backend => {
-        registerIpc?.(backend);
-        for (const activate of activations.values()) activate(backend);
-      });
+      // 求值、补登记和启用都是插件自己的动作，不能记到触发加载的用户或 Agent 头上。
+      loaded = withActionActor({ kind: 'plugin', pluginId }, () =>
+        load(backend => {
+          // 启用时插件可能立刻用到自己刚登记的能力，先公布实例才不会再次加载。
+          loaded = backend;
+          registerIpc?.(backend);
+          for (const activate of activations.values()) activate(backend);
+        })
+      );
       registerIpc = undefined;
       activations.clear();
       // 没用过这个插件却出现这一行，说明空闲时的调用碰到了占位，按触发位置查。
@@ -134,6 +135,8 @@ export function deferredBackendContribution(
       );
       return loaded;
     } catch (error) {
+      // 收回只完成一半的实例。宿主已给出的登记和启用意图仍在，下次使用重新补做。
+      loaded = undefined;
       pluginDiagnostics.record({
         level: 'error',
         pluginId,
@@ -147,9 +150,9 @@ export function deferredBackendContribution(
   function deferredRegister(
     ipc: BackendPluginIpcContribution
   ): BackendPluginIpcContribution['register'] {
-    return function (this: unknown, manager, registrar) {
+    return (manager, registrar) => {
       if (loaded) {
-        invokeAt(loaded, ['ipc', 'register'], this, [manager, registrar]);
+        invokeAt(loaded, ['ipc', 'register'], [manager, registrar]);
         return;
       }
       // 宿主刷新分发表会先清除旧频道，只保留最近一次注册的服务入口与转发目标。
@@ -160,9 +163,9 @@ export function deferredBackendContribution(
         return handler;
       }
       for (const channel of ipc.channels) {
-        registrar(pluginId, channel, function (this: unknown, event, payload) {
+        registrar(pluginId, channel, (event, payload) => {
           backendForUse(`ipc ${channel}`);
-          return handlerFor(channel).call(this, event, payload);
+          return handlerFor(channel)(event, payload);
         });
       }
       registerIpc = backend => {
@@ -173,7 +176,7 @@ export function deferredBackendContribution(
           }
           handlers.set(channel, handler);
         };
-        invokeAt(backend, ['ipc', 'register'], this, [manager, collect]);
+        invokeAt(backend, ['ipc', 'register'], [manager, collect]);
         // 文档或 CLI 也能触发加载，不能等到缺失的频道被调用才暴露注册错误。
         for (const channel of ipc.channels) handlerFor(channel);
       };
@@ -185,17 +188,14 @@ export function deferredBackendContribution(
     if (group === 'ipc' && index === 'register' && declaration.ipc) {
       return deferredRegister(declaration.ipc);
     }
-    return function (this: unknown, ...args: unknown[]) {
+    return (...args: unknown[]) => {
       if (!loaded) {
         if (group === 'toolContextBindingMigrators' && method === 'migrate') return;
         if (group === 'runtimeEffects' && typeof index === 'number') {
           switch (method) {
             case 'activate':
               activations.set(index, backend => {
-                // 触发加载的是用户或 Agent，补做启用仍属于插件自己的账本作用域。
-                const result = withActionActor({ kind: 'plugin', pluginId }, () =>
-                  invokeAt(backend, path, this, args)
-                );
+                const result = invokeAt(backend, path, args);
                 if (isPromise(result)) {
                   // 同步调用方会立刻收到合同错误，异步拒绝不能再次成为进程级未处理异常。
                   void result.catch(() => undefined);
@@ -214,7 +214,7 @@ export function deferredBackendContribution(
           }
         }
       }
-      return invokeAt(backendForUse(path.join('.')), path, this, args);
+      return invokeAt(backendForUse(path.join('.')), path, args);
     };
   });
   const contribution = bound.toolClasses
