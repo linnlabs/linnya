@@ -504,22 +504,26 @@ const listCommonJsBareSpecifiers = source => {
 };
 
 const verifyBackendRuntimeDependencies = async manifest => {
-  if (!manifest.entry.backend) return;
+  for (const key of ['backend', 'backendDeclaration']) {
+    if (!manifest.entry[key]) continue;
 
-  const backendEntryPath = path.join(
-    packageDir,
-    ...normalizePluginRelativePath(manifest.entry.backend, 'entry.backend').split('/')
-  );
-  const source = await fs.readFile(backendEntryPath, 'utf8');
-  const unexpectedSpecifiers = listCommonJsBareSpecifiers(source).filter(
-    specifier =>
-      !allowedBackendBareSpecifiers.has(specifier) && !specifier.startsWith('@plugin/backend/')
-  );
-
-  if (unexpectedSpecifiers.length > 0) {
-    throw new Error(
-      `${pluginId} backend artifact contains unpackaged runtime dependencies: ${unexpectedSpecifiers.join(', ')}`
+    const source = await fs.readFile(
+      path.join(
+        packageDir,
+        ...normalizePluginRelativePath(manifest.entry[key], `entry.${key}`).split('/')
+      ),
+      'utf8'
     );
+    const unexpectedSpecifiers = listCommonJsBareSpecifiers(source).filter(
+      specifier =>
+        !allowedBackendBareSpecifiers.has(specifier) && !specifier.startsWith('@plugin/backend/')
+    );
+
+    if (unexpectedSpecifiers.length > 0) {
+      throw new Error(
+        `${pluginId} entry.${key} contains unpackaged runtime dependencies: ${unexpectedSpecifiers.join(', ')}`
+      );
+    }
   }
 };
 

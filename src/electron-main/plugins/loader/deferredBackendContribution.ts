@@ -76,8 +76,9 @@ export function deferredBackendContribution(
   let registerIpc: PrepareBackend | undefined;
   const activations = new Map<number, PrepareBackend>();
 
-  function backendForUse(): PluginBackendContribution {
+  function backendForUse(trigger: string): PluginBackendContribution {
     if (loaded) return loaded;
+    const startedAt = performance.now();
     try {
       // 所有补登记都成功才发布实例。失败时仍保留宿主已给出的登记和启用意图。
       loaded = load(backend => {
@@ -86,6 +87,11 @@ export function deferredBackendContribution(
       });
       registerIpc = undefined;
       activations.clear();
+      // 没用过这个插件却出现这一行，说明空闲时的调用碰到了占位，按触发位置查。
+      const elapsedMs = Math.round(performance.now() - startedAt);
+      console.log(
+        `[plugin-loader] Loaded full backend ${pluginId}@${declaration.meta.version} on first use of ${trigger} (${elapsedMs} ms)`
+      );
       return loaded;
     } catch (error) {
       pluginDiagnostics.record({
@@ -115,7 +121,7 @@ export function deferredBackendContribution(
       }
       for (const channel of ipc.channels) {
         registrar(pluginId, channel, function (this: unknown, event, payload) {
-          backendForUse();
+          backendForUse(`ipc ${channel}`);
           return handlerFor(channel).call(this, event, payload);
         });
       }
@@ -168,7 +174,7 @@ export function deferredBackendContribution(
           }
         }
       }
-      return invokeAt(backendForUse(), path, this, args);
+      return invokeAt(backendForUse(path.join('.')), path, this, args);
     };
   });
   boundDeclarations.set(declaration, contribution);

@@ -20,4 +20,4 @@ export const CANVAS_IPC_CHANNELS = [
   'canvas:history-preview',
   'canvas:history-budget',
   'canvas:tags',
-] satisfies `canvas:${string}`[];
+] as const;
