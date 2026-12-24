@@ -12,8 +12,8 @@ export function ensureProcessMemoryObservationRegistered(): void {
     id: 'process-memory-observation',
     title: SYSTEM_MESSAGE_FALLBACKS['system.memoryDiagnostics.title'],
     titleMessageKey: 'system.memoryDiagnostics.title',
-    group: 'general',
-    order: 80,
+    group: 'development',
+    order: 900,
     component: ProcessMemoryObservationSettingsPage,
     isAvailable: () => import.meta.env.DEV,
   });

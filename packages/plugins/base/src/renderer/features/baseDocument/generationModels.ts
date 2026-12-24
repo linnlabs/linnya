@@ -80,6 +80,8 @@ export function useGenerationModels() {
   return {
     availability,
     settingsFromForm,
-    openSettings: openModelConfiguration,
+    // 缺哪类模型就去哪一页；文字生成用的是主模型，即默认打开的“对话模型”。
+    openSettings: (kind: BaseGenerationSettings['kind']) =>
+      openModelConfiguration(kind === 'image' ? 'image_generation' : undefined),
   };
 }

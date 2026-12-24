@@ -5,12 +5,13 @@ import {
 import type { CustomCapabilityDraft } from '../definitions/customCapabilityRegistration';
 
 export function buildCustomCapabilityRequest(
-  form: Readonly<CustomCapabilityDraft>
+  form: Readonly<CustomCapabilityDraft>,
+  providerName: string
 ): CustomCapabilityModelRequest {
   const kind = CUSTOM_CAPABILITY_API_FORMATS.find(item => item.id === form.apiFormat)?.kind;
   return {
     api_format: form.apiFormat,
-    provider_name: form.providerName,
+    provider_name: providerName,
     base_url: form.baseUrl,
     endpoint_model_id: form.modelId,
     ...(form.credentialSecret.trim() ? { api_key: form.credentialSecret.trim() } : {}),

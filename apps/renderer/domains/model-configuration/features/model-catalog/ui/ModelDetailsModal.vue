@@ -49,6 +49,15 @@
           <div class="info-text">
             {{ modelRoute?.auth_profile === 'none' ? 'N/A' : '********' }}
           </div>
+          <LinkButton
+            v-if="connectionEditable"
+            class="model-details-edit-connection"
+            tone="accent"
+            :disabled="modalState.isProcessing"
+            @click="emit('edit-connection')"
+          >
+            {{ settingsMessage('settings.modelDetails.editConnection') }}
+          </LinkButton>
         </div>
       </div>
 
@@ -160,8 +169,7 @@
 import { reactive, watch, computed } from 'vue';
 import type { ModelCatalogItem } from '../definitions/modelCatalog';
 import type { EditableLanguageModelIssue } from '../definitions/editableLanguageModel';
-import { ActionButtons, CustomNumberInput, CustomTextInput, Modal, Switch } from '@linnya/renderer-ui';
-import { confirm } from '@shared/composables/confirmDialog';
+import { ActionButtons, CustomNumberInput, CustomTextInput, LinkButton, Modal, Switch } from '@linnya/renderer-ui';
 import { useSettingsLocalization } from '@/domains/settings/public';
 import { buildEditableCapabilityModelUpdate } from '../functions/buildEditableCapabilityModelUpdate';
 import { CUSTOM_CAPABILITY_API_FORMATS } from '@app/schemas/custom-api-onboarding';
@@ -169,7 +177,7 @@ import { buildEditableLanguageModelUpdate } from '../functions/buildEditableLang
 import { updateModelInCatalog } from '../orchestration/modelCatalogOperations';
 import { confirmEmbeddingRouteEdit } from '../../../orchestration/confirmEmbeddingRouteEdit';
 import { deleteConfiguredModel } from '../../../orchestration/deleteConfiguredModel';
-import { readModelRemovalScheduledTaskCount } from '../../../orchestration/readModelRemovalImpact';
+import { confirmConfiguredModelRemoval } from '../../../orchestration/confirmConfiguredModelRemoval';
 import {
   resolveConfigurableLanguageProtocolLabelKey,
   resolveConfigurableLanguageRouteProfileId,
@@ -179,6 +187,8 @@ import './ModelDetailsModal.css';
 interface Props {
   readonly show?: boolean;
   readonly model?: ModelCatalogItem | null;
+  /** 地址和密钥属于整个连接。列表里没有连接编辑入口的页面打开它，由宿主换成连接编辑弹窗。 */
+  readonly connectionEditable?: boolean;
 }
 
 interface EditForm {
@@ -197,11 +207,13 @@ interface ModalState {
 const props = withDefaults(defineProps<Props>(), {
   show: false,
   model: null,
+  connectionEditable: false,
 });
 
 const emit = defineEmits<{
   close: [];
   'update-success': [operation: 'update' | 'delete'];
+  'edit-connection': [];
 }>();
 
 const { settingsMessage } = useSettingsLocalization();
@@ -241,7 +253,8 @@ const modelRoute = computed(
     props.model?.embedding_route ??
     props.model?.reranking_route ??
     props.model?.image_generation_route ??
-    props.model?.document_ocr_route
+    props.model?.document_ocr_route ??
+    props.model?.transcription_route
 );
 const currentProviderProfileLabel = computed(() => {
   if (modelRoute.value && !props.model?.inference_route)
@@ -302,18 +315,10 @@ const handleDeleteModel = async () => {
   const modelIdToDelete = props.model.id;
   const modelNameToDelete = props.model.display_name || props.model.name || props.model.id;
 
-  const scheduledTaskCount = await readModelRemovalScheduledTaskCount(modelIdToDelete);
-  const confirmed = await confirm({
-    title: settingsMessage('settings.modelDetails.delete'),
-    message: settingsMessage('settings.modelDetails.confirmDelete', {
-      modelName: modelNameToDelete,
-    }),
-    confirmText: settingsMessage('settings.modelDetails.deleteConfirm'),
-    ...(scheduledTaskCount > 0
-      ? { riskMessage: settingsMessage('settings.modelDetails.scheduledTasksUseModel', { count: scheduledTaskCount }) }
-      : {}),
-    isDangerousAction: true,
-  });
+  const confirmed = await confirmConfiguredModelRemoval(
+    { id: modelIdToDelete, displayName: modelNameToDelete },
+    settingsMessage
+  );
   if (!confirmed) {
     modalState.isProcessing = false;
     return;

@@ -103,13 +103,10 @@ const DEFAULT_MERGE_CONFIG = {
 /**
  * 根据语言自动选择去重配置
  * 
- * @param language 语言代码 ('zh', 'en' 等)，可选
+ * @param language 转写服务识别出的语言代码 ('zh', 'en' 等)，服务没有返回时为空，使用中文优化配置
  * @returns 对应语言优化的去重配置
  * 
  * @internal
- * @note 前端集成
- * - 当前：前端不传 language 参数，使用中文优化配置
- * - 未来：前端添加中英文选择后，传入 'zh' 或 'en'
  */
 function getDeduplicationConfigByLanguage(language?: string): DeduplicationConfig {
   if (!language) {

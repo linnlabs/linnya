@@ -12,33 +12,31 @@ describe('shouldPromptForModelSetup', () => {
     ).toBe(false);
   });
 
-  it('没有配置 Provider 且没有自定义模型时提示配置', () => {
-    expect(
-      shouldPromptForModelSetup(
-        { providers: [], custom_models: [], unassigned_unadmitted_models: [] },
-        false
-      )
-    ).toBe(true);
-    expect(
+  it('没有供应商时，只有自定义的对话模型才算已经配好；只加了图片、嵌入等模型仍要提示', () => {
+    const withCustomModel = (capability?: string) =>
       shouldPromptForModelSetup(
         {
           providers: [],
           unassigned_unadmitted_models: [],
-          custom_models: [
-            {
-              materialized: true,
-              model_config_id: 'custom-model',
-              display_name: 'Custom model',
-              picker_enabled: true,
-              runtime_available: true,
-              capabilities: ['chat'],
-              image_input: false,
-            },
-          ],
+          custom_models: capability
+            ? [
+                {
+                  materialized: true,
+                  model_config_id: 'custom-model',
+                  display_name: 'Custom model',
+                  picker_enabled: true,
+                  runtime_available: true,
+                  capabilities: [capability],
+                  image_input: false,
+                },
+              ]
+            : [],
         },
         false
-      )
-    ).toBe(false);
+      );
+    expect(withCustomModel()).toBe(true);
+    expect(withCustomModel('embedding')).toBe(true);
+    expect(withCustomModel('chat')).toBe(false);
   });
 
   it('已有 Provider 时不再提示，即使没有自定义模型', () => {

@@ -9,12 +9,15 @@ import type { ModelBindingSlot, ModelPurposeSelections } from '../definitions/mo
 import {
   AUXILIARY_MODEL_PURPOSE_KEYS,
   findAuxiliaryModelPurposeDefinition,
+  followsAuxiliaryModelMode,
+  type AuxiliaryModelMode,
   type AuxiliaryModelPurposeKey,
 } from '../definitions/modelPurposes';
 import { modelSupportsBindingSlot } from '../functions/modelCapabilities';
 import {
   reasoningEffortOptionsForModel,
   resolveAuxiliaryModelId,
+  resolveAuxiliaryModelMode,
   resolveAuxiliaryPurposeDefaultModelId,
   resolveAuxiliaryPurposeExecutionBinding,
   resolveEmbeddingModelId,
@@ -39,6 +42,7 @@ function createResolutionContext(): ModelPurposeResolutionContext {
       primaryModelId: bindings.primaryModelId,
       primaryReasoningEffort: bindings.primaryReasoningEffort,
       auxiliaryModelIds: bindings.auxiliaryModelIds,
+      auxiliaryModelMode: bindings.auxiliaryModelMode,
       embeddingModelId: bindings.embeddingModelId,
       rerankModelId: bindings.rerankModelId,
       pdfOcrModelId: bindings.pdfOcrModelId,
@@ -80,7 +84,15 @@ export function setAuxiliaryModelPurposeBinding(
     throw new Error(`未知辅助模型用途：${purposeKey}`);
   }
   if (modelId) requireSupportedModel('primary', modelId);
-  useModelPurposeBindingsStore().setAuxiliaryPurposeModel(purposeKey, modelId);
+  const store = useModelPurposeBindingsStore();
+  // 逐项选模型就是在用自定义配置。记下来，否则把最后一项改回主模型时会被重新推断成推荐配置。
+  if (followsAuxiliaryModelMode(purposeKey)) store.setAuxiliaryModelMode('custom');
+  store.setAuxiliaryPurposeModel(purposeKey, modelId);
+}
+
+/** 切换“使用推荐的配置”；只改生效方式，不清除逐项选过的模型。 */
+export function setAuxiliaryModelMode(mode: AuxiliaryModelMode): void {
+  useModelPurposeBindingsStore().setAuxiliaryModelMode(mode);
 }
 
 export function setPrimaryReasoningEffort(effort: ReasoningEffort | null): void {
@@ -91,7 +103,7 @@ export function setPrimaryReasoningEffort(effort: ReasoningEffort | null): void 
   useModelPurposeBindingsStore().setPrimaryReasoningEffort(modelId, effort);
 }
 
-export function readSelectedModelPurposeBinding(slot: ModelBindingSlot): string | null {
+function readSelectedModelPurposeBinding(slot: ModelBindingSlot): string | null {
   const store = useModelPurposeBindingsStore();
   if (slot === 'primary') return store.primaryModelId;
   if (slot === 'embedding') return store.embeddingModelId;
@@ -175,6 +187,7 @@ export interface ModelPurposeBindingsReadModel {
   readonly effectiveImageVisionModelId: ComputedRef<string | null>;
   readonly effectiveImageGenerationModelId: ComputedRef<string | null>;
   readonly effectiveTranscriptionModelId: ComputedRef<string | null>;
+  readonly effectiveAuxiliaryModelMode: ComputedRef<AuxiliaryModelMode>;
   effectiveAuxiliaryModelId(purposeKey: AuxiliaryModelPurposeKey): string | null;
   auxiliaryPurposeDefaultModelId(purposeKey: AuxiliaryModelPurposeKey): string | null;
   reasoningEffortOptions(modelId: string | null): readonly ReasoningEffort[];
@@ -189,6 +202,7 @@ export function useModelPurposeBindings(): ModelPurposeBindingsReadModel {
       primaryModelId: refs.primaryModelId,
       primaryReasoningEffort: refs.primaryReasoningEffort,
       auxiliaryModelIds: refs.auxiliaryModelIds,
+      auxiliaryModelMode: refs.auxiliaryModelMode,
       embeddingModelId: refs.embeddingModelId,
       rerankModelId: refs.rerankModelId,
       pdfOcrModelId: refs.pdfOcrModelId,
@@ -204,6 +218,9 @@ export function useModelPurposeBindings(): ModelPurposeBindingsReadModel {
     effectiveImageVisionModelId: computed(() => resolveImageVisionModelId(context.value)),
     effectiveImageGenerationModelId: computed(() => resolveImageGenerationModelId(context.value)),
     effectiveTranscriptionModelId: computed(() => resolveTranscriptionModelId(context.value)),
+    effectiveAuxiliaryModelMode: computed(() =>
+      resolveAuxiliaryModelMode(context.value.selections),
+    ),
     effectiveAuxiliaryModelId: purposeKey => resolveAuxiliaryModelId(context.value, purposeKey),
     auxiliaryPurposeDefaultModelId: purposeKey =>
       resolveAuxiliaryPurposeDefaultModelId(context.value, purposeKey),

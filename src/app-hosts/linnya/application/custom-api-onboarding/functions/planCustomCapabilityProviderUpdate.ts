@@ -120,6 +120,9 @@ export function planCustomCapabilityProviderUpdate(
       ...(model.document_ocr_route
         ? { document_ocr_route: { ...model.document_ocr_route, ...connection } }
         : {}),
+      ...(model.transcription_route
+        ? { transcription_route: { ...model.transcription_route, ...connection } }
+        : {}),
     };
   });
   return { models: updated, endpoint };

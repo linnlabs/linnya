@@ -7,6 +7,20 @@
 -->
 <template>
   <div class="settings-tab-content settings-page">
+    <LinkButton
+      v-if="backLabel"
+      class="settings-page-back"
+      tone="secondary"
+      @click="emit('back')"
+    >
+      <template #icon>
+        <ChevronIcon
+          direction="left"
+          class="settings-page-back-icon"
+        />
+      </template>
+      {{ backLabel }}
+    </LinkButton>
     <header
       v-if="title"
       class="settings-page-header"
@@ -32,10 +46,17 @@
 </template>
 
 <script setup lang="ts">
+import { LinkButton } from '@linnya/renderer-ui';
+import { ChevronIcon } from '@linnya/renderer-ui/icons';
+
 defineProps<{
   /** 页面拥有页头时传入；设置 contribution 需要同时声明 headerMode='page'。 */
   title?: string;
   /** 页面导语，放在第一个分区之前。 */
   description?: string;
+  /** 页内二级视图（例如添加表单）传入上一级的名称，标题上方出现返回链接。 */
+  backLabel?: string;
 }>();
+
+const emit = defineEmits<{ back: [] }>();
 </script>

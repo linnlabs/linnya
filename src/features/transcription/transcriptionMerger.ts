@@ -6,7 +6,7 @@
  * @description
  * 用于合并多个重叠片段的转录结果，避免重复内容。
  * 支持两级合并策略：
- * 1. 基于时间戳的精确对齐（优先，需要 verbose_json 格式）
+ * 1. 基于时间戳的精确对齐（优先，需要服务返回时间戳）
  * 2. 基于文本相似度的软对齐（降级方案）
  * 
  * @note 去重职责划分
@@ -46,7 +46,7 @@ export interface TranscriptionSegment {
   audioEndTime: number;
 
   /**
-   * 单词级时间戳（可选，来自 verbose_json）
+   * 单词级时间戳（可选，服务返回时才有）
    */
   words?: Array<{
     word: string;
@@ -55,7 +55,7 @@ export interface TranscriptionSegment {
   }>;
 
   /**
-   * 句子级时间戳（可选，来自 verbose_json）
+   * 句子级时间戳（可选，服务返回时才有）
    */
   segments?: Array<{
     text: string;

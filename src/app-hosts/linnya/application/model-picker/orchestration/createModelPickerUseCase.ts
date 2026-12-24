@@ -110,7 +110,7 @@ export function createModelPickerUseCase(
         model.catalog_source === 'account' ||
         model.catalog_source === 'user';
       if (!isManagedModel) {
-        throw new ModelPickerError('model_picker.model_not_managed', '该模型不属于模型管理', 400);
+        throw new ModelPickerError('model_picker.model_not_managed', '该模型不能在“对话模型”中管理', 400);
       }
       await dependencies.preferences.setModelVisibility(modelConfigId, visible);
       return read();

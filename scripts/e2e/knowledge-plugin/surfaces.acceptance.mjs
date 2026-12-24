@@ -55,7 +55,7 @@ try {
   await run('eval', 'location.reload()');
   await run('wait', '--selector', '[data-linnya-tooltip="设置"]');
   await run('click', '--selector', '[data-linnya-tooltip="设置"]');
-  await run('click', 'text=模型配置');
+  await run('click', '--selector', '[data-tab-id="knowledge-retrieval"]');
   await ref('选择知识库嵌入模型: surface-embedding');
   await click('关闭设置');
   let projectId;
@@ -154,14 +154,13 @@ try {
     assert.ok(!(await run('snapshot', '--max-lines', '120')).snapshot.includes('添加到知识库'));
     await run('shot');
     await run('press', 'Escape');
+    // 知识库入口在侧栏首页，项目侧栏里没有，回到首页核对它随插件启停出现和消失。
+    const hasEntry = async () => (await run('snapshot', '--max-lines', '120')).snapshot.includes('button "知识库"');
+    await click('返回');
+    await run('wait', '--text', '定时任务');
+    assert.equal(await hasEntry(), false);
     assert.equal((await evaluate("return await window.electronAPI.plugins.setEnabled('knowledge',true);")).success, true);
-    // 项目侧栏里没有常驻的知识库入口，以文件右键菜单重新出现“添加到知识库”为启用完成。
-    await until(async () => {
-      await run('click', 'text=Surface B', '--button', 'right');
-      const { snapshot: menu } = await run('snapshot', '--max-lines', '120');
-      await run('press', 'Escape');
-      return menu;
-    }, menu => menu.includes('添加到知识库'), '重新启用后右键菜单没有恢复');
+    await until(hasEntry, Boolean, 'knowledge entry restored');
     assert.deepEqual(new Set(await invoke('list-project-kb-links', { projectId })), new Set(['default', kb.id]));
     evidence.json('disabled-surfaces', visible);
   });

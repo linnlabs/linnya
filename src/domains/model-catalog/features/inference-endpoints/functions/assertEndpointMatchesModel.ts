@@ -17,6 +17,7 @@ export function assertEndpointMatchesModel(endpoint: InferenceEndpoint, model: M
     model.reranking_route,
     model.image_generation_route,
     model.document_ocr_route,
+    model.transcription_route,
   ].filter(route => route !== undefined);
   if (routes.length !== 1) {
     // 没有 route 是字段缺失；多于一条才是旧版编辑接口拼出的“同时写了多种调用方式”。

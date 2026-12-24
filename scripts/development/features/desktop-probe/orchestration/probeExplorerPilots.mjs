@@ -213,20 +213,21 @@ export async function runSettingsPilot(run) {
   const click = (label, target, options) => run.action(label, 'click', target, options);
   const opening = async () => {
     await click('打开设置', named('设置'));
-    await click('打开添加模型', named('添加模型', 'tab'));
+    await click('打开对话模型', named('对话模型', 'tab'));
+    await click('打开供应商选择', named('添加供应商'));
   };
   try {
     await opening();
-    await run.checkpoint('添加模型供应商选择', { within: dialog });
+    await run.checkpoint('供应商选择', { within: dialog });
     await click('进入 OpenCode Go', named('OpenCode Go'));
     const directProvider = await run.checkpoint('OpenCode Go 初次进入', { within: dialog });
-    await click('从 OpenCode Go 返回', css('.model-registration-back-button'));
+    await click('从 OpenCode Go 返回', css('.settings-page-back'));
     await click('再进入 OpenCode Go', named('OpenCode Go'));
     run.compare('round-trip', 'OpenCode Go 再次进入的字段与首次相同', directProvider, await run.scene({ within: dialog }));
-    await click('返回供应商选择', css('.model-registration-back-button'));
+    await click('返回供应商选择', css('.settings-page-back'));
     await click('进入自定义 API', named('自定义 API'));
     const initial = await run.checkpoint('自定义 API 表单', { within: customForm });
-    await click('返回供应商列表', css('.model-registration-back-button'));
+    await click('返回供应商列表', css('.settings-page-back'));
     await click('重新进入自定义 API', named('自定义 API'));
     run.compare('round-trip', '返回并重新进入自定义供应商', initial, await run.scene({ within: customForm }));
 
@@ -234,7 +235,7 @@ export async function runSettingsPilot(run) {
     run.check('form', '空表单保持禁用', invalidEmpty.blocked === true);
     await run.fill('输入合法供应商名称', provider, 'Probe Local Provider');
     await run.fill('输入合法回环 URL', url, fixture.url);
-    await click('取消模型草稿', css('.model-registration-back-button'));
+    await click('取消模型草稿', css('.settings-page-back'));
     await click('重开空草稿', named('自定义 API'));
     run.compare('undo-restoration', '填写再取消模型草稿', initial, await run.scene({ within: customForm }));
 
@@ -252,7 +253,7 @@ export async function runSettingsPilot(run) {
     await run.match('document.querySelector("[data-registration-kind=custom-provider]")?.innerText.includes("probe-l0-model")', '回环模型被显示');
     await run.checkpoint('发现合成模型', { within: customForm });
     run.check('form', '获取模型只请求本机夹具', fixture.requests.some(request => request.path === '/v1/models'));
-    // 回环目录提供两个模型。关闭全部后逐个启用，配置页才能分别尝试主模型与辅助模型。
+    // 回环目录提供两个模型。关闭全部后逐个启用，设置页才能分别尝试主模型与辅助模型。
     const bulk = css('.custom-discovered-models-section .settings-link-button');
     await run.reveal(bulk);
     await click('停用发现的模型', bulk);
@@ -261,19 +262,18 @@ export async function runSettingsPilot(run) {
     }
     await run.reveal(submit);
     const savedAction = await click('保存合成模型', submit);
-    await click('保存后进入模型管理', named('模型管理', 'tab'));
     const saved = 'document.querySelector("[role=dialog]")?.innerText.includes("Probe Local Provider")';
-    await run.match(saved, '保存的自定义供应商出现在模型管理');
-    await run.checkpoint('保存后模型管理', { within: dialog });
+    await run.match(saved, '保存后回到对话模型并出现新供应商');
+    await run.checkpoint('保存后的对话模型', { within: dialog });
     await run.reload();
     const landing = await run.scene();
     if (!landing.layers.some(layer => layer.role === 'dialog')) await click('重载后打开设置', named('设置'));
     const afterReload = await run.scene({ within: dialog });
-    if (!afterReload.text.includes('Probe Local Provider')) await click('重载后进入模型管理', named('模型管理', 'tab'));
+    if (!afterReload.text.includes('Probe Local Provider')) await click('重载后进入对话模型', named('对话模型', 'tab'));
     const persisted = await run.match(saved, '重载后保存的自定义供应商仍在');
     run.check('form', '保存后重新加载仍能找到供应商', persisted);
     run.verify(savedAction, persisted);
-    await run.checkpoint('重载后的模型管理', { within: dialog });
+    await run.checkpoint('重载后的对话模型', { within: dialog });
   } finally {
     await new Promise(resolve => fixture.server.close(resolve));
   }

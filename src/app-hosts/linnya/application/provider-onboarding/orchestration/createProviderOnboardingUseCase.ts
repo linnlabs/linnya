@@ -332,7 +332,7 @@ export function createProviderOnboardingUseCase(
       if (dependencies.providerConfigurations.getByProviderConnectionDefinitionId(connection.id)) {
         throw new ProviderOnboardingError(
           'provider_onboarding.model_already_registered',
-          '该 Provider 已连接，请在模型管理中选择模型',
+          '该 Provider 已连接，请在“对话模型”中选择模型',
           409
         );
       }
@@ -356,7 +356,7 @@ export function createProviderOnboardingUseCase(
           modelIds.push(result.model_id);
         } catch (error: unknown) {
           if (modelIds.length === 0) throw error;
-          // Provider 已可用时，默认模型激活是接入后的便利动作；其余模型仍可在模型管理中继续激活。
+          // Provider 已可用时，默认模型激活是接入后的便利动作；其余模型仍可在“对话模型”页继续激活。
           logger.warn('provider_onboarding.initial_models_partially_activated', {
             provider_definition_id: provider.id,
             provider_connection_definition_id: connection.id,

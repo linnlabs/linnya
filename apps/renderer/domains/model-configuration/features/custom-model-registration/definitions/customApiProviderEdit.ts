@@ -5,7 +5,7 @@ import type {
   CustomApiProviderUpdateResponse,
 } from '@app/schemas/custom-api-onboarding';
 
-/** 模型管理中当前自定义分组的连接事实，由 Host picker 快照投影。 */
+/** 设置中一个自定义分组的连接事实，由 Host picker 快照投影。 */
 export interface CustomApiProviderConnection {
   readonly providerName: string;
   readonly modelIds?: readonly string[];

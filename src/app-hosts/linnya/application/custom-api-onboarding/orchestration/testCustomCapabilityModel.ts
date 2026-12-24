@@ -9,10 +9,13 @@ import type {
 import { createMeteredEmbeddingPort, createMeteredRerankingPort } from 'src/app-hosts/linnya/adapters/inference';
 import { createMeteredImageGenerationPort } from 'src/app-hosts/linnya/adapters/image-generation';
 import { createMeteredDocumentOcrPort } from 'src/app-hosts/linnya/adapters/document-ocr';
+import { createMeteredTranscriptionPort } from 'src/app-hosts/linnya/adapters/transcription';
 import { EmbeddingFailure, RerankingFailure } from 'src/domains/model-inference';
 import { ImageGenerationFailure } from 'src/domains/image-generation';
 import { OcrProviderError } from 'src/domains/document-ocr';
+import { TranscriptionFailure } from 'src/features/transcription';
 import { buildCustomCapabilityRegistration } from '../functions/buildCustomCapabilityRegistration';
+import { createConnectionTestAudio } from '../functions/createConnectionTestAudio';
 import {
   MODEL_CONNECTION_TEST_PDF,
   MODEL_CONNECTION_TEST_PNG,
@@ -36,6 +39,8 @@ export async function testCustomCapabilityModel(
   const catalog = {
     async initialize() {},
     getModel: (id: string) => (id === model.id ? model : undefined),
+    // 测试总是指定模型，不会走到按能力找默认模型这一步。
+    getModelsByCapability: () => [],
     resolveCredential: () => command.api_key,
   };
   const purpose = MODEL_CONNECTION_TEST_PURPOSE;
@@ -81,6 +86,15 @@ export async function testCustomCapabilityModel(
       });
       return { message: `调用成功，返回 ${result.images.length} 张图片。配置尚未保存。` };
     }
+    if (model.transcription_route) {
+      await createMeteredTranscriptionPort(db, { catalog }).transcribe({
+        purpose,
+        modelId: model.id,
+        audio: createConnectionTestAudio(),
+        signal,
+      });
+      return { message: '调用成功，服务返回了识别结果。配置尚未保存。' };
+    }
     if (!model.document_ocr_route) throw new Error('Unsupported test capability');
     temporaryDirectory = await mkdtemp(path.join(tmpdir(), 'linnya-model-test-'));
     const pdfPath = path.join(temporaryDirectory, 'sample.pdf');
@@ -115,7 +129,8 @@ export async function testCustomCapabilityModel(
     else if (
       error instanceof EmbeddingFailure ||
       error instanceof RerankingFailure ||
-      error instanceof ImageGenerationFailure
+      error instanceof ImageGenerationFailure ||
+      error instanceof TranscriptionFailure
     ) {
       detail =
         error.kind === 'protocol'

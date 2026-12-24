@@ -227,7 +227,7 @@ try {
   });
 
   await evidence.check('删除模型前的提示：模型详情说明有定时任务在用、删除后下次运行记为失败', async () => {
-    await main.run('click', 'text=模型管理');
+    await main.run('click', '--selector', '[data-tab-id="chat-models"]');
     await main.run('wait', '--text', MODEL_NAME, '--timeout', '15000');
     await main.clickNamed('button', MODEL_NAME, '[role="dialog"]');
     // 提示在点“删除模型”后的确认框里，作为风险说明；只看提示，取消不删。

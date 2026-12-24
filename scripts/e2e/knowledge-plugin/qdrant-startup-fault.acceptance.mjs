@@ -71,8 +71,7 @@ try {
   assert.ok(response.ok, await response.text());
   await run('reload');
   await run('click', '--selector', '[data-linnya-tooltip="设置"]');
-  await run('click', 'text=模型配置');
-  await run('scroll', '--selector', '.settings-modal-panel-body', '--dy', '800');
+  await run('click', '--selector', '[data-tab-id="knowledge-retrieval"]');
   await run('click', '--selector', '#embeddingModelSelect');
   const options = await evaluate(`([...document.querySelectorAll('.select-option')]
     .filter(node => node.textContent.trim() === ${JSON.stringify(name)} && node.getClientRects().length)

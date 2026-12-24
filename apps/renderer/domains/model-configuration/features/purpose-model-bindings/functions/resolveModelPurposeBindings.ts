@@ -3,13 +3,17 @@ import { REASONING_EFFORTS, resolveEffectiveEffort, type ReasoningEffort } from 
 import type { ModelCatalogItem } from '../../model-catalog';
 import type { ModelPurposeSelections } from '../definitions/modelPurposeBindings';
 import {
+  AUXILIARY_MODEL_PURPOSE_KEYS,
   findAuxiliaryModelPurposeDefinition,
+  followsAuxiliaryModelMode,
   ModelPurposeDefaultStrategy,
   ModelPurposeReasoningStrategy,
+  type AuxiliaryModelMode,
   type AuxiliaryModelPurposeKey,
 } from '../definitions/modelPurposes';
 import {
   isDocumentUploadOcrModel,
+  isPdfOcrModel,
   modelHasCapability,
   modelHasVisibility,
 } from './modelCapabilities';
@@ -17,7 +21,7 @@ import {
 export interface ModelPurposeResolutionContext {
   readonly models: readonly ModelCatalogItem[];
   readonly selections: ModelPurposeSelections;
-  /** 用户在模型管理里关掉的模型；只影响没有显式选择时的主模型默认值。 */
+  /** 用户在“对话模型”页关掉的模型；只影响没有显式选择时的主模型默认值。 */
   readonly pickerHiddenModelIds: ReadonlySet<string>;
 }
 
@@ -50,7 +54,7 @@ function defaultPrimaryModelId(models: readonly ModelCatalogItem[]): string | nu
 export function resolvePrimaryModelId(context: ModelPurposeResolutionContext): string | null {
   // 默认目录只有开发用 mock，不能成为隐式主模型；用户配置过模型才有默认。
   const configured = context.models.filter(model => model.catalog_source !== 'default');
-  // 新 profile 或清过本地存储时没有显式选择，默认值不能落到用户在模型管理里关掉的模型
+  // 新 profile 或清过本地存储时没有显式选择，默认值不能落到用户在“对话模型”页关掉的模型
   // （曾因此让隔离实例用上已隐藏、服务端拒绝的模型）。用户把能对话的模型全部关掉时，
   // 仍按原顺序给一个默认，避免对话和插件生成在没有任何提示的情况下变成“未选模型”。
   const visible = configured.filter(model => !context.pickerHiddenModelIds.has(model.id));
@@ -97,17 +101,34 @@ export function resolveAuxiliaryPurposeDefaultModelId(
 
 export interface AuxiliaryPurposeExecutionBinding {
   readonly modelId: string | null;
-  readonly defaultStrategy: ModelPurposeDefaultStrategy;
   readonly reasoningEffort: ReasoningEffort | null;
+}
+
+/**
+ * 当前生效的配置方式。没有保存过时按已有选择推断：逐项选过任何一个模型的用户继续用自己的配置，
+ * 升级不改变他们的行为；其余用户默认使用推荐配置。
+ */
+export function resolveAuxiliaryModelMode(
+  selections: Pick<ModelPurposeSelections, 'auxiliaryModelMode' | 'auxiliaryModelIds'>,
+): AuxiliaryModelMode {
+  if (selections.auxiliaryModelMode) return selections.auxiliaryModelMode;
+  const hasOwnSelection = AUXILIARY_MODEL_PURPOSE_KEYS.some(
+    purposeKey =>
+      followsAuxiliaryModelMode(purposeKey) && Boolean(selections.auxiliaryModelIds[purposeKey]),
+  );
+  return hasOwnSelection ? 'custom' : 'recommended';
 }
 
 export function resolveAuxiliaryModelId(
   context: ModelPurposeResolutionContext,
   purposeKey: AuxiliaryModelPurposeKey,
 ): string | null {
+  const ignoresOwnSelection =
+    followsAuxiliaryModelMode(purposeKey) &&
+    resolveAuxiliaryModelMode(context.selections) === 'recommended';
   return resolveAvailableSelection(
     context,
-    context.selections.auxiliaryModelIds[purposeKey] ?? null,
+    ignoresOwnSelection ? null : context.selections.auxiliaryModelIds[purposeKey] ?? null,
     resolveAuxiliaryPurposeDefaultModelId(context, purposeKey),
   );
 }
@@ -135,7 +156,6 @@ export function resolveAuxiliaryPurposeExecutionBinding(
         : context.selections.primaryReasoningEffort;
   return {
     modelId,
-    defaultStrategy: definition.defaultStrategy,
     reasoningEffort,
   };
 }
@@ -154,7 +174,8 @@ export function resolveRerankModelId(context: ModelPurposeResolutionContext): st
 
 export function resolvePdfOcrModelId(context: ModelPurposeResolutionContext): string | null {
   const defaultId = firstModelId(context.models, model => modelHasCapability(model, 'pdf_ocr_default'))
-    ?? firstModelId(context.models, isDocumentUploadOcrModel);
+    ?? firstModelId(context.models, isDocumentUploadOcrModel)
+    ?? firstModelId(context.models, isPdfOcrModel);
   return resolveAvailableSelection(context, context.selections.pdfOcrModelId, defaultId);
 }
 

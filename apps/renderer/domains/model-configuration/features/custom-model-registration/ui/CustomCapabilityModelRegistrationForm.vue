@@ -1,6 +1,9 @@
 <template>
   <div class="add-model-provider-form" data-registration-kind="custom-capability">
-    <SettingsRow :label="settingsMessage('settings.addModel.compatibility.label')">
+    <SettingsRow
+      v-if="formatOptions.length > 1"
+      :label="settingsMessage('settings.addModel.compatibility.label')"
+    >
       <CustomSelect
         :model-value="form.apiFormat"
         :options="formatOptions"
@@ -12,23 +15,8 @@
       />
     </SettingsRow>
     <SettingsRow
-      :label="settingsMessage('settings.addModel.customProvider.label')"
-      :hint="settingsMessage('settings.addModel.customProvider.description')"
-      :error="state.fieldErrors.providerName"
-    >
-      <CustomTextInput
-        :model-value="form.providerName"
-        :aria-invalid="invalidAttr('providerName')"
-        :aria-label="settingsMessage('settings.addModel.customProvider.label')"
-        class="settings-text-control"
-        :disabled="busy"
-        :placeholder="settingsMessage('settings.addModel.customProvider.placeholder')"
-        @update:model-value="session.setField('providerName', $event)"
-      />
-    </SettingsRow>
-    <SettingsRow
       :label="settingsMessage('settings.addModel.apiUrl.label')"
-      :hint="addressHint"
+      :hint="settingsMessage(address.hintKey)"
       :error="state.fieldErrors.baseUrl"
     >
       <CustomTextInput
@@ -37,7 +25,7 @@
         :aria-label="settingsMessage('settings.addModel.apiUrl.label')"
         class="settings-text-control"
         :disabled="busy"
-        :placeholder="addressExample"
+        :placeholder="address.example"
         @update:model-value="session.setField('baseUrl', $event)"
       />
     </SettingsRow>
@@ -135,7 +123,7 @@
         size="lg"
         block
         :disabled="busy || state.saved"
-        @click="session.submit"
+        @click="submit"
       >
         {{
           state.saved
@@ -150,10 +138,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, watch } from 'vue';
+import { computed, onBeforeUnmount } from 'vue';
 import {
   CUSTOM_CAPABILITY_API_FORMATS,
   CustomCapabilityApiFormatSchema,
+  type CustomCapabilityApiFormat,
   type CustomCapabilityModelKind,
 } from '@app/schemas/custom-api-onboarding';
 import { BaseButton, CustomSelect, CustomTextInput, SecretInput } from '@linnya/renderer-ui';
@@ -161,9 +150,11 @@ import { SettingsRow, SettingsFeedback, useSettingsLocalization } from '@/domain
 import { getCustomCapabilityAddressPresentation } from '../functions/getCustomCapabilityAddressPresentation';
 import { createCustomCapabilityRegistrationSession } from '../orchestration/createCustomCapabilityRegistrationSession';
 
+/** 一类非对话模型的添加表单；种类由所在页面决定，这里不再让用户选类型。 */
 const props = defineProps<{
   readonly modelKind: CustomCapabilityModelKind;
   readonly refreshModelCatalog: () => Promise<void>;
+  readonly resolveProviderName: (baseUrl: string, apiFormat: CustomCapabilityApiFormat) => string;
 }>();
 const { settingsMessage } = useSettingsLocalization();
 const session = createCustomCapabilityRegistrationSession(
@@ -171,7 +162,6 @@ const session = createCustomCapabilityRegistrationSession(
   props.refreshModelCatalog,
   {
     fieldErrors: {
-      providerName: settingsMessage('settings.addModel.error.providerGroupRequired'),
       baseUrl: settingsMessage('settings.addModel.error.apiUrlInvalid'),
       credentialSecret: settingsMessage('settings.addModel.error.apiKeyRequired'),
       modelId: settingsMessage('settings.addModel.error.modelIdRequired'),
@@ -181,29 +171,24 @@ const session = createCustomCapabilityRegistrationSession(
     testCancelled: settingsMessage('settings.addModel.capability.testCancelled'),
     testCancelledKept: settingsMessage('settings.addModel.capability.testCancelledKept'),
     callFailed: settingsMessage('settings.addModel.capability.callFailed'),
-    added: settingsMessage('settings.addModel.capability.added'),
     savedSyncFailed: settingsMessage('settings.addModel.savedSyncFailed'),
-  }
+  },
+  props.resolveProviderName
 );
-const emit = defineEmits<{ busy: [value: boolean] }>();
+/** 模型已保存且列表已同步。 */
+const emit = defineEmits<{ saved: [] }>();
 const { state } = session;
 /** 字段有校验错误时给输入框写 aria-invalid，驱动共享输入控件的错误描边。 */
 function invalidAttr(field: keyof typeof state.fieldErrors): 'true' | undefined {
   return state.fieldErrors[field] ? 'true' : undefined;
 }
-watch(
-  () => state.busy !== null,
-  value => emit('busy', value),
-  { immediate: true }
-);
+async function submit(): Promise<void> {
+  await session.submit();
+  if (state.saved && !state.error) emit('saved');
+}
 const form = computed(() => state.form);
 const busy = computed(() => state.busy !== null);
-const addressExample = computed(
-  () => getCustomCapabilityAddressPresentation(form.value.apiFormat).example
-);
-const addressHint = computed(
-  () => getCustomCapabilityAddressPresentation(form.value.apiFormat).hint
-);
+const address = computed(() => getCustomCapabilityAddressPresentation(form.value.apiFormat));
 const formatOptions = CUSTOM_CAPABILITY_API_FORMATS.filter(
   item => item.kind === props.modelKind
 ).map(item => ({ value: item.id, text: item.label }));

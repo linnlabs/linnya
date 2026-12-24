@@ -24,6 +24,8 @@ Linnya 里任何会请求 AI 模型的代码都按本文接入。本文说明分
 | 文档识别 | [`createMeteredDocumentOcrPort`](../../src/app-hosts/linnya/adapters/document-ocr/orchestration/createDocumentOcrPort.ts) |
 | 语音转写 | [`createMeteredTranscriptionPort`](../../src/app-hosts/linnya/adapters/transcription/orchestration/createMeteredTranscriptionPort.ts) |
 
+接入新的供应商或接口时，先查 AI SDK 有没有官方 package，有就用它。请求格式、各模型的参数差异和响应解析由上游维护，仓库里只写选哪个 package 和怎样投影结果。没有官方 package 才自己写协议实现，目前只有文档识别的 Paddle 接口属于这种情况。
+
 插件不创建端口，从 `@plugin/backend/inferenceRuntime` 取得，图片由[界面发起的生成](../../packages/plugin-host-contract/README.md#界面发起的生成)代为请求。
 
 ## 2. 发起文字请求
@@ -52,7 +54,7 @@ Linnya 里任何会请求 AI 模型的代码都按本文接入。本文说明分
 
 1. 在 [`packages/schemas/src/one-shot-generation/`](../../packages/schemas/src/one-shot-generation/purposes.ts) 的 `purposes.ts` 增加用途键和结构化输入，在 `wire.ts` 登记对应请求。输入只含数据。
 2. 在 `agent-registry/one_shot/<用途>/` 写定义：固定说明、怎样把输入拼成用户消息、怎样整理结果。
-3. 在 [`model-configuration`](../../apps/renderer/domains/model-configuration/README.md) 的 `AUXILIARY_MODEL_PURPOSE_REGISTRY`（`apps/renderer/domains/model-configuration/features/purpose-model-bindings/definitions/modelPurposes.ts`）登记默认模型策略与思考强度策略，并在设置页的用途文案里补名称和说明。
+3. 在 [`model-configuration`](../../apps/renderer/domains/model-configuration/README.md) 的 `AUXILIARY_MODEL_PURPOSE_REGISTRY`（`apps/renderer/domains/model-configuration/features/purpose-model-bindings/definitions/modelPurposes.ts`）登记默认模型策略与思考强度策略，补用途名称，并放进设置“AI 功能”页对应的分组。
 4. 测试覆盖真实业务：正常结果、失败、取消，以及这个用途特有的整理规则。
 
 缺少任何一处登记，类型检查不会通过。
@@ -61,9 +63,11 @@ Linnya 里任何会请求 AI 模型的代码都按本文接入。本文说明分
 
 ## 4. 模型配置
 
+一次性用途默认都沿用主模型。设置“AI 功能”页的“使用推荐的配置”默认打开，全部用途使用主模型；关闭后才按用途单独选过的模型执行。
+
 每种用途的默认模型策略（未单独选模型时沿用主模型还是必须先选定）、思考强度策略（沿用主模型当前档位还是取所选模型支持的最弱档），以及用户的显式选择，均归 [`model-configuration`](../../apps/renderer/domains/model-configuration/README.md) 拥有（策略登记在 `AUXILIARY_MODEL_PURPOSE_REGISTRY`，选择持久化在 Pinia id `models` 下），不放入 `@app/schemas`。
 
-界面请求只在 Renderer 统一入口（`@app/model-inference`）通过 `model-configuration` 的公开入口解析一次，向 Host 发送已选模型和请求的思考档位。后端调用由装配方提供已解析的模型。业务代码不读模型设置，不写模型名，不写“没有就换另一个”的判断。没有可用模型时明确报错，由界面引导用户去设置。
+界面请求只在 Renderer 统一入口（`@app/model-inference`）通过 `model-configuration` 的公开入口解析一次，向 Host 发送已选模型和请求的思考档位。后端调用由装配方提供已解析的模型。业务代码不读模型设置，不写模型名，不写“没有就换另一个”的判断。没有可用模型时明确报错，由界面引导用户去设置的“对话模型”页添加。
 
 沿用主模型的档位可能超出目标模型的能力。一次性调用只在[后端请求准备阶段](../../src/app-hosts/linnya/application/one-shot-generation/functions/prepareGeneration.ts)通过 Linnkit 的 `resolveEffectiveEffort` 按目标模型裁剪，不改写用户选择。返回 `null` 时不发送思考参数，返回 `off` 时才映射为端口的 `none`。
 
@@ -83,13 +87,13 @@ Linnya 里任何会请求 AI 模型的代码都按本文接入。本文说明分
 
 [`guard:model-inference-boundary`](../../scripts/guards/model-inference-boundary-guard.ts) 检查供应商 SDK、模型配置、推理合同与 AI 调用入口边界。以下 AI 调用与 SDK 导入检查使用 TypeScript AST，注释和普通说明字符串不算命中；其余旧边界规则保持原口径。当前可执行检查如下：
 
-- **INFERENCE-04 Provider SDK 导入**：扫描 `src`、`apps`、`cloud`、`packages`（含 `packages/plugins`）的生产源码，`ai` 与 `@ai-sdk/*` 只能由 Host 的 ai-sdk capability 目录（`src/app-hosts/linnya/adapters/inference/capabilities/ai-sdk/`、`src/app-hosts/linnya/adapters/image-generation/capabilities/ai-sdk/`）和正式 adapter package `packages/linnkit-provider-ai-sdk/` 导入。
+- **INFERENCE-04 Provider SDK 导入**：扫描 `src`、`apps`、`cloud`、`packages`（含 `packages/plugins`）的生产源码，`ai` 与 `@ai-sdk/*` 只能由 Host 的 ai-sdk capability 目录（`src/app-hosts/linnya/adapters/` 下 `inference/`、`image-generation/` 和 `transcription/` 各自的 `capabilities/ai-sdk/`）和正式 adapter package `packages/linnkit-provider-ai-sdk/` 导入。
 - **INFERENCE-28 原始模型端口**：扫描 `src`、`apps`、`cloud`、`packages` 的生产源码。下列端口自己不记用量，只允许在对应位置创建。判断依据是导入符号，不按变量名猜。业务代码拿到的受管端口可以直接调用，用途由类型检查保证。
   - `createTextGenerationPort` 和 `createDefaultHostInferencePort`：统一执行器 `src/app-hosts/linnya/application/one-shot-generation/`、推理适配器 `src/app-hosts/linnya/adapters/inference/`，以及 Agent 运行时装配 `src/app-hosts/linnya/adapters/runtime-assembly/graphRuntimeFactory.ts`。
   - `createEmbeddingPort` 和 `createRerankingPort`：推理适配器，以及知识库的开发诊断目录 `packages/plugins/knowledge/dev/diagnostics/`。诊断命令只读被诊断的 Workspace，不能往它的用量表里写，也不进产品构建。
-  - `createImageGenerationPort`、`createDocumentOcrPort` 和 `TranscriptionEngine`：分别在 `src/app-hosts/linnya/adapters/` 下的 `image-generation/`、`document-ocr/` 和 `transcription/`。
+  - `createImageGenerationPort`、`createDocumentOcrPort` 和 `transcribeWithAiSdk`：分别在 `src/app-hosts/linnya/adapters/` 下的 `image-generation/`、`document-ocr/` 和 `transcription/`。
 - **INFERENCE-29 界面生成接口**：扫描 `apps/renderer/` 的生产源码，`fetch` / `apiFetch` 等请求 `'/api/v1/ai/one-shot'` 或 `ONE_SHOT_GENERATION_PATH` 只允许出现在 `apps/renderer/app/model-inference/`；请求 `'/conversation/next'` 只允许出现在对话服务 `apps/renderer/domains/conversation/services/conversationService.ts` 与不带对话的独立 Agent 运行入口 `apps/renderer/app/model-inference/orchestration/streamAgentConversation.ts`。只检查实际请求调用，注释和普通字符串里的说明不算。
-- **INFERENCE-30 直接请求供应商**：扫描 `src`、`apps`、`cloud`、`packages` 的生产源码，不得直接 `fetch` 供应商模型接口路径（`chat/completions`、`/messages`、`/responses`、`images/generations`、`images/edits`、`embeddings`、`rerank`、`audio/transcriptions`、`audio/translations`、`tokenizer`、`:countTokens`、`/api/tags`、`/api/show` 等）。只允许以下出口实现目录：`packages/linnkit-provider-ai-sdk/`、`src/app-hosts/linnya/adapters/inference/`、`src/app-hosts/linnya/adapters/image-generation/`、`src/app-hosts/linnya/adapters/document-ocr/`、`src/features/transcription/`、`src/app-hosts/linnya/adapters/token-accounting/`、`src/app-hosts/linnya/adapters/provider-model-discovery/`、`src/domains/model-catalog/features/model-discovery/`。
+- **INFERENCE-30 直接请求供应商**：扫描 `src`、`apps`、`cloud`、`packages` 的生产源码，不得直接 `fetch` 供应商模型接口路径（`chat/completions`、`/messages`、`/responses`、`images/generations`、`images/edits`、`embeddings`、`rerank`、`audio/transcriptions`、`audio/translations`、`tokenizer`、`:countTokens`、`/api/tags`、`/api/show` 等）。只允许以下出口实现目录：`packages/linnkit-provider-ai-sdk/`、`src/app-hosts/linnya/adapters/inference/`、`src/app-hosts/linnya/adapters/image-generation/`、`src/app-hosts/linnya/adapters/document-ocr/`、`src/app-hosts/linnya/adapters/token-accounting/`、`src/app-hosts/linnya/adapters/provider-model-discovery/`、`src/domains/model-catalog/features/model-discovery/`。
 
 迁移期已有的越界调用登记在单独的定义文件 [`aiCallLegacyAllowlist.ts`](../../scripts/guards/model-inference-boundary/definitions/aiCallLegacyAllowlist.ts)，每条记录文件路径、规则号、当前命中次数 `count`、保留原因和后续去向。存量名单只减不增：
 

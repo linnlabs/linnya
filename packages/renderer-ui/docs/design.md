@@ -487,7 +487,8 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 
 ### 9.8 标签与徽标
 
-- 状态徽标：`caption` 字号、`--radius-sm` 或 `--radius-full`、`--color-*-bg` 底配 `--color-*-text` 文字，高度不超过 20px。
+- 名称旁的状态小标签（例如“实验性”）使用 `StatusBadge`，只放在功能标题旁一次，提示、进度和状态文字里不重复。
+- 其他状态徽标：`caption` 字号、`--radius-sm` 或 `--radius-full`、`--color-*-bg` 底配 `--color-*-text` 文字，高度不超过 20px。
 - 筛选与输入标签使用 `TagChip`；数量徽标使用 `tabular-nums`。
 
 ### 9.9 文本输入与原位编辑

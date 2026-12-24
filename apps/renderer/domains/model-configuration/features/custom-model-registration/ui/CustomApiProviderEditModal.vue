@@ -66,7 +66,7 @@
           {{ baseUrlError }}
         </p>
         <span v-if="capabilityAddress" class="provider-connection-edit-hint">{{
-          capabilityAddress.hint
+          settingsMessage(capabilityAddress.hintKey)
         }}</span>
       </div>
 

@@ -69,10 +69,9 @@ import { ref } from 'vue';
 
 import { BaseButton, HoverTooltip, IconButton } from '@linnya/renderer-ui';
 import { DeleteIcon, RefreshIcon } from '@linnya/renderer-ui/icons';
-import { confirm } from '@shared/composables/confirmDialog';
 import { SettingsList, SettingsListRow, useSettingsLocalization } from '@/domains/settings/public';
 import { deleteUnadmittedModel } from '../../../orchestration/deleteConfiguredModel';
-import { readModelRemovalScheduledTaskCount } from '../../../orchestration/readModelRemovalImpact';
+import { confirmConfiguredModelRemoval } from '../../../orchestration/confirmConfiguredModelRemoval';
 import { describeUnadmittedReason } from '../functions/unadmittedModelPresentation';
 
 defineProps<{
@@ -98,22 +97,10 @@ async function removeModel(model: ModelPickerUnadmittedModel): Promise<void> {
   if (removingModelId.value) return;
   removingModelId.value = model.model_config_id;
   try {
-    const scheduledTaskCount = await readModelRemovalScheduledTaskCount(model.model_config_id);
-    const confirmed = await confirm({
-      title: settingsMessage('settings.modelDetails.delete'),
-      message: settingsMessage('settings.modelDetails.confirmDelete', {
-        modelName: model.display_name,
-      }),
-      confirmText: settingsMessage('settings.modelDetails.deleteConfirm'),
-      ...(scheduledTaskCount > 0
-        ? {
-            riskMessage: settingsMessage('settings.modelDetails.scheduledTasksUseModel', {
-              count: scheduledTaskCount,
-            }),
-          }
-        : {}),
-      isDangerousAction: true,
-    });
+    const confirmed = await confirmConfiguredModelRemoval(
+      { id: model.model_config_id, displayName: model.display_name },
+      settingsMessage
+    );
     if (!confirmed) return;
     await deleteUnadmittedModel(model.model_config_id);
   } catch (error: unknown) {

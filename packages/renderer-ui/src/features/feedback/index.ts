@@ -6,6 +6,7 @@ export { default as ScrollToBottomButton } from './ui/ScrollToBottomButton.vue';
 export { default as Skeleton } from './ui/Skeleton.vue';
 export { default as SkeletonBlock } from './ui/SkeletonBlock.vue';
 export { default as SkeletonRows } from './ui/SkeletonRows.vue';
+export { default as StatusBadge } from './ui/StatusBadge.vue';
 export { hoverTooltipAttributes } from './functions/hoverTooltipAttributes';
 export { resolveHoverTooltipPosition } from './functions/hoverTooltipInteraction';
 export { useActionFeedback, useCopyFeedback } from './vue/useActionFeedback';

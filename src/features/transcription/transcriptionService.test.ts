@@ -13,22 +13,12 @@ describe('TranscriptionService', () => {
     });
     const service = new TranscriptionService({ transcribe });
 
-    const result = await service.transcribe(
-      new Uint8Array([1, 2, 3]),
-      'meeting.webm',
-      { language: 'zh', prompt: '产品评审' },
-    );
+    const result = await service.transcribe(new Uint8Array([1, 2, 3]));
 
     expect(transcribe).toHaveBeenCalledWith({
       purpose: 'audio_transcription',
       modelId: undefined,
       audio: new Uint8Array([1, 2, 3]),
-      filename: 'meeting.webm',
-      params: {
-        language: 'zh',
-        prompt: '产品评审',
-        responseFormat: 'verbose_json',
-      },
     });
     expect(result.metadata).toEqual({
       language: 'zh',

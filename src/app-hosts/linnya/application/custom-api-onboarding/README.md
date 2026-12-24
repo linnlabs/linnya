@@ -110,7 +110,7 @@ Renderer 按响应中的真实已删除 ID 清理用途绑定；投影读取失�
 
 ## 非对话能力模型
 
-添加页按显式模型类型注册 embedding、rerank、document OCR 和 image generation。继续复用正式 Host
+设置里每类模型在自己的页添加，注册 embedding、rerank、document OCR、image generation 和 audio transcription。继续复用正式 Host
 推理 adapters、Model Catalog endpoint/credential 事务、能力筛选和用途绑定；不引入新 Provider SDK、
 Python 网关或知识库私有模型目录。模型名称不用于猜类型，非对话连接的协议不能在编辑时切成另一能力。
 
@@ -121,9 +121,11 @@ Python 网关或知识库私有模型目录。模型名称不用于猜类型，�
 | OpenAI Images | 基础地址，纯域名补 `/v1`，追加 `/images/generations` | 可选 Bearer；要求 `b64_json`，目前每次一张 |
 | Paddle Layout Parsing | 完整 endpoint，不追加路径 | `token`；layoutParsingResults 的 Markdown |
 | Paddle OCR Jobs | 服务基础地址，追加 `/api/v2/ocr/jobs` | Bearer 上传，轮询 job，下载 JSONL 不透传 Key |
+| OpenAI Audio Transcriptions | 基础地址，纯域名补 `/v1`，追加 `/audio/transcriptions` | Bearer；multipart 上传，读取 `text` |
+| DashScope Qwen ASR | 基础地址，纯域名补 `/compatible-mode/v1`，追加 `/chat/completions` | Bearer；录音作为 `input_audio` 发送，读取 `choices[0].message.content` |
 
 `POST /capabilities/models` 注册单个手填模型 ID；`POST /capabilities/test` 使用同一份严格命令进行一次
-合成文本/图片/PDF调用，最长 120 秒，可取消，不保存目录、凭据或用途。图片测试也可能产生供应商费用，
+合成文本/图片/PDF/提示音调用，最长 120 秒，可取消，不保存目录、凭据或用途。图片测试也可能产生供应商费用，
 UI 在按钮旁明确提示。取消会中止本地请求、轮询与后续调用，保留草稿；Paddle Jobs 已受理任务没有本轮接入的远端撤销端口，不能承诺停止供应商处理或费用。成功仅证明这次协议调用可解码，不代表模型质量、额度或配置已保存。
 `PUT /capabilities/providers` 原子更新连接名称、地址和可选新 Key；改地址时按原 endpoint 规则重新绑定，
 同一连接内各个模型本地 ID 保持不变。该类模型不使用 `/models` 发现；刷新被明确拒绝，手填列表不被清空。

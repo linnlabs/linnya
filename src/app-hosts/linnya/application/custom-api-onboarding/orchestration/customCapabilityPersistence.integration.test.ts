@@ -76,7 +76,7 @@ afterEach(async () => {
 });
 
 describe('自定义能力模型持久化、连接归属和重启', () => {
-  it('五种接口保存后重启保留真实route与独立凭据，目录不含明文Key', async () => {
+  it('各种接口保存后重启保留真实route与独立凭据，目录不含明文Key', async () => {
     let { catalog, useCase } = await open();
     const ids: string[] = [];
     for (const format of [
@@ -85,6 +85,8 @@ describe('自定义能力模型持久化、连接归属和重启', () => {
       'openai_images_generations',
       'paddle_layout_parsing',
       'paddle_ocr_jobs',
+      'openai_audio_transcriptions',
+      'dashscope_audio_chat_completions',
     ] as const) {
       const result = await useCase.registerCapabilityModel(command(format));
       ids.push(model(catalog, result.model_id).id);
@@ -93,7 +95,7 @@ describe('自定义能力模型持久化、连接归属和重启', () => {
       'fixture-private-key'
     );
     ({ catalog, useCase } = await open());
-    expect(catalog.getCustomApiGroups()).toHaveLength(5);
+    expect(catalog.getCustomApiGroups()).toHaveLength(7);
     for (const id of ids) {
       const saved = model(catalog, id);
       expect(saved.inference_route).toBeUndefined();
@@ -107,9 +109,37 @@ describe('自定义能力模型持久化、连接归属和重启', () => {
     );
     expect(model(catalog, ids[3]).document_ocr_route?.auth_profile).toBe('token');
     expect(model(catalog, ids[4]).document_ocr_route?.auth_profile).toBe('bearer');
+    expect(model(catalog, ids[5]).transcription_route?.api_surface).toBe(
+      'openai_audio_transcriptions'
+    );
+    expect(model(catalog, ids[6]).transcription_route?.api_surface).toBe(
+      'dashscope_audio_chat_completions'
+    );
+    // 语音转写按这个能力在目录里找模型，添加后就能用。
+    expect(catalog.getModelsByCapability('audio_transcription').map(item => item.id)).toEqual(
+      expect.arrayContaining([ids[5], ids[6]])
+    );
     const beforeRefresh = catalog.getModels().map(model => model.id);
     await expect(useCase.refreshProvider({ provider_name: 'openai_embeddings' })).rejects.toThrow();
     expect(catalog.getModels().map(model => model.id)).toEqual(beforeRefresh);
+    // 本文件第一个用例，两次重启都要重新加载整套模块，其中含首次转换源码的时间。
+  }, 20_000);
+
+  it('语音识别连接改地址与Key后，模型仍是语音识别并使用新连接', async () => {
+    const { catalog, useCase } = await open();
+    const { model_id: id } = await useCase.registerCapabilityModel(
+      command('openai_audio_transcriptions')
+    );
+    await useCase.updateCapabilityProvider({
+      current_provider_name: 'openai_audio_transcriptions',
+      provider_name: 'My speech service',
+      base_url: 'https://other.example/v1',
+      api_key: 'replacement-key',
+    });
+    const saved = model(catalog, id);
+    expect(saved.capabilities).toEqual(['audio_transcription']);
+    expect(saved.transcription_route?.base_url).toBe('https://other.example/v1');
+    expect(catalog.resolveCredential(saved.id)).toBe('replacement-key');
   });
 
   it('删除后同名重新注册生成新身份，不重新绑定旧索引；混用其他协议不会部分保存', async () => {

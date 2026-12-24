@@ -23,7 +23,6 @@
 
 import { logger } from '@shared/index';
 
-import { TranscriptionOptions } from './schemas';
 import {
   formatTranscriptionResult,
   FormattedTranscriptionResult,
@@ -51,15 +50,11 @@ export class TranscriptionService {
   /**
    * 执行音频转录
    * @param audio 音频数据
-   * @param filename 文件名
-   * @param options 转录选项
    * @param modelId 模型ID（可选）
    * @returns 转录结果（包含格式化的 segments）
    */
   async transcribe(
     audio: Uint8Array,
-    filename: string,
-    options: TranscriptionOptions = {},
     modelId?: string
   ): Promise<FormattedTranscriptionResult> {
     logger.info('开始音频转录', {
@@ -67,20 +62,10 @@ export class TranscriptionService {
       bytes: audio.length,
     });
 
-    // 准备转录参数
-    // 优先使用 verbose_json 格式以获取时间戳信息
-    const transcriptionParams = {
-      language: options.language || 'zh',
-      prompt: options.prompt || '这是一段中文音频。',
-      responseFormat: options.responseFormat || 'verbose_json' // 改为 verbose_json
-    };
-
     const transcriptionResult = await this.transcriptionPort.transcribe({
       purpose: AUDIO_TRANSCRIPTION_PURPOSE,
       modelId,
       audio,
-      filename,
-      params: transcriptionParams,
     });
 
     logger.info(`转录成功，文本长度: ${transcriptionResult.text.length}`);

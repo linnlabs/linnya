@@ -4,7 +4,7 @@ export const DEFAULT_INITIAL_PROVIDER_MODEL_COUNT = 3;
 
 /**
  * 首次连接只启用少量近期模型，避免把大目录全部写入 Workspace。
- * 其余模型仍完整保留在模型管理中，由用户按需激活。
+ * 其余模型仍完整保留在“对话模型”页中，由用户按需激活。
  */
 export function selectInitialProviderModels(
   models: readonly ProviderModelDefinition[],

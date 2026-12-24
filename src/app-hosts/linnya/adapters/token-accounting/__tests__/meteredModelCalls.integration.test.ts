@@ -61,7 +61,7 @@ function createModels(): Record<string, ModelConfig> {
     speech: {
       ...base, id: 'speech', model_name: 'upstream', capabilities: ['audio_transcription'],
       transcription_route: {
-        ...route, api_surface: 'openai_audio_transcriptions', capability_id: 'host:openai-audio-transcriptions',
+        ...route, api_surface: 'openai_audio_transcriptions', capability_id: 'ai-sdk:openai-transcription',
         auth_profile: 'bearer',
       },
     },
@@ -121,7 +121,7 @@ function images() {
   });
 }
 const purpose = 'example.call';
-/** 每种能力各发一次最小请求。转写没有取消信号。 */
+/** 每种能力各发一次最小请求。 */
 const calls: Record<string, (signal?: AbortSignal) => Promise<unknown>> = {
   embedding: signal => getPluginInferencePort().embedding.embed({
     purpose, modelId: 'embedding', values: ['私密正文'], signal,
@@ -136,8 +136,8 @@ const calls: Record<string, (signal?: AbortSignal) => Promise<unknown>> = {
     purpose, modelId: 'ocr', options: { signal },
     input: { kind: 'image_base64', base64: '私密正文', mimeType: 'image/png', pageNumber: 1 },
   }),
-  speech: () => createMeteredTranscriptionPort(database.getDb()).transcribe({
-    purpose, modelId: 'speech', audio: new Uint8Array([1]), filename: '/私密正文/meeting.wav',
+  speech: signal => createMeteredTranscriptionPort(database.getDb()).transcribe({
+    purpose, modelId: 'speech', audio: new Uint8Array([1]), signal,
   }),
 };
 const capabilities = Object.keys(calls);
@@ -164,7 +164,7 @@ describe('图片、向量、重排、文档识别和转写由 Host 记用量', (
     expect(inspect([ended, failed], { depth: null })).not.toMatch(/私密正文|fixture-secret/);
   });
 
-  it.each(capabilities.filter(name => name !== 'speech'))('%s 请求途中取消记为取消，开始前已取消不请求也不记', async capability => {
+  it.each(capabilities)('%s 请求途中取消记为取消，开始前已取消不请求也不记', async capability => {
     const controller = new AbortController();
     provider.mockImplementation(async () => {
       controller.abort();
@@ -225,12 +225,11 @@ describe('图片、向量、重排、文档识别和转写由 Host 记用量', (
 
   it.each(capabilities)('%s 写账失败时按不可重试的失败返回，供应商只被请求一次', async capability => {
     const run = capability === 'speech' ? () => new TranscriptionService(createMeteredTranscriptionPort(database.getDb()))
-      .transcribe(new Uint8Array([1]), 'a.wav', {}, 'speech') : calls[capability];
+      .transcribe(new Uint8Array([1]), 'speech') : calls[capability];
     // 表还在，只有写入失败，请求已经发出。
     database.getDb().exec("CREATE TRIGGER reject_usage BEFORE INSERT ON one_shot_usage BEGIN SELECT RAISE(ABORT, 'disk full'); END");
     const failure: unknown = await run().catch((error: unknown) => error);
-    expect(failure).toMatchObject({ message: expect.stringContaining('用量没有写入') });
-    if (capability !== 'speech') expect(failure).toMatchObject({ retryable: false });
+    expect(failure).toMatchObject({ message: expect.stringContaining('用量没有写入'), retryable: false });
     expect(provider).toHaveBeenCalledOnce();
     expect(totals()).toEqual([]);
   });

@@ -1,0 +1,101 @@
+/* 各类添加表单共用的排版。每个承载表单的页面都要引用，不能依赖别的设置页先加载过。 */
+.add-model-select-with-action {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  width: 100%;
+}
+
+.add-model-select-with-action > .add-model-select-control {
+  flex-grow: 1;
+  min-width: 0;
+}
+
+.add-model-discover-button {
+  flex-shrink: 0;
+}
+
+.add-model-refresh-icon {
+  width: 16px;
+  height: 16px;
+}
+
+@keyframes add-model-tab-spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.add-model-refresh-icon.is-spinning {
+  animation: add-model-tab-spin 1s linear infinite;
+}
+
+.add-model-submit {
+  margin-top: var(--space-6);
+}
+
+.add-model-provider-form {
+  display: block;
+}
+
+.settings-row + .add-model-provider-form,
+.add-model-provider-form > .settings-row + .settings-row {
+  margin-top: var(--space-5);
+}
+
+.custom-discovered-models-section {
+  margin-top: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.custom-discovered-models-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-1);
+}
+
+.custom-discovered-models-title {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+}
+
+.custom-discovered-models-section .settings-link-button {
+  background: transparent;
+  border: none;
+  color: var(--color-accent);
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+  padding: var(--space-0-5) var(--space-1-5);
+  border-radius: var(--radius-sm);
+}
+
+.custom-discovered-models-section .settings-link-button:hover {
+  background-color: var(--color-bg-hover);
+}
+
+.custom-discovered-models-list {
+  max-height: 280px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  border: none;
+  background: transparent;
+  padding: 0;
+}
+
+.custom-discovered-models-list .settings-list {
+  gap: var(--space-0-5);
+}
+
+.custom-discovered-models-list .settings-list-row {
+  padding: var(--space-1-5) var(--space-2);
+  background: transparent;
+  border-radius: var(--radius-sm);
+}

@@ -77,6 +77,9 @@ importers:
 
   .:
     dependencies:
+      '@ai-sdk/alibaba':
+        specifier: 2.0.109
+        version: 2.0.109(zod@4.6.7)
       '@ai-sdk/cohere':
         specifier: 4.0.102
         version: 4.0.102(zod@4.6.7)
@@ -10024,6 +10027,7 @@ snapshots:
   iconv-lite@0.6.3:
     dependencies:
       safer-buffer: 2.1.2
+    optional: true
 
   iconv-lite@0.7.3:
     dependencies:

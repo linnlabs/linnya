@@ -1,5 +1,5 @@
 <template>
-  <SettingsSection :description="settingsMessage('settings.modelPicker.description')">
+  <SettingsSection>
     <SettingsFeedback
       v-if="removalError || modelPicker.error.value"
       kind="error"
@@ -9,11 +9,6 @@
       v-if="modelPicker.activeOperation.value === 'load' && !modelPicker.snapshot.value"
       kind="loading"
       :message="settingsMessage('settings.modelPicker.loading')"
-    />
-    <SettingsState
-      v-else-if="sources.length === 0 && modelPicker.snapshot.value"
-      kind="empty"
-      :message="settingsMessage('settings.modelPicker.empty')"
     />
     <template v-else-if="sources.length > 0">
       <div class="model-visibility-layout">
@@ -115,7 +110,7 @@
                 tone="danger"
                 class="model-visibility-provider-delete"
                 :disabled="isMutating"
-                @click="removeSelectedCustomProvider(selectedSource)"
+                @click="removeCustomProvider(selectedSource)"
               >
                 <DeleteIcon />
               </IconButton>
@@ -258,7 +253,6 @@ import {
   useModalPresence,
 } from '@linnya/renderer-ui';
 import { DeleteIcon, EditIcon, RefreshIcon } from '@linnya/renderer-ui/icons';
-import { confirm } from '@shared/composables/confirmDialog';
 import {
   SettingsFeedback,
   SettingsList,
@@ -275,8 +269,6 @@ import {
   useModelPickerReadModel,
 } from '../index';
 import { refreshModelCatalogAfterRegistration } from '../../../orchestration/refreshModelCatalogAfterRegistration';
-import { removeCustomApiProviderModels } from '../../../orchestration/removeCustomApiProviderModels';
-import { removeModelSource } from '../../../orchestration/removeModelSource';
 import { refreshCustomApiProviderModels } from '../../../orchestration/refreshCustomApiProviderModels';
 import {
   filterModelVisibilityModels,
@@ -284,7 +276,7 @@ import {
   projectModelVisibilitySources,
   type ModelVisibilitySource,
 } from '../functions/projectModelVisibilitySources';
-import { buildUnadmittedRemovalSections } from '../functions/unadmittedModelPresentation';
+import { useModelSourceRemoval } from '../orchestration/useModelSourceRemoval';
 import ModelVisibilitySourceList from './ModelVisibilitySourceList.vue';
 import UnadmittedModelsSection from './UnadmittedModelsSection.vue';
 import { resolveModelPickerErrorPresentation } from '../functions/modelPickerErrorPresentation';
@@ -295,6 +287,8 @@ const props = defineProps<{
     configuredProviderId: string,
     providerModelId: string
   ) => Promise<void>;
+  /** 刚接入的来源；挂载时先选中它，让用户直接看到结果。 */
+  readonly initialSourceId?: string | null;
 }>();
 
 const modelPicker = useModelPickerReadModel();
@@ -306,14 +300,14 @@ const modelPickerErrorMessage = computed(() =>
     : ''
 );
 const modelQuery = ref('');
-const selectedSourceId = ref<string | null>(
-  modelPicker.managementProviderId.value
-    ? `provider:${modelPicker.managementProviderId.value}`
-    : null
-);
+const selectedSourceId = ref<string | null>(props.initialSourceId ?? null);
 const selectedModelDetails = ref<ModelCatalogItem | null>(null);
-const isRemovingProvider = ref(false);
-const removalError = ref<string | null>(null);
+const {
+  isRemoving: isRemovingProvider,
+  error: removalError,
+  removeProvider,
+  removeCustomProvider,
+} = useModelSourceRemoval(settingsMessage);
 const editingCustomProvider = ref<CustomApiProviderConnection | null>(null);
 const replacingCredentialProvider = ref<{
   readonly providerConnectionDefinitionId: string;
@@ -393,8 +387,6 @@ const canRefreshSelectedSource = computed(() => {
 });
 const refreshUnavailableMessage = computed(() => {
   const source = selectedSource.value;
-  if (source?.kind === 'custom_provider' && source.capabilityApiFormat)
-    return settingsMessage('settings.addModel.capability.manualModels');
   if (source?.kind !== 'provider' || source.canRefreshModels || isRefreshBlockedByCredential.value)
     return '';
   return settingsMessage(
@@ -478,18 +470,9 @@ function modelKey(model: ModelPickerProviderModel): string {
 
 function modelStateLabel(model: ModelPickerProviderModel): string {
   if (!model.materialized) {
-    if (model.activation_unavailable_reason) return model.activation_unavailable_reason;
-    // 未启用时也标出生图模型：启用后它进的是“生图模型”用途，不在对话选择器里。
-    return model.capabilities.includes('image_generation')
-      ? `${settingsMessage('settings.modelPicker.imageGeneration')} · ${model.provider_model_id}`
-      : model.provider_model_id;
+    return model.activation_unavailable_reason ?? model.provider_model_id;
   }
   if (!model.runtime_available) return settingsMessage('settings.modelPicker.runtimeUnavailable');
-  if (model.capabilities.includes('image_generation')) {
-    // 正式 Provider 的行启用前后都带模型 ID；自定义 API 的生图模型没有目录 ID。
-    const label = settingsMessage('settings.modelPicker.imageGeneration');
-    return model.provider_model_id ? `${label} · ${model.provider_model_id}` : label;
-  }
   return model.provider_model_id ?? '';
 }
 
@@ -517,88 +500,8 @@ function closeModelDetails(): void {
   selectedModelDetails.value = null;
 }
 
-async function removeSelectedProvider(): Promise<void> {
-  const source = selectedSource.value;
-  if (source?.kind !== 'provider' || isRemovingProvider.value) return;
-  // 用户 2026-11-26 定：删除正式 Provider 时一并删除它的无效成员，确认框列出；否则只剩停用成员的 Provider 删不掉。
-  const confirmed = await confirm({
-    title: settingsMessage('settings.modelPicker.removeProvider'),
-    message: settingsMessage('settings.modelPicker.removeProvider.confirm'),
-    confirmText: settingsMessage('settings.modelPicker.deleteConfirm'),
-    sections: buildUnadmittedRemovalSections(
-      source.unadmittedModels,
-      settingsMessage('settings.modelPicker.removeProvider.invalidSection', {
-        count: source.unadmittedModels.length,
-      })
-    ),
-    isDangerousAction: true,
-  });
-  if (!confirmed) return;
-
-  isRemovingProvider.value = true;
-  removalError.value = null;
-  try {
-    const targets = {
-      modelConfigIds: source.models.flatMap(model =>
-        model.materialized ? [model.model_config_id] : []
-      ),
-      unadmittedModelConfigIds: source.unadmittedModels.map(model => model.model_config_id),
-    };
-    const result = await removeModelSource(targets);
-    if (result.failure) {
-      removalError.value = settingsMessage('settings.modelPicker.removeProvider.partialFailed', {
-        removed: result.removedModelIds.length,
-        total: targets.modelConfigIds.length + targets.unadmittedModelConfigIds.length,
-      });
-    } else if (result.synchronizationFailed) {
-      removalError.value = settingsMessage('settings.modelPicker.modelsRemovedSyncFailed');
-    }
-  } catch (error: unknown) {
-    console.error('[ModelVisibility] 删除 Provider 失败', {
-      errorName: error instanceof Error ? error.name : 'UnknownError',
-    });
-    removalError.value = settingsMessage('settings.modelPicker.removeProvider.failed');
-  } finally {
-    isRemovingProvider.value = false;
-  }
-}
-
-async function removeSelectedCustomProvider(
-  source: Extract<ModelVisibilitySource, { kind: 'custom_provider' }>
-): Promise<void> {
-  if (isRemovingProvider.value) return;
-  const confirmed = await confirm({
-    title: settingsMessage('settings.modelPicker.removeCustomProvider.title'),
-    message: settingsMessage('settings.modelPicker.removeCustomProvider.confirm', {
-      providerName: source.displayName,
-      count: source.models.length,
-    }),
-    confirmText: settingsMessage('settings.modelPicker.deleteConfirm'),
-    // 后端删除分组时按同一归属连带删掉这些条目及其连接与独占 Key，这里先列给用户看。
-    sections: buildUnadmittedRemovalSections(
-      source.unadmittedModels,
-      settingsMessage('settings.modelPicker.removeCustomProvider.invalidSection', {
-        count: source.unadmittedModels.length,
-      })
-    ),
-    isDangerousAction: true,
-  });
-  if (!confirmed) return;
-
-  isRemovingProvider.value = true;
-  removalError.value = null;
-  try {
-    const result = await removeCustomApiProviderModels(source.providerName);
-    if (result.synchronizationFailed)
-      removalError.value = settingsMessage('settings.modelPicker.removedSyncFailed');
-  } catch (error: unknown) {
-    console.error('[ModelVisibility] 删除自定义模型供应商失败', {
-      errorName: error instanceof Error ? error.name : 'UnknownError',
-    });
-    removalError.value = settingsMessage('settings.modelPicker.removeProvider.failed');
-  } finally {
-    isRemovingProvider.value = false;
-  }
+function removeSelectedProvider(): void {
+  if (selectedSource.value?.kind === 'provider') void removeProvider(selectedSource.value);
 }
 
 function openCustomProviderEdit(
@@ -606,7 +509,7 @@ function openCustomProviderEdit(
 ): void {
   editingCustomProvider.value = {
     providerName: source.providerName,
-    modelIds: source.models.map(model => model.model_config_id),
+    modelIds: [...source.models, ...source.otherKindModels].map(model => model.model_config_id),
     ...(source.apiFormat ? { apiFormat: source.apiFormat } : {}),
     ...(source.capabilityApiFormat ? { capabilityApiFormat: source.capabilityApiFormat } : {}),
     ...(source.baseUrl ? { baseUrl: source.baseUrl } : {}),

@@ -3,21 +3,41 @@
 
 /* --- Page --- */
 
+/*
+ * 壳层标题与页面自带页头共用，随内容一起滚动。
+ * 最小高度取操作按钮的高度：有没有按钮，标题和正文都落在同一位置，切换设置页时不跳。
+ */
 .settings-page-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
+  min-height: var(--control-height-sm);
   margin-bottom: var(--space-6);
+}
+
+/* 返回链接在标题上方，与标题左缘对齐。 */
+.settings-page-back {
+  margin-bottom: var(--space-3);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-normal);
+}
+
+.settings-page-back-icon {
+  width: 14px;
+  height: 14px;
 }
 
 .settings-page-title {
   min-width: 0;
   margin: 0;
+  overflow: hidden;
   font-size: var(--font-size-title);
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-title);
   color: var(--color-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .settings-page-actions {
@@ -52,11 +72,19 @@
   margin-bottom: var(--space-4);
 }
 
+/* 只有一行标题时与右侧操作居中；带说明时仍从顶部对齐，否则按钮会落在说明旁边。 */
+.settings-section-header:not(:has(.settings-section-description)) {
+  align-items: center;
+}
+
 .settings-section-heading-area {
   min-width: 0;
 }
 
 .settings-section-heading {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
   margin: 0;
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
@@ -103,8 +131,9 @@
   padding-right: var(--space-4);
 }
 
+/* 让标签首行与标准高度控件里的文字在同一水平线上：（控件高 32 − 标签行高 21）/ 2，取最近的间距档。 */
 .settings-row:is(.is-control-field, .is-control-fill).is-align-top > .settings-row-label-area {
-  padding-top: 7px;
+  padding-top: var(--space-1-5);
 }
 
 /* 控件贴右：开关这类固定宽度控件不该占掉一整列，把空间还给文案。 */
@@ -202,15 +231,6 @@
 
 .settings-choice-name {
   color: var(--color-text-primary);
-}
-
-.settings-choice-badge {
-  padding: 1px var(--space-1-5);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-caption);
-  color: var(--color-warning-text);
-  background-color: var(--color-warning-bg);
-  border-radius: var(--radius-sm);
 }
 
 .settings-choice-description {

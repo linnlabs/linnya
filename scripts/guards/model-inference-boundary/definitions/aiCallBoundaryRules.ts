@@ -47,7 +47,7 @@ export const UNMETERED_PORT_OWNERS: ReadonlyMap<string, readonly string[]> = new
   ['createRerankingPort', RETRIEVAL_PORT_OWNERS],
   ['createImageGenerationPort', ['src/app-hosts/linnya/adapters/image-generation/']],
   ['createDocumentOcrPort', ['src/app-hosts/linnya/adapters/document-ocr/']],
-  ['TranscriptionEngine', ['src/app-hosts/linnya/adapters/transcription/']],
+  ['transcribeWithAiSdk', ['src/app-hosts/linnya/adapters/transcription/']],
 ]);
 
 /** 界面端一次性生成接口只允许在 @app/model-inference 装配内发起。 */
@@ -68,7 +68,6 @@ export const PROVIDER_DIRECT_FETCH_OWNER_DIRECTORIES = [
   'src/app-hosts/linnya/adapters/inference/',
   'src/app-hosts/linnya/adapters/image-generation/',
   'src/app-hosts/linnya/adapters/document-ocr/',
-  'src/features/transcription/',
   'src/app-hosts/linnya/adapters/token-accounting/',
   'src/app-hosts/linnya/adapters/provider-model-discovery/',
   'src/domains/model-catalog/features/model-discovery/',
@@ -85,5 +84,6 @@ export const PROVIDER_MODEL_ENDPOINT_PATTERN =
 export const AI_SDK_IMPORT_OWNER_DIRECTORIES = [
   'src/app-hosts/linnya/adapters/inference/capabilities/ai-sdk/',
   'src/app-hosts/linnya/adapters/image-generation/capabilities/ai-sdk/',
+  'src/app-hosts/linnya/adapters/transcription/capabilities/ai-sdk/',
   'packages/linnkit-provider-ai-sdk/',
 ] as const;

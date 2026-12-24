@@ -37,6 +37,15 @@ export interface AuxiliaryModelPurposeDefinition {
   readonly defaultModelId?: string;
 }
 
+/**
+ * 各项 AI 功能怎么选模型：
+ * - recommended：全部使用主模型，忽略（但保留）用户以前逐项选过的模型；
+ * - custom：按每个用途自己的选择，没选的仍使用主模型。
+ *
+ * 只管默认跟随主模型的用途；知识图谱没有默认模型，不受它影响。
+ */
+export type AuxiliaryModelMode = 'recommended' | 'custom';
+
 export type AuxiliaryModelSelections = Partial<Record<AuxiliaryModelPurposeKey, string | null>>;
 
 /**
@@ -47,13 +56,14 @@ export type AuxiliaryModelSelections = Partial<Record<AuxiliaryModelPurposeKey, 
  */
 export const AUXILIARY_MODEL_PURPOSE_REGISTRY = [
   {
+    // 输出短、要跟上打字，不值得等待深度思考。
     purposeKey: PromptKeys.AUTOCOMPLETE,
-    defaultStrategy: ModelPurposeDefaultStrategy.FIXED_MODEL,
-    reasoningStrategy: ModelPurposeReasoningStrategy.FOLLOW_PRIMARY,
+    defaultStrategy: ModelPurposeDefaultStrategy.PRIMARY_MODEL,
+    reasoningStrategy: ModelPurposeReasoningStrategy.LOWEST_SUPPORTED,
   },
   {
     purposeKey: PromptKeys.TRANSLATION,
-    defaultStrategy: ModelPurposeDefaultStrategy.FIXED_MODEL,
+    defaultStrategy: ModelPurposeDefaultStrategy.PRIMARY_MODEL,
     reasoningStrategy: ModelPurposeReasoningStrategy.FOLLOW_PRIMARY,
   },
   {
@@ -107,11 +117,6 @@ export const DOCUMENT_AUXILIARY_MODEL_PURPOSE_KEYS = [
   PromptKeys.REVIEW,
 ] as const satisfies readonly AuxiliaryModelPurposeKey[];
 
-export const GLOBAL_AUXILIARY_MODEL_PURPOSE_KEYS = [
-  PromptKeys.CONVERSATION_TITLE,
-  PromptKeys.KNOWLEDGE_GRAPH_EXTRACTION,
-] as const satisfies readonly AuxiliaryModelPurposeKey[];
-
 export function isAuxiliaryModelPurposeKey(value: string): value is AuxiliaryModelPurposeKey {
   return AUXILIARY_MODEL_PURPOSE_KEYS.some(purposeKey => purposeKey === value);
 }
@@ -120,6 +125,14 @@ export function findAuxiliaryModelPurposeDefinition(
   purposeKey: string,
 ): AuxiliaryModelPurposeDefinition | undefined {
   return AUXILIARY_MODEL_PURPOSE_REGISTRY.find(purpose => purpose.purposeKey === purposeKey);
+}
+
+/** 受“使用推荐的配置”控制的用途。 */
+export function followsAuxiliaryModelMode(purposeKey: AuxiliaryModelPurposeKey): boolean {
+  return (
+    findAuxiliaryModelPurposeDefinition(purposeKey)?.defaultStrategy ===
+    ModelPurposeDefaultStrategy.PRIMARY_MODEL
+  );
 }
 
 function selectPurposes(
@@ -133,6 +146,10 @@ export const DOCUMENT_AUXILIARY_MODEL_PURPOSES = selectPurposes(
   DOCUMENT_AUXILIARY_MODEL_PURPOSE_KEYS,
 );
 
-export const GLOBAL_AUXILIARY_MODEL_PURPOSES = selectPurposes(
-  GLOBAL_AUXILIARY_MODEL_PURPOSE_KEYS,
-);
+export const CONVERSATION_AUXILIARY_MODEL_PURPOSES = selectPurposes([
+  PromptKeys.CONVERSATION_TITLE,
+]);
+
+export const KNOWLEDGE_AUXILIARY_MODEL_PURPOSES = selectPurposes([
+  PromptKeys.KNOWLEDGE_GRAPH_EXTRACTION,
+]);

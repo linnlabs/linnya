@@ -26,7 +26,7 @@ const VARIANTS: readonly { variant: BaseButtonVariant; text: string; use: string
   { variant: 'ghost', text: '重置', use: '容器内的次要操作' },
   { variant: 'plain', text: '更多选项', use: '工具栏、标题行的轻操作' },
   { variant: 'danger', text: '删除项目', use: '不可撤销的操作' },
-  { variant: 'tint', text: '添加模型', use: '占满宽度的主操作，或与主操作并列的推荐操作' },
+  { variant: 'tint', text: '检查更新', use: '占满宽度的主操作，或与主操作并列的推荐操作' },
   { variant: 'outline', text: '新建知识库', use: '页面级入口' },
 ];
 
@@ -80,7 +80,7 @@ const ICON_SIZES = ['xs', 'sm', 'md', 'lg'] as const;
       </GalleryRow>
       <GalleryRow label="占满宽度">
         <div class="gallery-field gallery-stack">
-          <BaseButton variant="tint" size="lg" block>添加模型</BaseButton>
+          <BaseButton variant="tint" size="lg" block>检查更新</BaseButton>
           <BaseButton variant="outline" tone="accent" size="lg" block><template #icon><AddIcon /></template>新建知识库</BaseButton>
         </div>
       </GalleryRow>

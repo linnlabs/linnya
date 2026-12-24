@@ -5,6 +5,8 @@ import { getRendererPersistStorage } from '../persistence/rendererPersistStorage
 import type {
   AiPromptPosition,
   AiPromptTriggerPos,
+  SettingsOpenRequest,
+  SettingsPageEntry,
   UiEditorInstance,
 } from '../types'
 
@@ -42,7 +44,7 @@ export const useUIStore = defineStore('ui', {
     fontSmoothing: true,
     // 设置模态窗口状态
     settingsModalVisible: false,
-    settingsInitialTabId: null as string | null,
+    settingsRequest: null as SettingsOpenRequest | null,
     // 添加 AI 提示框状态
     aiPromptVisible: false,
     aiPromptPosition: { top: 0, left: 0, width: 'auto' } as AiPromptPosition,
@@ -102,30 +104,22 @@ export const useUIStore = defineStore('ui', {
       this.fontSmoothing = enabled;
     },
     
-    // 切换设置模态窗口显示状态
-    toggleSettingsModal() {
-      if (this.settingsModalVisible) {
-        this.closeSettingsModal();
-        return;
-      }
-      this.openSettingsModal();
-    },
-
     /**
-     * 打开设置弹窗，并可选定位到指定 tab。
+     * 打开设置弹窗，并可选定位到指定 tab、把参数交给那一页。
      *
      * 中文说明：
      * - tab 是否存在由 settings registry 决定；
-     * - store 只记录“打开意图”，不直接依赖 settings domain 的内部组件。
+     * - store 只记录“打开意图”，不直接依赖 settings domain 的内部组件；
+     * - 每次都记成新的请求：设置已经开着、用户又翻到别的页时，再次请求同一页也要生效。
      */
-    openSettingsModal(initialTabId: string | null = null) {
-      this.settingsInitialTabId = initialTabId;
+    openSettingsModal(tabId: string | null = null, entry: SettingsPageEntry | null = null) {
+      this.settingsRequest = { tabId, entry };
       this.settingsModalVisible = true;
     },
 
     closeSettingsModal() {
       this.settingsModalVisible = false;
-      this.settingsInitialTabId = null;
+      this.settingsRequest = null;
     },
     
     // 显示 AI 提示框 - 接收并存储 triggerPos

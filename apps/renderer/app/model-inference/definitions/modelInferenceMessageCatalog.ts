@@ -1,10 +1,8 @@
 import type { MessageCatalogContribution } from '@app/localization';
 
 export const MODEL_INFERENCE_MESSAGE_FALLBACKS = {
-  'modelInference.oneShot.dedicatedModelUnavailable':
-    '尚未为该功能配置可用模型，请先在设置的“模型配置”中选择模型。',
   'modelInference.oneShot.modelUnavailable':
-    '暂无可用模型，请先在设置中添加或配置模型。',
+    '暂无可用模型，请先在设置的“对话模型”中添加模型。',
   'modelInference.oneShot.failure.generic': 'AI 生成失败，请稍后重试。',
   'modelInference.oneShot.failure.quotaExhausted':
     '模型额度不足，AI 生成未完成。请检查额度或更换模型。',
@@ -17,7 +15,7 @@ export const MODEL_INFERENCE_MESSAGE_FALLBACKS = {
   'modelInference.oneShot.failure.connectionLost':
     '与模型服务的连接中断，AI 生成未完成。请检查网络后重试。',
   'modelInference.oneShot.failure.modelRejected':
-    '所选模型不可用，请在设置中检查模型配置。',
+    '所选模型不可用，请在设置中检查或更换模型。',
   'modelInference.oneShot.failure.contentFiltered':
     '模型服务已过滤生成内容，请调整要求后重试。',
 } as const satisfies Readonly<Record<string, string>>;
@@ -29,10 +27,8 @@ export const MODEL_INFERENCE_MESSAGE_CATALOG: MessageCatalogContribution = {
   catalogs: {
     'zh-CN': MODEL_INFERENCE_MESSAGE_FALLBACKS,
     'en-US': {
-      'modelInference.oneShot.dedicatedModelUnavailable':
-        'No model is configured for this feature. Select one under Model configuration in Settings first.',
       'modelInference.oneShot.modelUnavailable':
-        'No model is available. Add or configure a model in Settings first.',
+        'No model is available. Add one under Chat Models in Settings first.',
       'modelInference.oneShot.failure.generic': 'AI generation failed. Try again later.',
       'modelInference.oneShot.failure.quotaExhausted':
         'The model quota is exhausted, so AI generation did not finish. Check the quota or choose another model.',
@@ -45,7 +41,7 @@ export const MODEL_INFERENCE_MESSAGE_CATALOG: MessageCatalogContribution = {
       'modelInference.oneShot.failure.connectionLost':
         'The connection to the model service was lost, so AI generation did not finish. Check your network and try again.',
       'modelInference.oneShot.failure.modelRejected':
-        'The selected model is unavailable. Check the model configuration in Settings.',
+        'The selected model is unavailable. Check or change the model in Settings.',
       'modelInference.oneShot.failure.contentFiltered':
         'The model service filtered the generated content. Adjust your request and try again.',
     },
