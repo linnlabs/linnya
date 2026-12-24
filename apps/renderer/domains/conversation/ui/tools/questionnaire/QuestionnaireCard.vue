@@ -4,8 +4,10 @@
     - loading 阶段可能会先收到“占位 action(start)”（用于提前创建 tool_calls 消息）；
     - 若此时没有任何内容，展示“正在创建提问......”占位符；
     - 一旦有内容（标题或题目），立即进入内容渲染模式。
+    - 提交、跳过的快捷键只认卡片里的按键。跳过之后 Agent 直接往下做，用户没法再回答，
+      所以在页面别处按 Esc（关弹窗、关菜单、停止编辑）不能算作跳过。
   -->
-  <div class="ask-questions-card questionnaire-renderer">
+  <div class="ask-questions-card questionnaire-renderer" @keydown="handleKeyDown">
     <!-- 加载占位 -->
     <ToolActivityIndicator v-if="hasPendingPlaceholder" class="questionnaire-pending" effect="pulse" :running-label="conversationMessage('conversation.tool.askQuestions.loading')" />
 
@@ -67,7 +69,7 @@
 
 <script setup lang="ts">
 import { ToolActivityIndicator } from '../../../shared/execution-presentation';
-import { computed, onMounted, onUnmounted } from 'vue';
+import { computed } from 'vue';
 import QuestionActions from './components/QuestionActions.vue';
 import QuestionItem from './components/QuestionItem.vue';
 import QuestionnaireHeader from './components/QuestionnaireHeader.vue';
@@ -124,14 +126,5 @@ const shouldShowEmptyState = computed(() => {
   // loading 阶段不展示“暂无问题”（要么是 loading，要么是内容）
   if (props.presentation.status === 'loading') return false;
   return questionnaireData.value.questions.length === 0;
-});
-
-// 说明：仅用于问卷快捷键交互（提交/跳过）。不添加临时 console 调试日志。
-onMounted(() => {
-  document.addEventListener('keydown', handleKeyDown);
-});
-
-onUnmounted(() => {
-  document.removeEventListener('keydown', handleKeyDown);
 });
 </script>

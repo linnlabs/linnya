@@ -236,4 +236,20 @@ describe('useGlobalKeyboardShortcuts', () => {
     window.dispatchEvent(modalEvent);
     expect(mocks.showPanel).not.toHaveBeenCalled();
   });
+
+  it('弹窗打开时按 ⌘S，不保存背后的文档，也不提示没有打开的文件', async () => {
+    mountGlobalShortcuts();
+    mocks.isModalOverlayOpen.mockReturnValue(true);
+
+    const withDocument = new KeyboardEvent('keydown', { key: 's', code: 'KeyS', metaKey: true, cancelable: true });
+    window.dispatchEvent(withDocument);
+    mocks.hasOpenFile = false;
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS', metaKey: true, cancelable: true }));
+    await Promise.resolve();
+
+    // 仍要拦下浏览器自带的“存储网页”。
+    expect(withDocument.defaultPrevented).toBe(true);
+    expect(mocks.requestSave).not.toHaveBeenCalled();
+    expect(mocks.showNotification).not.toHaveBeenCalled();
+  });
 });
