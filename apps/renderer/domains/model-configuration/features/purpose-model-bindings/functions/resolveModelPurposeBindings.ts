@@ -3,9 +3,12 @@ import { REASONING_EFFORTS, resolveEffectiveEffort, type ReasoningEffort } from 
 import type { ModelCatalogItem } from '../../model-catalog';
 import type { ModelPurposeSelections } from '../definitions/modelPurposeBindings';
 import {
+  AUXILIARY_MODEL_PURPOSE_KEYS,
   findAuxiliaryModelPurposeDefinition,
+  followsAuxiliaryModelMode,
   ModelPurposeDefaultStrategy,
   ModelPurposeReasoningStrategy,
+  type AuxiliaryModelMode,
   type AuxiliaryModelPurposeKey,
 } from '../definitions/modelPurposes';
 import {
@@ -97,17 +100,34 @@ export function resolveAuxiliaryPurposeDefaultModelId(
 
 export interface AuxiliaryPurposeExecutionBinding {
   readonly modelId: string | null;
-  readonly defaultStrategy: ModelPurposeDefaultStrategy;
   readonly reasoningEffort: ReasoningEffort | null;
+}
+
+/**
+ * 当前生效的配置方式。没有保存过时按已有选择推断：逐项选过任何一个模型的用户继续用自己的配置，
+ * 升级不改变他们的行为；其余用户默认使用推荐配置。
+ */
+export function resolveAuxiliaryModelMode(
+  selections: Pick<ModelPurposeSelections, 'auxiliaryModelMode' | 'auxiliaryModelIds'>,
+): AuxiliaryModelMode {
+  if (selections.auxiliaryModelMode) return selections.auxiliaryModelMode;
+  const hasOwnSelection = AUXILIARY_MODEL_PURPOSE_KEYS.some(
+    purposeKey =>
+      followsAuxiliaryModelMode(purposeKey) && Boolean(selections.auxiliaryModelIds[purposeKey]),
+  );
+  return hasOwnSelection ? 'custom' : 'recommended';
 }
 
 export function resolveAuxiliaryModelId(
   context: ModelPurposeResolutionContext,
   purposeKey: AuxiliaryModelPurposeKey,
 ): string | null {
+  const ignoresOwnSelection =
+    followsAuxiliaryModelMode(purposeKey) &&
+    resolveAuxiliaryModelMode(context.selections) === 'recommended';
   return resolveAvailableSelection(
     context,
-    context.selections.auxiliaryModelIds[purposeKey] ?? null,
+    ignoresOwnSelection ? null : context.selections.auxiliaryModelIds[purposeKey] ?? null,
     resolveAuxiliaryPurposeDefaultModelId(context, purposeKey),
   );
 }
@@ -135,7 +155,6 @@ export function resolveAuxiliaryPurposeExecutionBinding(
         : context.selections.primaryReasoningEffort;
   return {
     modelId,
-    defaultStrategy: definition.defaultStrategy,
     reasoningEffort,
   };
 }

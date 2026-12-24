@@ -2,7 +2,11 @@ import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import type { ReasoningEffort } from '@linnlabs/linnkit/contracts';
 
-import type { AuxiliaryModelSelections, AuxiliaryModelPurposeKey } from '../definitions/modelPurposes';
+import type {
+  AuxiliaryModelMode,
+  AuxiliaryModelPurposeKey,
+  AuxiliaryModelSelections,
+} from '../definitions/modelPurposes';
 
 /**
  * `models` 是已发布的持久化 storage identity，不是模块名。
@@ -13,6 +17,8 @@ export const useModelPurposeBindingsStore = defineStore('models', () => {
   const primaryReasoningEffort = ref<ReasoningEffort | null>(null);
   const primaryReasoningEffortsByModelId = ref<Record<string, ReasoningEffort>>({});
   const auxiliaryModelIds = ref<AuxiliaryModelSelections>({});
+  /** null 表示用户没有动过开关，由解析规则按已有选择推断。 */
+  const auxiliaryModelMode = ref<AuxiliaryModelMode | null>(null);
   const embeddingModelId = ref<string | null>(null);
   const rerankModelId = ref<string | null>(null);
   const pdfOcrModelId = ref<string | null>(null);
@@ -53,6 +59,10 @@ export const useModelPurposeBindingsStore = defineStore('models', () => {
     auxiliaryModelIds.value = { ...auxiliaryModelIds.value, [purposeKey]: modelId };
   }
 
+  function setAuxiliaryModelMode(mode: AuxiliaryModelMode): void {
+    auxiliaryModelMode.value = mode;
+  }
+
   function setEmbeddingModel(modelId: string | null): void {
     embeddingModelId.value = modelId;
   }
@@ -82,6 +92,7 @@ export const useModelPurposeBindingsStore = defineStore('models', () => {
     primaryReasoningEffort,
     primaryReasoningEffortsByModelId,
     auxiliaryModelIds,
+    auxiliaryModelMode,
     embeddingModelId,
     rerankModelId,
     pdfOcrModelId,
@@ -92,6 +103,7 @@ export const useModelPurposeBindingsStore = defineStore('models', () => {
     setPrimaryReasoningEffort,
     forgetPrimaryReasoningEffort,
     setAuxiliaryPurposeModel,
+    setAuxiliaryModelMode,
     setEmbeddingModel,
     setRerankModel,
     setPdfOcrModel,
@@ -106,6 +118,7 @@ export const useModelPurposeBindingsStore = defineStore('models', () => {
       'primaryReasoningEffort',
       'primaryReasoningEffortsByModelId',
       'auxiliaryModelIds',
+      'auxiliaryModelMode',
       'embeddingModelId',
       'rerankModelId',
       'pdfOcrModelId',
