@@ -58,7 +58,7 @@ afterEach(() => {
 
 // 真实的卡片投影、位图缓存、身份牌图集与遮挡投影；只把相机和视口固定在100%、整卡可见。
 function setup(card: CanvasCard, upload: (source: TextureSource) => void = () => {}) {
-  const context = { lost: false };
+  const context = { lost: false, renders: 0 };
   const views = new Map<CanvasCardId, CanvasCardView>(),
     cards = new Map([[card.id, card]]),
     spatial = new CanvasSpatialProjection(),
@@ -74,7 +74,7 @@ function setup(card: CanvasCard, upload: (source: TextureSource) => void = () =>
     textureBudgetBytes: 64 * 1024 * 1024,
     bitmapBudgetBytes: 64 * 1024 * 1024,
     upload,
-    readRenderCount: () => 0,
+    readRenderCount: () => context.renders,
     requestDraw() {},
     changed() {},
   });
@@ -104,7 +104,7 @@ function setup(card: CanvasCard, upload: (source: TextureSource) => void = () =>
       selected: new Set(),
       readEditingCard: () => null,
       isLifted: () => false,
-      readRenders: () => 0,
+      readRenders: () => context.renders,
       readResolution: () => 1,
       readContextLost: () => context.lost,
       readDestroyed: () => false,
@@ -211,4 +211,39 @@ it('图形上下文丢失期间送来的图不接收，直接关掉', () => {
   expect(presentation.setBitmap(note.id, note.revision, 'body', bitmap)).toBe(false);
   expect(bitmap.width).toBe(0);
   expect(bitmaps.has(note.id)).toBe(false);
+});
+
+it('被高倍图替下、还在淡出的旧图也算在原图占用里，淡出结束才扣掉', () => {
+  const { bitmaps, view, context } = setup(note);
+  const install = (scale: number) =>
+    bitmaps.install(
+      note.id,
+      'body',
+      [
+        {
+          bitmap: new TestImageBitmap(200 * scale, 140 * scale),
+          scale,
+          x: 0,
+          y: 0,
+          width: 200,
+          height: 140,
+        },
+      ],
+      view.body
+    );
+  const low = 200 * 140 * 4,
+    high = low * 4;
+  install(1);
+  // 画过一帧才算见过旧图，替换时才有淡出。
+  context.renders++;
+  install(2);
+  expect(bitmaps.readStats()).toMatchObject({
+    retiringTiles: 1,
+    bitmapBytes: low + high,
+    bitmapSourceBytes: low + high,
+  });
+  bitmaps.finishTransitions([note.id]);
+  expect(bitmaps.readStats()).toMatchObject({ retiringTiles: 0, bitmapSourceBytes: high });
+  bitmaps.closeSources(note.id);
+  expect(bitmaps.readStats()).toMatchObject({ bitmapBytes: high, bitmapSourceBytes: 0 });
 });

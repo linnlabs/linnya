@@ -119,6 +119,7 @@ function createKernel(cards: readonly CanvasCard[]) {
     lose() {
       lost = true;
       bitmaps.clear();
+      kernel.canvas.dispatchEvent(new Event('webglcontextlost'));
     },
     restore() {
       lost = false;
@@ -160,6 +161,7 @@ function createMemory(remembered: { portable: string; scale: number } | null) {
 }
 
 function open(options: {
+  readonly cards?: readonly CanvasCard[];
   readonly memory?: CanvasRasterMemory;
   readonly scope?: string;
   readonly revision?: string;
@@ -174,7 +176,7 @@ function open(options: {
   };
   const prepared: CanvasCardId[] = [],
     failures: string[] = [];
-  const view = createKernel([note, report]);
+  const view = createKernel(options.cards ?? [note, report]);
   const raster = createCanvasRasterPresentation({
     host,
     kernel: view.kernel,
@@ -258,6 +260,50 @@ it('图形上下文丢失期间不出图；恢复后可见的卡全部重新出�
   view.graphics.restore();
   await vi.waitFor(() => expect(installed(view)).toEqual([note.id, note.id, report.id]));
   expect(view.failures).toHaveLength(1);
+});
+
+it('丢失时正在等精确图的那张卡：打开动作按拿不到继续，恢复后不用别的触发也会重新出图', async () => {
+  const held: (() => void)[] = [];
+  const view = track(
+    open({
+      cards: [note],
+      createContent: async () => {
+        if (!held.length) await new Promise<void>(resolve => held.push(resolve));
+        return document.createElement('div');
+      },
+    })
+  );
+  const exact = view.raster.prepareEditing(note.id);
+  await vi.waitFor(() => expect(held).toHaveLength(1));
+  view.graphics.lose();
+  view.graphics.restore();
+  held[0]();
+  await expect(exact).resolves.toBe('unavailable');
+  await vi.waitFor(() => expect(installed(view)).toEqual([note.id]));
+});
+
+it('丢失前开始的出图后来失败了：不当成内容出错报给用户', async () => {
+  let fail = () => {};
+  const view = track(
+    open({
+      cards: [note],
+      createContent: async () => {
+        if (view.prepared.length === 1)
+          await new Promise<void>((_resolve, reject) => {
+            fail = () => reject(new Error('html_canvas_paint_timeout'));
+          });
+        return document.createElement('div');
+      },
+    })
+  );
+  view.raster.refresh();
+  await vi.waitFor(() => expect(view.prepared).toHaveLength(1));
+  view.graphics.lose();
+  fail();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  view.graphics.restore();
+  await vi.waitFor(() => expect(installed(view)).toEqual([note.id]));
+  expect(view.failures).toEqual([]);
 });
 
 it('丢失前就开始、恢复后才画完的图可能是空白，不装入，等重新出的那张', async () => {

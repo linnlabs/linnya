@@ -26,11 +26,13 @@ export interface CanvasBitmapLayer {
 /** 位图只有一个owner；淡入旧层和新层的裁片共享引用，预算不重复计数，也不漏计退休资源。 */
 export class CanvasBitmapResources {
   private bytes = 0;
+  private sourceBytes = 0;
   constructor(private readonly upload: (source: TextureSource) => void) {}
   create(tile: CanvasRasterTile): CanvasBitmapOwner {
     const texture = Texture.from(tile.bitmap, true);
     const { width, height } = tile.bitmap;
     this.bytes += width * height * 4;
+    this.sourceBytes += width * height * 4;
     return {
       texture,
       bitmap: tile.bitmap,
@@ -69,7 +71,7 @@ export class CanvasBitmapResources {
     if (!owner.references) {
       this.bytes -= owner.pixelWidth * owner.pixelHeight * 4;
       owner.texture.destroy(true);
-      owner.bitmap?.close();
+      this.releaseSource(owner);
     }
   }
   /**
@@ -82,11 +84,20 @@ export class CanvasBitmapResources {
     const source = owner.texture.source;
     source.autoGarbageCollect = false;
     this.upload(source);
+    this.releaseSource(owner);
+  }
+  private releaseSource(owner: CanvasBitmapOwner): void {
+    if (!owner.bitmap) return;
+    this.sourceBytes -= owner.pixelWidth * owner.pixelHeight * 4;
     owner.bitmap.close();
     owner.bitmap = null;
   }
   readBytes(): number {
     return this.bytes;
+  }
+  /** 其中原图还开着、像素存了两份的部分；淡出中的旧图也算。 */
+  readSourceBytes(): number {
+    return this.sourceBytes;
   }
 }
 

@@ -48,6 +48,10 @@ async function executeCanvasWorkerRequest(
       resolution: request.dpr,
       renderingMode: 'capture',
     });
+    // 正文分批装入。途中显卡进程重启过，先装好的几批已经清掉，截图时内核却已恢复正常：整次作废，由调用方重来。
+    const graphics = new AbortController();
+    const graphicsLost = () => graphics.abort(new Error('canvas_graphics_context_lost'));
+    kernel.canvas.addEventListener('webglcontextlost', graphicsLost);
     try {
       configureCanvasWorkerScene(kernel, request);
       const camera = kernel.readCamera();
@@ -88,6 +92,7 @@ async function executeCanvasWorkerRequest(
         });
       }
       signal.throwIfAborted();
+      graphics.signal.throwIfAborted();
       const dataUrl = await kernel.captureImage(request.format, request.quality);
       return {
         status: 'rendered',
@@ -99,6 +104,8 @@ async function executeCanvasWorkerRequest(
         dataUrl,
       };
     } finally {
+      // 画布元素会停放下来给下一次出图用，监听要自己收回。
+      kernel.canvas.removeEventListener('webglcontextlost', graphicsLost);
       kernel.destroy();
     }
   } finally {

@@ -255,23 +255,20 @@ export class CanvasBitmapCache {
   readStats() {
     const current = new Set<CanvasBitmapRegion['owner']>();
     let currentBytes = 0,
-      sourceBytes = 0,
       rasterTiles = 0;
     for (const entry of this.entries.values())
       for (const region of entry.regions) {
         rasterTiles++;
         if (!current.has(region.owner)) {
           current.add(region.owner);
-          const bytes = region.owner.pixelWidth * region.owner.pixelHeight * 4;
-          currentBytes += bytes;
-          if (region.owner.bitmap) sourceBytes += bytes;
+          currentBytes += region.owner.pixelWidth * region.owner.pixelHeight * 4;
         }
       }
     const retiringTiles = this.fades.readRetiringTiles();
     return {
       bitmaps: this.entries.size,
       bitmapBytes: this.resources.readBytes(),
-      bitmapSourceBytes: sourceBytes,
+      bitmapSourceBytes: this.resources.readSourceBytes(),
       bitmapBudgetBytes: this.options.budget,
       fadingCards: this.fades.readCount(),
       retiringBytes: this.resources.readBytes() - currentBytes,

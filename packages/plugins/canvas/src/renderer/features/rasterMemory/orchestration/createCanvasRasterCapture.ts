@@ -44,14 +44,14 @@ export function createCanvasRasterCapture(options: {
     const saves: Promise<void>[] = [];
     for (const [id, stamp] of [...dirty].slice(0, limit)) {
       dirty.delete(id);
+      const raster = ports.readSettled(id);
+      // 卡只露出一部分、高低两档并存，或已被更新的图替换：这次不记，原图也留着，等整张卡是同一档时再拼起来读回。
+      if (!raster || raster.key !== stamp.key) continue;
       const existing = records.get(id);
       if (existing?.portable === stamp.portable && existing.scale === stamp.scale) {
         ports.closeSource(id);
         continue;
       }
-      const raster = ports.readSettled(id);
-      // 卡只露出一部分或已被更新的图替换：这次不记，下次整卡出图时再记。
-      if (!raster || raster.key !== stamp.key) continue;
       const captured = codec.capture(raster.tiles);
       ports.closeSource(id);
       if (!captured) {
@@ -102,6 +102,10 @@ export function createCanvasRasterCapture(options: {
     }, delay);
   };
   return {
+    /** 画布打开后先排一轮。切回时看得见的卡可能全部直接复用，一张都不用写，没有这一轮就走不到 idle。 */
+    begin() {
+      schedule(CANVAS_RASTER_MEMORY_WRITE_DELAY_MS);
+    },
     note(id: CanvasCardId, stamp: CanvasRasterMemoryStamp) {
       dirty.set(id, stamp);
       schedule(CANVAS_RASTER_MEMORY_WRITE_DELAY_MS);

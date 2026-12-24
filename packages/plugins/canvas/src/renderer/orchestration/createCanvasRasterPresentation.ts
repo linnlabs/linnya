@@ -107,9 +107,14 @@ class CanvasRasterPresentation {
     if (this.suspended()) this.cancelPending(id => !this.preparingEdits.has(id));
     else this.refresh();
   };
-  private readonly graphicsRestored = () => {
-    // 丢失前后画出来的图可能是空白，失败也不是内容的问题：在途的和失败记录一并作废，可见的卡重新出图。
+  private readonly graphicsLost = () => {
+    // 在途的多半画不完，画完也可能是空白，全部作废。正在等精确图的打开动作按“拿不到”继续；
+    // 准备标记一并清掉，否则恢复后重新出图时会跳过那张卡。
     this.cancelPending();
+    this.preparingEdits.clear();
+  };
+  private readonly graphicsRestored = () => {
+    // 显卡卡死时出图会先超时失败，随后显卡进程才被结束：这不是内容的问题，恢复后都再试一次。
     this.failed.clear();
     this.refresh();
   };
@@ -142,7 +147,8 @@ class CanvasRasterPresentation {
       passive: true,
     });
     options.kernel.canvas.addEventListener('pointerleave', this.pointerLeft);
-    // 内核先于这里登记同一事件，轮到这里时贴图已重建、可以接新图。
+    // 内核先于这里登记同样的事件：丢失时它已拒收新图，恢复时贴图已重建、可以接新图。
+    options.kernel.canvas.addEventListener('webglcontextlost', this.graphicsLost);
     options.kernel.canvas.addEventListener('webglcontextrestored', this.graphicsRestored);
     this.installFontObserver();
   }
@@ -347,7 +353,7 @@ class CanvasRasterPresentation {
     return remembered.portable === identity.portable && remembered.scale >= identity.scale;
   }
   /**
-   * 先画上次记住的卡面，正式内容照常重新出图。记住的画面只在引用的文档都确认仍可见后才给出，
+   * 先画上次记住的卡面；引用了外部文档的卡，正式内容照常重新出图。记住的画面只在引用的文档都确认仍可见后才给出，
    * 所以已删除、移出项目或插件停用的文档不会闪出旧内容。
    */
   private recall(identity: CanvasRasterIdentity): void {
@@ -703,6 +709,7 @@ class CanvasRasterPresentation {
     this.options.kernel.canvas.removeEventListener('pointermove', this.pointerChanged, true);
     this.options.kernel.canvas.removeEventListener('wheel', this.pointerChanged, true);
     this.options.kernel.canvas.removeEventListener('pointerleave', this.pointerLeft);
+    this.options.kernel.canvas.removeEventListener('webglcontextlost', this.graphicsLost);
     this.options.kernel.canvas.removeEventListener('webglcontextrestored', this.graphicsRestored);
     this.queue.dispose();
     this.rasterizer.dispose();

@@ -55,12 +55,17 @@ const GraphicsRestartSchema = SampledVisualSchema.extend({ body: z.string(), ove
 /** 结束真实显卡进程，画布须自己恢复到逐像素相同：纸面、投影、标题、标签、连线文字、远景标题与正文都要重建。 */
 async function verifyGraphicsRestart(win: BrowserWindow) {
   const before = GraphicsRestartSchema.parse(await evaluate(win.webContents, 'window.prepareCanvasGraphicsRestartVisualProbe()'));
+  // 先存下基准图，恢复超时也能看出原来该有什么。
+  const reference = {
+    body: await recordCanvasVisualFrame({ ...before, data: before.body }, output, 'graphics-restart-body-before', softwareProfile),
+    overview: await recordCanvasVisualFrame({ ...before, data: before.overview }, output, 'graphics-restart-overview-before', softwareProfile),
+  };
   const graphics = app.getAppMetrics().find(metric => metric.type === 'GPU');
   if (!graphics) throw new Error('graphics_process_missing');
   process.kill(graphics.pid, 'SIGKILL');
   const after = GraphicsRestartSchema.extend({ rejected: z.literal(true) }).parse(await evaluate(win.webContents, 'window.finishCanvasGraphicsRestartVisualProbe()'));
   const compare = async (view: 'body' | 'overview') => {
-    const a = await recordCanvasVisualFrame({ ...before, data: before[view] }, output, `graphics-restart-${view}-before`, softwareProfile);
+    const a = reference[view];
     const b = await recordCanvasVisualFrame({ ...after, data: after[view] }, output, `graphics-restart-${view}-after`, softwareProfile);
     let ink = 0, largest = 0;
     for (let index = 0; index < a.pixels.length; index++) largest = Math.max(largest, Math.abs(a.pixels[index] - b.pixels[index]));

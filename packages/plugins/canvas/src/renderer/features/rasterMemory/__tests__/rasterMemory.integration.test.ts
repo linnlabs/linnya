@@ -173,6 +173,41 @@ it('正式图装入并停顿后记下新画面；内容没变不重写，只露�
   await vi.waitFor(() => expect(f.store.prune).toHaveBeenCalledTimes(1));
 });
 
+it('切回时看得见的卡全部直接复用、一张都不用写：提前解好却没用上的旧画面也会放掉，之后露出再解', async () => {
+  const f = fixture([record(c1), record(c2)]);
+  await f.memory.ready;
+  f.memory.connect(f.ports);
+  const visible = f.memory.recall(c1, 'light/2x/doc', true);
+  expect(visible).not.toBeNull();
+  await vi.advanceTimersByTimeAsync(CANVAS_RASTER_MEMORY_WRITE_DELAY_MS);
+  // c1 已交给画布，由画布管；c2 还在视口外。
+  expect(f.decoded.map(item => item.close.mock.calls.length)).toEqual([0, 1]);
+
+  expect(f.memory.recall(c2, 'light/2x/doc', true)).toBe('pending');
+  await vi.waitFor(() =>
+    expect(f.memory.recall(c2, 'light/2x/doc', true)).toMatchObject({ scale: 1 })
+  );
+});
+
+it('高低两档并存时不放原图：低倍这张虽然早已记过，高倍那片还要等补齐后拼起来记', async () => {
+  const f = fixture([record(c1)]);
+  await f.memory.ready;
+  f.memory.connect(f.ports);
+  const portable = 'light/2x/doc/ready:v1/bucket';
+
+  // 上半张是放大时出的高倍片，缩小后下半张补了低倍片：内核给不出同一档的整卡。
+  f.memory.settled(c1, stamp(portable));
+  await vi.advanceTimersByTimeAsync(CANVAS_RASTER_MEMORY_WRITE_DELAY_MS);
+  expect(f.closed).toEqual([]);
+
+  // 再放大，下半张也换成高倍：现在才读回、记下、放掉。
+  f.settledRasters.set(c1, 'session-key');
+  f.memory.settled(c1, { ...stamp(portable), scale: 2 });
+  await vi.advanceTimersByTimeAsync(CANVAS_RASTER_MEMORY_WRITE_DELAY_MS);
+  await vi.waitFor(() => expect(f.disk.get(c1)?.scale).toBe(2));
+  expect(f.closed).toEqual([c1]);
+});
+
 it('读回前位图已被更新的出图替换，或卡面超过像素上限时不留过期画面', async () => {
   const f = fixture([record(c1), record(c2)]);
   await f.memory.ready;
