@@ -434,3 +434,55 @@ test('演示稿遍历可以展开 AI 输入但不提交，缩放手柄按拖动�
     card: 'outside-pilot', banner: 'content', forward: 'requires-model', preview: 'content',
   });
 });
+
+test('多维表格单元格按列类型与状态归类，动态菜单归并到能力族，并区分排除项与可操作分母', () => {
+  const cell = (name, baseCell) => ({
+    visible: true, nativeControl: false, role: 'gridcell', menuValue: null,
+    sourceIds: ['packages/plugins/base/src/renderer/features/grid/ui/BaseGridVirtualTrack.vue#/div[1]@on:dblclick'],
+    listeners: ['dblclick'], name, context: { owners: [], baseCell },
+  });
+  const entries = [
+    cell('行1文本', 'text:filled'),
+    cell('行2文本', 'text:filled'),
+    cell('行3空文本', 'text:empty'),
+    cell('行1数字', 'number:filled'),
+    {
+      visible: true, nativeControl: true, role: 'menuitem', name: '移到进行中',
+      menuValue: 'move:opt-doing', menuArea: 'base-board-card',
+      sourceIds: [], listeners: ['click'], context: { owners: [], layer: 'menu' },
+    },
+    {
+      visible: true, nativeControl: true, role: 'menuitem', name: '删除列',
+      menuValue: 'action:delete', menuArea: 'base-column',
+      sourceIds: [], listeners: ['click'], context: { owners: [], layer: 'menu' },
+    },
+    {
+      visible: true, nativeControl: true, role: 'menuitem', name: '运行生成',
+      menuValue: 'gen:run', menuArea: 'base-column',
+      sourceIds: [], listeners: ['click'], context: { owners: [], layer: 'menu', baseIntent: 'model' },
+    },
+  ];
+  const catalog = new Map([
+    ['menu:base-column:action:delete', { id: 'menu:base-column:action:delete', destructive: true }],
+  ]);
+  const jobs = [...frontierCandidates({ entries }, 'base', catalog).values()];
+  expect(jobs.filter(job => job.entry.context.baseCell).map(job => job.entry.context.baseCell)).toEqual([
+    'text:filled', 'text:empty', 'number:filled',
+  ]);
+  expect(jobs.find(job => job.entry.menuValue === 'move:opt-doing').ids).toEqual(['menu:base-board-card:move:*']);
+  expect(jobs.find(job => job.entry.menuValue === 'action:delete').destructive).toBe(true);
+  expect(jobs.find(job => job.entry.menuValue === 'gen:run').blocked).toBe('requires-model');
+
+  const renderer = 'packages/plugins/base/src/renderer/';
+  const rows = [
+    { id: 'dev', file: `${renderer}dev/DevGridPage.vue`, bindings: [{ argument: 'click' }] },
+    { id: 'batch', file: `${renderer}features/grid/ui/BaseGridBatchActionBar.vue`, bindings: [{ argument: 'click' }] },
+    { id: 'gen', file: `${renderer}features/grid/ui/BaseGridGenerationBar.vue`, bindings: [{ argument: 'click' }] },
+    { id: 'conflict', file: `${renderer}features/grid/ui/BaseGridConflictPanel.vue`, bindings: [{ argument: 'click' }] },
+  ];
+  const { rows: summarized, totals } = summarizePilotCoverage(rows, [], {});
+  expect(totals).toMatchObject({ offline: 4, excluded: 3, eligible: 1 });
+  expect(Object.fromEntries(summarized.map(row => [row.id, row.category]))).toEqual({
+    dev: 'development', batch: 'unmounted', gen: 'requires-model', conflict: 'content',
+  });
+});
