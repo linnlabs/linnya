@@ -8,6 +8,8 @@ import {
   formatConversationFileLocator,
   formatHostFileLocator,
   formatWorkspaceFileLocator,
+  hostFileLocatorPath,
+  normalizeHostFileLocatorInput,
   normalizeMarkdownLogicalFileLocator,
   parseFileLocator,
 } from './file-locator';
@@ -75,6 +77,39 @@ describe('file locator contract', () => {
     expect(formatHostFileLocator('C:\\')).toBe('file:///C:/');
     expect(formatHostFileLocator('\\\\Server\\Share\\项目 report.md'))
       .toBe('file://server/Share/%E9%A1%B9%E7%9B%AE%20report.md');
+  });
+
+  it('照文件名原样写的电脑文件地址补成规范写法，指向同一个文件', () => {
+    for (const path of [
+      '/Users/lin/合同 [2026]/云服务 续签#2.txt',
+      '/Users/lin/报价 100%.txt',
+      '/Users/lin/为什么?.pdf',
+      '/Volumes/硬盘/照片/a+b & c.png',
+    ]) {
+      expect(normalizeHostFileLocatorInput(`file://${path}`)).toBe(formatHostFileLocator(path));
+    }
+    // 只转义了一部分、用了小写十六进制的，也认得出是同一个文件；规范的原样返回。
+    const canonical = formatHostFileLocator('/Users/lin/合同/报价 单.pdf');
+    for (const value of ['file:///Users/lin/合同/报价%20单.pdf', canonical.toLowerCase().replace('/users', '/Users'), canonical]) {
+      expect(normalizeHostFileLocatorInput(value)).toBe(canonical);
+    }
+    expect(hostFileLocatorPath(HostFileLocatorSchema.parse(normalizeHostFileLocatorInput('file:///C:/资料/报价 单.txt'))))
+      .toBe('C:\\资料\\报价 单.txt');
+  });
+
+  it('补转义不放宽路径本身的规则', () => {
+    for (const value of [
+      'file:///Users/lin/合同/../密钥.txt',
+      'file:///Users/lin/合同/%2e%2e/密钥.txt',
+      'file:///Users/lin//合同.txt',
+      'file:///Users/lin/合同%2F密钥.txt',
+      'file://localhost/Users/lin/合同.txt',
+      '/Users/lin/合同.txt',
+    ]) {
+      expect(FileLocatorSchema.safeParse(normalizeHostFileLocatorInput(value)).success, value).toBe(false);
+    }
+    // workspace: 与 conversation: 是逻辑路径，名称里的字符本来就原样写。
+    expect(normalizeHostFileLocatorInput('workspace:/50% 方案.md')).toBe('workspace:/50% 方案.md');
   });
 
   it('parses host file locators without pretending URL pathname is an OS path', () => {

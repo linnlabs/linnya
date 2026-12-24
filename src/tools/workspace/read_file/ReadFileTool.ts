@@ -4,7 +4,7 @@
  */
 
 import {
-  FileLocatorSchema,
+  FileLocatorInputSchema,
   WORKSPACE_READ_FILE_DEFAULT_LIMIT,
   WORKSPACE_READ_FILE_DOCUMENT_DEFAULT_MAX_CHARS,
   WORKSPACE_READ_FILE_DOCUMENT_MAX_CHARS,
@@ -98,7 +98,7 @@ export class ReadFileTool extends BaseTool {
     success: boolean;
     error?: string;
   } {
-    if ('locator' in args && !FileLocatorSchema.safeParse(args.locator).success) {
+    if ('locator' in args && !FileLocatorInputSchema.safeParse(args.locator).success) {
       return {
         success: false,
         error:

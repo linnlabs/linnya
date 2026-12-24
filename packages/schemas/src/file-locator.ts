@@ -289,6 +289,36 @@ export function normalizeMarkdownLogicalFileLocator(
   return `${scheme}/${decodedPath}`;
 }
 
+function unescapeHostPathSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    // 名称里本来就有百分号，例如“报价 100%.txt”。
+    return segment;
+  }
+}
+
+/**
+ * 模型和人写电脑文件的地址时，中文、空格和 `#` 通常照文件名原样写，不会自己换算成 percent escape。
+ * 这里逐段补上转义，已经规范的原样返回。只补写法，不猜路径：结果仍由 HostFileLocatorSchema 准入，
+ * `..`、空段和 localhost 别名照样拒绝。已有的合法 `%XX` 按转义理解。
+ */
+export function normalizeHostFileLocatorInput(value: string): string {
+  const match = /^file:\/\/([^/]*)\/(.*)$/su.exec(value);
+  if (!match || HostFileLocatorSchema.safeParse(value).success) return value;
+  const [, host = '', pathValue = ''] = match;
+  const segments = pathValue.split('/').map((segment, index) =>
+    index === 0 && host === '' && /^[A-Za-z]:$/u.test(segment)
+      ? segment
+      : encodeURIComponent(unescapeHostPathSegment(segment)));
+  return `file://${host}/${segments.join('/')}`;
+}
+
+/** 接收 Agent 填写的地址时用它；已经存下来的事实和跨进程合同仍用 FileLocatorSchema。 */
+export const FileLocatorInputSchema = z.string()
+  .transform(normalizeHostFileLocatorInput)
+  .pipe(FileLocatorSchema);
+
 /** 只解释规范地址本身，跨平台展示原路径时不查询本机文件系统。 */
 export function hostFileLocatorPath(locator: HostFileLocator): string {
   const { hostname, pathname } = new URL(locator);
