@@ -1,5 +1,13 @@
 import * as z from 'zod';
 import type { CoverCompositionId } from './coverComposition';
+import {
+  DIRECTION_SCENARIOS,
+  DIRECTION_BOLDNESS,
+  type DirectionScenario,
+  type DirectionBoldness,
+} from './directionOptions';
+
+export { DIRECTION_SCENARIOS, DIRECTION_BOLDNESS, type DirectionScenario, type DirectionBoldness };
 
 /**
  * 新建整稿时由程序发出的视觉方向（设计签）合同。
@@ -8,19 +16,6 @@ import type { CoverCompositionId } from './coverComposition';
  * 具体颜色值、字体、母题画法与构图由 Agent 根据内容决定，再以 `theme.direction`
  * 声明回 deck.js，供 inspect 逐页对照背景、字体与颜色是否贯彻。
  */
-
-export const DIRECTION_SCENARIOS = [
-  'business',
-  'teaching',
-  'culture',
-  'product',
-  'academic',
-  'personal',
-] as const;
-export type DirectionScenario = (typeof DIRECTION_SCENARIOS)[number];
-
-export const DIRECTION_BOLDNESS = ['steady', 'balanced', 'bold'] as const;
-export type DirectionBoldness = (typeof DIRECTION_BOLDNESS)[number];
 
 export const DIRECTION_FAMILIES = [
   'info',

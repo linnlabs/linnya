@@ -11,12 +11,8 @@ import type {
 } from '@plugin/backend/documentTypeBackendHook';
 import type { CodegenDiagnostic } from '@plugin/slides/backend-codegen';
 import type { PresentationWriteFailure } from '@plugin/slides/backend-codegen';
-import {
-  SLIDES_DOCUMENT_TYPE,
-  SLIDES_FILE_EXTENSION,
-  SLIDES_FILE_EXTENSIONS,
-} from '@plugin/slides/shared';
-
+import { SLIDES_DOCUMENT_TYPE } from '@plugin/slides/shared/pluginMeta';
+import { slidesDocumentIdentity } from './definitions/slidesDocumentHook';
 import type {
   SlidesDocumentHookReadOutput,
   SlidesDocumentHookRuntimeFactory,
@@ -190,14 +186,7 @@ export function createPresentationDocumentTypeBackendHook(
   createRuntime: SlidesDocumentHookRuntimeFactory
 ): DocumentTypeBackendHook {
   return {
-    docType: SLIDES_DOCUMENT_TYPE,
-    displayName: '演示文稿',
-    fileExtension: SLIDES_FILE_EXTENSION,
-    fileExtensions: SLIDES_FILE_EXTENSIONS,
-    systemViews: [
-      { name: 'source.js', viewKind: 'presentation_source' },
-      { name: 'structure.md', viewKind: 'presentation_structure' },
-    ],
+    ...slidesDocumentIdentity,
     formatCreateObservation,
     formatWriteObservation,
     async createDocument(params) {

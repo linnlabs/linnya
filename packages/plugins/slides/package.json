@@ -21,6 +21,7 @@
       "backendWatchConfig": "tsup.plugin.config.ts",
       "requiredOutputs": [
         "dist/backend/index.cjs",
+        "dist/backend/declaration.cjs",
         "dist/backend/raster-worker-preload.cjs",
         "dist/backend/brush-worker-preload.cjs",
         "dist/backend/presentation-build-worker.cjs",
@@ -57,6 +58,7 @@
     "harness": "cd ../../.. && tsx packages/plugins/slides/src/backend/__tests__/harness/run-harness.ts",
     "cli": "node scripts/run-cli.mjs",
     "package:artifact": "pnpm run build && node ../../../scripts/release/package-plugin-artifact.mjs slides",
+    "smoke:backend-artifact": "node scripts/smoke-backend-artifact.mjs",
     "smoke:raster-worker": "pnpm run build:raster-worker && pnpm run build:raster-preload && node ../../../scripts/build/run-esbuild.mjs dev/tools/rasterWorkerSmoke.ts --bundle --platform=node --outfile=dist/dev/raster-worker-smoke.cjs --format=cjs --external:electron --external:sharp --alias:@plugin/backend/hiddenWorkerRuntime=../../../src/electron-main/hidden-worker/standaloneHiddenWorkerRuntime.ts --alias:@plugin/backend/imageInspection=../../../src/plugin-sdk/backend/imageInspection.ts --alias:@plugin/backend/imageTranscoding=../../../src/plugin-sdk/backend/imageTranscoding.ts --alias:@plugin/backend/fontResolution=../../../src/plugin-sdk/backend/fontResolution.ts --alias:@plugin/backend/textMeasurement=../../../src/plugin-sdk/backend/textMeasurement.ts --tsconfig=tsconfig.json && cp src/backend/codegen/compose/flex-layout/yogaRuntimeLoader.cjs dist/dev/yogaRuntimeLoader.cjs && cp ../../../src/features/text-measurement/infrastructure/system/harfbuzzRuntimeLoader.cjs dist/dev/harfbuzzRuntimeLoader.cjs && electron dist/dev/raster-worker-smoke.cjs",
     "smoke:brush-worker": "pnpm run build:brush-worker && pnpm run build:backend && node ../../../scripts/build/run-esbuild.mjs dev/tools/brushArtworkWorkerSmoke.ts --bundle --platform=node --outfile=dist/dev/brush-artwork-worker-smoke.cjs --format=cjs --external:electron --external:sharp --alias:@plugin/backend/hiddenWorkerRuntime=../../../src/electron-main/hidden-worker/standaloneHiddenWorkerRuntime.ts --tsconfig=tsconfig.json && electron dist/dev/brush-artwork-worker-smoke.cjs",
     "smoke:pdf-export": "node ../../../scripts/build/run-esbuild.mjs dev/tools/pdfExportSmoke.ts --bundle --platform=node --outfile=dist/dev/pdf-export-smoke.cjs --format=cjs --external:electron --external:sharp --external:pdfjs-dist --tsconfig=tsconfig.json && electron dist/dev/pdf-export-smoke.cjs",

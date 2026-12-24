@@ -1,13 +1,9 @@
 import type { PluginLoggerPort } from '@plugin/backend/workspaceRuntime';
 import type { HiddenWorkerDefinition } from '@plugin/backend/hiddenWorkerRuntime';
-import path from 'node:path';
+import { resolveSlidesWorkerLocation } from '../../../infrastructure/resolveSlidesWorkerLocation';
+import { slidesRasterWorkerSettings } from '../definitions/slidesRasterWorkerSettings';
 import {
-  SLIDES_RASTER_WORKER_ID,
   SLIDES_RASTER_WORKER_PROTOCOL_VERSION,
-  SLIDES_RASTER_WORKER_READY_CHANNEL,
-  SLIDES_RASTER_WORKER_REQUEST_CHANNEL,
-  SLIDES_RASTER_WORKER_RESPONSE_CHANNEL,
-  SLIDES_RASTER_WORKER_CANCEL_CHANNEL,
   createSlideRasterWorkerCancelPayload,
   createSlideRasterWorkerRequestPayload,
   extractSlideRasterRequestId,
@@ -26,7 +22,7 @@ export interface CreateSlidesRasterWorkerDefinitionOptions {
 export function createSlidesRasterWorkerDefinition(
   options: CreateSlidesRasterWorkerDefinitionOptions,
 ): HiddenWorkerDefinition {
-  const runtime = options.runtime ?? resolveDefaultRuntimeLocation();
+  const runtime = options.runtime ?? resolveSlidesWorkerLocation();
   const paths = resolveSlidesRasterWorkerPaths({ runtime });
   options.logger.debug('slides.raster.registered', {
     mode: runtime.mode, rootSource: runtime.rootSource, protocol: SLIDES_RASTER_WORKER_PROTOCOL_VERSION,
@@ -34,17 +30,8 @@ export function createSlidesRasterWorkerDefinition(
   });
 
   return {
-    id: SLIDES_RASTER_WORKER_ID,
-    requestChannel: SLIDES_RASTER_WORKER_REQUEST_CHANNEL,
-    responseChannel: SLIDES_RASTER_WORKER_RESPONSE_CHANNEL,
-    readyChannel: SLIDES_RASTER_WORKER_READY_CHANNEL,
-    cancelChannel: SLIDES_RASTER_WORKER_CANCEL_CHANNEL,
-    workerHtmlPath: paths.workerHtmlPath,
-    preloadPath: paths.preloadPath,
-    partition: 'hidden-worker:slides-raster',
-    readyTimeoutMs: 10_000,
-    requestTimeoutMs: 20_000,
-    idleTimeoutMs: 5 * 60 * 1000,
+    ...slidesRasterWorkerSettings,
+    ...paths,
     createRequestPayload: (input) => {
       try {
         const request = parseSlideRasterRequest(input);
@@ -84,21 +71,4 @@ export function createSlidesRasterWorkerDefinition(
 
 function readErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'unknown';
-}
-
-function resolveDefaultRuntimeLocation(): SlidesRasterWorkerRuntimeLocation {
-  const loadingMode = process.env.LINNYA_PLUGIN_BACKEND_LOADING;
-  if (loadingMode === 'disk' || loadingMode === 'disk-only') {
-    return {
-      mode: 'artifact-runtime',
-      packageRoot: path.resolve(__dirname, '../..'),
-      rootSource: 'backend-bundle',
-    };
-  }
-
-  return {
-    mode: 'source-development',
-    packageRoot: path.resolve(process.cwd(), 'packages/plugins/slides'),
-    rootSource: 'workspace',
-  };
 }

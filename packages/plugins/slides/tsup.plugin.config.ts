@@ -1,5 +1,5 @@
 import { defineConfig } from 'tsup';
-import { mkdir, copyFile, rm } from 'node:fs/promises';
+import { mkdir, copyFile, readFile, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +35,21 @@ function nodePptxGenEntryPlugin(): Plugin {
     name: 'slides-node-pptxgen-entry',
     setup(build) {
       build.onResolve({ filter: /^pptxgenjs$/ }, () => ({ path: pptxGenCommonJsEntry }));
+    },
+  };
+}
+
+/** 发布说明只供宿主展示，随版本累积。避免把整段历史重复内联到两个后端入口。 */
+function backendManifestPlugin(): Plugin {
+  return {
+    name: 'slides-backend-manifest',
+    setup(build) {
+      build.onLoad({ filter: /[/\\]plugin\.json$/ }, async ({ path }) => {
+        if (path !== join(packageDir, 'plugin.json')) return;
+        const manifest: { releaseNotes?: unknown } = JSON.parse(await readFile(path, 'utf8'));
+        delete manifest.releaseNotes;
+        return { contents: JSON.stringify(manifest), loader: 'json' };
+      });
     },
   };
 }
@@ -96,6 +111,8 @@ async function finalizeBackendBuild(): Promise<void> {
 export default defineConfig({
   entry: {
     index: 'src/backend/index.ts',
+    // 共用一次清理、资源复制和构建追踪。关闭分块后，清单可独立装载。
+    declaration: 'src/backend/declaration.ts',
     'raster-worker-preload': 'src/backend/features/slideRasterWorker/infrastructure/preload.ts',
     'brush-worker-preload':
       'src/backend/features/presentationBrushArtworkGeneration/infrastructure/preload.ts',
@@ -113,6 +130,7 @@ export default defineConfig({
   minifySyntax: true,
   metafile: true,
   esbuildPlugins: [
+    backendManifestPlugin(),
     externalMathFormulaRuntimePlugin(),
     nodePptxGenEntryPlugin(),
     ...bundleTrace.esbuildPlugins,

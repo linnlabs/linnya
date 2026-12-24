@@ -1,8 +1,8 @@
 import type { AgentDefinition } from '@plugin/backend/agentRegistry';
 import { buildPrompt } from '@plugin/backend/agentRegistry';
-import { SLIDES_AGENT_ID, SlidesPromptKeys } from '@plugin/slides/shared';
+import { SLIDES_AGENT_ID, SlidesPromptKeys } from '@plugin/slides/shared/agentIdentity';
 import { SLIDES_AGENT_PROMPT } from './prompt';
-import { slidesToolManifest } from '../../toolManifest';
+import { slidesToolManifest } from '../../definitions/slidesToolManifest';
 import { SLIDES_CONTEXT_POLICY, SLIDES_FINALIZATION_STEPS } from './executionPolicy';
 
 function buildSystemPrompt(): string {

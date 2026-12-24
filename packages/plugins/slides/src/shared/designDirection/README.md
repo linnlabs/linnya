@@ -19,6 +19,7 @@
 designDirection/
 ├── definitions/
 │   ├── coverComposition.ts        # 封面构图编号（不进 build Worker）
+│   ├── directionOptions.ts        # 场景与大胆度选项，供启动期工具登记和正式校验共用
 │   ├── directionContract.ts       # 场景、大胆度、各轴 id、手法卡类型、发放请求与 theme.direction 声明 schema
 │   ├── directionToolContract.ts   # ppt_direction 参数、轻量 data（灵感 / 手法卡两种）与结果 schema
 │   └── inspirationContract.ts     # 灵感元数据：适配场景、大胆度、用图多少、强调色来源、封面写法

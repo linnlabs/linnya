@@ -1,3 +1,4 @@
+import { MAX_PLAN_PALETTE_ALTERNATIVES } from './definitions/pptPlanLimits';
 import * as z from 'zod';
 import {
   DirectionFontsSchema,
@@ -35,8 +36,7 @@ export const PptPlanPaletteOptionSchema = DirectionPaletteSchema.extend({
 }).strict();
 export type PptPlanPaletteOption = z.infer<typeof PptPlanPaletteOptionSchema>;
 
-/** 选定的一套之外最多再列几套：配色建议一次最多给 5 套。 */
-export const MAX_PLAN_PALETTE_ALTERNATIVES = 4;
+export { MAX_PLAN_PALETTE_ALTERNATIVES };
 const PaletteAlternativesSchema = z.array(PptPlanPaletteOptionSchema).min(1).max(MAX_PLAN_PALETTE_ALTERNATIVES);
 
 export const PptPlanLookArgsSchema = z.object({

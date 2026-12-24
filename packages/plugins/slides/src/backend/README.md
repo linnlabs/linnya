@@ -11,11 +11,14 @@ backend 目录可以消费 host 后端平台门面，但不能直接依赖 rende
 
 ```text
 backend/
-├── index.ts                 # backend contribution 装配入口
+├── declaration.ts           # 磁盘插件启动清单
+├── index.ts                 # 完整 backend contribution 装配入口
+├── definitions/             # 两个入口共用的登记信息、清单工具与 Agent 白名单
+├── infrastructure/          # 同一插件版本内的隐藏窗口资源定位
 ├── README.md                # 本说明
 ├── skillResourceRoots.ts    # Slides skill 资源根目录解析
 ├── slidesPackageRoot.ts     # 插件包根目录解析（源码与制品两种运行方式），读 resources/ 用
-├── toolManifest.ts          # Slides 工具类、工具名和 agent 工具白名单
+├── toolManifest.ts          # 绑定四个实际执行类，沿用清单的名称和白名单
 ├── agents/                  # slides_agent 定义与 prompt
 ├── capabilities/            # backend 域内跨 feature 的窄技术能力
 │   └── typescriptRuntime/   # deck.js AST/typecheck 共用的按需编译器运行时
@@ -40,7 +43,11 @@ upgrade for Frame editing; runtime RenderModel mapping consumes only the new aut
 
 ## 架构与数据流
 
-backend contribution 装配：
+[后端首次加载](../../README.md#后端首次加载)的两个入口按工具和窗口下标转发。新增工具时，
+名称、说明、参数和流式策略放进 `tools/definitions/`，执行类和 [清单工具](./definitions/slidesToolManifest.ts)
+共同继承。清单须覆盖执行类自定义的每个方法，宿主才能在首次调用后让校验、执行和摘要使用同一个真实实例。
+
+完整 backend contribution 装配：
 
 ```text
 slidesBackendPlugin
