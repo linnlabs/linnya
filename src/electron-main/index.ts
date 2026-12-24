@@ -26,6 +26,11 @@ async function startNormalAppMode(): Promise<void> {
   if (!app.commandLine.hasSwitch('js-flags')) {
     app.commandLine.appendSwitch('js-flags', '--heap-growing-percent=10 --max-semi-space-size=16');
   }
+  // Chromium 让渲染进程的每个线程多留一批 0.5～32 KB 的空闲块，长文档翻动后能占二十多 MB。
+  // 改用它在页面转后台时的小档：打字、滚动和切换文档的实测耗时不变。
+  if (!app.commandLine.hasSwitch('disable-features')) {
+    app.commandLine.appendSwitch('disable-features', 'PartitionAllocLargeThreadCacheSize');
+  }
   configureWindowsAppIdentity(app);
 
   const developmentProfile = configureDevelopmentAppProfile({
