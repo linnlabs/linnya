@@ -9,6 +9,7 @@ import { pluginDiagnostics } from '../../../app-hosts/linnya/plugin-registry/dia
 import { compareDottedVersions } from '@app/schemas';
 import { rollbackActivePluginVersion } from '../../../features/plugins/install/orchestration/activatePluginVersion';
 import { withBackendPluginHostModuleResolver } from './backendHostModuleResolver';
+import { deferredBackendContribution } from './deferredBackendContribution';
 import {
   discoverPluginDirsFromLayout,
   readJsonFile,
@@ -21,6 +22,8 @@ export interface DiskBackendPluginLoadOptions {
   readonly pluginRoot?: string;
   readonly directPluginDirs?: readonly string[];
   readonly appVersion: string;
+  /** 生成安装或升级计划时，必须在迁移前加载完整入口。普通启动只读可选清单。 */
+  readonly loadFullBackendForMigration?: boolean;
   readonly onActiveRollback?: (params: {
     readonly pluginId: PluginId;
     readonly failedVersion: string;
@@ -74,17 +77,53 @@ function isPluginBackendContribution(value: unknown): value is PluginBackendCont
     typeof value.meta.developer === 'string';
 }
 
-function requireBackendContribution(pluginDir: string, entryPath: string): PluginBackendContribution {
+function requireBackendContribution(
+  pluginDir: string,
+  manifest: PluginManifest,
+  entryPath: string,
+  prepare?: (contribution: PluginBackendContribution) => void,
+): PluginBackendContribution {
   const requireFromPlugin = createRequire(entryPath);
   const moduleExports: unknown = withBackendPluginHostModuleResolver(pluginDir, () => requireFromPlugin(entryPath));
-  const candidate = readContributionCandidate(moduleExports);
-  if (!isPluginBackendContribution(candidate)) {
-    throw new Error('插件 backend entry 未导出 backendPlugin contribution');
+  try {
+    const candidate = readContributionCandidate(moduleExports);
+    if (!isPluginBackendContribution(candidate)) {
+      throw new Error('插件 backend entry 未导出 backendPlugin contribution');
+    }
+    if (candidate.meta.id !== manifest.id || candidate.meta.version !== manifest.version) {
+      throw new Error(
+        `backend contribution 与 manifest 不一致: manifest=${manifest.id}@${manifest.version}, contribution=${candidate.meta.id}@${candidate.meta.version}`,
+      );
+    }
+    prepare?.(candidate);
+    return candidate;
+  } catch (error) {
+    // require 自身抛错时 Node 会清缓存，导出校验或补登记失败则要主动释放这次入口，修好后才能重试。
+    if (prepare) delete requireFromPlugin.cache[requireFromPlugin.resolve(entryPath)];
+    throw error;
   }
-  return candidate;
 }
 
-function loadBackendPluginFromDir(pluginDir: string, appVersion: string): LoadedDiskBackendPlugin | null {
+/** 先校验两个入口的目录边界，完整入口只在调用时执行。制品校验需要未经转发的原始清单。 */
+export function readBackendPluginEntries(pluginDir: string, manifest: PluginManifest) {
+  const { backend, backendDeclaration } = manifest.entry;
+  if (!backend) throw new Error('plugin.json 未声明 entry.backend');
+  const backendPath = resolveInsidePluginDir(pluginDir, backend, 'entry.backend');
+  const declarationPath = backendDeclaration
+    ? resolveInsidePluginDir(pluginDir, backendDeclaration, 'entry.backendDeclaration')
+    : undefined;
+  return {
+    backendPath,
+    declaration: declarationPath && {
+      path: declarationPath,
+      contribution: requireBackendContribution(pluginDir, manifest, declarationPath),
+    },
+    loadBackend: (prepare?: (backend: PluginBackendContribution) => void) =>
+      requireBackendContribution(pluginDir, manifest, backendPath, prepare),
+  };
+}
+
+function loadBackendPluginFromDir(pluginDir: string, options: DiskBackendPluginLoadOptions): LoadedDiskBackendPlugin | null {
   const manifestPath = path.join(pluginDir, 'plugin.json');
   if (!fs.existsSync(manifestPath)) {
     return null;
@@ -94,20 +133,15 @@ function loadBackendPluginFromDir(pluginDir: string, appVersion: string): Loaded
   try {
     const manifest = parsePluginManifest(readJsonFile(manifestPath));
     pluginId = manifest.id;
-    assertCompatible(manifest.id, appVersion, manifest.compat?.minApp);
-    if (!manifest.entry.backend) {
-      throw new Error('plugin.json 未声明 entry.backend');
-    }
+    assertCompatible(manifest.id, options.appVersion, manifest.compat?.minApp);
+    const { declaration, backendPath, loadBackend } = readBackendPluginEntries(pluginDir, manifest);
+    const deferred = declaration && !options.loadFullBackendForMigration;
+    const contribution = deferred
+      ? deferredBackendContribution(declaration.contribution, loadBackend)
+      : loadBackend();
 
-    const backendEntry = resolveInsidePluginDir(pluginDir, manifest.entry.backend, 'entry.backend');
-    const contribution = requireBackendContribution(pluginDir, backendEntry);
-    if (contribution.meta.id !== manifest.id || contribution.meta.version !== manifest.version) {
-      throw new Error(
-        `backend contribution 与 manifest 不一致: manifest=${manifest.id}@${manifest.version}, contribution=${contribution.meta.id}@${contribution.meta.version}`,
-      );
-    }
-
-    console.log(`[plugin-loader] Loaded backend plugin ${manifest.id}@${manifest.version} from ${backendEntry}`);
+    const entry = deferred ? declaration.path : backendPath;
+    console.log(`[plugin-loader] Loaded backend plugin ${manifest.id}@${manifest.version} from ${entry}`);
     return {
       pluginDir,
       manifest,
@@ -183,13 +217,13 @@ export function loadBackendPluginsFromDisk(options: DiskBackendPluginLoadOptions
   for (const pluginDir of pluginDirs) {
     const active = resolveActiveLayoutPluginDir(options.pluginRoot, pluginDir);
     if (active && options.excludedActiveIds?.has(active.pluginId)) continue;
-    let result = loadBackendPluginFromDir(pluginDir, options.appVersion);
+    let result = loadBackendPluginFromDir(pluginDir, options);
     if (!result) {
       const rollbackDir = rollbackActivePluginAfterLoadFailure(options.pluginRoot, pluginDir, {
         onRolledBack: options.onActiveRollback,
       });
       if (rollbackDir) {
-        result = loadBackendPluginFromDir(rollbackDir, options.appVersion);
+        result = loadBackendPluginFromDir(rollbackDir, options);
       }
     }
     if (!result) continue;

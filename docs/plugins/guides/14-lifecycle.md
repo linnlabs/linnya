@@ -49,7 +49,9 @@
 
 ## 后端 / 前端加载
 
-- 后端 loader（`diskPluginLoader.ts`）：由 App Server 执行“发现目录 → `parsePluginManifest` 校验 → 校验 `compat.minApp` → `require(entry.backend)` → 校验 contribution meta 与 manifest 一致”。同一 pluginId 只加载第一个实例；单个插件加载失败不应破坏其他插件，active 布局尝试回滚 previous。
+- 后端 loader（`diskPluginLoader.ts`）发现目录后校验 manifest、兼容版本和入口路径。平时启动只执行可选清单，没声明清单则直接执行完整后端。每个入口都核对插件 ID 和版本。同一 pluginId 只接纳第一个实例，启动装载失败时 active 布局尝试回滚 previous。
+- 有清单时，登记 IPC、记录启用、停用与退出查询、派生工具上下文均可保持未加载状态。首次业务调用依照[后端清单规则](./03-backend-contribution.md#按首次调用加载)补登记并同步启用。加载失败记入 `pluginDiagnostics`，原错误返回本次调用，下次使用重试，运行中不改 active 指针。
+- 随包新版本候选和显式安装、远程升级的迁移计划都通过 `loadFullBackendForMigration` 先加载完整入口。失败沿用原安装失败流程，保留原指针和数据库。若等到首次使用才发现新版损坏，此时迁移可能已经提交，单独换回旧代码无法恢复旧数据。入口见 `src/app-hosts/linnya/plugin-registry/builtin/index.ts` 和 `src/electron-main/plugins/install/diskPluginUpgradePlan.ts`。
 - 前端 loader：只加载 enabled 插件 entry；登记 contribution 后注入 CSS，再调用 `activate()` 挂载 renderer port。下一次同步时如果插件不再 enabled，会先调用 `deactivate()` 注销 port/watchers，再移除该插件 CSS；单插件失败只记 warning，不阻断其它插件，且会撤回本次已注入的 CSS。
 - 启动 reconciliation：若 `plugin_active_versions` 里有 `activating/failed` 记录，平台会对照磁盘 `active.json` 修复或记录失败；若记录为 `active` 但磁盘已经被 loader 回滚到 `previousVersion`，平台承认 runtime rollback，不把坏版本强行写回去。
 

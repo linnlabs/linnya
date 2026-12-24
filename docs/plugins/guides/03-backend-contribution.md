@@ -34,6 +34,27 @@
 - 插件运行态以 SQLite 为唯一真相（`installed_plugins` / `enabled_plugins`），禁止用模块级单例缓存启用状态（双 bundle 原因见 [13 构建与双 bundle](./13-build-and-bundles.md)）。
 - 查询自身启停一律 `isPluginRuntimeEnabled(meta.id)`（`@plugin/backend/pluginRuntime`）；**不要**为单个插件做 `isXxxPluginEnabled` 专属函数（参见审计 H-05）。
 
+## 按首次调用加载
+
+重型后端可另交一份相同类型的清单。静态数据从窄的定义模块共享。启动、空闲查询和迁移会用到的轻函数，如
+`isEnabled`、建表和迁移函数，直接提供真实实现。文档操作、CLI 准备和隐藏窗口编解码等业务函数可填写
+`@plugin/backend/pluginContribution` 的 `onFirstUse`。完整后端不能使用占位。合同与实现分别见
+`packages/plugin-host-contract/backend/pluginContribution.ts` 和 `src/plugin-sdk/backend/pluginContribution.ts`。
+
+`src/electron-main/plugins/loader/deferredBackendContribution.ts` 只沿普通对象和数组绑定占位。
+首次业务调用同步加载完整入口，补齐登记和启用，再按原位置、接收者和参数调用，保留同步返回值或原 Promise。
+类、集合和清单里的真实函数保留原引用。以下四类占位由宿主单独处理。
+
+| 位置 | 完整入口尚未加载时 | 首次加载或加载后 |
+|---|---|---|
+| `ipc.register` | 依照 `ipc.channels` 登记转发处理函数 | 用原服务对象补登记全部处理函数，频道缺失或越权即失败 |
+| `runtimeEffects[].activate` | 按宿主调用顺序记录启用意图 | 以插件为执行者按序补做。补做必须同步完成，返回 Promise 会报错 |
+| 运行效果的停用、退出和查询 | `deactivate` 撤销待启用项，`beginDeactivation`、`getDeactivationBlocker` 返回空，`hasActiveWork` 返回假 | 转交真实运行效果 |
+| `toolContextBindingMigrators[].migrate` | 尚无插件私有绑定，直接返回 | 转交真实迁移函数 |
+
+需要在启动时立即产生副作用或异步启用的插件，应在清单中提供真实的生命周期函数，或继续使用单一完整入口。
+安装和升级先加载完整后端，原因见[生命周期](./14-lifecycle.md#后端--前端加载)。
+
 ## 兼容边界
 
 - 历史磁盘 artifact 的 `ipcChannels` / `ipcRegistrars` 旧字段仍被兼容读取；官方新代码不要使用，守卫会拦截。

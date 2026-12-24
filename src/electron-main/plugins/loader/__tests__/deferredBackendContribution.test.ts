@@ -1,0 +1,328 @@
+import { hash } from 'node:crypto';
+import fs from 'node:fs';
+import Module from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import Database from 'better-sqlite3';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createToolContextFixture } from '@linnlabs/linnkit/testkit';
+import { currentActionActor, withActionActor } from 'src/domains/action-ledger';
+import { backendPluginRegistry } from 'src/app-hosts/linnya/plugin-registry/registry';
+import { pluginDiagnostics } from 'src/app-hosts/linnya/plugin-registry/diagnostics';
+import {
+  bootstrapBuiltinPluginLifecycle,
+  resetBackendPluginRegistrationForRuntimeChange,
+} from 'src/app-hosts/linnya/plugin-registry/builtin';
+import {
+  assertBackendPluginCanDeactivate,
+  beginBackendPluginRuntimeShutdown,
+  hasActiveBackendPluginWork,
+  stopBackendPluginRuntimeEffects,
+  syncBackendPluginRuntimeEffects,
+} from 'src/app-hosts/linnya/plugin-registry/runtimeEffectRuntime';
+import {
+  clearPluginRuntimeStateForTests,
+  setPluginRuntimeStateForTests,
+} from 'src/app-hosts/linnya/plugin-registry/pluginRuntimeState';
+import { derivePluginAwareToolContext } from 'src/app-hosts/linnya/plugin-registry/toolContextDerivation';
+import { PLUGIN_PLATFORM_STATE_SCHEMAS } from 'src/features/plugins/infrastructure/sqlite/plugin-state.schema';
+import { PluginStateService } from 'src/features/plugins/infrastructure/sqlite/plugin-state.service';
+import { installPluginFromBundledAndActivate } from 'src/features/plugins/install/orchestration/installPluginFromBundledAndActivate';
+import {
+  clearBackendPluginIpcHandlersForTest,
+  invokeBackendPluginIpcHandler,
+  registerBackendPluginIpcHandler,
+} from '@plugin/backend/pluginIpcRuntime';
+import { resolveDiskPluginUpgradePlan } from '../../install/diskPluginUpgradePlan';
+import { loadBackendPluginsFromDisk } from '../diskPluginLoader';
+import {
+  seedBundledPlugins,
+  stageBundledPluginForExplicitInstall,
+} from '../pluginRuntimeBootstrap';
+
+const meta = {
+  id: 'demo',
+  version: '2.0.0',
+  name: 'Demo',
+  description: 'Demo plugin',
+  developer: 'Linnya',
+  builtin: false,
+};
+const appVersion = '1.0.0';
+const declaration = `
+  const { onFirstUse } = require('@plugin/backend/pluginContribution');
+  module.exports.backendPlugin = {
+    meta: require('./plugin.json'),
+    documentTypeHooks: [{
+      docType: 'demo', displayName: 'Demo', isEnabled: () => true, readVfsContent: onFirstUse,
+    }],
+    ipc: { channels: ['read', 'write'], register: onFirstUse },
+    runtimeEffects: ['first', 'second'].map(id => ({
+      id, activate: onFirstUse, deactivate: onFirstUse, beginDeactivation: onFirstUse,
+      hasActiveWork: onFirstUse, getDeactivationBlocker: onFirstUse,
+    })),
+    toolContextBindingMigrators: [{ migrate: onFirstUse }],
+    pluginMigrations: [{ version: 1, description: 'demo', up(db) { db.exec('CREATE TABLE demo(id TEXT)'); } }],
+  };
+`;
+const backend = `
+  const { sliceTextByUnitsZhEn } = require('@plugin/backend/textUnitRuntime');
+  const record = step => require('node:fs').appendFileSync(__dirname + '/steps', step + '\\n');
+  record('load');
+  let services;
+  module.exports.backendPlugin = {
+    meta: require('./plugin.json'),
+    documentTypeHooks: [{
+      docType: 'demo', displayName: 'Demo', isEnabled: () => true,
+      readVfsContent({ nodeName }) {
+        record('read');
+        return { contentType: 'text/plain', text: this.displayName + sliceTextByUnitsZhEn(nodeName, 1) };
+      },
+    }],
+    ipc: {
+      channels: ['read', 'write'],
+      register(manager, register) {
+        services = manager;
+        record('register');
+        register('demo', 'read', (event, payload) => ({ manager, event, payload, actor: manager.actor() }));
+        register('demo', 'write', async () => manager);
+      },
+    },
+    runtimeEffects: ['first', 'second'].map(id => ({
+      id,
+      activate() { record(id); services?.activated(services.actor()); },
+      deactivate(reason) { record('stop:' + reason); },
+      beginDeactivation() { record('begin'); },
+      hasActiveWork() { return true; },
+      getDeactivationBlocker() { return 'active-tool'; },
+    })),
+    toolContextBindingMigrators: [{ migrate() { record('migrate'); } }],
+  };
+`;
+
+let root: string;
+let pluginDir: string;
+function writePlugin(dir: string, source: string, version = meta.version, deferred = true) {
+  const entry = {
+    backend: 'index.cjs',
+    ...(deferred ? { backendDeclaration: 'declaration.cjs' } : {}),
+  };
+  const files = {
+    'plugin.json': JSON.stringify({ ...meta, version, details: ['demo'], entry }),
+    'index.cjs': source,
+    ...(deferred ? { 'declaration.cjs': declaration } : {}),
+  };
+  fs.mkdirSync(dir, { recursive: true });
+  const checksums = Object.entries(files).map(([name, content]) => {
+    fs.writeFileSync(path.join(dir, name), content);
+    return hash('sha512', content) + '  ' + name;
+  });
+  fs.writeFileSync(path.join(dir, 'SHA512SUMS'), checksums.join('\n'));
+}
+function load() {
+  const [plugin] = loadBackendPluginsFromDisk({ directPluginDirs: [pluginDir], appVersion });
+  return plugin.contribution;
+}
+function steps() {
+  const file = path.join(pluginDir, 'steps');
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n') : [];
+}
+const read = {
+  db: {
+    prepare() {
+      throw new Error('此投影不读取数据库');
+    },
+  },
+  nodeId: 'doc',
+  nodeName: '示例',
+  nodePath: 'doc.demo',
+};
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'linnya-deferred-plugin-'));
+  pluginDir = path.join(root, 'bundled/demo');
+  pluginDiagnostics.clear();
+});
+afterEach(async () => {
+  await stopBackendPluginRuntimeEffects();
+  clearBackendPluginIpcHandlersForTest();
+  resetBackendPluginRegistrationForRuntimeChange();
+  clearPluginRuntimeStateForTests();
+  vi.unstubAllEnvs();
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+describe('磁盘插件按首次业务调用加载', () => {
+  it('轻量查询不加载，文档同步读取保留调用者、位置、参数和 SDK 作用域，旧入口仍直接执行', () => {
+    writePlugin(pluginDir, backend);
+    const original: unknown = Reflect.get(Module, '_load');
+    const hook = load().documentTypeHooks?.[0];
+    expect(hook?.isEnabled?.()).toBe(true);
+    expect(steps()).toEqual([]);
+    expect(Reflect.get(Module, '_load')).toBe(original);
+    expect(hook?.readVfsContent?.call({ displayName: '投影' }, read)).toEqual({
+      contentType: 'text/plain',
+      text: '投影示',
+    });
+    expect(Reflect.get(Module, '_load')).toBe(original);
+    expect(hook?.readVfsContent?.(read)?.text).toBe('Demo示');
+    expect(steps()).toEqual(['load', 'read', 'read']);
+
+    pluginDir = path.join(root, 'legacy');
+    writePlugin(pluginDir, backend, '1.0.0', false);
+    load();
+    expect(steps()).toEqual(['load']);
+  });
+
+  it('IPC 首次调用先用原服务注册，再按宿主顺序以插件身份启用，业务仍记在用户头上', async () => {
+    writePlugin(pluginDir, backend);
+    const contribution = load();
+    backendPluginRegistry.register(contribution);
+    const manager = { actor: currentActionActor, activated: vi.fn() };
+    const [ipc] = backendPluginRegistry.getIpcRegistrations(null);
+    ipc.register(manager, registerBackendPluginIpcHandler);
+    const effects = backendPluginRegistry.getRuntimeEffectRegistrations(null).reverse();
+    await syncBackendPluginRuntimeEffects(effects);
+    expect(steps()).toEqual([]);
+    const event = {};
+    const result = await withActionActor({ kind: 'user' }, () =>
+      invokeBackendPluginIpcHandler('demo', 'read', event, 'payload')
+    );
+    expect(result).toEqual({ manager, event, payload: 'payload', actor: { kind: 'user' } });
+    expect(manager.activated.mock.calls).toEqual([
+      [{ kind: 'plugin', pluginId: 'demo' }],
+      [{ kind: 'plugin', pluginId: 'demo' }],
+    ]);
+    await expect(invokeBackendPluginIpcHandler('demo', 'write', event, null)).resolves.toBe(
+      manager
+    );
+    expect(steps()).toEqual(['load', 'register', 'second', 'first']);
+    expect(hasActiveBackendPluginWork()).toBe(true);
+    expect(() => assertBackendPluginCanDeactivate('demo')).toThrow();
+    await stopBackendPluginRuntimeEffects();
+    expect(steps().slice(-4)).toEqual([
+      'begin',
+      'begin',
+      'stop:host-shutdown',
+      'stop:host-shutdown',
+    ]);
+  });
+
+  it('派生工具上下文、停用和退出不唤醒后端，撤销的启用不补做', async () => {
+    writePlugin(pluginDir, backend);
+    const contribution = load();
+    backendPluginRegistry.register(contribution);
+    setPluginRuntimeStateForTests({ installedPluginIds: ['demo'], enabledPluginIds: ['demo'] });
+    const effects = backendPluginRegistry.getRuntimeEffectRegistrations(null);
+    await syncBackendPluginRuntimeEffects(effects);
+    const context = createToolContextFixture();
+    derivePluginAwareToolContext(context, {});
+    expect(hasActiveBackendPluginWork()).toBe(false);
+    assertBackendPluginCanDeactivate('demo');
+    await syncBackendPluginRuntimeEffects([]);
+    await syncBackendPluginRuntimeEffects(effects);
+    beginBackendPluginRuntimeShutdown();
+    await stopBackendPluginRuntimeEffects();
+    expect(steps()).toEqual([]);
+    contribution.documentTypeHooks?.[0].readVfsContent?.(read);
+    derivePluginAwareToolContext(context, {});
+    expect(steps()).toEqual(['load', 'read', 'migrate']);
+  });
+
+  it('加载出错原样返回并记一次诊断，修复磁盘文件后原钩子可重试', () => {
+    writePlugin(
+      pluginDir,
+      "throw Object.assign(new Error('broken backend'), { code: 'demo_error' })"
+    );
+    const hook = load().documentTypeHooks?.[0];
+    const original: unknown = Reflect.get(Module, '_load');
+    expect(() => hook?.readVfsContent?.(read)).toThrow(
+      expect.objectContaining({ code: 'demo_error' })
+    );
+    expect(Reflect.get(Module, '_load')).toBe(original);
+    expect(pluginDiagnostics.list()).toMatchObject([
+      { pluginId: 'demo', level: 'error', message: expect.stringContaining('broken backend') },
+    ]);
+    fs.writeFileSync(path.join(pluginDir, 'index.cjs'), backend);
+    expect(hook?.readVfsContent?.(read)?.text).toBe('Demo示');
+  });
+
+  it('声明频道未登记时不执行业务，修好后仍能用原有的转发入口', async () => {
+    writePlugin(pluginDir, backend.replace("register('demo', 'write', async () => manager);", ''));
+    const contribution = load();
+    const manager = { actor: currentActionActor };
+    contribution.ipc?.register(manager, registerBackendPluginIpcHandler);
+    const invoke = () => invokeBackendPluginIpcHandler('demo', 'read', null, null);
+    await expect(invoke()).rejects.toThrow('demo/write');
+    fs.writeFileSync(path.join(pluginDir, 'index.cjs'), backend);
+    await expect(invoke()).resolves.toMatchObject({ manager });
+  });
+
+  it('同步调用不能等待补做的异步启用', () => {
+    writePlugin(pluginDir, backend.replace('activate() {', 'async activate() {'));
+    const contribution = load();
+    contribution.runtimeEffects?.[0].activate();
+    expect(() => contribution.documentTypeHooks?.[0].readVfsContent?.(read)).toThrow(
+      '必须同步完成'
+    );
+    expect(steps()).toEqual(['load', 'first']);
+  });
+});
+
+describe('坏的完整入口不能进入迁移', () => {
+  it.each(['随包升级', '显式安装'])('%s 保持原有指针和数据库', mode => {
+    const bundledPluginRoot = path.dirname(pluginDir);
+    const userPluginRoot = path.join(root, 'installed');
+    const active = path.join(userPluginRoot, 'demo/active.json');
+    const db = new Database(':memory:');
+    try {
+      for (const ddl of PLUGIN_PLATFORM_STATE_SCHEMAS) db.exec(ddl);
+      const state = new PluginStateService(db);
+      writePlugin(pluginDir, "throw new Error('broken candidate')");
+      if (mode === '随包升级') {
+        const previous = { ...meta, version: '1.0.0', builtin: true };
+        state.ensureBuiltinInstalled([previous]);
+        writePlugin(path.join(userPluginRoot, 'demo/1.0.0'), backend, previous.version, false);
+        fs.writeFileSync(active, JSON.stringify({ version: previous.version }));
+        vi.stubEnv('LINNYA_PLUGIN_ROOT', userPluginRoot);
+        vi.stubEnv('LINNYA_RESOLVED_BUNDLED_PLUGIN_ROOT', bundledPluginRoot);
+        seedBundledPlugins({ bundledPluginRoot, userPluginRoot });
+        bootstrapBuiltinPluginLifecycle(db, appVersion);
+        expect(JSON.parse(fs.readFileSync(active, 'utf8'))).toEqual({ version: previous.version });
+        expect(state.getInstalledRecord('demo')?.version).toBe(previous.version);
+      } else {
+        const result = installPluginFromBundledAndActivate({
+          db,
+          userPluginRoot,
+          pluginId: 'demo',
+          knownPlugins: [meta],
+          appVersion,
+          stageBundledPlugin: () =>
+            stageBundledPluginForExplicitInstall({
+              bundledPluginRoot,
+              userPluginRoot,
+              pluginId: 'demo',
+            }),
+          resolveUpgradePlan: resolveDiskPluginUpgradePlan,
+        });
+        expect(result.status).toBe('failed');
+        expect(fs.existsSync(active)).toBe(false);
+        expect(state.getInstalledRecord('demo')?.installed).toBe(false);
+      }
+      expect(pluginDiagnostics.list()).toContainEqual(
+        expect.objectContaining({
+          pluginId: 'demo',
+          message: expect.stringContaining('broken candidate'),
+        })
+      );
+      expect(
+        db.prepare("SELECT version FROM plugin_migrations WHERE plugin_id = 'demo'").all()
+      ).toEqual([]);
+      expect(
+        db.prepare("SELECT name FROM sqlite_master WHERE name = 'demo'").get()
+      ).toBeUndefined();
+    } finally {
+      db.close();
+    }
+  });
+});

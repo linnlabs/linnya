@@ -424,6 +424,8 @@ function activateStagedBundledPluginVersions(
     const loaded = loadBackendPluginsFromDisk({
       directPluginDirs: [candidate.pluginDir],
       appVersion: applicationVersion,
+      // 随包新版必须先证明完整后端可加载，首次使用时才发现坏版本已经无法撤回迁移。
+      loadFullBackendForMigration: true,
     });
     const contribution = loaded.find(
       item => item.contribution.meta.id === candidate.pluginId

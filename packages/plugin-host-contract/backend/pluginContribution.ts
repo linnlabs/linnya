@@ -10,6 +10,9 @@ import type { SandboxJsonValue, SandboxProfile } from './sandboxRuntime';
 
 export type BackendPluginMeta = PluginMeta;
 
+/** 仅用于后端清单。宿主按函数在贡献中的位置转发首次和后续调用。 */
+export declare const onFirstUse: (...args: unknown[]) => never;
+
 export type ToolClassCtor = new () => BaseTool;
 export type BackendPluginIpcRegistrar = (tsServiceManager: unknown) => void;
 export type BackendPluginIpcHandlerRegistrar = (

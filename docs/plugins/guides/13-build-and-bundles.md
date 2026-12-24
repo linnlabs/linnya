@@ -29,8 +29,16 @@ build resolver 仍独立维护，禁止继承 Host Renderer profile。需要共�
 
 ## 重型 backend 的启动入口与按需 runtime
 
-磁盘 loader 会同步 `require()` backend
-entry 以取得 contribution，所以 entry 位于 App Server Backend 启动关键路径。重型插件不能只看 zip 压缩体积，还必须约束 entry 的 raw
+磁盘 loader 同步执行 `entry.backendDeclaration` 取得贡献，未声明时执行 `entry.backend`。
+两个入口各自独立构建为 CJS，保留同一组 Host external，并分别记录 bundle trace 和体积。清单只直接引用
+轻量定义、启动所需的真实函数和[首次调用占位](./03-backend-contribution.md#按首次调用加载)，避免经汇总入口引入完整依赖。
+完整后端仍可由旧宿主独立加载，也用于迁移前验证。
+
+打包和隔离安装冒烟均通过 `scripts/release/orchestration/verifyBackendDeclaration.ts` 读取原始导出，
+由 `scripts/release/functions/assertBackendDeclarationMatches.ts` 双向核对每层键、数组位置、静态值和函数位置。
+完整后端新增能力时必须同步清单，漏项按路径报错。轻函数只检查对应位置也是真函数，业务行为由插件测试验证。
+
+重型插件不能只看 zip 压缩体积，还必须约束 entry 的 raw
 bytes 和构建依赖图：只在首次业务调用才需要的 compiler、parser 或转换 runtime，不应通过静态 import 在 contribution 注册时初始化。
 
 允许把大型插件专属 runtime 作为插件自有资源放入
@@ -43,8 +51,8 @@ bytes 和构建依赖图：只在首次业务调用才需要的 compiler、parse
   budget、初始 require 不加载重 runtime、首次调用能从隔离 artifact 成功加载；
 - metafile 是构建观察数据，不进入 zip、checksum 或 `extraResources`。
 
-注意：`@plugin/backend/*` 的宿主解析只在 backend
-entry 初次同步加载期间生效。延迟 chunk 若仍含宿主 bare
+注意：`@plugin/backend/*` 的宿主解析只在清单和完整入口各自同步加载期间生效。
+每次读取后立即恢复，首次业务调用本身在解析窗口外执行。插件自行延迟的 chunk 若仍含宿主 bare
 specifier，初次加载结束后会解析失败；这类 chunk 必须先改为由 entry 注入窄 port，或者只承载完全插件自包含的 runtime。不能通过常驻
 `Module._load` monkey patch 扩大解析窗口。
 
