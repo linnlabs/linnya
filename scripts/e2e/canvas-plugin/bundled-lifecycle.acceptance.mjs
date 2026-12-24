@@ -110,11 +110,11 @@ try {
     await openStoreDetail();
     await clickNamed('button', '卸载', 'main');
     // 没有声明可清理资料的插件走通用确认：只卸载，不提供删除资料。
-    await run('wait', '--text', '提示', '--timeout', '10000');
+    await run('wait', '--selector', '.modal-overlay--alert', '--timeout', '10000');
     const dialog = await evaluate("return [...document.querySelectorAll('.modal-overlay')].map(node => node.innerText.trim()).join('\\n')");
     evidence.json('uninstall-confirmation', { dialog });
     await run('shot');
-    await clickNamed('button', '确定');
+    await clickNamed('button', '卸载', '.modal-overlay--alert');
     const deadline = Date.now() + 30_000;
     let listing;
     do {
