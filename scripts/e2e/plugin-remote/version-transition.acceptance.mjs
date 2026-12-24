@@ -7,7 +7,7 @@ import { observeTree } from '../../development/features/desktop-probe/infrastruc
 import { createEvidence } from '../../test-runner/features/acceptance-evidence/createEvidence.mjs';
 import { cli, createToolCheckpoint } from '../bundled-plugins/toolCheckpoint.fixture.mjs';
 import { startDevPluginCatalog } from './devPluginCatalog.fixture.mjs';
-import { publishDevPluginVersion } from './publishNewerDevPluginVersion.mjs';
+import { publishDevPluginVersion, wrapBackendEntries } from './publishNewerDevPluginVersion.mjs';
 
 const pluginId = process.argv[2];
 assert.ok(['canvas', 'slides'].includes(pluginId), 'Choose canvas or slides');
@@ -21,10 +21,9 @@ const test = acceptance(`version-transition-${process.pid}`, { evidence });
 const releases = [];
 function publish(decoratesRead = false) {
   const release = publishDevPluginVersion({ pluginId, origin: new URL(catalog.url).origin, stageVersion({ staged, manifest, newer }) {
-    const backend = './dist/backend/version-probe.cjs';
     copyFileSync(new URL('./versionedCli.fixture.cjs', import.meta.url), join(staged, 'dist/backend/versionedCli.cjs'));
-    writeFileSync(join(staged, backend), `exports.backendPlugin = require('./versionedCli.cjs')(require('./index.cjs').backendPlugin, ${JSON.stringify(newer)}, ${decoratesRead});\n`);
-    writeFileSync(join(staged, 'plugin.json'), JSON.stringify({ ...manifest, version: newer, entry: { ...manifest.entry, backend } }));
+    const entry = wrapBackendEntries({ staged, manifest, wrapper: 'versionedCli.cjs', args: [newer, decoratesRead] });
+    writeFileSync(join(staged, 'plugin.json'), JSON.stringify({ ...manifest, version: newer, entry }));
   } });
   releases.push(release);
   return release;
