@@ -1,4 +1,4 @@
-import { load } from 'cheerio';
+import { parseHtmlDocument } from 'src/shared/text/parseHtmlDocument';
 import MarkdownIt from 'markdown-it';
 import type { WebContentAssertion } from './read-cases';
 
@@ -15,61 +15,61 @@ export function inspectWebBenchmarkContent(
   content: string,
   assertions: readonly WebContentAssertion[],
 ) {
-  const document = load(markdown.render(content));
-  document('head, nav, [role="navigation"], footer, aside, script, style, template, [hidden], [aria-hidden="true"]').remove();
-  const visibleText = normalizedText(document('body').prop('innerText') ?? '');
+  const document = parseHtmlDocument(markdown.render(content));
+  const excluded = 'head, nav, [role="navigation"], footer, aside, script, style, template, [hidden], [aria-hidden="true"]';
+  for (const node of document.querySelectorAll(excluded)) node.remove();
+  const visibleText = normalizedText(document.body.textContent);
   const normalizedBody = visibleText.toLowerCase();
+  const linksWithHref = [...document.querySelectorAll('a[href]')];
   const failed = assertions.filter(assertion => {
     switch (assertion.kind) {
       case 'link':
-        return !document('a[href]').toArray().some(node => document(node).attr('href') === assertion.url);
+        return !linksWithHref.some(node => node.getAttribute('href') === assertion.url);
       case 'code_contains':
-        return !document('pre code').toArray().some(node => document(node).text().includes(assertion.text));
+        return ![...document.querySelectorAll('pre code')].some(node => node.textContent.includes(assertion.text));
       case 'code':
-        return !document('pre').toArray().some(node =>
-          document(node).text().replace(/\r\n?/g, '\n').trimEnd() === assertion.text.trimEnd());
+        return ![...document.querySelectorAll('pre')].some(node =>
+          node.textContent.replace(/\r\n?/g, '\n').trimEnd() === assertion.text.trimEnd());
       case 'strikethrough':
-        return !document('s, del, strike').toArray().some(node =>
-          normalizedText(document(node).text()) === normalizedText(assertion.text));
+        return ![...document.querySelectorAll('s, del, strike')].some(node =>
+          normalizedText(node.textContent) === normalizedText(assertion.text));
       case 'table':
-        return !document('table').toArray().some(table => {
-          const rows = document(table).find('tr').toArray()
-            .filter(row => document(row).closest('table')[0] === table);
+        return ![...document.querySelectorAll('table')].some(table => {
+          const rows = [...table.querySelectorAll('tr')]
+            .filter(row => row.closest('table') === table);
           return rows.length === assertion.rows.length && rows.every((row, rowIndex) => {
             const expected = assertion.rows[rowIndex];
-            const cells = document(row).children('th, td').toArray();
+            const cells = [...row.children].filter(cell => cell.matches('th, td'));
             return cells.length === expected.length && cells.every((cell, columnIndex) => {
               const value = expected[columnIndex];
               // 不展开跨度，避免错误摊平后数字仍全在、检查却假通过。
-              return normalizedText(document(cell).text()) === normalizedText(value.text)
-                && Number(document(cell).attr('rowspan') ?? 1) === (value.rowSpan ?? 1)
-                && Number(document(cell).attr('colspan') ?? 1) === (value.colSpan ?? 1);
+              return normalizedText(cell.textContent) === normalizedText(value.text)
+                && Number(cell.getAttribute('rowspan') ?? 1) === (value.rowSpan ?? 1)
+                && Number(cell.getAttribute('colspan') ?? 1) === (value.colSpan ?? 1);
             });
           });
         });
       case 'dated_page_links': {
         const links = new Set<string>();
-        for (const node of document('a[href]').toArray()) {
-          const link = document(node);
-          const href = link.attr('href') ?? '';
-          if (!href.startsWith(assertion.urlPrefix) || !/\.html?$/i.test(href) || !link.text().trim()) continue;
+        for (const link of linksWithHref) {
+          const href = link.getAttribute('href') ?? '';
+          if (!href.startsWith(assertion.urlPrefix) || !/\.html?$/i.test(href) || !link.textContent.trim()) continue;
           const row = link.closest('li, tr');
-          if (!row.length || row.find('a[href]').length !== 1) continue;
-          const label = row.clone();
-          label.find('a').remove();
-          if (/20\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}/.test(label.text())) links.add(href);
+          if (!row || row.querySelectorAll('a[href]').length !== 1) continue;
+          const label = document.importNode(row, true);
+          for (const anchor of label.querySelectorAll('a')) anchor.remove();
+          if (/20\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}/.test(label.textContent)) links.add(href);
         }
         return links.size < 2;
       }
       case 'dated_document_link': {
         // 列表的业务事实是带日期的详情条目。只在同一行/条目里关联链接与日期。
         const date = /20\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}/;
-        return !document('a[href]').toArray().some(node => {
-          const link = document(node);
-          const href = link.attr('href') ?? '';
-          if (!/^(?:https?:\/\/|\/[^/])/.test(href) || !/\.pdf(?:$|[?#])/i.test(href) || !link.text().trim()) return false;
+        return !linksWithHref.some(link => {
+          const href = link.getAttribute('href') ?? '';
+          if (!/^(?:https?:\/\/|\/[^/])/.test(href) || !/\.pdf(?:$|[?#])/i.test(href) || !link.textContent.trim()) return false;
           const entry = link.closest('tr, li, p');
-          return entry.length > 0 && date.test(entry.text());
+          return entry !== null && date.test(entry.textContent);
         });
       }
       case 'text_present':

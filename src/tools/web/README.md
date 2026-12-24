@@ -18,7 +18,9 @@ Electron 隐藏渲染窗的生命周期与网络准入见[本地网页渲染](..
 - **统一证据接入**：`web_search` / 网页读取成功时都通过 `WebEvidenceWriter` 窄 port 交付 Web 自有 capture DTO；Host 组合层映射为 Evidence command。同 URL 从搜索摘要升级为页面正文后，Resolver 优先回放完整正文。
 - **开发 CLI**：可通过临时开关调用同一搜索/读取工具，默认关闭。开关和普通搜索限制归 Conversation Control，不进入 Web 实现；使用说明见 [CLI 工具入口](../../../apps/linnya-cli/README.md#31-调用工具)。
 
-网页解析使用既有异步调用边界按需加载。注册工具时不初始化 HTML 与 DOM 解析链，HTTP 和渲染结果在进入正文抽取时共用同一模块。图片许可文本、DuckDuckGo 页面和 XLSX 内容类型声明在各自首次处理时加载 Cheerio。模块实例由运行时复用，不在会话内另存解析器或文档。
+网页解析使用既有异步调用边界按需加载。注册工具时不初始化 HTML 与 DOM 解析链，HTTP 和渲染结果在进入正文抽取时共用同一模块。图片许可与作者文字、DuckDuckGo 页面也只在首次处理时加载[共享 HTML 解析](../../shared/text/parseHtmlDocument.ts)。XLSX 内容类型声明只按需加载 linkedom，使用区分大小写的 XML 模式。模块实例由运行时复用，不在会话内另存解析器或文档。
+
+正文抽取保留完整标签，由 Web Read 检查树形并归类失败。搜索只查询链接和文字，序列化时将原始文本元素及 `textarea` 作为普通文本容器，避免二次解析改变作者、许可或摘要中的标记与实体。
 
 ### 1.2 本阶段不做什么（与深度 KB 检索解耦）
 
@@ -361,7 +363,7 @@ Reader 服务地址与环境变量名由 Web Read 自己的静态服务定义拥
 - `none` 下本机无法提取完整正文时统一返回 `managed_disabled`，并保留首跳失败类型、升级原因和是否尝试渲染；不静默发送网页地址，也不尝试第三家
 - Jina 根端点由 Web Read 服务定义直接声明，模型目录的 URL 归一化与 adapter 逻辑不参与网页读取
 - R2 已启用三层生产阶梯：本地 HTTP 合格后只按需补取动态内容；JS 壳、没有可用正式资源的空正文、质量信号、`network_error`、单跳 `timeout` 与 DOM 规范化失败按需调用一次本地 Chromium；无动态信号且已捕获正式资源的 `metadata_only` 是终态，不重复升级；渲染仍不合格或渲染能力失败才调用一次托管兜底。canonical DOM 上的 Readability 异常会跳过机械渲染，直接进入已配置的托管 Reader。整条阶梯 90 秒总预算触发的 `timeout` 仍是终态
-- `text/html` 先由 Cheerio 默认的 WHATWG `parse5` tree builder 规范化成唯一 `html/head/body`，再创建轻量 linkedom DOM；禁止用正则、站点白名单或手工移动第二个 body 修复 tag soup
+- `text/html` 先由 `parse5` 按 WHATWG 规则构造唯一 `html/head/body`，保留默认脚本标志与默认序列化，再创建轻量 linkedom DOM。这个标志决定 `noscript` 内容的解析方式，不执行脚本；禁止用正则、站点白名单或手工移动第二个 body 修复 tag soup
 - HTML 抽取先用 Readability；失败或明显遗漏时，从 `article/main/[role=main]` 的可访问主区域补取正文，并过滤导航、侧栏、页脚和隐藏节点。Readability 抛错但语义正文已存在时保留正文并记录 warning；完全无正文且没有可用正式资源时才产生 `empty_content` 失败
 - 旧式门户和部委列表页没有声明主区、Readability 正文不足 200 字且没有可用数据表时，查找公告列表：带名称的 ARIA region 算一组；没有 region 时，同一容器下同标签、同 class 的并列列表算一组（分页拆成几个 ul 的情况）。取条目最多的一组，至少三个不同的详情链接分别和完整日期出现在同一条目，才按来源顺序输出标题、链接与日期。一行里指向同一地址的多个链接（响应式页面为不同屏宽各放一份）算一条。普通菜单、空列表、条目更少的侧栏列表和页脚日期不参与补取。首页没有日期时，按相邻标题收集由多条详情链接组成的栏目。至少两个栏目符合才补取，响应式重复链接只留一次，短导航和页脚不算栏目。
 - 教程正文中的空自定义元素若声明了示例源文件名，会留下 `embedded_code_pending`。首跳正文已合格但缺代码块时，Desktop 可再渲染一次；同一页实际取得代码块才采用渲染正文，渲染关闭或示例未加载时保留可用的首跳正文。主区 CodeMirror 的已呈现行按顺序转成 Markdown 代码块，保留行间空白和缩进。

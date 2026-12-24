@@ -13,7 +13,7 @@
 | 完整验收 | `pnpm -s test:frontend:e2e --suite full`，包含快速套件，增加大数据量、崩溃、升级、安装、平台等场景 |
 | 重跑一个断点 | `pnpm -s test:frontend:e2e --suite full --plugin knowledge --case lifecycle-checkpoint-uninstall-after-marker` |
 
-`--case` 使用清单首列的唯一名称，与套件和插件取交集。筛空会报错。套件检查开发构建，选中磁盘制品场景时重新打包官方插件并准备资源，按需构建 CLI。同一检出共享这些制品，避免同时跑多份。各脚本负责自身业务断言、夹具和会话清理。
+`--case` 使用清单首列的唯一名称，可以写多次，与套件和插件取交集。有一个名称没匹配上就报错。套件检查开发构建，选中磁盘制品场景时重新打包官方插件并准备资源，按需构建 CLI。同一检出共享这些制品，避免同时跑多份。各脚本负责自身业务断言、夹具和会话清理。
 
 [本机开发 catalog](./plugin-remote/serve-dev-plugin-catalog.mjs) 每次启动都会从当前工作区重新打包所选插件。修改插件内容后，重启服务即可用原版本号下载新 ZIP。
 所需的本机运行时组件可复用缓存。服务按打包回执 `runtime.json` 定位 ZIP 并核对大小与 SHA-512，缺失或不符时从已准备的本机运行时重新打包。

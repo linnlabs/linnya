@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema } from './scalar-schemas';
 import { HostFileLocatorSchema } from './file-locator';
 
 // 只有隔离的 Preload 能构造 transfer。普通插件调用与通用 invoke 不转发这两个频道。
@@ -9,8 +10,8 @@ export const LOCAL_FILE_AUTHORIZATION_LIMIT = 10_000;
 export const LOCAL_FILE_LINK_BYTES = 4096;
 
 export const LocalFileLinksAdmissionSchema = z.strictObject({
-  id: z.string().min(1),
-  name: z.string().min(1),
+  id: NonEmptyStringSchema,
+  name: NonEmptyStringSchema,
 });
 export type LocalFileLinksAdmission = z.infer<typeof LocalFileLinksAdmissionSchema>;
 
@@ -74,7 +75,7 @@ export const LocalFileStatusSchema = z.union([
     state: z.literal('ready'),
     kind: z.enum(['file', 'directory']),
     modifiedAtMs: z.number(),
-    sizeBytes: z.int().nonnegative().nullable(),
+    sizeBytes: NonNegativeIntegerSchema.nullable(),
     openMode: z.discriminatedUnion('state', [
       z.strictObject({ state: z.literal('direct') }),
       z.strictObject({ state: z.literal('reveal_only'), reason: revealReason }),
@@ -85,7 +86,7 @@ export const LocalFileStatusSchema = z.union([
 export type LocalFileStatus = z.infer<typeof LocalFileStatusSchema>;
 
 const rejection = z.strictObject({
-  index: z.int().min(0).lt(LOCAL_FILE_AUTHORIZATION_LIMIT),
+  index: NonNegativeIntegerSchema.lt(LOCAL_FILE_AUTHORIZATION_LIMIT),
   reason: z.enum(['no_disk_path', 'path_not_allowed', 'unsupported_target', 'unsupported_platform',
     'needs_confirmation', 'unreachable', 'missing', 'volume_disconnected', 'access_denied']),
   candidate: LocalFileLocatorSchema.optional(),

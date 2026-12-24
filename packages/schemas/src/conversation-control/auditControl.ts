@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema } from '../scalar-schemas';
 
 /** CLI 与 Host 交换的审计档位；记录规则仍由 Audit domain 拥有。 */
 export const ConversationControlAuditLevelSchema = z.enum([
@@ -29,8 +30,8 @@ export const ConversationControlInstanceSchema = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('source'),
-      source_root: z.string().min(1),
-      branch: z.string().min(1).nullable(),
+      source_root: NonEmptyStringSchema,
+      branch: NonEmptyStringSchema.nullable(),
       audit_level: ConversationControlAuditLevelSchema,
     })
     .strict(),
@@ -47,8 +48,8 @@ export const ConversationControlInstanceSchema = z.discriminatedUnion('kind', [
 /** 未连接时没有实时档位；不得把文件中的旧值或 off 冒认为实例当前状态。 */
 export const ConversationControlConnectionContextSchema = z
   .object({
-    source_root: z.string().min(1).nullable(),
-    branch: z.string().min(1).nullable(),
+    source_root: NonEmptyStringSchema.nullable(),
+    branch: NonEmptyStringSchema.nullable(),
     state: z.enum(['not_connected', 'connected', 'rejected']),
     instance: ConversationControlInstanceSchema.nullable(),
   })

@@ -1,16 +1,17 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema, TrimmedStringSchema } from './scalar-schemas';
 
 export const RECORD_CLAIM_REVOCATION_CHANNEL = 'plugins:record-claim-revocation';
 
 export const RECORD_CLAIM_NOTICE_MAX_LENGTH = 500;
 const RecordClaimRevocationOptionsSchema = z.object({
-  notice: z.string().trim().min(1).max(RECORD_CLAIM_NOTICE_MAX_LENGTH).optional(),
+  notice: TrimmedStringSchema.max(RECORD_CLAIM_NOTICE_MAX_LENGTH).optional(),
   stopActiveRun: z.boolean().optional(),
 });
 export type RecordClaimRevocationOptions = z.infer<typeof RecordClaimRevocationOptionsSchema>;
 
 export const RecordClaimRevocationTargetSchema = z.object({
-  projectId: z.string().min(1), id: z.string().min(1), expectedRevision: z.number().int().nonnegative(),
+  projectId: NonEmptyStringSchema, id: NonEmptyStringSchema, expectedRevision: NonNegativeIntegerSchema,
   ...RecordClaimRevocationOptionsSchema.shape,
 }).strict();
 export type RecordClaimRevocationTarget = z.infer<typeof RecordClaimRevocationTargetSchema>;

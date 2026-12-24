@@ -53,7 +53,7 @@ export function isMacOsProcessGroupAlive(processGroupId: number): boolean {
   } catch (error) {
     if (error instanceof Error && 'code' in error) {
       if (error.code === 'ESRCH') return false;
-      // Seatbelt 可能让同用户进程组暂时返回 EPERM；这不是 tree-empty 证明。
+      // 组里只剩还没被回收的僵尸，或 Seatbelt 暂时拦截时都是 EPERM；这不是 tree-empty 证明。
       if (error.code === 'EPERM') return true;
     }
     throw error;
@@ -67,8 +67,10 @@ export function signalMacOsProcessGroupIfAlive(
   try {
     process.kill(-processGroupId, signal);
   } catch (error) {
-    // 零号探测与 signal 之间允许进程组自然消失，ESRCH 等价于目标已完成。
-    if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) throw error;
+    // ESRCH 等价于目标已完成。EPERM 是此刻没有成员能收信号，常见于只剩等待回收的僵尸。
+    // 两者都不在这里判定收树结果，调用方随后必须等到组空，等不到才算失败。
+    const code = error instanceof Error && 'code' in error ? error.code : undefined;
+    if (code !== 'ESRCH' && code !== 'EPERM') throw error;
   }
 }
 

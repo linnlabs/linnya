@@ -1,6 +1,7 @@
 import { ConversationControlSkillsRequestSchema } from './skills';
 import { ConversationControlProjectsRequestSchema } from './projects';
 import { z } from 'zod';
+import { NonNegativeIntegerSchema, PositiveIntegerSchema, TrimmedStringSchema } from '../scalar-schemas';
 import { ConversationControlAuditLevelRequestSchema } from './auditControl';
 import { ConversationControlCommandApprovalsRequestSchema } from './commandApprovals';
 import { JsonValueSchema } from '../json-value';
@@ -13,7 +14,7 @@ const CommandBaseFields = {
   schema_version: z.literal(CONVERSATION_CONTROL_SCHEMA_VERSION),
 } as const;
 
-const OpaqueIdSchema = z.string().trim().min(1);
+const OpaqueIdSchema = TrimmedStringSchema;
 
 /**
  * 发起这次调用的外部 Agent 自报的名称。只用来在对话和改动记录里标出是谁，
@@ -27,7 +28,7 @@ export const ConversationControlSendRequestSchema = z
   .object({
     ...CommandBaseFields,
     command: z.literal('send'),
-    message: z.string().trim().min(1).max(200_000),
+    message: TrimmedStringSchema.max(200_000),
     conversation_id: OpaqueIdSchema.optional(),
     project_id: OpaqueIdSchema.optional(),
     selected_agent_id: ConversationSelectedAgentIdSchema.optional(),
@@ -50,7 +51,7 @@ export const ConversationControlListRequestSchema = z
     command: z.literal('list'),
     limit: z.number().int().min(1).max(100).default(30),
     cursor: OpaqueIdSchema.optional(),
-    search: z.string().trim().min(1).max(500).optional(),
+    search: TrimmedStringSchema.max(500).optional(),
     project_id: OpaqueIdSchema.optional(),
   })
   .strict();
@@ -80,14 +81,14 @@ export const ConversationControlMessagesRequestSchema = z.discriminatedUnion('wi
     .object({
       ...MessagesRequestBaseFields,
       window: z.literal('before'),
-      cursor: z.number().int().positive(),
+      cursor: PositiveIntegerSchema,
     })
     .strict(),
   z
     .object({
       ...MessagesRequestBaseFields,
       window: z.literal('after'),
-      cursor: z.number().int().positive(),
+      cursor: PositiveIntegerSchema,
     })
     .strict(),
 ]);
@@ -112,7 +113,7 @@ export const ConversationControlResumeRequestSchema = z
     conversation_id: OpaqueIdSchema,
     expected_run_id: OpaqueIdSchema,
     expected_execution_id: OpaqueIdSchema,
-    expected_updated_at: z.number().int().nonnegative(),
+    expected_updated_at: NonNegativeIntegerSchema,
   })
   .strict();
 
@@ -140,7 +141,7 @@ export const ConversationControlStopRequestSchema = z
     command: z.literal('stop'),
     conversation_id: OpaqueIdSchema,
     expected_run_id: OpaqueIdSchema.optional(),
-    reason: z.string().trim().min(1).max(500),
+    reason: TrimmedStringSchema.max(500),
   })
   .strict();
 

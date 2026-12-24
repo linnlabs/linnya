@@ -88,7 +88,7 @@ apps/renderer/domains/workspace/
 
 文件树和项目/对话行必须共用 `.workspace-sidebar-row` 盒模型，避免三套列表在 1px 级别反复漂移。关键变量由 `.workspace-sidebar` 提供：
 
-- `--workspace-sidebar-row-height`：统一行高，当前为 `32px`；
+- `--workspace-sidebar-row-height`：统一行高，当前为 `32px`。文件树和项目列表按固定行高推算位置，改它要同步 `ui/sidebar/functions/fileTreeRows.ts` 与 `app/layout/sidebar/functions/projectListVirtualWindow.ts`；
 - `--workspace-sidebar-row-margin-x` / `--workspace-sidebar-row-padding-x`：统一外边距与行内边距；
 - `--workspace-sidebar-tree-indent`：文件树层级缩进；
 - `--workspace-sidebar-label-color`：侧边栏普通文字，例如项目名、对话名、文件名；

@@ -100,6 +100,7 @@ Protocol 7 要求每个请求和响应都有 `list / get / create / update / del
 |------|------|
 | `src/api-dtos.ts` | Conversation 请求、响应、选项和 API 校验 |
 | `src/agent-config/` | 内置 `PromptKeys`、Agent 配置 schema 与相关稳定常量 |
+| `src/scalar-schemas.ts` | 各合同共用的非空文字、正整数等标量校验，只在本包内使用。同样的写法不要在各文件重复声明：zod 每多一段链式调用就多一个常驻实例，曾因此每个进程多占几 MB |
 | `src/document-view.ts` | 文档元数据、块引用、文本视图和窗口裁剪合同 |
 | `src/document-version-diff.ts` | 子路径 `@app/schemas/document-version-diff`：跨文档类型统一版本历史与只读 Diff 报告、10 项失败码与 64 KiB 领域摘要信封合同（不进包根） |
 | `src/citation.ts` | KB/Web 等引用来源、引用元数据与上下文 DTO |
@@ -449,8 +450,7 @@ P1 兼容脚手架已在 P4 删除；固定三项、环境开关、conversation 
 被独立 esbuild 制品内联的 schema 使用 `import * as z from 'zod'`，让构建器能裁剪未使用的
 Zod API 与语言资源；通过重导出的 `{ z }` namespace 导入会扩大该制品的依赖图。
 
-应用代码优先从包根 `@app/schemas` 导入公共合同；需要限制依赖面的仓外消费者应使用 `package.json#exports`
-声明的窄子入口。Cloud 当前只消费 `@app/schemas/model-inference` 与
+应用代码一般从包根 `@app/schemas` 导入公共合同。Electron Main 及其依赖从 `package.json#exports` 声明的子路径取值，避免启动时初始化全部合同。纯类型导入仍可使用包根。限制依赖范围的仓外消费者也使用公开子入口。Cloud 当前只消费 `@app/schemas/model-inference` 与
 `@app/schemas/document-ocr`，不得改为内部源码路径或从包根随意扩大依赖面。
 
 禁止直接导入 `packages/schemas/src/*` 内部路径。新增子入口必须同时更新 package exports、CommonJS/ESM 构建和类型产物，不能只依赖 monorepo tsconfig 别名碰巧可用。

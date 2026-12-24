@@ -1,11 +1,12 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, PositiveIntegerSchema } from './scalar-schemas';
 import { JsonValueSchema } from './json-value';
 import { DocumentReferencePresentationSchema } from './document-references';
 
 export const DocumentPreviewRequestSchema = z
   .object({
-    documentId: z.string().min(1),
-    projectId: z.string().min(1),
+    documentId: NonEmptyStringSchema,
+    projectId: NonEmptyStringSchema,
     widthPx: z.number().int().min(120).max(1600).default(640),
     pixelRatio: z.number().positive().max(4).default(1),
   })
@@ -17,13 +18,13 @@ export const DocumentPreviewImageSchema = z
       .string()
       .max(8_000_000)
       .regex(/^data:image\/(?:png|jpeg|webp|svg\+xml);base64,/),
-    widthPx: z.number().int().positive(),
-    heightPx: z.number().int().positive(),
+    widthPx: PositiveIntegerSchema,
+    heightPx: PositiveIntegerSchema,
   })
   .strict();
 /** 图片的两种正式来源：受管资产，或文档私有媒体目录里的文件（与正文 imageBlock 的 assetId / src 同值）。 */
 export const DocumentPreviewImageSourceSchema = z.union([
-  z.object({ assetId: z.string().min(1) }).strict(),
+  z.object({ assetId: NonEmptyStringSchema }).strict(),
   z.object({ src: z.string().regex(/^media:\/\/load\/doc-image\/[A-Za-z0-9_-]+$/) }).strict(),
 ]);
 export type DocumentPreviewImageSource = z.infer<typeof DocumentPreviewImageSourceSchema>;
@@ -35,8 +36,8 @@ export function documentPreviewImageSourceKey(source: DocumentPreviewImageSource
 export const WorkspaceMarkdownPreviewImageSchema = z
   .object({
     source: DocumentPreviewImageSourceSchema,
-    widthPx: z.number().int().positive(),
-    heightPx: z.number().int().positive(),
+    widthPx: PositiveIntegerSchema,
+    heightPx: PositiveIntegerSchema,
   })
   .strict();
 export type WorkspaceMarkdownPreviewImage = z.infer<typeof WorkspaceMarkdownPreviewImageSchema>;
@@ -68,8 +69,8 @@ export const DocumentDisplayImageTierSchema = z.union([
 export type DocumentDisplayImageTier = z.infer<typeof DocumentDisplayImageTierSchema>;
 export const DocumentPreviewImageRequestSchema = z
   .object({
-    documentId: z.string().min(1),
-    projectId: z.string().min(1),
+    documentId: NonEmptyStringSchema,
+    projectId: NonEmptyStringSchema,
     source: DocumentPreviewImageSourceSchema,
     maxEdgePx: DocumentDisplayImageTierSchema,
   })
@@ -91,7 +92,7 @@ export const DocumentPreviewDetailSchema = z.union([
 export type DocumentPreviewDetail = z.infer<typeof DocumentPreviewDetailSchema>;
 export const DocumentPreviewContentSchema = z
   .object({
-    revisionKey: z.string().min(1),
+    revisionKey: NonEmptyStringSchema,
     summary: z.string().max(16_000),
     /** 内容owner声明远景偏好；有摘要图片不代表适合保留缩略图。 */
     overview: z.enum(['title', 'thumbnail']).optional(),

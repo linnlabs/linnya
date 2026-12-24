@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TrimmedStringSchema } from '../scalar-schemas';
 
 export const IMAGE_GENERATION_CAPABILITY_IDS = {
   OPENAI_COMPATIBLE: 'ai-sdk:openai-compatible-image-generation',
@@ -73,11 +74,10 @@ export const IMAGE_GENERATION_ROUTE_PROFILE_CONSTRAINTS: Readonly<
   xai_image_generation: { allowed_aspect_ratios: IMAGE_GENERATION_ASPECT_RATIOS },
 };
 
-const NonEmptyStringSchema = z.string().trim().min(1);
 const RouteIdentityShape = {
-  endpoint_id: NonEmptyStringSchema,
-  endpoint_model_id: NonEmptyStringSchema,
-  base_url: NonEmptyStringSchema.transform(value => value.replace(/\/+$/, '')),
+  endpoint_id: TrimmedStringSchema,
+  endpoint_model_id: TrimmedStringSchema,
+  base_url: TrimmedStringSchema.transform(value => value.replace(/\/+$/, '')),
 };
 
 /**

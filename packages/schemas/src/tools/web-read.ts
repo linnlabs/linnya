@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import {
+  NonBlankStringSchema,
+  NonNegativeIntegerSchema,
+  PositiveIntegerSchema,
+  TrimmedStringSchema,
+} from '../scalar-schemas';
 import { CitationRefSchema, HttpCitationUrlSchema } from '../citation';
 import {
   WebCacheStatusSchema,
@@ -10,12 +16,10 @@ import {
 import { HistoricalResourceReadArgsSchema } from './resource-read';
 import { ImageLicenseSchema } from './image-search';
 
-const NonEmptyStringSchema = z.string()
-  .refine(value => value.trim().length > 0, 'String must contain non-whitespace content');
 const WebPageResourceSchema = z.object({
   kind: z.enum(['document', 'doi', 'source']),
   url: HttpCitationUrlSchema,
-  label: NonEmptyStringSchema.optional(),
+  label: NonBlankStringSchema.optional(),
 }).strict();
 /** 单次返回给模型的正文上限（显式 max_chars 可到此值）。 */
 export const WEB_READ_MAX_CONTENT_CHARS = 50_000;
@@ -34,8 +38,8 @@ export const WEB_ACQUIRED_FILE_MAX_BYTES = 30 * 1024 * 1024;
 export const WebAcquiredFileSchema = z.object({
   path: z.string().regex(/^web-downloads\/[a-f0-9]{64}\.(pdf|csv|xlsx|jpg|png|webp)$/),
   format: z.enum(['pdf', 'csv', 'xlsx', 'jpg', 'png', 'webp']),
-  mimeType: NonEmptyStringSchema,
-  byteLength: z.number().int().positive().max(WEB_ACQUIRED_FILE_MAX_BYTES),
+  mimeType: NonBlankStringSchema,
+  byteLength: PositiveIntegerSchema.max(WEB_ACQUIRED_FILE_MAX_BYTES),
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
   requestedUrl: HttpCitationUrlSchema,
   finalUrl: HttpCitationUrlSchema,
@@ -57,14 +61,14 @@ export const WEB_IMAGE_FILE_FORMATS = ['jpg', 'png', 'webp'] as const;
 export const WebImageSourceSchema = z.object({
   found_via: z.enum(['image_search', 'web_page']),
   page_url: HttpCitationUrlSchema,
-  provider: NonEmptyStringSchema.max(100).optional(),
-  title: NonEmptyStringSchema.max(300).optional(),
-  creator: NonEmptyStringSchema.max(300).optional(),
+  provider: NonBlankStringSchema.max(100).optional(),
+  title: NonBlankStringSchema.max(300).optional(),
+  creator: NonBlankStringSchema.max(300).optional(),
   license: ImageLicenseSchema.optional(),
-  attribution: NonEmptyStringSchema.max(600).optional(),
-  caption: NonEmptyStringSchema.max(500).optional(),
-  credit: NonEmptyStringSchema.max(300).optional(),
-  page_rights: NonEmptyStringSchema.max(300).optional(),
+  attribution: NonBlankStringSchema.max(600).optional(),
+  caption: NonBlankStringSchema.max(500).optional(),
+  credit: NonBlankStringSchema.max(300).optional(),
+  page_rights: NonBlankStringSchema.max(300).optional(),
 }).strict();
 export type WebImageSource = z.infer<typeof WebImageSourceSchema>;
 
@@ -72,11 +76,11 @@ export type WebImageSource = z.infer<typeof WebImageSourceSchema>;
 export const WebPageImageSchema = z.object({
   url: HttpCitationUrlSchema,
   kind: z.enum(['og', 'figure', 'content']),
-  alt: NonEmptyStringSchema.max(300).optional(),
-  caption: NonEmptyStringSchema.max(500).optional(),
-  credit: NonEmptyStringSchema.max(300).optional(),
-  width: z.number().int().positive().optional(),
-  height: z.number().int().positive().optional(),
+  alt: NonBlankStringSchema.max(300).optional(),
+  caption: NonBlankStringSchema.max(500).optional(),
+  credit: NonBlankStringSchema.max(300).optional(),
+  width: PositiveIntegerSchema.optional(),
+  height: PositiveIntegerSchema.optional(),
 }).strict();
 export type WebPageImage = z.infer<typeof WebPageImageSchema>;
 export const WEB_PAGE_IMAGES_MAX = 8;
@@ -90,9 +94,9 @@ export const WebReadArgsSchema = z.object({
   max_chars: z.number().finite().optional(),
   title_hint: z.string().optional(),
   /** 从已保存正文的第几个字符（UTF-16，0 起）开始返回；用上次结果给出的 next_offset。 */
-  offset: z.number().int().nonnegative().optional(),
+  offset: NonNegativeIntegerSchema.optional(),
   /** 在已保存正文（或 PDF 各页文字）里查找，返回命中位置与上下文。 */
-  find: z.string().trim().min(1).max(WEB_READ_FIND_MAX_CHARS).optional(),
+  find: TrimmedStringSchema.max(WEB_READ_FIND_MAX_CHARS).optional(),
   /** 仅 PDF：要读的页；与 find 同用时是查找范围。 */
   pages: WebReadPdfPagesSchema.optional(),
 }).strict().superRefine((args, context) => {
@@ -116,23 +120,23 @@ export const HistoricalWebResourceReadArgsSchema = HistoricalResourceReadArgsSch
 export const WebReadCitationSchema = z.object({
   sourceType: z.literal('web'),
   ref: CitationRefSchema,
-  index: z.number().int().positive(),
+  index: PositiveIntegerSchema,
   url: HttpCitationUrlSchema,
-  docTitle: NonEmptyStringSchema,
+  docTitle: NonBlankStringSchema,
   snippet: z.string(),
-  siteName: NonEmptyStringSchema.optional(),
-  publishedAt: NonEmptyStringSchema.optional(),
-  author: NonEmptyStringSchema.optional(),
+  siteName: NonBlankStringSchema.optional(),
+  publishedAt: NonBlankStringSchema.optional(),
+  author: NonBlankStringSchema.optional(),
 }).strict();
 
 const WebReadDataObjectSchema = z.object({
   url: HttpCitationUrlSchema,
-  title: NonEmptyStringSchema,
-  charCount: z.number().int().nonnegative(),
+  title: NonBlankStringSchema,
+  charCount: NonNegativeIntegerSchema,
   truncated: z.boolean(),
-  provider: NonEmptyStringSchema,
+  provider: NonBlankStringSchema,
   renderMode: z.enum(['http', 'js', 'managed']),
-  extractor: NonEmptyStringSchema,
+  extractor: NonBlankStringSchema,
   renderAttempted: z.boolean(),
   escalated: z.boolean(),
   escalationReason: WebReadEscalationReasonSchema.optional(),
@@ -143,37 +147,37 @@ const WebReadDataObjectSchema = z.object({
   resources: z.array(WebPageResourceSchema).max(16).optional(),
   /** 网页上的主要图片候选（最多 8 张）与页面版权声明；下载用 web_read 读图片地址。 */
   images: z.array(WebPageImageSchema).max(WEB_PAGE_IMAGES_MAX).optional(),
-  page_rights: NonEmptyStringSchema.max(300).optional(),
+  page_rights: NonBlankStringSchema.max(300).optional(),
   /** 仅图片文件：解码后的尺寸与当时记下的来源说明。 */
   image: z.object({
-    width: z.number().int().positive(),
-    height: z.number().int().positive(),
+    width: PositiveIntegerSchema,
+    height: PositiveIntegerSchema,
     source: WebImageSourceSchema.optional(),
   }).strict().optional(),
   /** 本次返回的是已保存正文的哪一段；缺省表示旧回执（从开头返回）。 */
   window: z.object({
-    offset: z.number().int().nonnegative(),
-    end: z.number().int().nonnegative(),
-    total_chars: z.number().int().nonnegative(),
-    next_offset: z.number().int().positive().optional(),
+    offset: NonNegativeIntegerSchema,
+    end: NonNegativeIntegerSchema,
+    total_chars: NonNegativeIntegerSchema,
+    next_offset: PositiveIntegerSchema.optional(),
     /** 保存的正文已在快照上限处截断，total_chars 之后还有原文。 */
     capture_truncated: z.boolean(),
   }).strict().optional(),
   find: z.object({
-    query: NonEmptyStringSchema,
-    hit_count: z.number().int().nonnegative(),
+    query: NonBlankStringSchema,
+    hit_count: NonNegativeIntegerSchema,
     /** 网页正文的命中偏移（可作 offset 续读）；PDF 给 hit_pages。 */
-    hit_offsets: z.array(z.number().int().nonnegative()).max(30).optional(),
-    hit_pages: z.array(z.number().int().positive()).optional(),
+    hit_offsets: z.array(NonNegativeIntegerSchema).max(30).optional(),
+    hit_pages: z.array(PositiveIntegerSchema).optional(),
     truncated: z.boolean(),
   }).strict().optional(),
   /** 仅 PDF：从文字层返回的页。 */
   pdf: z.object({
-    page_count: z.number().int().positive(),
-    pages: z.object({ from: z.number().int().positive(), to: z.number().int().positive() }).strict(),
+    page_count: PositiveIntegerSchema,
+    pages: z.object({ from: PositiveIntegerSchema, to: PositiveIntegerSchema }).strict(),
     next_pages: z.string().optional(),
-    pages_without_text: z.array(z.number().int().positive()),
-    complex_layout_pages: z.array(z.number().int().positive()),
+    pages_without_text: z.array(PositiveIntegerSchema),
+    complex_layout_pages: z.array(PositiveIntegerSchema),
   }).strict().optional(),
   file: WebAcquiredFileSchema.optional(),
   citations: z.object({
@@ -182,7 +186,7 @@ const WebReadDataObjectSchema = z.object({
     citations: z.tuple([WebReadCitationSchema]),
   }).strict(),
   evidence_store: z.object({
-    bundle_id: NonEmptyStringSchema,
+    bundle_id: NonBlankStringSchema,
   }).strict(),
   cacheStatus: WebCacheStatusSchema,
 }).strict();
@@ -227,16 +231,16 @@ const WebReadDataSchema = WebReadDataObjectSchema.superRefine(validateWebReadDat
  * 模型只读 observation 与会话相对路径，不读这里。
  */
 export const WebReadImageMediaSchema = z.object({
-  path: NonEmptyStringSchema,
+  path: NonBlankStringSchema,
   media_type: z.enum(['image/jpeg', 'image/png', 'image/webp']),
-  width: z.number().int().positive(),
-  height: z.number().int().positive(),
+  width: PositiveIntegerSchema,
+  height: PositiveIntegerSchema,
 }).strict();
 export type WebReadImageMedia = z.infer<typeof WebReadImageMediaSchema>;
 
 export const WebReadResultSchema = z.object({
   data: WebReadDataSchema,
-  observation: NonEmptyStringSchema,
+  observation: NonBlankStringSchema,
   media: WebReadImageMediaSchema.optional(),
 }).strict().superRefine((result, context) => {
   if ((result.media !== undefined) && result.data.image === undefined) {
@@ -251,7 +255,7 @@ export const HistoricalWebResourceReadResultSchema = z.object({
     source: z.literal('web'),
     ...WebReadDataObjectSchema.shape,
   }).strict().superRefine(validateWebReadData),
-  observation: NonEmptyStringSchema,
+  observation: NonBlankStringSchema,
 }).strict();
 
 export type WebReadArgs = z.infer<typeof WebReadArgsSchema>;

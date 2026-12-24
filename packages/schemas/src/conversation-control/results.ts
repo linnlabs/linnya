@@ -1,6 +1,12 @@
 import { ConversationControlSkillsResponseSchema } from './skills';
 import { ConversationControlProjectsResponseSchema } from './projects';
 import { z } from 'zod';
+import {
+  NonEmptyStringSchema,
+  NonNegativeIntegerSchema,
+  PositiveIntegerSchema,
+  TrimmedStringSchema,
+} from '../scalar-schemas';
 import { ConversationControlAuditLevelResponseSchema, ConversationControlConnectionContextSchema } from './auditControl';
 import { ConversationControlAuditLlmResponsesSchema } from './llmResponseAudit';
 import { CommandApprovalPendingProjectionV1Schema } from '../commands';
@@ -19,11 +25,10 @@ const SuccessBaseFields = {
   ok: z.literal(true),
 } as const;
 
-const OpaqueIdSchema = z.string().trim().min(1);
+const OpaqueIdSchema = TrimmedStringSchema;
 
 // 运行计数、耗时与序号共用相同的数值约束。可选性在字段上显式保留。
-const NonnegativeIntegerSchema = z.number().int().nonnegative();
-const OptionalNonnegativeIntegerSchema = NonnegativeIntegerSchema.optional();
+const OptionalNonnegativeIntegerSchema = NonNegativeIntegerSchema.optional();
 
 export const ConversationControlAcceptedReceiptSchema = z
   .object({
@@ -114,9 +119,9 @@ export const ConversationControlMessagesResponseSchema = z.discriminatedUnion('s
       messages: z.array(ConversationUiMessageSchema),
       has_more_before: z.boolean(),
       has_more_after: z.boolean(),
-      prev_cursor: z.number().int().positive().optional(),
-      next_cursor: z.number().int().positive().optional(),
-      revision: NonnegativeIntegerSchema,
+      prev_cursor: PositiveIntegerSchema.optional(),
+      next_cursor: PositiveIntegerSchema.optional(),
+      revision: NonNegativeIntegerSchema,
     })
     .strict(),
   z
@@ -154,7 +159,7 @@ export const ConversationControlRunStatusSnapshotSchema = z
     execution_id: OpaqueIdSchema,
     agent_id: OpaqueIdSchema,
     status: ConversationControlRunStatusSchema,
-    current_node: z.string().trim().min(1).optional(),
+    current_node: TrimmedStringSchema.optional(),
     execution_steps_used: OptionalNonnegativeIntegerSchema,
     run_iterations_used: OptionalNonnegativeIntegerSchema,
     iterations_used: OptionalNonnegativeIntegerSchema,
@@ -193,7 +198,7 @@ export const ConversationControlProgressFrameSchema = z
   .object({
     schema_version: z.literal(CONVERSATION_CONTROL_SCHEMA_VERSION),
     frame: z.literal('status'),
-    sequence: NonnegativeIntegerSchema,
+    sequence: NonNegativeIntegerSchema,
     observed_at: z.number().finite().nonnegative(),
     snapshot: ConversationControlRunStatusSnapshotSchema.nullable(),
   })
@@ -226,7 +231,7 @@ export const ConversationControlStopResponseSchema = z
     command: z.literal('stop'),
     conversation_id: OpaqueIdSchema,
     run_id: OpaqueIdSchema,
-    requested_reason: z.string().trim().min(1),
+    requested_reason: TrimmedStringSchema,
     outcome: z.enum(['cancelled', 'completed', 'failed']),
     completed_at: z.number().finite().nonnegative(),
   })
@@ -264,7 +269,7 @@ export const ConversationControlResultResponseSchema = z.discriminatedUnion('res
 export const ConversationControlToolSummarySchema = z
   .object({
     name: ConversationControlToolNameSchema,
-    description: z.string().trim().min(1),
+    description: TrimmedStringSchema,
   })
   .strict();
 
@@ -308,7 +313,7 @@ export const ConversationControlToolsResponseSchema = z.discriminatedUnion('acti
        * plugin_cli / core_cli 专用：本会话工作目录的本机绝对路径，输出里的 conversation:/x 对应其中的 x。
        * 只回给同一系统用户的命令行调用方，不写入事件、数据库或前端。
        */
-      conversation_directory: z.string().min(1).optional(),
+      conversation_directory: NonEmptyStringSchema.optional(),
     })
     .strict(),
   z
@@ -317,15 +322,15 @@ export const ConversationControlToolsResponseSchema = z.discriminatedUnion('acti
       action: z.literal('read_attachment'),
       attachment: ConversationAttachmentRefSchema,
       /** 已按受管图片账本复核的原始字节。 */
-      content_base64: z.string().min(1),
+      content_base64: NonEmptyStringSchema,
     })
     .strict(),
 ]);
 
 const ConversationControlAuditTokenTotalsSchema = z
   .object({
-    input_tokens: NonnegativeIntegerSchema,
-    output_tokens: NonnegativeIntegerSchema,
+    input_tokens: NonNegativeIntegerSchema,
+    output_tokens: NonNegativeIntegerSchema,
     total_tokens_reported: OptionalNonnegativeIntegerSchema,
     reasoning_tokens_reported: OptionalNonnegativeIntegerSchema,
     cache_read_tokens_reported: OptionalNonnegativeIntegerSchema,
@@ -340,11 +345,11 @@ const ConversationControlAuditUsageSchema = ConversationControlAuditTokenTotalsS
 const ConversationControlAuditModelSummarySchema = z
   .object({
     model_id: OpaqueIdSchema,
-    calls: NonnegativeIntegerSchema,
-    duration_ms: NonnegativeIntegerSchema,
-    provider_actual_calls: NonnegativeIntegerSchema,
-    estimate_calls: NonnegativeIntegerSchema,
-    missing_usage_calls: NonnegativeIntegerSchema,
+    calls: NonNegativeIntegerSchema,
+    duration_ms: NonNegativeIntegerSchema,
+    provider_actual_calls: NonNegativeIntegerSchema,
+    estimate_calls: NonNegativeIntegerSchema,
+    missing_usage_calls: NonNegativeIntegerSchema,
     actual_tokens: ConversationControlAuditTokenTotalsSchema,
   })
   .strict();
@@ -352,9 +357,9 @@ const ConversationControlAuditModelSummarySchema = z
 const ConversationControlAuditToolSummarySchema = z
   .object({
     tool_name: OpaqueIdSchema,
-    calls: NonnegativeIntegerSchema,
-    failed_calls: NonnegativeIntegerSchema,
-    duration_ms: NonnegativeIntegerSchema,
+    calls: NonNegativeIntegerSchema,
+    failed_calls: NonNegativeIntegerSchema,
+    duration_ms: NonNegativeIntegerSchema,
     error_codes: z.array(OpaqueIdSchema),
   })
   .strict();
@@ -371,23 +376,23 @@ const ConversationControlAuditCompactionEventSchema = z
   .object({
     emitted_at: z.number().finite().nonnegative(),
     model_id: OpaqueIdSchema,
-    compaction_index: z.number().int().positive(),
-    max_compactions_per_run: z.number().int().positive(),
+    compaction_index: PositiveIntegerSchema,
+    max_compactions_per_run: PositiveIntegerSchema,
     generation_attempted: z.boolean(),
     trigger_ratio: z.number().min(0).max(1),
     target_ratio: z.number().min(0).max(1),
-    before_tokens: NonnegativeIntegerSchema,
-    input_budget_tokens: NonnegativeIntegerSchema,
+    before_tokens: NonNegativeIntegerSchema,
+    input_budget_tokens: NonNegativeIntegerSchema,
     compaction_input_tokens: OptionalNonnegativeIntegerSchema,
     after_tokens: OptionalNonnegativeIntegerSchema,
-    replaced_message_count: NonnegativeIntegerSchema,
-    replaced_tool_group_count: NonnegativeIntegerSchema,
-    kept_tool_group_count: NonnegativeIntegerSchema,
+    replaced_message_count: NonNegativeIntegerSchema,
+    replaced_tool_group_count: NonNegativeIntegerSchema,
+    kept_tool_group_count: NonNegativeIntegerSchema,
     summary_output_tokens: OptionalNonnegativeIntegerSchema,
     /** 原始摘要 / 被替换区段 token 比率；无效压缩可大于等于 1。 */
     compression_ratio: z.number().nonnegative().optional(),
     usage: ConversationControlAuditUsageSchema.optional(),
-    duration_ms: NonnegativeIntegerSchema,
+    duration_ms: NonNegativeIntegerSchema,
     outcome: ConversationControlAuditCompactionOutcomeSchema,
     suppressed_reason: OpaqueIdSchema.optional(),
     forced_phase_recovery: z.boolean(),
@@ -401,21 +406,21 @@ const ConversationControlAuditCompactionRunSchema = z
   .object({
     run_id: OpaqueIdSchema,
     parent_run_id: OpaqueIdSchema.optional(),
-    observations: NonnegativeIntegerSchema,
-    attempts: NonnegativeIntegerSchema,
-    completed: NonnegativeIntegerSchema,
-    failed: NonnegativeIntegerSchema,
-    insufficient: NonnegativeIntegerSchema,
-    aborted: NonnegativeIntegerSchema,
-    skipped: NonnegativeIntegerSchema,
-    duration_ms: NonnegativeIntegerSchema,
-    max_compactions_per_run: z.number().int().positive(),
+    observations: NonNegativeIntegerSchema,
+    attempts: NonNegativeIntegerSchema,
+    completed: NonNegativeIntegerSchema,
+    failed: NonNegativeIntegerSchema,
+    insufficient: NonNegativeIntegerSchema,
+    aborted: NonNegativeIntegerSchema,
+    skipped: NonNegativeIntegerSchema,
+    duration_ms: NonNegativeIntegerSchema,
+    max_compactions_per_run: PositiveIntegerSchema,
     compaction_input_tokens_reported: OptionalNonnegativeIntegerSchema,
     summary_output_tokens_reported: OptionalNonnegativeIntegerSchema,
     released_tokens_reported: OptionalNonnegativeIntegerSchema,
-    provider_actual_calls: NonnegativeIntegerSchema,
-    estimate_calls: NonnegativeIntegerSchema,
-    missing_usage_calls: NonnegativeIntegerSchema,
+    provider_actual_calls: NonNegativeIntegerSchema,
+    estimate_calls: NonNegativeIntegerSchema,
+    missing_usage_calls: NonNegativeIntegerSchema,
     actual_tokens: ConversationControlAuditTokenTotalsSchema,
     events: z.array(ConversationControlAuditCompactionEventSchema),
   })
@@ -435,10 +440,10 @@ const ConversationControlAuditRunLifecycleSchema = z
   .object({
     run_id: OpaqueIdSchema,
     parent_run_id: OpaqueIdSchema.optional(),
-    terminal_observations: z.number().int().positive(),
+    terminal_observations: PositiveIntegerSchema,
     phase: z.enum(['completed', 'failed', 'cancelled']),
-    steps_used: NonnegativeIntegerSchema,
-    max_steps: z.number().int().positive(),
+    steps_used: NonNegativeIntegerSchema,
+    max_steps: PositiveIntegerSchema,
     terminal_reason: ConversationControlAuditRunTerminalReasonSchema,
     emitted_at: z.number().finite().nonnegative(),
   })
@@ -479,8 +484,8 @@ const ConversationControlAuditToolPairingRecordSchema = z
       'terminal_missing',
       'duplicate_terminal',
     ]),
-    decision_count: NonnegativeIntegerSchema,
-    terminal_count: NonnegativeIntegerSchema,
+    decision_count: NonNegativeIntegerSchema,
+    terminal_count: NonNegativeIntegerSchema,
     terminal_status: z.enum(['success', 'error']).optional(),
     name_consistent: z.boolean(),
   })
@@ -492,7 +497,7 @@ const ConversationControlAuditCommandProcessExitSchema = z.discriminatedUnion('s
     .object({
       status: z.literal('observed'),
       exit_code: z.number().int().safe().nullable(),
-      signal: z.string().min(1).nullable(),
+      signal: NonEmptyStringSchema.nullable(),
     })
     .strict(),
   z
@@ -507,7 +512,7 @@ const ConversationControlAuditCommandTerminalFields = {
   run_id: OpaqueIdSchema,
   tool_call_id: OpaqueIdSchema,
   command_execution_id: OpaqueIdSchema,
-  terminal_observations: z.number().int().positive(),
+  terminal_observations: PositiveIntegerSchema,
   process_exit: ConversationControlAuditCommandProcessExitSchema,
   emitted_at: z.number().finite().nonnegative(),
 } as const;
@@ -541,13 +546,13 @@ export const ConversationControlAuditResponseSchema = z
         run_registry: z.literal('complete'),
         event_store: z.literal('complete'),
         telemetry: z.literal('best_effort'),
-        telemetry_retention_days: z.number().int().positive(),
+        telemetry_retention_days: PositiveIntegerSchema,
       })
       .strict(),
     source_window: z
       .object({
-        telemetry_events: NonnegativeIntegerSchema,
-        event_facts: NonnegativeIntegerSchema,
+        telemetry_events: NonNegativeIntegerSchema,
+        event_facts: NonNegativeIntegerSchema,
         earliest_telemetry_at: z.number().finite().nonnegative().optional(),
         latest_telemetry_at: z.number().finite().nonnegative().optional(),
       })
@@ -555,40 +560,40 @@ export const ConversationControlAuditResponseSchema = z
     runs: z.array(ConversationControlAuditRunSchema),
     llm: z
       .object({
-        calls: NonnegativeIntegerSchema,
-        duration_ms: NonnegativeIntegerSchema,
-        provider_actual_calls: NonnegativeIntegerSchema,
-        estimate_calls: NonnegativeIntegerSchema,
-        missing_usage_calls: NonnegativeIntegerSchema,
+        calls: NonNegativeIntegerSchema,
+        duration_ms: NonNegativeIntegerSchema,
+        provider_actual_calls: NonNegativeIntegerSchema,
+        estimate_calls: NonNegativeIntegerSchema,
+        missing_usage_calls: NonNegativeIntegerSchema,
         actual_tokens: ConversationControlAuditTokenTotalsSchema,
         by_model: z.array(ConversationControlAuditModelSummarySchema),
       })
       .strict(),
     tools: z
       .object({
-        calls: NonnegativeIntegerSchema,
-        failed_calls: NonnegativeIntegerSchema,
-        duration_ms: NonnegativeIntegerSchema,
+        calls: NonNegativeIntegerSchema,
+        failed_calls: NonNegativeIntegerSchema,
+        duration_ms: NonNegativeIntegerSchema,
         by_tool: z.array(ConversationControlAuditToolSummarySchema),
       })
       .strict(),
     tool_pairing: z
       .object({
         complete: z.boolean(),
-        paired: NonnegativeIntegerSchema,
-        decision_missing: NonnegativeIntegerSchema,
-        terminal_missing: NonnegativeIntegerSchema,
-        duplicate_terminal: NonnegativeIntegerSchema,
-        name_mismatches: NonnegativeIntegerSchema,
+        paired: NonNegativeIntegerSchema,
+        decision_missing: NonNegativeIntegerSchema,
+        terminal_missing: NonNegativeIntegerSchema,
+        duplicate_terminal: NonNegativeIntegerSchema,
+        name_mismatches: NonNegativeIntegerSchema,
         records: z.array(ConversationControlAuditToolPairingRecordSchema),
       })
       .strict(),
     commands: z
       .object({
-        executions: NonnegativeIntegerSchema,
-        terminal_observations: NonnegativeIntegerSchema,
-        nonzero_exit_executions: NonnegativeIntegerSchema,
-        runtime_failure_executions: NonnegativeIntegerSchema,
+        executions: NonNegativeIntegerSchema,
+        terminal_observations: NonNegativeIntegerSchema,
+        nonzero_exit_executions: NonNegativeIntegerSchema,
+        runtime_failure_executions: NonNegativeIntegerSchema,
         by_execution: z.array(ConversationControlAuditCommandTerminalSchema),
       })
       .strict(),
@@ -596,20 +601,20 @@ export const ConversationControlAuditResponseSchema = z
     llm_responses: ConversationControlAuditLlmResponsesSchema,
     context_compaction: z
       .object({
-        observations: NonnegativeIntegerSchema,
-        attempts: NonnegativeIntegerSchema,
-        completed: NonnegativeIntegerSchema,
-        failed: NonnegativeIntegerSchema,
-        insufficient: NonnegativeIntegerSchema,
-        aborted: NonnegativeIntegerSchema,
-        skipped: NonnegativeIntegerSchema,
-        duration_ms: NonnegativeIntegerSchema,
+        observations: NonNegativeIntegerSchema,
+        attempts: NonNegativeIntegerSchema,
+        completed: NonNegativeIntegerSchema,
+        failed: NonNegativeIntegerSchema,
+        insufficient: NonNegativeIntegerSchema,
+        aborted: NonNegativeIntegerSchema,
+        skipped: NonNegativeIntegerSchema,
+        duration_ms: NonNegativeIntegerSchema,
         compaction_input_tokens_reported: OptionalNonnegativeIntegerSchema,
         summary_output_tokens_reported: OptionalNonnegativeIntegerSchema,
         released_tokens_reported: OptionalNonnegativeIntegerSchema,
-        provider_actual_calls: NonnegativeIntegerSchema,
-        estimate_calls: NonnegativeIntegerSchema,
-        missing_usage_calls: NonnegativeIntegerSchema,
+        provider_actual_calls: NonNegativeIntegerSchema,
+        estimate_calls: NonNegativeIntegerSchema,
+        missing_usage_calls: NonNegativeIntegerSchema,
         actual_tokens: ConversationControlAuditTokenTotalsSchema,
         by_run: z.array(ConversationControlAuditCompactionRunSchema),
       })
@@ -680,7 +685,7 @@ export const ConversationControlErrorResponseSchema = z
     error: z
       .object({
         code: ConversationControlErrorCodeSchema,
-        message: z.string().trim().min(1),
+        message: TrimmedStringSchema,
         retryable: z.boolean(),
       })
       .strict(),

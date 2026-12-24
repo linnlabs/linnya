@@ -37,7 +37,9 @@ App Server 只枚举一次目录。无可用缓存且需要解码时，按 Host 
 - 原始请求字体名和解析后的字体名要同时保留：渲染/测量使用解析结果，PPTX 导出继续写原始字体名。
 - OS/2 Unicode Range 只用于 `latin`、`eastAsian`、`complex` 候选池。bit 60 是 Private Use Area，不属于 CJK。最终覆盖事实来自 fontkit `characterSet` 压缩后的 cmap 闭区间；FontCatalog cache 持久化这些区间，不持久化字体文件本体。
 - macOS 点号前缀 family 是系统内部 UI 实现：精确请求仍可查询安装事实，但不能进入 AI 设计列表或缺失字体替代池。
-- 对外样式只承诺 regular、bold、italic；bold 二档包含 OS/2 bold 标志或 weight class ≥600 的字面，让 PingFang 等仅提供 Semibold 的字体正确参与粗体匹配。数值字重不在当前查询合同内。目录缓存 v7 将所有字面的区间端点存入一份数字表，按覆盖表保存区间编号。启动时校验码点、表内顺序和引用，只为实际引用的区间创建数对。所有表直接共享这些数对，插件仍读取只读二维数组。索引在目录发布前释放。旧版缓存首次使用时重建，文件身份、字重和字面指纹仍逐项保留。
+- 对外样式只承诺 regular、bold、italic；bold 二档包含 OS/2 bold 标志或 weight class ≥600 的字面，让 PingFang 等仅提供 Semibold 的字体正确参与粗体匹配。数值字重不在当前查询合同内。
+- 字面内部的 `glyphCoverage` 用一张 `Uint32Array` 依次保存每个闭区间的起点、终点。区间严格递增且互不重叠，逐字匹配时按区间编号二分。相同覆盖表整张共享，只读使用。插件通过解析结果取得字面与度量，合同不公开覆盖表。
+- 目录缓存继续使用 v7。`intervals` 存去重后的区间端点，`coverage` 按表保存区间编号。读取时先检查编号、Unicode 范围和顺序，再写入平铺表。旧的 v7 缓存可直接命中，损坏时只重扫引用坏表的文件。更早版本仍需重建。文件身份、字重和字面指纹逐项保留。
 
 ## 验证入口
 

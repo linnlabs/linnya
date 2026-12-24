@@ -1,9 +1,10 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema, PositiveIntegerSchema } from './scalar-schemas';
 import { ReadModelRootAgentSchema } from './conversation/selected-agent';
 import { ProjectOverviewActorSchema } from './project-overview';
 
 /** 页码从 1 起，指这一版里的位置。 */
-const DocumentVersionPageNumberSchema = z.number().int().positive();
+const DocumentVersionPageNumberSchema = PositiveIntegerSchema;
 
 /**
  * 文档类型在提交这一版时记下的“改了什么”，相对提交当时的上一版。
@@ -13,14 +14,14 @@ const DocumentVersionPageNumberSchema = z.number().int().positive();
  * - `document`：有改动，但不落在具体哪一页（例如只改了标题或整体主题）。
  */
 export const DocumentVersionChangeSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('created'), pageCount: z.number().int().nonnegative() }).strict(),
+  z.object({ kind: z.literal('created'), pageCount: NonNegativeIntegerSchema }).strict(),
   z.object({
     kind: z.literal('pages'),
     changed: z.array(DocumentVersionPageNumberSchema),
     added: z.array(DocumentVersionPageNumberSchema),
     /** 内容没变、只换了位置的页；没有时省略。 */
     moved: z.array(DocumentVersionPageNumberSchema).optional(),
-    removedCount: z.number().int().nonnegative(),
+    removedCount: NonNegativeIntegerSchema,
   }).strict().refine(
     change => change.changed.length + change.added.length + (change.moved?.length ?? 0) + change.removedCount > 0,
     { message: '没有页面改动时用 document。' },
@@ -32,14 +33,14 @@ export type DocumentVersionChange = z.infer<typeof DocumentVersionChangeSchema>;
 
 /** 文档类型只向 Host 提供身份、时间和改动概要，不暴露版本载荷。 */
 export const DocumentVersionSummarySchema = z.object({
-  versionId: z.string().min(1),
-  order: z.number().int().positive(),
-  createdAt: z.number().int().nonnegative(),
+  versionId: NonEmptyStringSchema,
+  order: PositiveIntegerSchema,
+  createdAt: NonNegativeIntegerSchema,
   isCurrent: z.boolean(),
   /** 恢复当时的来源快照；来源被清理后仍可显示，不参与排序或保留计算。 */
   restoredFrom: z.object({
-    versionId: z.string().min(1),
-    createdAt: z.number().int().nonnegative(),
+    versionId: NonEmptyStringSchema,
+    createdAt: NonNegativeIntegerSchema,
   }).strict().optional(),
   change: DocumentVersionChangeSchema.optional(),
 }).strict();
@@ -54,10 +55,10 @@ export type DocumentVersionSummary = z.infer<typeof DocumentVersionSummarySchema
  */
 export const DocumentVersionAuthorSchema = z.object({
   actor: ProjectOverviewActorSchema,
-  pluginId: z.string().min(1).nullable(),
-  agentId: z.string().min(1).nullable(),
+  pluginId: NonEmptyStringSchema.nullable(),
+  agentId: NonEmptyStringSchema.nullable(),
   rootAgent: ReadModelRootAgentSchema.nullable(),
-  externalExecutor: z.string().min(1).nullable(),
+  externalExecutor: NonEmptyStringSchema.nullable(),
   conversationTitle: z.string().nullable(),
 }).strict();
 
@@ -87,11 +88,11 @@ export const DocumentVersionListSchema = z.array(DocumentVersionSummarySchema).s
 });
 
 export const DocumentVersionRestoreRequestSchema = z.object({
-  documentId: z.string().min(1),
-  versionId: z.string().min(1),
-  expectedCurrentVersionId: z.string().min(1),
+  documentId: NonEmptyStringSchema,
+  versionId: NonEmptyStringSchema,
+  expectedCurrentVersionId: NonEmptyStringSchema,
   /** 发起恢复的编辑会话；内容owner据此把恢复记入该会话的用户撤销栈。 */
-  clientSessionId: z.string().min(1).optional(),
+  clientSessionId: NonEmptyStringSchema.optional(),
 }).strict();
 
 export type DocumentVersionRestoreRequest = z.infer<typeof DocumentVersionRestoreRequestSchema>;
@@ -108,7 +109,7 @@ export const DocumentHistoryFailureCodeSchema = z.enum([
 
 export type DocumentHistoryFailureCode = z.infer<typeof DocumentHistoryFailureCodeSchema>;
 
-export const DocumentHistoryListRequestSchema = z.object({ documentId: z.string().min(1) }).strict();
+export const DocumentHistoryListRequestSchema = z.object({ documentId: NonEmptyStringSchema }).strict();
 const failure = z.object({ success: z.literal(false), code: DocumentHistoryFailureCodeSchema }).strict();
 export const DocumentHistoryListResponseSchema = z.discriminatedUnion('success', [
   z.object({ success: z.literal(true), recent: z.array(DocumentHistoryEntrySchema), earlier: z.array(DocumentHistoryEntrySchema) }).strict(),

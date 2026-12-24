@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema } from '../scalar-schemas';
 
 import { COMMAND_RUNTIME_PROTOCOL_VERSION } from './commandExecution';
 import {
@@ -17,8 +18,7 @@ export const COMMAND_APPROVAL_PAGE_OPEN_CHANNEL = 'command-approval:page-open';
 export const COMMAND_APPROVAL_REPLY_CHANNEL = 'command-approval:reply';
 export const COMMAND_APPROVAL_CHANGED_CHANNEL = 'command-approval:changed';
 
-export const CommandApprovalPageTicketSchema = z.string()
-  .min(1)
+export const CommandApprovalPageTicketSchema = NonEmptyStringSchema
   .max(128)
   .brand<'CommandApprovalPageTicket'>();
 export type CommandApprovalPageTicket = z.infer<typeof CommandApprovalPageTicketSchema>;
@@ -32,11 +32,11 @@ export const CommandApprovalPendingProjectionV1Schema = z.object({
   origin_tool_call_id: CommandOriginToolCallIdSchema,
   command_execution_id: CommandExecutionIdSchema,
   command: z.string(),
-  cwd: z.string().min(1),
+  cwd: NonEmptyStringSchema,
   reasons: z.array(CommandApprovalReasonSchema).min(1),
   available_choices: z.array(CommandApprovalChoiceSchema).min(2).max(3),
   conversation_token_prefix: z.array(z.string()).min(1).max(32).optional(),
-  requested_at_ms: z.number().int().nonnegative().safe(),
+  requested_at_ms: NonNegativeIntegerSchema.safe(),
   status: z.enum(['awaiting_reply', 'processing']),
 }).strict().superRefine((projection, context) => {
   const supportsConversationApproval = projection.available_choices.includes(

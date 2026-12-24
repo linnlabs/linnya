@@ -70,13 +70,13 @@ async function clickStoreRemoval(id) {
   await test.run('wait', '--text', '版本更新');
   await click('button', '卸载', 'main');
   await test.run('wait', '--selector', '.modal-overlay--alert');
-  await click('button', '确定', '.modal-overlay--alert');
+  await click('button', '卸载', '.modal-overlay--alert');
   await test.run('wait', '--expr', `(async () => (await window.electronAPI.plugins.list()).data.some(item => item.meta.id === ${JSON.stringify(id)} && item.state === 'missing'))()`);
 }
 
 async function startHeadless() {
   const dev = join(temporary, 'runtime-host');
-  for (const directory of ['dist', 'extraResources', 'src/features/skills/builtin/skills', 'packages/parser-wasm/pkg-node']) {
+  for (const directory of ['dist', 'extraResources', 'src/features/skills/builtin/skills', 'src/domains/model-catalog/features/default-catalog/assets', 'packages/parser-wasm/pkg-node']) {
     const destination = join(dev, directory);
     mkdirSync(dirname(destination), { recursive: true });
     symlinkSync(resolve(directory), destination, 'junction');
@@ -93,6 +93,8 @@ async function startHeadless() {
       LINNYA_CLI_RUNTIME_MODULE: resolve('dist/main/linnya-cli-runtime.cjs'),
       LINNYA_CLI_DEVELOPMENT_ROOT: dev,
       LINNYA_PLUGIN_ROOT: join(up.root, 'plugins'),
+      // 无头主机不像桌面端那样自己找随包目录；没有它，随包插件的命令行会因来源不可信被拒绝。
+      LINNYA_BUNDLED_PLUGIN_ROOT: resolve('extraResources/plugins'),
       LINNYA_PLUGIN_BACKEND_LOADING: 'disk',
       LINNYA_PLUGIN_BACKEND_DIRECT_DIRS: '',
       LINNYA_PLUGIN_DIRECT_DIRS: '',

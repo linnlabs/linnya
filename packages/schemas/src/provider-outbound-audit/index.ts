@@ -1,6 +1,5 @@
 import { z } from 'zod';
-
-const NonNegativeIntegerSchema = z.number().int().nonnegative();
+import { NonEmptyStringSchema, NonNegativeIntegerSchema } from '../scalar-schemas';
 
 export const ProviderOutboundOperationSchema = z.enum([
   'language_generation',
@@ -14,11 +13,11 @@ export const ProviderOutboundAttemptStatusSchema = z.enum(['started', 'succeeded
 
 export const ProviderOutboundRouteIdentitySchema = z
   .object({
-    model_id: z.string().min(1),
-    endpoint_id: z.string().min(1),
-    endpoint_model_id: z.string().min(1),
-    api_surface: z.string().min(1),
-    capability_id: z.string().min(1),
+    model_id: NonEmptyStringSchema,
+    endpoint_id: NonEmptyStringSchema,
+    endpoint_model_id: NonEmptyStringSchema,
+    api_surface: NonEmptyStringSchema,
+    capability_id: NonEmptyStringSchema,
   })
   .strict();
 
@@ -37,7 +36,7 @@ export const ProviderOutboundInputSummarySchema = z.discriminatedUnion('kind', [
         .strict(),
       tool_count: NonNegativeIntegerSchema,
       image_count: NonNegativeIntegerSchema,
-      image_media_types: z.array(z.string().min(1)),
+      image_media_types: z.array(NonEmptyStringSchema),
     })
     .strict(),
   z
@@ -84,7 +83,7 @@ export const ProviderOutboundUsageSummarySchema = z.discriminatedUnion('provenan
 export const ProviderOutboundFailureSummarySchema = z
   .object({
     kind: z.enum(['aborted', 'transport', 'provider', 'protocol']),
-    code: z.string().min(1),
+    code: NonEmptyStringSchema,
     retryable: z.boolean(),
   })
   .strict();
@@ -92,8 +91,8 @@ export const ProviderOutboundFailureSummarySchema = z
 export const ProviderOutboundAttemptSnapshotSchema = z
   .object({
     schema_version: z.literal(2),
-    attempt_id: z.string().min(1),
-    trace_id: z.string().min(1).optional(),
+    attempt_id: NonEmptyStringSchema,
+    trace_id: NonEmptyStringSchema.optional(),
     operation: ProviderOutboundOperationSchema,
     route: ProviderOutboundRouteIdentitySchema,
     input: ProviderOutboundInputSummarySchema,
@@ -102,7 +101,7 @@ export const ProviderOutboundAttemptSnapshotSchema = z
     completed_at: z.string().datetime().optional(),
     duration_ms: z.number().nonnegative().finite().optional(),
     usage: ProviderOutboundUsageSummarySchema,
-    finish_reason: z.string().min(1).optional(),
+    finish_reason: NonEmptyStringSchema.optional(),
     failure: ProviderOutboundFailureSummarySchema.optional(),
   })
   .strict();

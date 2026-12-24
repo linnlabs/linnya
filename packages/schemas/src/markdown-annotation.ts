@@ -1,11 +1,12 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema } from './scalar-schemas';
 
 const IsoTimestampSchema = z.string().datetime({ offset: true });
 
 export const MarkdownAnnotationReplySchema = z.object({
-  id: z.string().min(1),
-  content: z.string().min(1),
-  author: z.string().min(1),
+  id: NonEmptyStringSchema,
+  content: NonEmptyStringSchema,
+  author: NonEmptyStringSchema,
   createdAt: IsoTimestampSchema,
 }).strict();
 
@@ -15,20 +16,20 @@ export const ManualMarkdownAnnotationMetaSchema = z.object({
 
 export const ReviewMarkdownAnnotationMetaSchema = z.object({
   source: z.literal('review'),
-  reviewRunId: z.string().min(1).optional(),
-  agentId: z.string().min(1).optional(),
-  chunkIndex: z.number().int().nonnegative().optional(),
+  reviewRunId: NonEmptyStringSchema.optional(),
+  agentId: NonEmptyStringSchema.optional(),
+  chunkIndex: NonNegativeIntegerSchema.optional(),
 }).strict();
 
 export const AgentMarkdownAnnotationMetaSchema = z.object({
   source: z.literal('agent'),
-  runId: z.string().min(1).optional(),
+  runId: NonEmptyStringSchema.optional(),
 }).strict();
 
 export const MarkdownAnnotationSchema = z.object({
-  id: z.string().min(1),
-  content: z.string().min(1),
-  author: z.string().min(1),
+  id: NonEmptyStringSchema,
+  content: NonEmptyStringSchema,
+  author: NonEmptyStringSchema,
   state: z.enum(['confirmed', 'resolved']),
   createdAt: IsoTimestampSchema,
   updatedAt: IsoTimestampSchema,

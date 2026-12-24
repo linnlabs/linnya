@@ -79,7 +79,7 @@ function makeFontMetadata(filePath: string): FontMetadata {
     faceFingerprint: 'audit-font-fingerprint',
     panose: [2, 11, 5, 3, 2, 2, 3, 2, 2, 4],
     unicodeRanges: [1, 0, 0, 0],
-    glyphCodePointRanges: [[0, 0x10FFFF]],
+    glyphCoverage: new Uint32Array([0, 0x10FFFF]),
     isFixedPitch: false,
     avgCharWidth: 0.5,
     winAscent: 0.8,

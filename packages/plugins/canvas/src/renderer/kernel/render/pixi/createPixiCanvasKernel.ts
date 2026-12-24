@@ -7,6 +7,7 @@ import { canvasSurfaceRetentionSignal } from '../../canvasSurfaceRetention';
 import type { CanvasKernel } from '../../definitions/canvasKernel';
 import type { CanvasKernelOptions } from '../../definitions/canvasKernelOptions';
 import { readCanvasWindowWidth } from './CanvasBackingSize';
+import { CanvasMultisampleBuffer } from './CanvasMultisampleBuffer';
 import { warmCanvasGraphicsPipeline } from './warmCanvasGraphicsPipeline';
 import {
   hasParkedCanvasApplication,
@@ -95,17 +96,34 @@ export async function createPixiCanvasKernel(options: CanvasKernelOptions): Prom
 }
 
 async function initCanvasApplication(): Promise<Application> {
+  const canvas = document.createElement('canvas');
+  // 先缩小再建上下文，免得按元素默认的 300×150 白分配一次。
+  canvas.width = 1;
+  canvas.height = 1;
+  // 抗锯齿、深度和模板都不向浏览器要：它给的缓冲打开期间一直占着显存，由 CanvasMultisampleBuffer 按需提供。
+  // Pixi 看到上下文没有模板会提示一次遮罩可能不对，模板在那份缓冲里，不受影响。
+  const context = canvas.getContext('webgl2', {
+    alpha: true,
+    premultipliedAlpha: true,
+    antialias: false,
+    depth: false,
+    stencil: false,
+  });
+  if (!context) throw new Error('canvas_webgl_required');
   const app = new Application();
   await app.init({
-    canvas: document.createElement('canvas'),
+    canvas,
+    context,
     width: 1,
     height: 1,
     resolution: 1,
     autoDensity: true,
     autoStart: false,
     preference: 'webgl',
+    // 画进纹理的内容（出图、滤镜、遮罩）按它抗锯齿；主画布的由 CanvasMultisampleBuffer 负责。
     antialias: true,
     backgroundAlpha: 0,
   });
+  CanvasMultisampleBuffer.attach(app.renderer);
   return app;
 }

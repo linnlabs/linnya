@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TrimmedStringSchema } from '../scalar-schemas';
 
 import { CommandProcessHandleSchema } from './commandIdentity';
 import { ShellToolTerminalSummarySchema } from './commandToolDisplay';
@@ -32,14 +33,14 @@ export const CommandProtectedInputValueSchema = z.string().refine(
 export const CommandCardExecutionSettlementV1Schema = z.object({
   protocol_version: z.literal(COMMAND_CARD_CONTROL_PROTOCOL_VERSION),
   kind: z.literal('command_card_execution_settlement'),
-  conversation_id: z.string().trim().min(1),
-  agent_run_id: z.string().trim().min(1),
+  conversation_id: TrimmedStringSchema,
+  agent_run_id: TrimmedStringSchema,
   process_handle: CommandProcessHandleSchema,
   /**
    * 用于历史 tool_call_decision 未收到 tool_output 时的 settlement 关联。
    * 旧快照可缺省，新建/重新读取的 settlement 由 host 从 terminal identity 补齐。
    */
-  origin_tool_call_id: z.string().trim().min(1).optional(),
+  origin_tool_call_id: TrimmedStringSchema.optional(),
   started_at_ms: z.number().int().safe().nonnegative(),
   settled_at_ms: z.number().int().safe().nonnegative(),
   audit_status: CommandCardAuditStatusSchema,
@@ -61,7 +62,7 @@ export const CommandCardControlPageSnapshotV1Schema = z.object({
   protocol_version: z.literal(COMMAND_CARD_CONTROL_PROTOCOL_VERSION),
   kind: z.literal('command_card_control_page_snapshot'),
   page_ticket: CommandCardControlPageTicketSchema,
-  conversation_id: z.string().trim().min(1),
+  conversation_id: TrimmedStringSchema,
   capabilities: z.array(CommandCardControlCapabilityV1Schema).readonly(),
   settlements: z.array(CommandCardExecutionSettlementV1Schema).readonly(),
   settlement_failures: z.array(CommandProcessHandleSchema).readonly(),
@@ -69,7 +70,7 @@ export const CommandCardControlPageSnapshotV1Schema = z.object({
 }).strict();
 
 export const CommandCardControlPageOpenRequestV1Schema = z.object({
-  conversation_id: z.string().trim().min(1),
+  conversation_id: TrimmedStringSchema,
 }).strict();
 
 export const CommandCardControlPageOpenResultV1Schema = z.discriminatedUnion('success', [

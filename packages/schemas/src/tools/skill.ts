@@ -1,16 +1,13 @@
 import { z } from 'zod';
-
-const NonEmptyStringSchema = z.string().trim().min(1);
-const NonNegativeIntegerSchema = z.number().int().nonnegative();
-const PositiveIntegerSchema = z.number().int().positive();
+import { NonNegativeIntegerSchema, PositiveIntegerSchema, TrimmedStringSchema } from '../scalar-schemas';
 
 export const SkillActionSchema = z.enum(['activate', 'read_resource', 'list_resources']);
 export type SkillAction = z.infer<typeof SkillActionSchema>;
 
 export const SkillArgsSchema = z.object({
   action: SkillActionSchema,
-  skill_name: NonEmptyStringSchema,
-  resource_path: NonEmptyStringSchema.optional(),
+  skill_name: TrimmedStringSchema,
+  resource_path: TrimmedStringSchema.optional(),
   offset: z.number().int().optional(),
   limit: z.number().int().optional(),
 }).strict().superRefine((args, context) => {
@@ -25,32 +22,32 @@ export const SkillArgsSchema = z.object({
 
 export const SkillActivateResultSchema = z.object({
   data: z.object({
-    skill_name: NonEmptyStringSchema,
+    skill_name: TrimmedStringSchema,
     source: z.enum(['builtin', 'plugin', 'user']),
     activated: z.literal(true),
     resource_count: NonNegativeIntegerSchema,
   }).strict(),
-  observation: NonEmptyStringSchema,
+  observation: TrimmedStringSchema,
 }).strict();
 
 export const SkillReadResourceResultSchema = z.object({
   data: z.object({
-    skill_name: NonEmptyStringSchema,
-    resource_path: NonEmptyStringSchema,
+    skill_name: TrimmedStringSchema,
+    resource_path: TrimmedStringSchema,
     total_lines: PositiveIntegerSchema,
     start_line: PositiveIntegerSchema,
     end_line: NonNegativeIntegerSchema,
     is_truncated: z.boolean(),
   }).strict(),
-  observation: NonEmptyStringSchema,
+  observation: TrimmedStringSchema,
 }).strict();
 
 export const SkillListResourcesResultSchema = z.object({
   data: z.object({
-    skill_name: NonEmptyStringSchema,
-    resources: z.array(NonEmptyStringSchema),
+    skill_name: TrimmedStringSchema,
+    resources: z.array(TrimmedStringSchema),
   }).strict(),
-  observation: NonEmptyStringSchema,
+  observation: TrimmedStringSchema,
 }).strict();
 
 export const SkillResultSchema = z.union([
@@ -65,8 +62,8 @@ export const SkillResourceUriSchema = z.string()
 /** 历史 resource_read(skill://...) 结果；仅供 Renderer replay admission。 */
 export const HistoricalSkillResourceReadResultSchema = z.object({
   data: z.object({
-    skill_name: NonEmptyStringSchema,
-    resource_path: NonEmptyStringSchema,
+    skill_name: TrimmedStringSchema,
+    resource_path: TrimmedStringSchema,
     uri: SkillResourceUriSchema,
     total_lines: PositiveIntegerSchema,
     start_line: PositiveIntegerSchema,
@@ -75,9 +72,9 @@ export const HistoricalSkillResourceReadResultSchema = z.object({
     is_truncated: z.boolean(),
     content: z.string(),
   }).strict(),
-  observation: NonEmptyStringSchema,
+  observation: TrimmedStringSchema,
   observationPreviewMeta: z.object({
-    document_name: NonEmptyStringSchema,
+    document_name: TrimmedStringSchema,
   }).strict(),
 }).strict();
 

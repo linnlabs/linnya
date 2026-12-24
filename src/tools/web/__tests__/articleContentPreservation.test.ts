@@ -1,4 +1,4 @@
-import { load } from 'cheerio';
+import { parseHtmlDocument } from 'src/shared/text/parseHtmlDocument';
 import { describe, expect, it } from 'vitest';
 import { extractArticle } from '../webread/extraction/extractArticle';
 
@@ -97,14 +97,15 @@ describe('网页选中正文的语义保留', () => {
     expect(result.text).not.toContain('HIDDEN_');
     expect(result.text).not.toContain('Navigation noise');
     expect(result.text).not.toContain('onclick');
-    const table = load(result.text);
-    expect(table('caption').text()).toBe('Capacity by region');
-    expect(table('tbody tr').eq(0).find('th').attr('rowspan')).toBe('2');
-    expect(table('tbody tr').eq(0).find('th').attr('scope')).toBe('rowgroup');
-    expect(table('tbody tr').eq(1).children().map((_, cell) => table(cell).text()).get()).toEqual(['B', '113']);
-    expect(table('tbody tr').eq(2).children().map((_, cell) => table(cell).text()).get()).toEqual(['2027', '', '120']);
-    expect(table('tbody tr').eq(3).find('th').attr('colspan')).toBe('2');
-    expect(table('ol[reversed]').attr('start')).toBe('5');
-    expect(table('ol[reversed] li').eq(1).attr('value')).toBe('2');
+    const document = parseHtmlDocument(result.text);
+    const rows = document.querySelectorAll('tbody tr');
+    expect(document.querySelector('caption')?.textContent).toBe('Capacity by region');
+    expect(rows[0].querySelector('th')?.getAttribute('rowspan')).toBe('2');
+    expect(rows[0].querySelector('th')?.getAttribute('scope')).toBe('rowgroup');
+    expect(Array.from(rows[1].children, cell => cell.textContent)).toEqual(['B', '113']);
+    expect(Array.from(rows[2].children, cell => cell.textContent)).toEqual(['2027', '', '120']);
+    expect(rows[3].querySelector('th')?.getAttribute('colspan')).toBe('2');
+    expect(document.querySelector('ol[reversed]')?.getAttribute('start')).toBe('5');
+    expect(document.querySelectorAll('ol[reversed] li')[1].getAttribute('value')).toBe('2');
   });
 });

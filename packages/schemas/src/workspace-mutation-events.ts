@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PositiveIntegerSchema, TrimmedStringSchema } from './scalar-schemas';
 import { ProjectCreatedEventSchema, ProjectUpdatedEventSchema, ProjectDeletedEventSchema } from './project-mutation-events';
 
 export const WORKSPACE_MUTATION_CHANNEL = 'workspace:mutation';
@@ -18,72 +19,72 @@ export const WorkspaceDocumentMutationKindSchema = z.enum([
 ]);
 
 const WorkspaceMutationBaseSchema = z.object({
-  mutationId: z.string().trim().min(1),
+  mutationId: TrimmedStringSchema,
   source: WorkspaceMutationSourceSchema.optional(),
 });
 
 const WorkspaceNodeIdentitySchema = z.object({
-  projectId: z.string().trim().min(1).nullable(),
-  nodeId: z.string().trim().min(1),
+  projectId: TrimmedStringSchema.nullable(),
+  nodeId: TrimmedStringSchema,
 });
 
 export const WorkspaceNodeCreatedEventSchema = WorkspaceMutationBaseSchema
   .merge(WorkspaceNodeIdentitySchema)
   .extend({
     type: z.literal('workspace.node.created'),
-    nodeType: z.string().trim().min(1),
-    parentId: z.string().trim().min(1).nullable(),
-    name: z.string().trim().min(1),
+    nodeType: TrimmedStringSchema,
+    parentId: TrimmedStringSchema.nullable(),
+    name: TrimmedStringSchema,
   });
 
 export const WorkspaceNodeRenamedEventSchema = WorkspaceMutationBaseSchema
   .merge(WorkspaceNodeIdentitySchema)
   .extend({
     type: z.literal('workspace.node.renamed'),
-    nodeType: z.string().trim().min(1),
-    parentId: z.string().trim().min(1).nullable(),
-    name: z.string().trim().min(1),
-    oldName: z.string().trim().min(1),
+    nodeType: TrimmedStringSchema,
+    parentId: TrimmedStringSchema.nullable(),
+    name: TrimmedStringSchema,
+    oldName: TrimmedStringSchema,
   });
 
 export const WorkspaceNodeMovedEventSchema = WorkspaceMutationBaseSchema
   .merge(WorkspaceNodeIdentitySchema)
   .extend({
     type: z.literal('workspace.node.moved'),
-    nodeType: z.string().trim().min(1),
-    parentId: z.string().trim().min(1).nullable(),
-    oldParentId: z.string().trim().min(1).nullable(),
-    name: z.string().trim().min(1),
+    nodeType: TrimmedStringSchema,
+    parentId: TrimmedStringSchema.nullable(),
+    oldParentId: TrimmedStringSchema.nullable(),
+    name: TrimmedStringSchema,
   });
 
 export const WorkspaceNodeTransferredEventSchema = WorkspaceMutationBaseSchema.extend({
   type: z.literal('workspace.node.transferred'),
-  nodeId: z.string().trim().min(1),
-  nodeType: z.string().trim().min(1),
-  name: z.string().trim().min(1),
-  sourceProjectId: z.string().trim().min(1),
-  sourceParentId: z.string().trim().min(1).nullable(),
-  targetProjectId: z.string().trim().min(1),
+  nodeId: TrimmedStringSchema,
+  nodeType: TrimmedStringSchema,
+  name: TrimmedStringSchema,
+  sourceProjectId: TrimmedStringSchema,
+  sourceParentId: TrimmedStringSchema.nullable(),
+  targetProjectId: TrimmedStringSchema,
   targetParentId: z.null(),
-  movedNodeIds: z.array(z.string().trim().min(1)).min(1),
+  movedNodeIds: z.array(TrimmedStringSchema).min(1),
 });
 
 export const WorkspaceNodeDeletedEventSchema = WorkspaceMutationBaseSchema
   .merge(WorkspaceNodeIdentitySchema)
   .extend({
     type: z.literal('workspace.node.deleted'),
-    nodeType: z.string().trim().min(1),
-    parentId: z.string().trim().min(1).nullable(),
-    name: z.string().trim().min(1),
-    deletedNodeIds: z.array(z.string().trim().min(1)).min(1),
+    nodeType: TrimmedStringSchema,
+    parentId: TrimmedStringSchema.nullable(),
+    name: TrimmedStringSchema,
+    deletedNodeIds: z.array(TrimmedStringSchema).min(1),
   });
 
 export const WorkspaceDocumentUpdatedEventSchema = WorkspaceMutationBaseSchema.extend({
   type: z.literal('workspace.document.updated'),
-  projectId: z.string().trim().min(1).nullable(),
-  documentId: z.string().trim().min(1),
-  nodeType: z.string().trim().min(1),
-  versionNumber: z.number().int().positive().optional(),
+  projectId: TrimmedStringSchema.nullable(),
+  documentId: TrimmedStringSchema,
+  nodeType: TrimmedStringSchema,
+  versionNumber: PositiveIntegerSchema.optional(),
   mutationKind: WorkspaceDocumentMutationKindSchema,
 });
 

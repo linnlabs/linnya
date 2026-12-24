@@ -1,3 +1,4 @@
+import { build } from 'esbuild';
 import { expect, it } from 'vitest';
 
 import { verifySlidesCliDependencies } from '../../../scripts/verify-cli-bundle.mjs';
@@ -5,6 +6,23 @@ import { verifySlidesCliDependencies } from '../../../scripts/verify-cli-bundle.
 function verifyInputs(...paths) {
   verifySlidesCliDependencies({ inputs: Object.fromEntries(paths.map(path => [path, {}])) });
 }
+
+it('允许按需加载宿主模块，拒绝绕开宿主解析器的原生动态导入', async () => {
+  const bundle = async (nativeImport) => build({
+    stdin: { contents: "exports.load = () => import('sharp')" },
+    platform: 'node',
+    format: 'cjs',
+    bundle: true,
+    external: ['sharp'],
+    supported: { 'dynamic-import': nativeImport },
+    metafile: true,
+    write: false,
+  });
+  const native = await bundle(true);
+  const lowered = await bundle(false);
+  expect(() => verifySlidesCliDependencies(native.metafile)).toThrow(/import\(\).*sharp/);
+  expect(() => verifySlidesCliDependencies(lowered.metafile)).not.toThrow();
+});
 
 it('允许独立命令用 Acorn 定位源码并调用栅格引擎', () => {
   expect(() => verifyInputs(

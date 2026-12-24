@@ -26,14 +26,14 @@ function toKeyboardNode(node: WorkspaceNode): FileTreeKeyboardNode {
 }
 
 /**
- * 文件树根组件调用：按界面上渲染的树（含搜索过滤）计算可见顺序，向各层 TreeItem 提供同一份键盘上下文。
- * 树是递归组件，停靠点必须在根上统一管理，不能让每个节点各自判断。
+ * 文件树根组件调用：按界面上渲染的树（含搜索过滤）计算可见顺序，向每一行 TreeItem 提供同一份键盘上下文。
+ * 停靠点必须在根上统一管理，不能让每个节点各自判断；根组件也用它决定哪一行不能随滚动卸载。
  */
 export function provideFileTreeKeyboard(options: {
   treeElement: Ref<HTMLElement | null>;
   projectTree: Readonly<Ref<readonly WorkspaceNode[]>>;
   selectedNodeIds: Readonly<Ref<ReadonlySet<string>>>;
-}): void {
+}): Pick<FileTreeKeyboardContext, 'rovingNodeId'> {
   const focusedNodeId = ref<string | null>(null);
   const visibleNodes = computed(() => flattenVisibleWorkspaceTree(options.projectTree.value).map(toKeyboardNode));
   const rovingNodeId = computed(() => resolveFileTreeRovingNodeId(
@@ -63,6 +63,7 @@ export function provideFileTreeKeyboard(options: {
     },
   };
   provide(FILE_TREE_KEYBOARD_KEY, context);
+  return context;
 }
 
 /** TreeItem 调用：读取根组件提供的键盘上下文。 */

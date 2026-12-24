@@ -1,12 +1,9 @@
 import { z } from 'zod';
+import { NonBlankStringSchema, NonNegativeIntegerSchema, PositiveIntegerSchema } from '../scalar-schemas';
 import {
   HistoricalKnowledgeSearchResultSchema,
   KnowledgeSearchCitationSchema,
 } from './knowledge-search';
-
-const NonEmptyStringSchema = z
-  .string()
-  .refine(value => value.trim().length > 0, 'String must contain non-whitespace content');
 
 export const CitationSnapshotBundleIdSchema = z.string().regex(/^[a-f0-9]{16}$/i);
 
@@ -14,16 +11,16 @@ export const CitationSnapshotBundleRecordV1Schema = z
   .object({
     version: z.literal(1),
     kind: z.literal('citation_snapshot'),
-    created_at_ms: z.number().int().nonnegative(),
-    conversation_id: NonEmptyStringSchema.optional(),
-    turn_id: NonEmptyStringSchema.optional(),
-    tool_call_id: NonEmptyStringSchema.optional(),
+    created_at_ms: NonNegativeIntegerSchema,
+    conversation_id: NonBlankStringSchema.optional(),
+    turn_id: NonBlankStringSchema.optional(),
+    tool_call_id: NonBlankStringSchema.optional(),
     tool_name: z.literal('search_knowledge_base'),
-    query: NonEmptyStringSchema,
+    query: NonBlankStringSchema,
     args: z
       .object({
-        doc_id: NonEmptyStringSchema.optional(),
-        top_k: z.number().int().positive().optional(),
+        doc_id: NonBlankStringSchema.optional(),
+        top_k: PositiveIntegerSchema.optional(),
         deep_search: z.boolean().optional(),
       })
       .strict()

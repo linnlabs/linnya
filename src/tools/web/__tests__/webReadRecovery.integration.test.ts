@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { load } from 'cheerio';
+import { parseHtmlDocument } from 'src/shared/text/parseHtmlDocument';
 import { Readability } from '@mozilla/readability';
 import { WebReadResultSchema } from '@app/schemas';
 import type { ToolContext } from '../../types';
@@ -75,8 +75,8 @@ describe('Web 数据页和失败恢复线索的业务链路', () => {
     expect(result.observation).toContain('blank cells are not zero');
     expect(result.observation).not.toContain('MENU');
     expect(result.observation).not.toContain('<td>999</td>');
-    const table = load(result.observation);
-    expect(table('tr').map((_, row) => [table(row).children().map((_, cell) => table(cell).text()).get()]).get())
+    const table = parseHtmlDocument(result.observation);
+    expect(Array.from(table.querySelectorAll('tr'), row => Array.from(row.children, cell => cell.textContent)))
       .toEqual([['Year', 'A', 'B'], ['2024', '8.3', ''], ['2025', '11.3', '2.0']]);
     expect(render).not.toHaveBeenCalled();
     expect(save).toHaveBeenCalledOnce();
@@ -196,9 +196,9 @@ describe('Web 数据页和失败恢复线索的业务链路', () => {
         return new Readability(document, { charThreshold: 0 }).parse();
       },
     });
-    const tables = load(result.text);
-    expect(tables('table')).toHaveLength(1);
-    expect(tables('tr').eq(1).children()).toHaveLength(3);
+    const tables = parseHtmlDocument(result.text);
+    expect(tables.querySelectorAll('table')).toHaveLength(1);
+    expect(tables.querySelectorAll('tr')[1].children).toHaveLength(3);
     expect(result.text).toContain('Blank cells are unavailable');
   });
 
@@ -238,8 +238,8 @@ describe('Web 数据页和失败恢复线索的业务链路', () => {
         return { ...parsed, content: `${annualTable}${otherTable}<p>Two independently measured series.</p>` };
       },
     });
-    const tables = load(result.text);
-    expect(tables('table')).toHaveLength(2);
+    const tables = parseHtmlDocument(result.text);
+    expect(tables.querySelectorAll('table')).toHaveLength(2);
     expect(result.text).toContain('<td>777</td>');
     expect(result.text).toContain('Two independently measured series.');
   });

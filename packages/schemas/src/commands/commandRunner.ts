@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema } from '../scalar-schemas';
 
 import {
   COMMAND_RUNTIME_PROTOCOL_VERSION,
@@ -26,7 +27,7 @@ import {
   ProcessInteractionRejectionCodeSchema,
 } from './processControl';
 
-export const CommandRunnerInteractionIdSchema = z.number().int().nonnegative().safe()
+export const CommandRunnerInteractionIdSchema = NonNegativeIntegerSchema.safe()
   .brand<'CommandRunnerInteractionId'>();
 export type CommandRunnerInteractionId = z.infer<
   typeof CommandRunnerInteractionIdSchema
@@ -58,7 +59,7 @@ export type CommandRunnerInternalEnvironmentV1 = z.infer<
   typeof CommandRunnerInternalEnvironmentV1Schema
 >;
 
-const NonNegativeByteCountSchema = z.number().int().nonnegative().safe();
+const NonNegativeByteCountSchema = NonNegativeIntegerSchema.safe();
 const DIRECT_RAW_PATH_MAX_LENGTH = 4_096;
 const SHA256_HEX_PATTERN = /^[a-f0-9]{64}$/;
 
@@ -68,8 +69,7 @@ function isAbsoluteFilePath(value: string): boolean {
     || /^\\\\[^\\/]+\\[^\\/]+/.test(value);
 }
 
-const CommandRunnerDirectRawOutputPathSchema = z.string()
-  .min(1)
+const CommandRunnerDirectRawOutputPathSchema = NonEmptyStringSchema
   .max(DIRECT_RAW_PATH_MAX_LENGTH)
   .refine(
     value => value.trim().length > 0 && !value.includes('\0'),
@@ -203,7 +203,7 @@ const CommandRunnerStartedEventV1Schema = z.object({
   protocol_version: z.literal(COMMAND_RUNTIME_PROTOCOL_VERSION),
   kind: z.literal('command_runner_started'),
   identity: CommandExecutionIdentitySchema,
-  started_at_ms: z.number().int().nonnegative().safe(),
+  started_at_ms: NonNegativeIntegerSchema.safe(),
 }).strict();
 
 const CommandRunnerOutputEventV1Schema = z.object({

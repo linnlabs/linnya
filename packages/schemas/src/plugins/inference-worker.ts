@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, PositiveIntegerSchema } from '../scalar-schemas';
 
-const modelId = z.string().min(1);
+const modelId = NonEmptyStringSchema;
 const imageMediaType = z.enum(['image/jpeg', 'image/png', 'image/webp']);
 const bytes = z.instanceof(Uint8Array);
 
@@ -15,8 +16,8 @@ export const PluginWorkerEmbeddingInputSchema = z.object({
   modelId,
   purpose,
   values: z.array(z.string()),
-  expectedSpaceId: z.string().min(1).optional(),
-  maxParallelCalls: z.number().int().positive().optional(),
+  expectedSpaceId: NonEmptyStringSchema.optional(),
+  maxParallelCalls: PositiveIntegerSchema.optional(),
 }).strict();
 
 export const PluginWorkerTextInputSchema = z.object({
@@ -31,7 +32,7 @@ export const PluginWorkerTextInputSchema = z.object({
   ])),
   temperature: z.number().optional(),
   topP: z.number().optional(),
-  maxOutputTokens: z.number().int().positive().optional(),
+  maxOutputTokens: PositiveIntegerSchema.optional(),
   reasoningEffort: z.enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh']).optional(),
 }).strict();
 
@@ -41,16 +42,16 @@ export const PluginWorkerOcrInputSchema = z.object({
   purpose,
   input: z.discriminatedUnion('kind', [
     // Host 必须验证文件属于当前任务；wire 字符串本身不是读取授权。
-    z.object({ kind: z.literal('pdf_path'), path: z.string().min(1) }).strict(),
+    z.object({ kind: z.literal('pdf_path'), path: NonEmptyStringSchema }).strict(),
     z.object({ kind: z.literal('image_base64'), base64: z.string(),
-      mimeType: z.enum(['image/jpeg', 'image/png']), pageNumber: z.number().int().positive() }).strict(),
+      mimeType: z.enum(['image/jpeg', 'image/png']), pageNumber: PositiveIntegerSchema }).strict(),
   ]),
   options: z.object({ optionalPayload: z.record(z.string(), z.unknown()).optional() }).strict().optional(),
 }).strict();
 
 export const PluginWorkerEmbeddingResultSchema = z.object({
   vectors: z.array(z.array(z.number())),
-  spaceId: z.string().min(1),
+  spaceId: NonEmptyStringSchema,
   usage: z.object({ inputTokens: z.number().optional(), raw: z.array(z.unknown()) }).optional(),
 });
 export const PluginWorkerTextResultSchema = z.object({

@@ -1,31 +1,32 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema, TrimmedStringSchema } from '../scalar-schemas';
 
 export const WriteToTableArgsSchema = z.object({
-  content: z.string().min(1),
+  content: NonEmptyStringSchema,
   mode: z.enum(['replace', 'append']).default('append'),
-  row: z.number().int().nonnegative().optional(),
-  col: z.number().int().nonnegative().optional(),
+  row: NonNegativeIntegerSchema.optional(),
+  col: NonNegativeIntegerSchema.optional(),
 }).strict();
 export type WriteToTableArgs = z.infer<typeof WriteToTableArgsSchema>;
 
 export const WriteToTableDataSchema = z.object({
   action: z.literal('write_to_table'),
-  content: z.string().min(1),
+  content: NonEmptyStringSchema,
   mode: z.enum(['replace', 'append']),
-  row: z.number().int().nonnegative().optional(),
-  col: z.number().int().nonnegative().optional(),
-  timestamp: z.number().int().nonnegative(),
+  row: NonNegativeIntegerSchema.optional(),
+  col: NonNegativeIntegerSchema.optional(),
+  timestamp: NonNegativeIntegerSchema,
 }).strict();
 
 const WriteToTableControlSchema = z.object({
   terminateRun: z.literal(true),
-  finalAnswer: z.string().min(1),
-  reason: z.string().min(1).optional(),
+  finalAnswer: NonEmptyStringSchema,
+  reason: NonEmptyStringSchema.optional(),
 }).strict();
 
 export const WriteToTableOutputSchema = z.object({
   data: WriteToTableDataSchema,
-  observation: z.string().trim().min(1),
+  observation: TrimmedStringSchema,
   control: WriteToTableControlSchema,
 }).strict().superRefine((value, context) => {
   if (value.control.finalAnswer !== value.data.content) {
@@ -40,7 +41,7 @@ export const WriteToTableOutputSchema = z.object({
 /** ToolNode 消费 control 后持久化的稳定结果合同。 */
 export const WriteToTableReplayResultSchema = z.object({
   data: WriteToTableDataSchema,
-  observation: z.string().trim().min(1),
+  observation: TrimmedStringSchema,
 }).strict();
 
 export type WriteToTableData = z.infer<typeof WriteToTableDataSchema>;

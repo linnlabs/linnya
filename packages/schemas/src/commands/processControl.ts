@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema, PositiveIntegerSchema } from '../scalar-schemas';
 
 import { COMMAND_RUNTIME_PROTOCOL_VERSION } from './commandExecution';
 import {
@@ -9,7 +10,7 @@ import {
   CommandProcessHandleSchema,
 } from './commandIdentity';
 
-export const ProcessOutputCursorSchema = z.number().int().nonnegative().safe()
+export const ProcessOutputCursorSchema = NonNegativeIntegerSchema.safe()
   .brand<'ProcessOutputCursor'>();
 export type ProcessOutputCursor = z.infer<typeof ProcessOutputCursorSchema>;
 
@@ -28,8 +29,8 @@ const ProcessInteractionInputSchema = z.string().refine(
 );
 
 export const ProcessPtySizeV1Schema = z.object({
-  columns: z.number().int().positive().max(MAX_PROCESS_PTY_DIMENSION),
-  rows: z.number().int().positive().max(MAX_PROCESS_PTY_DIMENSION),
+  columns: PositiveIntegerSchema.max(MAX_PROCESS_PTY_DIMENSION),
+  rows: PositiveIntegerSchema.max(MAX_PROCESS_PTY_DIMENSION),
 }).strict();
 export type ProcessPtySizeV1 = z.infer<typeof ProcessPtySizeV1Schema>;
 
@@ -43,7 +44,7 @@ export type ProcessControlScopeV1 = z.infer<typeof ProcessControlScopeV1Schema>;
 
 const ProcessWriteActionV1Schema = z.object({
   type: z.literal('write'),
-  input: ProcessInteractionInputSchema.pipe(z.string().min(1)),
+  input: ProcessInteractionInputSchema.pipe(NonEmptyStringSchema),
 }).strict();
 
 const ProcessSubmitActionV1Schema = z.object({
@@ -82,7 +83,7 @@ export const ProcessControlActionV1Schema = z.union([
     z.object({
       type: z.literal('wait'),
       cursor: ProcessOutputCursorSchema,
-      wait_timeout_ms: z.number().int().positive()
+      wait_timeout_ms: PositiveIntegerSchema
         .max(MAX_PROCESS_OUTPUT_WAIT_TIMEOUT_MS),
     }).strict(),
     z.object({

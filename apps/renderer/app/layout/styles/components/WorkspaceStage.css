@@ -4,7 +4,6 @@
   min-height: 0;
   display: flex;
   overflow: hidden;
-  background: var(--color-bg-default);
 }
 
 .workspace-stage__chat {

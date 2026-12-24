@@ -1,4 +1,6 @@
-import { JsonValueSchema, PluginInstallProgressEventSchema, WorkspaceMutationEventSchema } from '@app/schemas';
+import { JsonValueSchema } from '@app/schemas/json-value';
+import { PluginInstallProgressEventSchema } from '@app/schemas/plugins/install-progress';
+import { WorkspaceMutationEventSchema } from '@app/schemas/workspace-mutation-events';
 import { z, type ZodType } from 'zod';
 import type { AppServerRpcPeer, AppServerRpcHandler, AppServerRpcHandlerRegistry } from '../../app-server-rpc';
 import type { BackendRendererIntegrationPort } from '../definitions/backendRendererIntegrationPort';

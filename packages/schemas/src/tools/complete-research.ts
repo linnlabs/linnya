@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema } from '../scalar-schemas';
 import { WorkspaceFileLocatorSchema } from '../file-locator';
 import { ResearchChildArtifactSchema, ResearchRunArtifactSchema } from './research-run';
 
@@ -38,11 +39,11 @@ export const CompleteResearchResultSchema = z
           });
         }
       }),
-    observation: z.string().min(1),
+    observation: NonEmptyStringSchema,
   })
   .strict();
 export const CompleteResearchToolOutputSchema = CompleteResearchResultSchema.extend({
-  control: z.object({ terminateRun: z.literal(true), finalAnswer: z.string().min(1) }).strict(),
+  control: z.object({ terminateRun: z.literal(true), finalAnswer: NonEmptyStringSchema }).strict(),
 }).strict();
 export type CompleteResearchArgs = z.infer<typeof CompleteResearchArgsSchema>;
 export type CompleteResearchData = z.infer<typeof CompleteResearchResultSchema>['data'];

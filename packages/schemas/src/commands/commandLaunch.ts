@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, PositiveIntegerSchema } from '../scalar-schemas';
 
 import {
   COMMAND_RUNTIME_PROTOCOL_VERSION,
@@ -12,7 +13,7 @@ import {
 } from './shellCommandProposal';
 import { ProcessPtySizeV1Schema } from './processControl';
 
-const NonEmptyLaunchStringSchema = z.string().min(1).refine(
+const NonEmptyLaunchStringSchema = NonEmptyStringSchema.refine(
   value => !value.includes('\0'),
   'command launch strings must not contain NUL',
 );
@@ -30,7 +31,7 @@ export type CommandInvocationProfileId = z.infer<
 
 export const CommandResolvedShellV1Schema = z.object({
   platform: CommandRuntimePlatformSchema,
-  shell_semantics_id: z.string().min(1).max(128),
+  shell_semantics_id: NonEmptyStringSchema.max(128),
   shell_version: NonEmptyLaunchStringSchema,
   snapshot_revision: NonEmptyLaunchStringSchema,
   output_text_encoding: CommandOutputTextEncodingSchema,
@@ -108,7 +109,7 @@ const CommandLaunchSnapshotBaseV1Schema = z.object({
   shell: CommandResolvedShellV1Schema,
   environment: CommandLaunchEnvironmentV1Schema,
   lifecycle_policy: z.literal('terminate_with_run'),
-  hard_timeout_ms: z.number().int().positive().safe(),
+  hard_timeout_ms: PositiveIntegerSchema.safe(),
 });
 
 type CommandLaunchSnapshotBaseV1 = z.infer<typeof CommandLaunchSnapshotBaseV1Schema>;

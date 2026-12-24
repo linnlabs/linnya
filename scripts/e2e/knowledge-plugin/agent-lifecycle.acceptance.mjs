@@ -146,7 +146,7 @@ async function clickUninstall(deleteData = false) {
     await run('click', '--selector', `${dedicated} label`);
   }
   await run('shot');
-  await run('click', await uiRef(deleteData ? '卸载并删除' : hasData ? '卸载' : '确定', 'button', modal));
+  await run('click', await uiRef(deleteData ? '卸载并删除' : '卸载', 'button', modal));
 }
 
 let db;

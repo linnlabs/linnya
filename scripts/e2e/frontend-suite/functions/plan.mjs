@@ -60,9 +60,10 @@ export function planSuite(options) {
   }
   checkRegistration();
   const scenarios = suite === 'quick' ? quick : [...quick, ...extended];
-  const selected = scenarios.filter(item =>
-    (plugin === undefined || item.plugins.includes(plugin)) &&
-    (options.case === undefined || item.id === options.case));
-  if (!selected.length) throw new Error('没有匹配场景，请用 --suite full --list 核对名称');
+  const available = scenarios.filter(item => plugin === undefined || item.plugins.includes(plugin));
+  const selected = available.filter(item => options.case === undefined || options.case.includes(item.id));
+  // 点名的场景少跑一个也要报错，否则结果会被当成全部通过。
+  const missing = options.case?.filter(id => !selected.some(item => item.id === id)) ?? [];
+  if (missing.length || !selected.length) throw new Error(`没有匹配场景 ${missing.join('、')}，请用 --suite full --list 核对名称`);
   return selected.map(item => resolveScenario(item, options));
 }

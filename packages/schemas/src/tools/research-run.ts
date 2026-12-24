@@ -1,9 +1,10 @@
 import * as z from 'zod';
+import { NonEmptyStringSchema, TrimmedStringSchema } from '../scalar-schemas';
 import { WorkspaceFileLocatorSchema } from '../file-locator';
 
 export const RESEARCH_AGENT_ID = 'research_v1';
 
-const Text = z.string().trim().min(1);
+const Text = TrimmedStringSchema;
 const WorkspaceLocator = WorkspaceFileLocatorSchema;
 export const ResearchStageSchema = z.enum([
   'investigation',
@@ -121,7 +122,7 @@ export type ParentResearchStage = z.infer<typeof ParentResearchStageSchema>;
 export type ResearchRunData = z.infer<typeof ResearchRunDataSchema>;
 
 // Markdown 首行缩进和首尾空白可能有语义；只判空，不改写提交正文。
-const ResearchDocumentContent = z.string().min(1)
+const ResearchDocumentContent = NonEmptyStringSchema
   .refine(content => content.trim().length > 0, '正文不能只包含空白。');
 /** 子角色只能提交预先绑定阶段的正文；身份和路径不由模型填写。 */
 export const ChildResearchDocumentArgsSchema = z.object({

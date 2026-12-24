@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema, TrimmedStringSchema } from './scalar-schemas';
 
 /**
  * 项目概览文件页“保存的筛选”：条件 + 布局，带稳定 ID，属于项目。
@@ -21,7 +22,7 @@ const FieldConditionValueSchema = z.union([z.string(), z.number(), z.boolean(), 
 
 /** 一个字段条件，与 `SemanticQueryFilter` 同形；`field` 存字段 ID 或内建字段名，改名不失效。 */
 export const ProjectFieldConditionSchema = z.object({
-  field: z.string().trim().min(1),
+  field: TrimmedStringSchema,
   op: z.enum(['eq', 'neq', 'contains', 'not_contains', 'gt', 'gte', 'lt', 'lte', 'empty', 'not_empty']),
   value: FieldConditionValueSchema.optional(),
 }).strict();
@@ -29,42 +30,42 @@ export const ProjectFieldConditionSchema = z.object({
 export const ProjectSavedFilterDefinitionSchema = z.object({
   version: z.literal(PROJECT_SAVED_FILTER_DEFINITION_VERSION),
   /** 节点类型；null 为全部类型。 */
-  node_type: z.string().min(1).nullable(),
+  node_type: NonEmptyStringSchema.nullable(),
   /** 相对时间，打开时按当天重新计算。 */
   modified: ProjectOverviewModifiedRangeSchema,
   /** 所在文件夹路径（含子文件夹）；null 为全部位置，空数组为根目录本身。 */
-  location: z.array(z.string().min(1)).nullable(),
+  location: z.array(NonEmptyStringSchema).nullable(),
   /** 同时带有这些标签（ID）。 */
-  tags: z.array(z.string().min(1)),
+  tags: z.array(NonEmptyStringSchema),
   /** 字段条件，全部同时成立。 */
   where: z.array(ProjectFieldConditionSchema),
   /** 界面列的排序；null 为默认（最近修改倒序）。 */
-  sort: z.object({ key: z.string().min(1), direction: z.enum(['asc', 'desc']) }).strict().nullable(),
+  sort: z.object({ key: NonEmptyStringSchema, direction: z.enum(['asc', 'desc']) }).strict().nullable(),
   /** 布局种类保持开放：以后加日历、卡片时新增种类，不改已有定义。 */
   layout: z.object({
     kind: z.enum(['table', 'board']),
     /** 看板按哪个单选字段分列（字段 ID）。 */
-    group_by: z.string().min(1).nullable(),
+    group_by: NonEmptyStringSchema.nullable(),
   }).strict(),
 }).strict();
 
 export const ProjectSavedFilterSchema = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1),
+  id: NonEmptyStringSchema,
+  name: NonEmptyStringSchema,
   /** 用户保存的，或 Agent 建的。 */
   origin: z.enum(['user', 'agent']),
   /** 固定在文件页那一排；Agent 主动建议的在用户点“固定”前为 false。 */
   pinned: z.boolean(),
   /** Agent 建的来自哪个对话；对话删除后为 null。 */
-  conversation_id: z.string().min(1).nullable(),
+  conversation_id: NonEmptyStringSchema.nullable(),
   definition: ProjectSavedFilterDefinitionSchema,
-  created_at: z.number().int().nonnegative(),
-  updated_at: z.number().int().nonnegative(),
-  last_opened_at: z.number().int().nonnegative(),
+  created_at: NonNegativeIntegerSchema,
+  updated_at: NonNegativeIntegerSchema,
+  last_opened_at: NonNegativeIntegerSchema,
 }).strict();
 
-const ProjectId = z.string().trim().min(1);
-const FilterName = z.string().trim().min(1).max(PROJECT_SAVED_FILTER_NAME_MAX_LENGTH);
+const ProjectId = TrimmedStringSchema;
+const FilterName = TrimmedStringSchema.max(PROJECT_SAVED_FILTER_NAME_MAX_LENGTH);
 
 export const ProjectSavedFiltersRequestSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('list'), project_id: ProjectId }).strict(),
@@ -72,18 +73,18 @@ export const ProjectSavedFiltersRequestSchema = z.discriminatedUnion('action', [
     action: z.literal('create'), project_id: ProjectId, name: FilterName, definition: ProjectSavedFilterDefinitionSchema,
   }).strict(),
   z.object({
-    action: z.literal('update'), project_id: ProjectId, id: z.string().min(1),
+    action: z.literal('update'), project_id: ProjectId, id: NonEmptyStringSchema,
     name: FilterName.optional(), definition: ProjectSavedFilterDefinitionSchema.optional(), pinned: z.boolean().optional(),
   }).strict(),
-  z.object({ action: z.literal('delete'), project_id: ProjectId, id: z.string().min(1) }).strict(),
-  z.object({ action: z.literal('open'), project_id: ProjectId, id: z.string().min(1) }).strict(),
+  z.object({ action: z.literal('delete'), project_id: ProjectId, id: NonEmptyStringSchema }).strict(),
+  z.object({ action: z.literal('open'), project_id: ProjectId, id: NonEmptyStringSchema }).strict(),
 ]);
 
 export const ProjectSavedFiltersResultSchema = z.object({
   /** 本项目全部保存的筛选：固定的按位置在前，建议在后。 */
   filters: z.array(ProjectSavedFilterSchema),
   /** 刚保存或改动的那一项。 */
-  saved_id: z.string().min(1).nullable(),
+  saved_id: NonEmptyStringSchema.nullable(),
 }).strict();
 
 export const ProjectOverviewMatchRequestSchema = z.object({
@@ -92,23 +93,23 @@ export const ProjectOverviewMatchRequestSchema = z.object({
 }).strict();
 
 export const ProjectOverviewMatchResultSchema = z.discriminatedUnion('ok', [
-  z.object({ ok: z.literal(true), document_ids: z.array(z.string().min(1)) }).strict(),
+  z.object({ ok: z.literal(true), document_ids: z.array(NonEmptyStringSchema) }).strict(),
   /** 字段已删除、选项已不存在等：条件无法求值，界面显示原因，不当成“没有结果”。 */
-  z.object({ ok: z.literal(false), message: z.string().min(1) }).strict(),
+  z.object({ ok: z.literal(false), message: NonEmptyStringSchema }).strict(),
 ]);
 
 export const ProjectOverviewSetFieldRequestSchema = z.object({
   project_id: ProjectId,
-  document_id: z.string().trim().min(1),
-  field_id: z.string().trim().min(1),
+  document_id: TrimmedStringSchema,
+  field_id: TrimmedStringSchema,
   /** null 为清空。 */
   value: FieldConditionValueSchema.nullable(),
-  expected_revision: z.number().int().nonnegative(),
+  expected_revision: NonNegativeIntegerSchema,
 }).strict();
 
 export const ProjectOverviewSetFieldResultSchema = z.discriminatedUnion('ok', [
-  z.object({ ok: z.literal(true), revision: z.number().int().nonnegative() }).strict(),
-  z.object({ ok: z.literal(false), code: z.string().min(1), message: z.string().min(1) }).strict(),
+  z.object({ ok: z.literal(true), revision: NonNegativeIntegerSchema }).strict(),
+  z.object({ ok: z.literal(false), code: NonEmptyStringSchema, message: NonEmptyStringSchema }).strict(),
 ]);
 
 export type ProjectOverviewModifiedRangeValue = z.infer<typeof ProjectOverviewModifiedRangeSchema>;

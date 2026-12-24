@@ -56,6 +56,10 @@
   --workspace-sidebar-row-list-padding: 2px 0 4px;
 }
 
+.workspace-sidebar .file-tree-view .file-tree-rows {
+  position: relative;
+}
+
 .workspace-sidebar .file-tree-view .file-search-empty-state {
   margin: 0 var(--space-2-5);
   padding: var(--space-1-5) var(--space-2);

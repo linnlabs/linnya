@@ -1,5 +1,6 @@
 import { ScheduledConversationFoldSchema } from './scheduled-fold';
 import { z } from 'zod';
+import { NonNegativeIntegerSchema, TrimmedStringSchema } from '../scalar-schemas';
 import { ConversationSelectedAgentIdSchema } from './selected-agent';
 
 /**
@@ -16,13 +17,13 @@ export type ConversationOrigin = z.infer<typeof ConversationOriginSchema>;
  */
 export const ConversationHistoryListItemSchema = z
   .object({
-    conversation_id: z.string().trim().min(1),
+    conversation_id: TrimmedStringSchema,
     title: z.string(),
     created_at: z.number().finite(),
     last_event_at: z.number().finite(),
-    event_count: z.number().int().nonnegative(),
+    event_count: NonNegativeIntegerSchema,
     preview_text: z.string().optional(),
-    user_message_count: z.number().int().nonnegative(),
+    user_message_count: NonNegativeIntegerSchema,
     project_id: z.string().nullable().optional(),
     is_pinned: z.boolean(),
     pinned_at: z.number().finite().optional(),
@@ -66,7 +67,7 @@ export const ConversationCleanupRetryResponseSchema = z.object({
 
 export const ConversationHistoryMetadataSchema = ConversationHistoryListItemSchema
   .extend({
-    current_revision: z.number().int().nonnegative(),
+    current_revision: NonNegativeIntegerSchema,
   })
   .strict();
 

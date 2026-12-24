@@ -4,7 +4,6 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: var(--color-bg-default);
   color: var(--color-text-primary);
   overflow: hidden;
 }

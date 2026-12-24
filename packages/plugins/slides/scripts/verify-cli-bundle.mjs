@@ -44,6 +44,18 @@ export function verifySlidesCliDependencies(metafile) {
       `Slides standalone CLI contains forbidden dependency classes: ${violations.join(', ')}.`,
     );
   }
+
+  // 源码可以按需 import，只有最终产物仍用原生 import() 加载外部模块才会绕开宿主。
+  const dynamicExternals = new Set(Object.values(metafile.outputs ?? {}).flatMap(output =>
+    output.imports
+      .filter(entry => entry.external && entry.kind === 'dynamic-import')
+      .map(entry => entry.path)
+  ));
+  if (dynamicExternals.size > 0) {
+    throw new Error(
+      `Slides standalone CLI must use require() for external modules. Native import() bypasses the host resolver: ${[...dynamicExternals].join(', ')}.`,
+    );
+  }
 }
 
 export async function verifySlidesCliBundle({ bundlePath, metafilePath }) {

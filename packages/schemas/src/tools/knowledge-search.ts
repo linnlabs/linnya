@@ -1,21 +1,15 @@
 import { z } from 'zod';
+import { NonBlankStringSchema, NonNegativeIntegerSchema, PositiveIntegerSchema } from '../scalar-schemas';
 import { CitationRefSchema } from '../citation';
-
-const NonEmptyStringSchema = z
-  .string()
-  .refine(value => value.trim().length > 0, 'String must contain non-whitespace content');
 
 export const KNOWLEDGE_SEARCH_DEFAULT_TOP_K = 5;
 export const KNOWLEDGE_SEARCH_MAX_TOP_K = 50;
 
 const KnowledgeSearchBaseArgsSchema = z
   .object({
-    query: NonEmptyStringSchema,
-    doc_id: NonEmptyStringSchema.optional(),
-    top_k: z
-      .number()
-      .int()
-      .positive()
+    query: NonBlankStringSchema,
+    doc_id: NonBlankStringSchema.optional(),
+    top_k: PositiveIntegerSchema
       .max(KNOWLEDGE_SEARCH_MAX_TOP_K)
       .default(KNOWLEDGE_SEARCH_DEFAULT_TOP_K),
   })
@@ -30,12 +24,12 @@ export const KnowledgeShallowSearchArgsSchema = KnowledgeSearchBaseArgsSchema;
 export const KnowledgeSearchCitationSchema = z
   .object({
     ref: CitationRefSchema,
-    index: z.number().int().positive(),
+    index: PositiveIntegerSchema,
     sourceType: z.literal('knowledge_base'),
-    docId: NonEmptyStringSchema,
-    blockId: NonEmptyStringSchema,
-    docTitle: NonEmptyStringSchema,
-    pageNumber: z.number().int().positive().optional(),
+    docId: NonBlankStringSchema,
+    blockId: NonBlankStringSchema,
+    docTitle: NonBlankStringSchema,
+    pageNumber: PositiveIntegerSchema.optional(),
     snippet: z.string(),
     score: z.number().min(0).max(1).optional(),
     matchType: z
@@ -55,10 +49,10 @@ export const KnowledgeSearchCitationSchema = z
 
 export const KnowledgeSearchCitationMetadataSchema = z
   .object({
-    query: NonEmptyStringSchema,
+    query: NonBlankStringSchema,
     searchMode: z.enum(['global', 'document']),
     citations: z.array(KnowledgeSearchCitationSchema),
-    docName: NonEmptyStringSchema.optional(),
+    docName: NonBlankStringSchema.optional(),
   })
   .strict()
   .superRefine((metadata, context) => {
@@ -108,28 +102,28 @@ const KnowledgeGraphDigestSchema = z
     blocks: z.array(
       z
         .object({
-          doc_id: NonEmptyStringSchema,
-          block_id: NonEmptyStringSchema,
+          doc_id: NonBlankStringSchema,
+          block_id: NonBlankStringSchema,
           graph_available: z.boolean(),
-          entity_count: z.number().int().nonnegative(),
-          edge_count: z.number().int().nonnegative(),
+          entity_count: NonNegativeIntegerSchema,
+          edge_count: NonNegativeIntegerSchema,
           top_entities: z.array(
             z
               .object({
-                id: NonEmptyStringSchema,
-                name: NonEmptyStringSchema,
-                canonical_name: NonEmptyStringSchema.optional(),
-                type: NonEmptyStringSchema.optional(),
+                id: NonBlankStringSchema,
+                name: NonBlankStringSchema,
+                canonical_name: NonBlankStringSchema.optional(),
+                type: NonBlankStringSchema.optional(),
               })
               .strict()
           ),
           top_edges: z.array(
             z
               .object({
-                relation_type: NonEmptyStringSchema,
-                source_entity_id: NonEmptyStringSchema,
-                target_entity_id: NonEmptyStringSchema,
-                statement: NonEmptyStringSchema.optional(),
+                relation_type: NonBlankStringSchema,
+                source_entity_id: NonBlankStringSchema,
+                target_entity_id: NonBlankStringSchema,
+                statement: NonBlankStringSchema.optional(),
                 evidence_ref_type: z.enum(['in_rag', 'external']).optional(),
               })
               .strict()
@@ -139,11 +133,11 @@ const KnowledgeGraphDigestSchema = z
     ),
     totals: z
       .object({
-        selected_blocks: z.number().int().nonnegative(),
-        blocks_with_graph: z.number().int().nonnegative(),
-        entities_sum: z.number().int().nonnegative(),
-        edges_sum: z.number().int().nonnegative(),
-        unique_entities: z.number().int().nonnegative(),
+        selected_blocks: NonNegativeIntegerSchema,
+        blocks_with_graph: NonNegativeIntegerSchema,
+        entities_sum: NonNegativeIntegerSchema,
+        edges_sum: NonNegativeIntegerSchema,
+        unique_entities: NonNegativeIntegerSchema,
       })
       .strict(),
   })
@@ -153,13 +147,13 @@ export const KnowledgeSearchResultSchema = z
   .object({
     data: z
       .object({
-        query: NonEmptyStringSchema,
+        query: NonBlankStringSchema,
         search_strategy: z.enum(['shallow', 'deep']),
-        subrun_id: NonEmptyStringSchema.optional(),
+        subrun_id: NonBlankStringSchema.optional(),
         search_mode: z.enum(['global', 'document']),
-        doc_name: NonEmptyStringSchema.nullable(),
+        doc_name: NonBlankStringSchema.nullable(),
         citations: KnowledgeSearchCitationMetadataSchema,
-        summary: NonEmptyStringSchema.optional(),
+        summary: NonBlankStringSchema.optional(),
         graph_digest: KnowledgeGraphDigestSchema.optional(),
       })
       .strict()
@@ -208,19 +202,19 @@ export const KnowledgeSearchResultSchema = z
           });
         }
       }),
-    observation: NonEmptyStringSchema,
+    observation: NonBlankStringSchema,
   })
   .strict();
 
 const HistoricalKnowledgeSearchDocumentSchema = z
   .object({
-    id: NonEmptyStringSchema,
-    title: NonEmptyStringSchema,
+    id: NonBlankStringSchema,
+    title: NonBlankStringSchema,
     snippet: z.string(),
-    doc_id: NonEmptyStringSchema,
-    doc_name: NonEmptyStringSchema,
-    page: z.number().int().positive().optional(),
-    block_id: NonEmptyStringSchema,
+    doc_id: NonBlankStringSchema,
+    doc_name: NonBlankStringSchema,
+    page: PositiveIntegerSchema.optional(),
+    block_id: NonBlankStringSchema,
   })
   .strict();
 
@@ -234,10 +228,10 @@ const HistoricalKnowledgeSearchCitationSchema = KnowledgeSearchCitationSchema.om
 
 const HistoricalKnowledgeSearchCitationMetadataSchema = z
   .object({
-    query: NonEmptyStringSchema,
+    query: NonBlankStringSchema,
     searchMode: z.enum(['global', 'document']),
     citations: z.array(HistoricalKnowledgeSearchCitationSchema),
-    docName: NonEmptyStringSchema.optional(),
+    docName: NonBlankStringSchema.optional(),
   })
   .strict();
 
@@ -248,14 +242,14 @@ export const HistoricalKnowledgeSearchResultSchema = z
       .object({
         documents: z.array(HistoricalKnowledgeSearchDocumentSchema),
         search_mode: z.enum(['global', 'document']),
-        doc_name: NonEmptyStringSchema.nullable(),
-        query: NonEmptyStringSchema,
-        display_title: NonEmptyStringSchema,
-        summary: NonEmptyStringSchema.optional(),
+        doc_name: NonBlankStringSchema.nullable(),
+        query: NonBlankStringSchema,
+        display_title: NonBlankStringSchema,
+        summary: NonBlankStringSchema.optional(),
         citations: HistoricalKnowledgeSearchCitationMetadataSchema,
       })
       .strict(),
-    observation: NonEmptyStringSchema,
+    observation: NonBlankStringSchema,
   })
   .strict();
 
@@ -264,12 +258,12 @@ export const HistoricalKnowledgeSearchPointerResultSchema = z
   .object({
     data: z
       .object({
-        count: z.number().int().nonnegative(),
+        count: NonNegativeIntegerSchema,
         citation_snapshot_bundle_id: z.string().regex(/^[a-f0-9]{16}$/i),
         ref_ids: z.array(z.string()),
       })
       .strict(),
-    observation: NonEmptyStringSchema,
+    observation: NonBlankStringSchema,
   })
   .strict();
 

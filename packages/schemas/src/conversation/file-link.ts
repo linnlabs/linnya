@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, PositiveIntegerSchema, TrimmedStringSchema } from '../scalar-schemas';
 
 import {
   ConversationFileLocatorSchema,
@@ -11,27 +12,27 @@ export const CONVERSATION_FILE_LINK_RESOLVE_CHANNEL = 'conversation-file-link:re
 export const CONVERSATION_FILE_LINK_REVEAL_CHANNEL = 'conversation-file-link:reveal' as const;
 
 export const ConversationFileLinkResolveRequestSchema = z.object({
-  conversation_id: z.string().trim().min(1),
+  conversation_id: TrimmedStringSchema,
   locator: FileLocatorSchema,
 }).strict();
 
 export const ConversationFileLinkRevealRequestSchema = z.object({
-  conversation_id: z.string().trim().min(1),
+  conversation_id: TrimmedStringSchema,
   locator: z.union([ConversationFileLocatorSchema, HostFileLocatorSchema]),
 }).strict();
 
 /** 对话图片的读取请求。地址里只有所属对话和 locator，每次读取都由后端重新核对。 */
 export const ConversationFileImageRequestSchema = z.object({
-  conversation_id: z.string().trim().min(1),
+  conversation_id: TrimmedStringSchema,
   locator: ConversationFileLocatorSchema,
 }).strict();
 
 /** 能在回答里直接显示的图片。尺寸只来自文件头，用来在图片读完之前留好位置。 */
 export const ConversationFileImageSchema = z.object({
-  width: z.number().int().positive(),
-  height: z.number().int().positive(),
+  width: PositiveIntegerSchema,
+  height: PositiveIntegerSchema,
   /** 文件内容换过就会变；页面据此知道同名文件已被覆盖。 */
-  revision: z.string().min(1),
+  revision: NonEmptyStringSchema,
 }).strict();
 
 export const ConversationFileLinkIssueCodeSchema = z.enum([
@@ -52,18 +53,18 @@ const ConversationWorkspaceFileLinkResolutionSchema = z.object({
   state: z.literal('ready'),
   kind: z.literal('workspace'),
   locator: WorkspaceFileLocatorSchema,
-  project_id: z.string().min(1),
-  document_id: z.string().min(1),
-  node_type: z.string().min(1),
-  title: z.string().min(1),
-  parent_id: z.string().min(1).nullable(),
+  project_id: NonEmptyStringSchema,
+  document_id: NonEmptyStringSchema,
+  node_type: NonEmptyStringSchema,
+  title: NonEmptyStringSchema,
+  parent_id: NonEmptyStringSchema.nullable(),
 }).strict();
 
 const ConversationWorkDirectoryFileLinkResolutionSchema = z.object({
   state: z.literal('ready'),
   kind: z.literal('conversation'),
   locator: ConversationFileLocatorSchema,
-  file_name: z.string().min(1),
+  file_name: NonEmptyStringSchema,
   /** null：不是支持的图片格式、文件头损坏或超出上限，只能显示成文件链接。 */
   image: ConversationFileImageSchema.nullable(),
 }).strict();
@@ -72,7 +73,7 @@ const ConversationHostFileLinkResolutionSchema = z.object({
   state: z.literal('ready'),
   kind: z.literal('file'),
   locator: HostFileLocatorSchema,
-  file_name: z.string().min(1),
+  file_name: NonEmptyStringSchema,
 }).strict();
 
 export const ConversationFileLinkResolutionSchema = z.union([

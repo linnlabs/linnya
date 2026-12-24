@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { ServerResponse } from 'node:http';
-import { load } from 'cheerio';
+import { parseHtmlDocument } from 'src/shared/text/parseHtmlDocument';
 import { readWebPageWithLadder } from '../../../src/tools/web/webread/orchestration/readLadder';
 import type { WebReadProvider } from '../../../src/tools/web/webread/providers/types';
 
@@ -43,8 +43,9 @@ export async function verifyEmbeddedNotice(origin: string, provider: WebReadProv
   assert.match(readResult.content, /INLINE BULLETIN/);
   assert.match(readResult.content, /SECOND INLINE NOTICE/);
   assert.doesNotMatch(readResult.content, /INTERNAL_SCRIPT_ONLY|ACCOUNT ONLY|OPAQUE FRAME CONTENT/);
-  const dom = load(readResult.content);
-  assert.deepEqual(dom('tbody tr').last().children().map((_, cell) => dom(cell).text()).get(), ['年度支出', '（未呈现）', '420']);
+  const dom = parseHtmlDocument(readResult.content);
+  const rows = dom.querySelectorAll('tbody tr');
+  assert.deepEqual(Array.from(rows[rows.length - 1].children, cell => cell.textContent), ['年度支出', '（未呈现）', '420']);
   assert.ok(readResult.resources?.some(resource => resource.url === `${origin}/agency/files/report.pdf`));
   assert.ok(!readResult.resources?.some(resource => resource.url.includes('about:srcdoc')));
   for (const path of ['/comment-login', '/account-frame-only', '/account-frame-wall']) {

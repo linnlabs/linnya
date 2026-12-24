@@ -2,6 +2,7 @@ import satisfies from 'semver/functions/satisfies.js';
 import valid from 'semver/functions/valid.js';
 import validRange from 'semver/ranges/valid.js';
 import { z } from 'zod';
+import { NonEmptyStringSchema, PositiveIntegerSchema } from '../scalar-schemas';
 
 import {
   PluginOwnedFileTypeSchema,
@@ -18,16 +19,16 @@ import {
  * plugin.json、artifact checksum 或未来的签名验证。
  */
 export const PluginCatalogEntrySchema = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1),
-  version: z.string().min(1),
-  developer: z.string().min(1),
-  description: z.string().min(1),
+  id: NonEmptyStringSchema,
+  name: NonEmptyStringSchema,
+  version: NonEmptyStringSchema,
+  developer: NonEmptyStringSchema,
+  description: NonEmptyStringSchema,
   permissions: z.array(PluginPermissionSchema).optional(),
-  dependsOn: z.array(z.string().min(1)).optional(),
+  dependsOn: z.array(NonEmptyStringSchema).optional(),
   ownedFileTypes: z.array(PluginOwnedFileTypeSchema).optional(),
-  minApp: z.string().min(1).optional(),
-  rendererUi: z.string().min(1).optional(),
+  minApp: NonEmptyStringSchema.optional(),
+  rendererUi: NonEmptyStringSchema.optional(),
   artifactUrl: z.string().url(),
   sha512: z.string().regex(/^[a-f0-9]{128}$/u),
 });
@@ -93,9 +94,9 @@ export const SignedPluginCatalogEntrySchema = PluginCatalogEntrySchema.extend({
   version: z.string().regex(DOTTED_VERSION),
   minApp: z.string().regex(DOTTED_VERSION).optional(),
   rendererUi: z.string().refine(isValidSemverRange, SEMVER_RANGE_MESSAGE).optional(),
-  size: z.number().int().positive(),
+  size: PositiveIntegerSchema,
   /** 解压后全部文件字节数之和；安装前据此预检磁盘空间，解压时超过即判定包体被篡改。 */
-  unpackedSize: z.number().int().positive(),
+  unpackedSize: PositiveIntegerSchema,
   requiresRuntimes: z.array(PluginRuntimeRequirementSchema).default([]),
 }).strict();
 
@@ -104,10 +105,10 @@ export const PluginRuntimeTargetSchema = z.object({
   architecture: z.enum(PLUGIN_RUNTIME_ARCHITECTURES),
   artifactUrl: z.string().url(),
   sha512: z.string().regex(SHA512_HEX),
-  size: z.number().int().positive(),
-  unpackedSize: z.number().int().positive(),
+  size: PositiveIntegerSchema,
+  unpackedSize: PositiveIntegerSchema,
   /** 解压后可执行文件的相对路径；执行前必须再按 executableSha256 核对。 */
-  executable: z.string().min(1).refine(value => {
+  executable: NonEmptyStringSchema.refine(value => {
     const normalized = value.replace(/\\/gu, '/');
     return !normalized.startsWith('/') && !/^[A-Za-z]:/u.test(normalized) &&
       !normalized.split('/').some((segment: string) => segment === '..' || segment === '' || segment === '.');
@@ -134,7 +135,7 @@ export const PluginCatalogRevocationSchema = z.object({
 export const SignedPluginCatalogPayloadSchema = z.object({
   schemaVersion: z.literal(SIGNED_PLUGIN_CATALOG_SCHEMA_VERSION),
   channel: z.enum(PLUGIN_CATALOG_CHANNELS),
-  sequence: z.number().int().positive(),
+  sequence: PositiveIntegerSchema,
   issuedAt: z.string().refine(ISO_INSTANT, 'must be a UTC ISO instant'),
   expiresAt: z.string().refine(ISO_INSTANT, 'must be a UTC ISO instant'),
   plugins: z.array(SignedPluginCatalogEntrySchema),

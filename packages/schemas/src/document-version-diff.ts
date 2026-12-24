@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema, PositiveIntegerSchema } from './scalar-schemas';
 import { JsonValueSchema } from './json-value';
 
 export const DOCUMENT_DIFF_DOMAIN_SUMMARY_MAX_BYTES = 64 * 1024;
@@ -28,25 +29,25 @@ export type DocumentVersionDiffFailureCode = z.infer<typeof DocumentVersionDiffF
 
 /** 独立于 History 面板摘要的保留版本条目（支持透传 owner 真实的产生原因原值）。 */
 export const DocumentDiffVersionEntrySchema = z.object({
-  versionId: z.string().min(1),
-  order: z.number().int().positive(),
-  createdAt: z.number().int().nonnegative(),
+  versionId: NonEmptyStringSchema,
+  order: PositiveIntegerSchema,
+  createdAt: NonNegativeIntegerSchema,
   isCurrent: z.boolean(),
   restoredFrom: z.object({
-    versionId: z.string().min(1),
-    createdAt: z.number().int().nonnegative(),
+    versionId: NonEmptyStringSchema,
+    createdAt: NonNegativeIntegerSchema,
   }).strict().optional(),
-  revisionKind: z.string().min(1).max(64).optional(),
+  revisionKind: NonEmptyStringSchema.max(64).optional(),
 }).strict();
 export type DocumentDiffVersionEntry = z.infer<typeof DocumentDiffVersionEntrySchema>;
 
 /** 严格有界的文档领域结构化摘要信封（UTF-8 <= 64 KiB，仅允许纯 JSON 值）。 */
 export const DocumentDiffDomainSummarySchema = z.object({
-  kind: z.string().min(1).max(128),
-  schemaVersion: z.number().int().positive(),
+  kind: NonEmptyStringSchema.max(128),
+  schemaVersion: PositiveIntegerSchema,
   truncated: z.boolean(),
-  totalItemCount: z.number().int().nonnegative(),
-  omittedItemCount: z.number().int().nonnegative(),
+  totalItemCount: NonNegativeIntegerSchema,
+  omittedItemCount: NonNegativeIntegerSchema,
   payload: JsonValueSchema,
 }).strict().superRefine((value, ctx) => {
   const byteLength = utf8Encoder.encode(JSON.stringify(value)).byteLength;
@@ -61,14 +62,14 @@ export type DocumentDiffDomainSummary = z.infer<typeof DocumentDiffDomainSummary
 
 export const DocumentDiffStatsSchema = z.object({
   changed: z.boolean(),
-  addedLines: z.number().int().nonnegative(),
-  removedLines: z.number().int().nonnegative(),
-  hunkCount: z.number().int().nonnegative(),
+  addedLines: NonNegativeIntegerSchema,
+  removedLines: NonNegativeIntegerSchema,
+  hunkCount: NonNegativeIntegerSchema,
   lineEndingChanged: z.boolean(),
   fromTrailingNewline: z.boolean(),
   toTrailingNewline: z.boolean(),
-  fromLines: z.number().int().nonnegative(),
-  toLines: z.number().int().nonnegative(),
+  fromLines: NonNegativeIntegerSchema,
+  toLines: NonNegativeIntegerSchema,
   normalizedLineEndings: z.boolean(),
 }).strict();
 export type DocumentDiffStats = z.infer<typeof DocumentDiffStatsSchema>;
@@ -77,18 +78,18 @@ export const DocumentDiffOutputSchema = z.object({
   mode: z.enum(['inline', 'file']),
   inlineText: z.string().optional(),
   truncated: z.boolean(),
-  totalBytes: z.number().int().nonnegative(),
-  displayedBytes: z.number().int().nonnegative(),
-  filePath: z.string().min(1).optional(),
-  fileName: z.string().min(1).optional(),
+  totalBytes: NonNegativeIntegerSchema,
+  displayedBytes: NonNegativeIntegerSchema,
+  filePath: NonEmptyStringSchema.optional(),
+  fileName: NonEmptyStringSchema.optional(),
 }).strict();
 export type DocumentDiffOutput = z.infer<typeof DocumentDiffOutputSchema>;
 
 export const DocumentVersionHistoryReportSchema = z.object({
-  documentPath: z.string().min(1),
-  documentId: z.string().min(1),
-  docType: z.string().min(1),
-  totalRetainedCount: z.number().int().nonnegative(),
+  documentPath: NonEmptyStringSchema,
+  documentId: NonEmptyStringSchema,
+  docType: NonEmptyStringSchema,
+  totalRetainedCount: NonNegativeIntegerSchema,
   truncated: z.boolean(),
   versions: z.array(DocumentDiffVersionEntrySchema),
   supportedModes: z.array(DocumentDiffModeSchema).min(1),
@@ -97,19 +98,19 @@ export const DocumentVersionHistoryReportSchema = z.object({
 export type DocumentVersionHistoryReport = z.infer<typeof DocumentVersionHistoryReportSchema>;
 
 export const DocumentVersionDiffReportSchema = z.object({
-  documentPath: z.string().min(1),
-  documentId: z.string().min(1),
-  docType: z.string().min(1),
+  documentPath: NonEmptyStringSchema,
+  documentId: NonEmptyStringSchema,
+  docType: NonEmptyStringSchema,
   mode: DocumentDiffModeSchema,
   lineEndingPolicy: DocumentDiffLineEndingPolicySchema,
-  comparedScope: z.string().min(1),
-  equivalenceNotice: z.string().min(1),
+  comparedScope: NonEmptyStringSchema,
+  equivalenceNotice: NonEmptyStringSchema,
   from: DocumentDiffVersionEntrySchema,
   to: DocumentDiffVersionEntrySchema,
   stats: DocumentDiffStatsSchema,
   domainSummary: DocumentDiffDomainSummarySchema.optional(),
   output: DocumentDiffOutputSchema,
   hasPendingChanges: z.boolean().optional(),
-  notice: z.string().min(1).optional(),
+  notice: NonEmptyStringSchema.optional(),
 }).strict();
 export type DocumentVersionDiffReport = z.infer<typeof DocumentVersionDiffReportSchema>;

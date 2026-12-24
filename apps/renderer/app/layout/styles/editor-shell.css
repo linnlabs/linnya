@@ -9,7 +9,7 @@
  * - 自定义滚动条样式
  */
 
-/* 两层共用基础层叠与背景，场景修饰类只改变外层，避免覆盖正文的滚动和文末留白。 */
+/* 两层共用基础层叠，场景修饰类只改变外层，避免覆盖正文的滚动和文末留白。 */
 .app-scene-shell,
 .editor-shell {
   flex-grow: 1;
@@ -17,8 +17,13 @@
   padding: var(--space-4) 0;
   padding-bottom: 50vh; /* 底部留白，仅编辑器视图生效 */
   position: relative;
-  background-color: var(--color-bg-default);
   z-index: 1;
+}
+
+/* 这两个场景由外壳自己滚动，才需要自带底色。其余场景直接露出窗口底色，见 AppLayout.css。 */
+.app-scene-shell.for-knowledge-base,
+.app-scene-shell.for-plugin-store {
+  background-color: var(--color-bg-default);
 }
 
 /* 非编辑器视图：去掉额外底部留白 */

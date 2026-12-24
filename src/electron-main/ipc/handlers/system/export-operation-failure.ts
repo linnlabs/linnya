@@ -2,7 +2,7 @@ import { errorToString as getErrorMessage } from '@linnya/foundation';
 import {
   createOperationFailure,
   createUserFacingMessage,
-} from '@app/schemas';
+} from '@app/schemas/user-facing-message';
 import {
   ExportBatchFileNameInvalidError,
   ExportBatchLimitExceededError,

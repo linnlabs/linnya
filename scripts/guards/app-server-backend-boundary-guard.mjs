@@ -55,7 +55,7 @@ for (const bundle of [cliRuntime, ...artifacts.map(file => file.content)]) {
 }
 
 if (/^\/\/ backend-watch-build$/mu.test(artifacts[0].content)) {
-  console.log('[app-server-backend-boundary-guard] 监听构建是单文件，不检查启动时加载的模型 SDK。');
+  console.log('[app-server-backend-boundary-guard] 监听构建是单文件，不检查启动时加载的模型 SDK、网页解析库和 sharp。');
   process.exit(0);
 }
 
@@ -66,9 +66,16 @@ const loaded = JSON.parse(execFileSync(process.execPath, ['-e', `
   const entry = process.argv[1];
   console.log = console.info = console.error;
   require(entry);
-  const files = Object.keys(require.cache).filter(file => path.dirname(file) === path.dirname(entry));
-  fs.writeFileSync(1, JSON.stringify(files.map(file => path.basename(file))));
+  const files = Object.keys(require.cache);
+  const chunks = files.filter(file => path.dirname(file) === path.dirname(entry));
+  const sharpDir = path.sep + path.join('node_modules', 'sharp') + path.sep;
+  fs.writeFileSync(1, JSON.stringify({
+    chunks: chunks.map(file => path.basename(file)),
+    sharp: files.some(file => file.includes(sharpDir)),
+  }));
 `, backendPath], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
+
+if (loaded.sharp) throw new Error('App Server 启动时加载了 sharp，请在实际处理图片时按需加载');
 
 // 模型准入同步查询 Anthropic 档位。工具 schema 同步读取这四个图片 SDK 的参考图声明。
 const synchronousInputs = [
@@ -76,12 +83,12 @@ const synchronousInputs = [
   /^@ai-sdk\/(?:provider|provider-utils|google|openai|openai-compatible|xai)\//u,
 ];
 for (const { name, content } of artifacts) {
-  if (!loaded.includes(name)) continue;
+  if (!loaded.chunks.includes(name)) continue;
   const inputs = content.match(/^\/\/ backend-sdk-inputs (.+)$/mu);
   if (!inputs) throw new Error(`缺少后端分块来源：${name}`);
   const forbidden = JSON.parse(inputs[1]).filter(source => !synchronousInputs.some(rule => rule.test(source)));
   if (forbidden.length) {
-    throw new Error(`App Server 启动时加载了模型 SDK：${name} → ${forbidden.join(', ')}`);
+    throw new Error(`App Server 启动时加载了模型 SDK 或网页解析库：${name} → ${forbidden.join(', ')}`);
   }
 }
 

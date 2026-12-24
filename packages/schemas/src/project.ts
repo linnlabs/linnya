@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, TrimmedStringSchema } from './scalar-schemas';
 import { UserFacingMessageSchema } from './user-facing-message';
 
 /** 项目是数据工作区中的业务容器；这个 ID 不是目录路径或 Backend 实例身份。 */
@@ -8,7 +9,7 @@ export type ProjectSystemRole = z.infer<typeof ProjectSystemRoleSchema>;
 /** Desktop 与 Backend 共用的项目记录；数据库位置不属于项目合同。 */
 export const ProjectRecordSchema = z
   .object({
-    id: z.string().min(1),
+    id: NonEmptyStringSchema,
     name: z.string(),
     description: z.string().nullable(),
     icon: z.string().nullable(),
@@ -31,15 +32,15 @@ export type ProjectSummary = z.infer<typeof ProjectSummarySchema>;
 
 export const ProjectCreateInputSchema = z
   .object({
-    name: z.string().trim().min(1),
+    name: TrimmedStringSchema,
     description: z.string().optional(),
   })
   .strict();
 
-const templateKey = z.string().min(1).refine(value => value.trim() === value);
+const templateKey = NonEmptyStringSchema.refine(value => value.trim() === value);
 export const ProjectTemplateRefSchema = z.object({ pluginId: templateKey, id: templateKey }).strict();
 export const ProjectTemplateMetadataSchema = z.object({
-  id: templateKey, nameKey: templateKey, descriptionKey: templateKey, icon: z.string().min(1).optional(),
+  id: templateKey, nameKey: templateKey, descriptionKey: templateKey, icon: NonEmptyStringSchema.optional(),
 }).strict();
 export type ProjectTemplateMetadata = z.infer<typeof ProjectTemplateMetadataSchema>;
 export const ProjectTemplateEntrySchema = ProjectTemplateMetadataSchema.extend({ pluginId: templateKey });
@@ -48,7 +49,7 @@ export type ProjectCreationRequest = z.infer<typeof ProjectCreationRequestSchema
 
 export const ProjectUpdateInputSchema = z
   .object({
-    name: z.string().trim().min(1).optional(),
+    name: TrimmedStringSchema.optional(),
     description: z.string().optional(),
   })
   .strict()
@@ -60,12 +61,12 @@ export type ProjectCreateInput = z.infer<typeof ProjectCreateInputSchema>;
 export type ProjectUpdateInput = z.infer<typeof ProjectUpdateInputSchema>;
 
 export const ProjectIdentityInputSchema = z
-  .object({ projectId: z.string().trim().min(1) })
+  .object({ projectId: TrimmedStringSchema })
   .strict();
 export const ProjectUpdateRequestSchema = z
   .object({
-    projectId: z.string().trim().min(1),
-    name: z.string().trim().min(1).optional(),
+    projectId: TrimmedStringSchema,
+    name: TrimmedStringSchema.optional(),
     description: z.string().optional(),
   })
   .strict();

@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { NonEmptyStringSchema, TrimmedStringSchema } from '../scalar-schemas';
 import { PromptKeys } from '../agent-config/index';
 import { RESEARCH_AGENT_ID } from '../tools/research-run';
 
@@ -8,10 +9,7 @@ import { RESEARCH_AGENT_ID } from '../tools/research-run';
  * 该值对应 AgentDefinition.id，不是 promptKey，也不是 Renderer 菜单项 id。
  * HTTP 与 SQLite 边界必须 parse；Renderer read model 内保持该名义类型。
  */
-export const ConversationSelectedAgentIdSchema = z
-  .string()
-  .trim()
-  .min(1)
+export const ConversationSelectedAgentIdSchema = TrimmedStringSchema
   .brand<'ConversationSelectedAgentId'>();
 
 export type ConversationSelectedAgentId = z.infer<typeof ConversationSelectedAgentIdSchema>;
@@ -49,7 +47,7 @@ export function toReadModelAgentId(agentId: string | null): string | null {
  * 外面再包一层对象，是为了把“默认 Agent”（`{ agent_id: null }`）和“不知道”（整个字段为 null）分开：
  * 根运行 Agent 入库之前、运行记录又已随对话删除的历史子任务查不回发起者，界面只能显示“子任务”。
  */
-export const ReadModelRootAgentSchema = z.object({ agent_id: z.string().min(1).nullable() }).strict();
+export const ReadModelRootAgentSchema = z.object({ agent_id: NonEmptyStringSchema.nullable() }).strict();
 
 export type ReadModelRootAgent = z.infer<typeof ReadModelRootAgentSchema>;
 
@@ -84,7 +82,7 @@ export const UpdateConversationSelectedAgentRequestSchema = z
   .object({
     selected_agent_id: ConversationSelectedAgentIdSchema.nullable(),
     /** 新草稿在选择 Agent 时正式化；null 表示 Linnya 助手作用域。 */
-    project_id: z.string().trim().min(1).nullable(),
+    project_id: TrimmedStringSchema.nullable(),
   })
   .strict();
 

@@ -143,7 +143,7 @@ function makeMeta(overrides: Partial<FontMetadata> = {}): FontMetadata {
     faceIndex: 0,
     panose: SANS_PANOSE,
     unicodeRanges: rangesWithBits([0, 1]),
-    glyphCodePointRanges: [[0, 0x10FFFF]],
+    glyphCoverage: new Uint32Array([0, 0x10FFFF]),
     isFixedPitch: false,
     avgCharWidth: 0.5,
     winAscent: 0.9,

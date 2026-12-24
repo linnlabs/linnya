@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PositiveIntegerSchema, TrimmedStringSchema } from '../scalar-schemas';
 import { ConversationHostNotificationPayloadSchema } from './host-notification';
 import { ConversationClientNoticePayloadSchema } from './client-notice';
 import { ConversationExecutionNoticePayloadSchema } from './execution-notice';
@@ -149,15 +150,15 @@ export function parseConversationUiMessageKind(input: {
 
 const ConversationUiMessageCommonFields = {
   message_id: ConversationMessageIdSchema,
-  conversation_id: z.string().trim().min(1),
-  turn_id: z.string().trim().min(1),
-  sort_seq: z.number().int().positive(),
+  conversation_id: TrimmedStringSchema,
+  turn_id: TrimmedStringSchema,
+  sort_seq: PositiveIntegerSchema,
   timestamp: z.number().finite(),
   content: z.string().nullable(),
   attachments: z.array(ConversationAttachmentRefSchema).min(1).optional(),
-  merge_key: z.string().trim().min(1).nullable(),
+  merge_key: TrimmedStringSchema.nullable(),
   presentation: ConversationUiPresentationSchema.nullable(),
-  run_id: z.string().trim().min(1),
+  run_id: TrimmedStringSchema,
 } as const;
 
 /**

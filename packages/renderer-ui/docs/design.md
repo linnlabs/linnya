@@ -31,6 +31,13 @@
 
 由多个子组件拼成的复合区域（例如对话宿主的消息画布、输入区背板和渐隐带）应由根组件暴露一个背景变量，子组件统一引用它；所在页面只覆盖这个变量，不分别覆盖子组件背景。
 
+**窗口底色只由 `reset.css` 里的 `html, body` 铺。** 外壳、工作台和页面根容器与窗口同色时不要再声明背景。重复铺底看不出差别，却占显存：Chromium 按整窗宽度切图块，一条图块里只要有一处没铺满的填充，即使颜色相同，也要为整条分配显存；只剩铺满整窗的纯色时完全不占。下面几种情况才需要底色：
+
+- 自己滚动的容器，文字与底色要在同一个合成层里。文档正文的滚动区还要加 `background-clip: padding-box`，否则底色会在滚动内容之外再画一遍，多占一整屏图块；插件商店的外壳实测加不加都一样，不用加。
+- 会被单独成层、又直接承载文字的窗格，例如排在文档滚动区之后的右侧对话窗格。缺少同层的不透明底色时，Windows 低分屏上的文字会从次像素渲染退成灰度。
+- 需要遮住身后内容的表面，例如标题栏、吸顶表头、输入区背板、浮层和侧滑面板。标题栏横跨整窗又只占一条，要用常驻的 `will-change: opacity` 单独成层，它的底色才不会让窗口底层多占一条图块。
+- 颜色与窗口不同的表面。
+
 ### 2.2 文字层级
 
 | token | 用途 | 最低对比度 |
@@ -275,10 +282,11 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 
 - 优先只动画 `opacity` 与 `transform`；需要动画高度时使用 grid `0fr → 1fr` 等不触发逐帧布局的方式。
 - `transition` 只列出状态变化时真正改变的属性，不写 `transition: all`：`all` 会让布局、字号和主题切换时的颜色一起被动画，切换主题时界面会出现不同步的渐变。
-- 非合成器动效棘轮（`MOTION-02-non-compositor-motion`，由 `pnpm run guard:renderer-style-scale` 强制只减不增）：禁止新增触发布局重排的 `transition`（`width`/`height`/`top`/`left`/`margin`/`padding`/`flex`/`gap`/`font-size`/`line-height`/`border-width` 等）与 `backdrop-filter` 过渡；禁止声明布局属性或模糊半径的 `will-change`（仅允许短时过渡类按需使用 `transform`/`opacity`）；循环（`infinite`）`@keyframes` 必须走合成器属性（`transform`/`opacity`），禁止驱动 `background-position`、`box-shadow`、`offset-distance`、`backdrop-filter` 或布局属性。存量项登记在 `.baseline/renderer-style-scale.txt` 中逐步清零，不得扩张。
+- 非合成器动效棘轮（`MOTION-02-non-compositor-motion`，由 `pnpm run guard:renderer-style-scale` 强制只减不增）：禁止新增触发布局重排的 `transition`（`width`/`height`/`top`/`left`/`margin`/`padding`/`flex`/`gap`/`font-size`/`line-height`/`border-width` 等）与 `backdrop-filter` 过渡；禁止声明布局属性或模糊半径的 `will-change`（仅允许短时过渡类按需使用 `transform`/`opacity`；常驻声明会让元素一直单独占一层显存，新增前先量占用，标题栏常驻的原因见第 2.1 节）；循环（`infinite`）`@keyframes` 必须走合成器属性（`transform`/`opacity`），禁止驱动 `background-position`、`box-shadow`、`offset-distance`、`backdrop-filter` 或布局属性。存量项登记在 `.baseline/renderer-style-scale.txt` 中逐步清零，不得扩张。
 - 动效必须可以被打断：快速重复触发时从当前状态继续，而不是跳回起点。
 - 延迟不是时长：防抖延迟（引用标记悬停的 60ms）、跑马灯的起始延迟、入场动画里文字比遮罩晚出现的错峰延迟、两道循环光束的相位差不套时长 token，在声明后写 `/* scale-exempt: 原因 */`；与淡出同步的 `visibility` 延迟则写成同一个 `--duration-*`，保证两者一起被“减少动态效果”归零。
 - 循环动画（`infinite`：旋转、脉冲、微光、跑马灯）的周期由动画本身决定，不套时长刻度，也不要求使用 `--ease-*`。
+- 会长时间停在界面上的循环动画只动 `transform` 与 `opacity`。每帧重绘的动画哪怕只有 20×20 像素，也会让显卡进程一直多占约 85 MB，完全停下几秒后才归还（macOS、Electron 45.8.2 实测）。
 - 用户开启“减少动态效果”时，四个时长 token 会被置为接近 0，经由 token 的过渡自动立即完成；因此用 token 写的过渡不要再单独写 `@media (prefers-reduced-motion) { transition: none }`，那只会让结束事件不再触发。直接写在关键帧里的循环动画（如加载指示）必须自行提供 `prefers-reduced-motion` 规则：装饰性的微光、脉冲、光标闪烁在该偏好下停用；表示“正在进行”的旋转指示可以保留。一次性的进入动画使用 `--duration-*` 与 `--ease-enter`，减少动态效果时随 token 立即完成。
 - 正文宽度随过渡变化时（例如侧栏按钮收放），正文在过渡的每一帧按当时的宽度连续换行，不用“先按终态排一次、再平移过去”（2026-12-12 用户确定）。为保证满帧，过渡期间只有视口附近的块逐帧重排，屏幕外的块暂不排版，过渡结束再一次排到最终宽度并保持阅读位置，做法见编辑器的 [width-transition-layout](../../../apps/renderer/domains/editor/features/width-transition-layout/README.md)。
 - 侧栏按钮收放时，侧栏右缘与正文左缘逐帧重合：只有正文的 `margin-left` 一段过渡，侧栏用 CSS 锚点贴在正文左缘上跟着走，不淡入淡出（2026-12-12 用户确定）。不要给侧栏另配一段位移动画：Vue `<transition>` 晚两帧起步，`transform` 在合成线程上会比主线程的正文排版领先一帧，两条边都会分开。也不要加 `opacity` 过渡：合成线程上的淡入会让同一帧起跑的正文过渡等它一帧，点击后晚一帧才开始动。做法见 [layout-transitions.css](../../../apps/renderer/app/layout/styles/layout-transitions.css)，验收用 `pnpm -s probe accept sidebar-toggle`。
