@@ -145,61 +145,6 @@
 
 .workspace-sidebar .project-nav-tabs {
   flex-shrink: 0;
-  position: relative;
-  display: grid;
-  grid-template-columns: 22px 22px;
-  gap: var(--space-0-5);
-  padding: var(--space-0-5);
-  border-radius: var(--radius-lg);
-  background-color: var(--color-bg-subtle);
-  --project-nav-indicator-x: 2px;
-
-  isolation: isolate;
-}
-
-.workspace-sidebar .project-nav-tabs::before {
-  content: '';
-  position: absolute;
-  top: 2px;
-  bottom: 2px;
-  left: 0;
-  width: 22px;
-  transform: translateX(var(--project-nav-indicator-x));
-  border-radius: var(--radius-md);
-  background-color: var(--color-bg-surface);
-  box-shadow: 0 1px 2px var(--shadow-color-sm);
-  z-index: 0;
-  transition: transform var(--duration-medium) var(--ease-enter);
-}
-
-.workspace-sidebar--files .project-nav-tabs {
-  --project-nav-indicator-x: 26px;
-}
-
-.workspace-sidebar .project-nav-tab {
-  font: inherit;
-  position: relative;
-  z-index: 1;
-  width: 22px;
-  height: 22px;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--workspace-sidebar-muted-color);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.workspace-sidebar .project-nav-tab.is-selected {
-  color: var(--color-text-primary);
-}
-
-.workspace-sidebar .project-nav-tab-icon {
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
 }
 
 .workspace-sidebar .project-nav-search {

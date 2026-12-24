@@ -1,0 +1,50 @@
+/* 外沿、行高、圆角和小标题都来自 Renderer UI 的浮层组件；这里只有显隐与拖动自己的状态。 */
+.visibility-order-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--popover-list-inset);
+  width: 228px;
+  min-height: 0;
+}
+
+.visibility-order-panel__item {
+  color: var(--color-text-secondary);
+}
+
+.visibility-order-panel__item.is-hidden {
+  color: var(--color-text-tertiary);
+}
+
+.visibility-order-panel__item.is-dragging {
+  opacity: 0.5;
+}
+
+.visibility-order-panel__item.is-drop-before {
+  box-shadow: inset 0 2px 0 var(--color-accent);
+}
+
+.visibility-order-panel__item.is-drop-after {
+  box-shadow: inset 0 -2px 0 var(--color-accent);
+}
+
+.visibility-order-panel__drag {
+  width: 14px;
+  height: 14px;
+  margin-right: var(--space-1);
+  color: var(--color-text-tertiary);
+  cursor: grab;
+}
+
+/* 隐藏的条目不能排序，但留出手柄的位置，名称与上面一组对齐。 */
+.visibility-order-panel__item.is-hidden .visibility-order-panel__drag {
+  visibility: hidden;
+}
+
+.visibility-order-panel__check {
+  color: var(--color-text-primary);
+}
+
+.visibility-order-panel__reset {
+  font-size: var(--font-size-footnote);
+  color: var(--color-text-tertiary);
+}

@@ -409,38 +409,16 @@ export const commonProvider: BlockMenuProvider = {
     // 背景色从 RootBlock 读取，文字色从内层块读取
     const currentBackgroundColor = rootBlockNode.attrs.backgroundColor || null;
     const currentTextColor = contentBlockNode?.attrs.textColor || null;
-    // 检查当前块内是否存在任意文字颜色相关的 mark：
-    // - textColor（行内文字色）
-    // - textHighlight（行内高亮）
-    // 只要存在任意一种，都认为「有颜色」，用于显示「清除颜色」按钮
-    let hasTextColor = !!currentTextColor;
-    try {
-      const { state } = editor;
-      const textColorMarkType = state.schema.marks.textColor;
-      const textHighlightMarkType = state.schema.marks.textHighlight;
-      if (textColorMarkType || textHighlightMarkType) {
-        const blockStart = rootBlockPos + 1;
-        const blockEnd = rootBlockPos + rootBlockNode.nodeSize - 1;
-        state.doc.nodesBetween(blockStart, blockEnd, (node) => {
-          if (!node.isText) return;
-          if (node.marks) {
-            const hasColorMark = node.marks.some((mark) => {
-              return (
-                (textColorMarkType && mark.type === textColorMarkType) ||
-                (textHighlightMarkType && mark.type === textHighlightMarkType)
-              );
-            });
-            if (hasColorMark) {
-              hasTextColor = true;
-              return false; // 提前结束遍历
-            }
-          }
-          return;
-        });
+    // 块里部分文字可能单独上过色或高亮，这时整块没有单一颜色，色板不能把“默认颜色”“无颜色”标成当前项。
+    const { textColor: textColorMarkType, textHighlight: textHighlightMarkType } = editor.state.schema.marks;
+    let hasInlineTextColor = false;
+    let hasInlineHighlight = false;
+    rootBlockNode.descendants((node) => {
+      for (const mark of node.marks) {
+        if (mark.type === textColorMarkType) hasInlineTextColor = true;
+        if (mark.type === textHighlightMarkType) hasInlineHighlight = true;
       }
-    } catch (_) {
-      // 防御性：任何异常都不影响菜单正常渲染，只是 hasTextColor 可能略不精确
-    }
+    });
     const isAtomic = ATOMIC_BLOCK_TYPES.includes(contentBlockType);
     // 检查是否为系统块（不支持 BlockHistory）
     const isSystemBlock = SYSTEM_BLOCK_TYPES.includes(contentBlockType);
@@ -561,7 +539,8 @@ export const commonProvider: BlockMenuProvider = {
         isColorPicker: true,
         currentBackgroundColor,
         currentTextColor,
-        hasTextColor,
+        hasInlineTextColor,
+        hasInlineHighlight,
         isAtomic,
       },
       {

@@ -9,14 +9,14 @@
       <form
         v-if="open"
         ref="panelRef"
-        :class="[DROPDOWN_SURFACE_CLASSES.root, DROPDOWN_SURFACE_CLASSES.panel, 'project-overview-save']"
+        :class="[DROPDOWN_SURFACE_CLASSES.root, DROPDOWN_SURFACE_CLASSES.content, 'project-overview-save']"
         :style="panelStyle"
         role="dialog"
         :aria-label="title"
         @submit.prevent="submit"
         @keydown.esc.stop.prevent="emit('cancel')"
       >
-        <p class="project-overview-save__title">{{ title }}</p>
+        <PopoverText kind="title" as="p" class="project-overview-save__title">{{ title }}</PopoverText>
         <CustomTextInput
           ref="inputRef"
           v-model="name"
@@ -43,7 +43,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { PROJECT_SAVED_FILTER_NAME_MAX_LENGTH } from '@app/schemas';
-import { ActionButtons, CustomTextInput, DROPDOWN_SURFACE_CLASSES, DropdownTransition, useAnchoredPosition } from '@linnya/renderer-ui';
+import { ActionButtons, CustomTextInput, DROPDOWN_SURFACE_CLASSES, DropdownTransition, PopoverText, useAnchoredPosition } from '@linnya/renderer-ui';
 
 const props = defineProps<{
   open: boolean;

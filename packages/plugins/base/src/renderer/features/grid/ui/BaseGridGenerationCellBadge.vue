@@ -78,7 +78,7 @@ const formattedFailure = computed(() => {
       variant="ghost"
       :label="tGen('base.grid.generation.openModelSettings')"
       data-generation-cell-configure="true"
-      @mousedown.stop.prevent
+      @dblclick.stop
       @click.stop="emit('openModelSettings', state.modelMissingKind)"
     >
       <SettingsIcon />
@@ -89,7 +89,7 @@ const formattedFailure = computed(() => {
       :disabled="retryDisabled"
       :label="tGen('base.grid.generation.cellRetry')"
       data-generation-cell-retry="true"
-      @mousedown.stop.prevent
+      @dblclick.stop
       @click.stop="emit('retry')"
     >
       <RefreshIcon />
@@ -114,7 +114,7 @@ const formattedFailure = computed(() => {
       variant="ghost"
       :label="tGen('base.grid.generation.cellRegenerateAria')"
       data-generation-cell-regenerate="true"
-      @mousedown.stop.prevent
+      @dblclick.stop
       @click.stop="emit('regenerate')"
     >
       <RefreshIcon />
@@ -134,7 +134,7 @@ const formattedFailure = computed(() => {
       variant="ghost"
       :label="tGen('base.grid.generation.cellRegenerateAria')"
       data-generation-cell-regenerate="true"
-      @mousedown.stop.prevent
+      @dblclick.stop
       @click.stop="emit('regenerate')"
     >
       <RefreshIcon />
@@ -151,7 +151,7 @@ const formattedFailure = computed(() => {
       variant="ghost"
       :label="tGen('base.grid.generation.cellRegenerateAria')"
       data-generation-cell-regenerate="true"
-      @mousedown.stop.prevent
+      @dblclick.stop
       @click.stop="emit('regenerate')"
     >
       <RefreshIcon />

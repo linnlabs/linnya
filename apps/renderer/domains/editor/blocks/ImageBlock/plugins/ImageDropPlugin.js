@@ -8,6 +8,7 @@ import { Extension } from '@tiptap/core';
 import { PastePriority } from '../../../extensions/clipboard/PasteRegistry';
 import { plainTextMarkdownHandler } from '../../../extensions/clipboard/PlainTextMarkdownHandler';
 import { selectImageNodeAt } from '../imageSelection';
+import { isImageOnlyClipboardHtml } from '../functions/pastedHtmlImages';
 import { embedDroppedOrPastedImage } from '../orchestration/embedAndInsertImage';
 
 export function createInsertImageTransaction(state, imageNode, pos) {
@@ -82,12 +83,15 @@ const imagePasteHandler = {
         return false;
       }
       
-      // 关键逻辑：如果剪贴板中同时包含 HTML 内容（如从 Excel 复制的表格），
-      // 则不处理，让高优先级的表格处理器来处理
+      // 如果剪贴板同时包含 HTML（如 Excel 表格或网页图文选区），交由 HTML/表格处理器；
+      // 若 HTML 仅包装了图片本身（如浏览器右键“复制图片”），优先嵌入剪贴板里的真实图片字节。
       const hasHtml = event.clipboardData.types.includes('text/html');
       if (hasHtml) {
-        console.log('[ImagePasteHandler] 剪贴板中同时包含图片和HTML，让给其他处理器');
-        return false;
+        const html = event.clipboardData.getData('text/html') || '';
+        if (!isImageOnlyClipboardHtml(html)) {
+          console.log('[ImagePasteHandler] 剪贴板中同时包含图片和富文本HTML，让给其他处理器');
+          return false;
+        }
       }
       
       return true;

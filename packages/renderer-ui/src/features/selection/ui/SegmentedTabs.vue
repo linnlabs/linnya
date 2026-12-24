@@ -34,6 +34,10 @@ import { useSharedComponentLocalization } from '@linnya/renderer-ui/localization
 import type { SegmentedTabItem } from '../definitions/segmentedTabItem';
 import { onNextPaint } from '../../scheduling';
 
+/**
+ * 页签：下划线表示“现在看的是这一页”，点了之后下面换成另一页内容或另一份清单。
+ * 不用来选设置或显示方式——那是从几个值里挑一个，用同目录的 OptionGroup。
+ */
 const props = withDefaults(defineProps<{
   modelValue: string;
   tabs: readonly SegmentedTabItem[];

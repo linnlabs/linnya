@@ -1,6 +1,7 @@
 <template>
   <DropdownPanel
     :show="search.state.open.value"
+    inset="list"
     class="canvas-floating-panel canvas-search-panel"
     role="search"
     :aria-label="t('canvas.search.label')"
@@ -22,33 +23,48 @@
         <CloseIcon />
       </IconButton>
     </div>
-    <p v-if="search.state.query.value" class="canvas-panel-meta" role="status">
+    <PopoverText
+      v-if="search.state.query.value"
+      kind="label"
+      as="p"
+      class="canvas-panel-meta"
+      role="status"
+    >
       {{ t('canvas.search.results', { count: search.hits.value.length }) }}
-    </p>
-    <ol class="canvas-panel-list">
+    </PopoverText>
+    <PopoverList as="ol" class="canvas-panel-list">
       <li v-for="(hit, index) in search.hits.value.slice(0, 100)" :key="hit.id">
-        <button
-          type="button"
+        <PopoverRow
           class="canvas-panel-row"
-          :class="{ 'canvas-panel-row--active': search.state.index.value === index }"
+          :selected="search.state.index.value === index"
           :aria-current="search.state.index.value === index ? 'true' : undefined"
           @click="search.jump(index)"
         >
-          <template
-            v-for="(part, at) in splitCanvasSearchMatches(hit.text, search.state.query.value)"
-            :key="at"
-          >
-            <mark v-if="part.match" class="canvas-search-mark">{{ part.text }}</mark>
-            <template v-else>{{ part.text }}</template>
-          </template>
-        </button>
+          <!-- 命中的是一段正文，不是名称：整段折行显示，不省略。 -->
+          <span class="canvas-search-hit">
+            <template
+              v-for="(part, at) in splitCanvasSearchMatches(hit.text, search.state.query.value)"
+              :key="at"
+            >
+              <mark v-if="part.match" class="canvas-search-mark">{{ part.text }}</mark>
+              <template v-else>{{ part.text }}</template>
+            </template>
+          </span>
+        </PopoverRow>
       </li>
-    </ol>
+    </PopoverList>
   </DropdownPanel>
 </template>
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue';
-import { CustomTextInput, DropdownPanel, IconButton } from '@linnya/renderer-ui';
+import {
+  CustomTextInput,
+  DropdownPanel,
+  IconButton,
+  PopoverList,
+  PopoverRow,
+  PopoverText,
+} from '@linnya/renderer-ui';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
 import { canvasText as t } from '../../localization';
 import { splitCanvasSearchMatches } from '../functions/splitCanvasSearchMatches';

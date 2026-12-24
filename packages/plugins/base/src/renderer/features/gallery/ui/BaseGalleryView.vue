@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
 import { BaseStatusIcon, formatCardField } from '../../grid';
-import { isEditableEventTarget } from '../../../shared/functions/isEditableEventTarget';
+import { handleTableShortcut } from '../../../shared/functions/handleTableShortcut';
 import { useAgentReviewMarker } from '../../agentReview';
 import type { BaseView, BaseWindowRow } from '@plugin/base/shared';
 import { BaseButton, IconButton, TagChip } from '@linnya/renderer-ui';
@@ -113,6 +113,12 @@ function tGallery(
   params?: Readonly<Record<string, string | number>>
 ): string {
   return formatGalleryMessage(props.translate, key, params);
+}
+
+const rootRef = ref<HTMLElement | null>(null);
+
+function focusContent(): void {
+  rootRef.value?.focus({ preventScroll: true });
 }
 
 const runtime = useGalleryRuntime({
@@ -577,26 +583,11 @@ const galleryFind = useGridFind({
 
 
 function onGalleryRootKeydown(event: KeyboardEvent): void {
-  if (event.defaultPrevented) return;
-  const mod = event.metaKey || event.ctrlKey;
-  if (!mod || event.altKey) return;
-  const lowerKey = event.key.toLowerCase();
-  if (!event.shiftKey && lowerKey === 'f') {
-    event.preventDefault();
-    galleryFind.openFind();
-    return;
-  }
-  if (isEditableEventTarget(event.target)) return;
-  if (lowerKey === 'z') {
-    event.preventDefault();
-    if (event.shiftKey) void undoHistory.redo();
-    else void undoHistory.undo();
-    return;
-  }
-  if (event.ctrlKey && !event.metaKey && !event.shiftKey && lowerKey === 'y') {
-    event.preventDefault();
-    void undoHistory.redo();
-  }
+  handleTableShortcut(event, {
+    openFind: galleryFind.openFind,
+    undo: undoHistory.undo,
+    redo: undoHistory.redo,
+  });
 }
 
 const rowActionAvailability = computed(() =>
@@ -679,6 +670,7 @@ const exposedHandle: BaseGalleryExposedHandle = {
   getGroups: () => grouping.sections.value,
   getVisibleRowGroups: () => grouping.visibleRowGroups.value,
   toggleGroupCollapsed: grouping.toggleGroupCollapsed,
+  focusContent,
   getFindState: () => galleryFind.state.value,
   openFind: galleryFind.openFind,
   closeFind: galleryFind.closeFind,
@@ -745,8 +737,10 @@ onBeforeUnmount(() => {
 
 <template>
   <section
+    ref="rootRef"
     class="base-gallery"
     role="region"
+    tabindex="-1"
     :aria-label="tGallery('base.gallery.aria')"
     data-base-gallery="true"
     @keydown="onGalleryRootKeydown"

@@ -3,6 +3,7 @@
 // 作用：为选中的文字应用高亮背景（荧光笔效果），不影响文字颜色
 
 import { Mark } from '@tiptap/core'
+import { resolveTextHighlightColor } from './textHighlightColor'
 
 /**
  * TextHighlightMark
@@ -43,36 +44,11 @@ export const TextHighlightMark = Mark.create({
             return {}
           }
 
-          // 约定：属性值类似 'red_text'（低饱和度）或 'bright_yellow'（高亮）
           const raw = String(attributes.color)
-          let cssVarName
-          let mixRatio = '20%' // 默认混合比例（与面板保持一致：20% 颜色 + 80% 透明）
-
-          if (raw.startsWith('bright_')) {
-            // 高亮色：使用 --highlight-bright-* 变量
-            const colorName = raw.slice('bright_'.length)
-            cssVarName = `--highlight-bright-${colorName}`
-            // 整体提升高亮色的混合比例，实现高饱和度荧光效果
-            // 黄色特判：为了达到 Word 荧光黄效果，给予更高的不透明度 (60%)
-            // 其他亮色：50%
-            mixRatio = colorName === 'yellow' ? '60%' : '50%'
-          } else if (raw.endsWith('_text')) {
-            // 低饱和度文字色：去掉 '_text' 后缀
-            const colorKey = raw.slice(0, -'_text'.length)
-            cssVarName = `--block-text-${colorKey}`
-            mixRatio = '20%' // 混合 20% 颜色 + 80% 透明
-          } else {
-            // 备用情况
-            cssVarName = `--block-text-${raw}`
-            mixRatio = '20%'
-          }
-
-          // 使用 color-mix 混合
-          const bgColor = `color-mix(in srgb, var(${cssVarName}) ${mixRatio}, transparent)`
 
           return {
             'data-text-highlight': raw,
-            style: `background-color: ${bgColor};`,
+            style: `background-color: ${resolveTextHighlightColor(raw).background};`,
           }
         },
       },

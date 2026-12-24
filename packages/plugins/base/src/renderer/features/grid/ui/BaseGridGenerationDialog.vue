@@ -5,7 +5,7 @@ import {
   CustomRadio,
   CustomTextInput,
   Modal,
-  SegmentedTabs,
+  OptionGroup,
   TagChip,
 } from '@linnya/renderer-ui';
 import { SettingsIcon } from '@linnya/renderer-ui/icons';
@@ -196,12 +196,9 @@ const { loading: nameLoading, error: nameError, pending: pendingName } = useGrid
   columnName
 );
 
-const kindTabs = computed(() =>
-  generationOutputTypes.map(id => ({ id, label: tGrid(`base.grid.columnType.${id}`) }))
+const kindOptions = computed(() =>
+  generationOutputTypes.map(value => ({ value, label: tGrid(`base.grid.columnType.${value}`) }))
 );
-function selectOutputType(id: string) {
-  if (isGenerationOutputType(id)) outputType.value = id;
-}
 
 const ownColumnId = computed(() =>
   props.dialog && props.dialog.mode !== 'create' ? props.dialog.column.id : undefined
@@ -441,12 +438,11 @@ function handleRunRollout(): void {
       <template v-if="dialog.mode === 'create' || dialog.mode === 'configure'">
         <div v-if="dialog.mode === 'create'" class="base-grid-gen__field">
           <span class="base-grid-gen__label">{{ tGen('base.grid.generation.kindLabel') }}</span>
-          <SegmentedTabs
-            :model-value="outputType"
-            :tabs="kindTabs"
-            :aria-label="tGen('base.grid.generation.kindLabel')"
-            data-generation-kind-tabs="true"
-            @update:model-value="selectOutputType"
+          <OptionGroup
+            v-model="outputType"
+            :options="kindOptions"
+            :label="tGen('base.grid.generation.kindLabel')"
+            data-generation-kind="true"
           />
         </div>
 

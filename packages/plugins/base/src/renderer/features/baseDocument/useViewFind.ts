@@ -3,7 +3,7 @@ import type { BaseGrid } from '../grid';
 import type { BaseView } from '../../../shared/definitions/view';
 
 type GridHandle = InstanceType<typeof BaseGrid>;
-type FindHandle = Pick<GridHandle, 'getFindState' | 'setFindQuery' | 'closeFind'>;
+type FindHandle = Pick<GridHandle, 'getFindState' | 'setFindQuery' | 'closeFind' | 'focusContent'>;
 
 export function useViewFind(
   active: Readonly<Ref<FindHandle | null>>,
@@ -45,6 +45,8 @@ export function useViewFind(
     },
     closeFind() {
       active.value?.closeFind();
+      // 查找框随即消失，不交还焦点就会掉到页面，方向键和撤销都没反应。
+      active.value?.focusContent();
       save('');
     },
   };

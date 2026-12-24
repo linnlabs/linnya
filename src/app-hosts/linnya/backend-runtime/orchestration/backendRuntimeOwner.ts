@@ -465,6 +465,7 @@ export class BackendRuntimeOwner {
   }
 
   async pauseActiveAgentRuns(): Promise<ForegroundAgentRunPauseSettlement> {
+    this.scheduledScheduler?.expectAppExitPause();
     return this.agentRunActivity
       ? this.agentRunActivity.pauseAll()
       : EMPTY_AGENT_RUN_PAUSE_SETTLEMENT;

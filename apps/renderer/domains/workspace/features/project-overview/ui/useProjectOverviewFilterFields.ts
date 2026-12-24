@@ -27,7 +27,6 @@ import {
 } from '../functions/projectOverviewFilterFields';
 import {
   clearProjectOverviewFilterConditions,
-  clearProjectOverviewFilterField,
   countProjectOverviewFilterConditions,
   isProjectOverviewFilterFieldSet,
   removeProjectOverviewFieldCondition,
@@ -188,9 +187,6 @@ export function useProjectOverviewFilterFields(input: {
     if (next === 'manage-tags') input.onManageTags();
     else if (next !== null) filters.value = next;
   }
-  function clearFilterField(field: ProjectOverviewFilterField): void {
-    filters.value = clearProjectOverviewFilterField(filters.value, field);
-  }
   function clearFilterConditions(): void {
     filters.value = clearProjectOverviewFilterConditions(filters.value);
   }
@@ -208,7 +204,6 @@ export function useProjectOverviewFilterFields(input: {
     savedFilterSummary,
     defaultSaveName,
     setFilterField,
-    clearFilterField,
     clearFilterConditions,
     removeCondition,
     clearFilters,

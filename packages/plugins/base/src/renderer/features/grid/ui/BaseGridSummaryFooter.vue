@@ -179,6 +179,22 @@ function getColumnDisplay(column: BaseGridColumn): {
     data-grid-summary-footer="true"
     :data-statistics-loading="loading ? 'true' : undefined"
   >
+    <!-- 连标题列都放不下时只固定行号列，统计行左端保持与行号列等宽，确保右侧滚动轨道与数据列对齐。 -->
+    <div
+      v-if="columnSplit.frozenLeftColumns.length === 0 && columnSplit.rowNumberColumnWidth > 0"
+      class="base-grid__summary-cell base-grid__summary-cell--frozen-left base-grid__summary-cell--frozen-last base-grid__summary-cell--row-number-only"
+      data-frozen-last="true"
+      :style="{ width: `${columnSplit.rowNumberColumnWidth}px` }"
+    >
+      <span
+        class="base-grid__record-count"
+        data-grid-record-count="true"
+        :data-record-count="snapshot.count"
+        :title="tGrid('base.grid.footer.recordCount', { count: snapshot.count })"
+      >
+        {{ tGrid('base.grid.footer.recordCount', { count: snapshot.count }) }}
+      </span>
+    </div>
     <div
       v-for="(frozenCol, frozenIdx) in columnSplit.frozenLeftColumns"
       :key="frozenCol.id"
@@ -189,6 +205,7 @@ function getColumnDisplay(column: BaseGridColumn): {
         'base-grid__summary-cell--frozen-extra': frozenIdx > 0,
         'base-grid__summary-cell--numeric': frozenIdx > 0 && isNumberStorageColumn(frozenCol.type),
       }"
+      :data-frozen-last="frozenIdx === columnSplit.frozenLeftColumns.length - 1 ? 'true' : undefined"
       :style="{
         width: `${frozenIdx === 0 ? columnSplit.rowNumberColumnWidth + frozenCol.width : frozenCol.width}px`,
       }"

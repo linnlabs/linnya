@@ -12,9 +12,15 @@
       class="canvas-agent-review-panel"
       :aria-label="t('canvas.review.panelLabel')"
     >
-      <p v-if="error" class="canvas-panel-error canvas-agent-review-error" role="alert">
+      <PopoverText
+        v-if="error"
+        kind="note"
+        as="p"
+        class="canvas-panel-error canvas-agent-review-error"
+        role="alert"
+      >
         {{ error }}
-      </p>
+      </PopoverText>
       <div v-if="withdrawal" class="canvas-review-withdrawal" role="status">
         <span>
           {{
@@ -53,20 +59,18 @@
           </ul>
         </details>
       </div>
-      <div v-if="groups.length > 1" class="canvas-agent-groups">
-        <button
+      <PopoverList v-if="groups.length > 1" class="canvas-agent-groups">
+        <PopoverRow
           v-for="group in groups"
           :key="group.id"
-          type="button"
           class="canvas-panel-row"
-          :class="{ 'canvas-panel-row--active': activeGroup?.id === group.id }"
+          :label="describeCanvasAgentGroupHeading(group)"
+          :description="describeGroupState(group)"
+          :selected="activeGroup?.id === group.id"
           :aria-current="activeGroup?.id === group.id ? 'true' : undefined"
           @click="activate(group)"
-        >
-          <span class="canvas-panel-row-title">{{ describeCanvasAgentGroupHeading(group) }}</span>
-          <small>{{ describeGroupState(group) }}</small>
-        </button>
-      </div>
+        />
+      </PopoverList>
       <template v-if="activeGroup">
         <header v-if="groups.length === 1" class="canvas-agent-review-head">
           <span class="canvas-agent-title">{{ describeCanvasAgentGroupTitle(activeGroup) }}</span>
@@ -75,30 +79,34 @@
             {{ t(activeGroup.writing ? 'canvas.review.writing' : 'canvas.review.written') }}
           </span>
         </header>
-        <ul v-if="targets.length" class="canvas-panel-list canvas-review-targets">
+        <PopoverList v-if="targets.length" as="ul" class="canvas-review-targets">
           <li v-for="target in targets" :key="target.id" class="canvas-review-target">
-            <button
-              type="button"
+            <PopoverRow
+              split
               class="canvas-panel-row"
-              :class="{ 'canvas-panel-row--active': target.id === review.state.targetId.value }"
+              :selected="target.id === review.state.targetId.value"
+              :aria-current="target.id === review.state.targetId.value ? 'true' : undefined"
               :title="`${target.description} · ${target.title}`"
-              @click="reveal(target)"
+              @activate="reveal(target)"
             >
-              <span class="canvas-review-target-kind">{{ kindLabels[target.kind] }}</span>
-              <span class="canvas-review-target-title">{{ target.title }}</span>
-            </button>
-            <BaseButton
-              v-if="target.kind === 'deleted'"
-              variant="plain"
-              tone="accent"
-              size="sm"
-              :disabled="busy || readonly"
-              @click="review.withdraw(target.groupId, [target.id])"
-            >
-              {{ t('canvas.review.restore') }}
-            </BaseButton>
+              <template #label>
+                <span class="canvas-review-target-kind">{{ kindLabels[target.kind] }}</span>
+                {{ target.title }}
+              </template>
+              <template v-if="target.kind === 'deleted'" #trailing>
+                <BaseButton
+                  variant="plain"
+                  tone="accent"
+                  size="sm"
+                  :disabled="busy || readonly"
+                  @click="review.withdraw(target.groupId, [target.id])"
+                >
+                  {{ t('canvas.review.restore') }}
+                </BaseButton>
+              </template>
+            </PopoverRow>
           </li>
-        </ul>
+        </PopoverList>
         <details
           v-if="activeGroup.outcomes.skippedWrites.length || !activeGroup.outcomes.complete"
           class="canvas-review-details"
@@ -233,7 +241,15 @@
 </template>
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue';
-import { BaseButton, CommandBar, ToolbarButton, ToolbarGroup } from '@linnya/renderer-ui';
+import {
+  BaseButton,
+  CommandBar,
+  PopoverList,
+  PopoverRow,
+  PopoverText,
+  ToolbarButton,
+  ToolbarGroup,
+} from '@linnya/renderer-ui';
 import { ChevronIcon, LinnyaLoadingIcon } from '@linnya/renderer-ui/icons';
 import {
   describeCanvasAgentApproval,

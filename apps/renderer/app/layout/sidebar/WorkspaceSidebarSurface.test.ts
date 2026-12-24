@@ -2,11 +2,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createApp, h, nextTick, reactive } from 'vue';
+import { createPinia, setActivePinia } from 'pinia';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/app/layout/composables/useLayoutLocalization', () => ({ useLayoutLocalization: () => ({ layoutMessage: (key: string) => key }) }));
 vi.mock('@/app/localization', () => ({ useLocalization: () => ({ t: (value: unknown) => String(value) }) }));
-vi.mock('@/app/plugins/composables', () => ({ useApplicationSurface: () => null }));
+vi.mock('@/app/plugins/composables', () => ({ useApplicationSurface: () => ({ value: null }) }));
 
 import SidebarListNav from './components/SidebarListNav.vue';
 
@@ -19,7 +20,10 @@ describe('WorkspaceSidebarSurface', () => {
     const opened = vi.fn();
     const root = document.createElement('div');
     document.body.append(root);
+    const pinia = createPinia();
+    setActivePinia(pinia);
     const app = createApp({ render: () => h(SidebarListNav, { ...props, onPluginStoreClick: opened }) });
+    app.use(pinia);
     try {
       app.mount(root);
       const labels = [...root.querySelectorAll('.nav-label')].map(label => label.textContent);

@@ -38,12 +38,12 @@
             <BlockColorPicker
               :current-background-color="option.currentBackgroundColor"
               :current-text-color="option.currentTextColor"
-              :has-text-color="option.hasTextColor"
+              :has-inline-text-color="option.hasInlineTextColor"
+              :has-inline-highlight="option.hasInlineHighlight"
               :is-atomic="option.isAtomic"
               @select-background="handleColorPickerBackgroundSelect"
               @select-text="handleColorPickerTextSelect"
               @clear="handleColorPickerClear"
-              @cancel="handleClose"
             />
           </template>
         </CustomSelect>
@@ -102,7 +102,8 @@ const convertMenuItem = (item) => {
     converted.currentBackgroundColor = item.currentBackgroundColor;
     converted.currentTextColor = item.currentTextColor;
     converted.isAtomic = item.isAtomic;
-    converted.hasTextColor = item.hasTextColor;
+    converted.hasInlineTextColor = item.hasInlineTextColor;
+    converted.hasInlineHighlight = item.hasInlineHighlight;
     // 使用一个占位子元素来触发子菜单
     converted.children = [{ placeholder: true }];
   }
@@ -267,49 +268,25 @@ const handleColorPickerTextSelect = (colorValue) => {
   }
 };
 
-// 处理清除颜色：清除当前块上的所有颜色相关样式
-// - 块背景色（backgroundColor）
-// - 块文字色（textColor 属性 + 覆盖整块的 textColor mark）
-// - 行内文字色（textColor mark）
-// - 行内高亮（textHighlight mark）
-const handleColorPickerClear = () => {
+// 去掉一组颜色：背景连同块内文字高亮，文字色连同单独上色的文字（由 setBlockColor 一并处理）。菜单保持打开，便于接着选另一组。
+const handleColorPickerClear = (target) => {
   const context = blockActionMenuService.state.context;
-  if (context && context.editor) {
-    const { editor } = context;
-    const pos = getLatestBlockPos(context);
-    
-    // 获取最新的 node
-    let latestNode = context.rootBlockNode;
-    if (context.rootBlockNode?.attrs?.id) {
-      const posUtils = new PositionUtils(editor);
-      const rootBlockInfo = posUtils.findRootBlockById(context.rootBlockNode.attrs.id);
-      if (rootBlockInfo) {
-        latestNode = rootBlockInfo.node;
-      }
-    }
-
-    // 1) 清除块背景色和块文字色（内部已处理 textColor mark）
-    editor.commands.setBlockColor(pos, 'background', null);
+  if (!context?.editor) return;
+  const { editor } = context;
+  const pos = getLatestBlockPos(context);
+  if (target === 'text') {
     editor.commands.setBlockColor(pos, 'text', null);
-
-    // 2) 额外清除整块范围内的 textHighlight 行内 mark
-    try {
-      const { state, view } = editor;
-      const textHighlightMarkType = state.schema.marks.textHighlight;
-      if (textHighlightMarkType && latestNode) {
-        const blockStart = pos + 1; // rootBlock 内容起始
-        const blockEnd = pos + latestNode.nodeSize - 1; // 内容结束
-        const tr = state.tr.removeMark(blockStart, blockEnd, textHighlightMarkType);
-        if (tr.docChanged) {
-          view.dispatch(tr);
-        }
-      }
-    } catch (error) {
-      console.error('[BlockActionMenu] 清除高亮 mark 时出错:', error);
-    }
+    return;
   }
-  // 不再关闭菜单
-  // blockActionMenuService.close();
+  // 放在同一条命令链里，撤销一次就能整体恢复。
+  editor.chain()
+    .setBlockColor(pos, 'background', null)
+    .command(({ tr, state }) => {
+      const block = tr.doc.nodeAt(pos);
+      if (block) tr.removeMark(pos + 1, pos + block.nodeSize - 1, state.schema.marks.textHighlight);
+      return true;
+    })
+    .run();
 };
 
 onBeforeUnmount(() => {

@@ -18,6 +18,7 @@
 @import './components/DocumentSurface.css';
 @import './components/PaneDivider.css';
 @import './components/SidebarShell.css';
+@import './components/SidebarListNav.css';
 @import './components/SidebarProjectGroup.css';
 @import './components/SidebarConversationList.css';
 @import './components/WorkspaceStage.css';

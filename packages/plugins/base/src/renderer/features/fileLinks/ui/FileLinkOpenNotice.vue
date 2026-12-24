@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /**
  * 点了文件名，Host 说不能直接打开：就近在文件下方说明原因，给“在{finder}中显示”。
- * 外壳和格子的弹出编辑器同一套表面类与落位（下方 4px，放不下翻到上方）。
+ * 外壳用共用浮层表面，落位和格子的弹出编辑器相同（下方 4px，放不下翻到上方）。
  */
 import {
   BaseButton,
   DROPDOWN_SURFACE_CLASSES,
+  PopoverText,
   rendererUiOverlayLayer,
   useAnchoredPosition,
   useEscapeLayer,
@@ -42,22 +43,19 @@ useBasePopoverPress({ type: 'pointerdown', boundaries: () => [panelRef.value], o
   <Teleport to="body">
     <div
       ref="panelRef"
-      :class="[DROPDOWN_SURFACE_CLASSES.root, DROPDOWN_SURFACE_CLASSES.panel, 'base-grid__floating-editor']"
+      :class="[DROPDOWN_SURFACE_CLASSES.root, DROPDOWN_SURFACE_CLASSES.content, 'file-open-notice']"
       :style="panelStyle"
+      role="alert"
       data-floating-editor="true"
       data-file-open-notice="true"
     >
-      <div class="base-grid__floating-editor-inner">
-        <div class="base-grid__popover-body file-open-notice" role="alert">
-          <p class="file-open-notice__title">{{ notice.title }}</p>
-          <p v-if="notice.body" class="file-open-notice__body">{{ notice.body }}</p>
-          <div v-if="notice.canReveal" class="file-open-notice__actions">
-            <BaseButton variant="secondary" size="sm" data-file-open-notice-reveal="true" @click="emit('reveal')">
-              <template #icon><LocateIcon /></template>
-              {{ revealLabel }}
-            </BaseButton>
-          </div>
-        </div>
+      <PopoverText kind="title" as="p">{{ notice.title }}</PopoverText>
+      <PopoverText v-if="notice.body" kind="note" as="p" class="file-open-notice__body">{{ notice.body }}</PopoverText>
+      <div v-if="notice.canReveal" class="file-open-notice__actions">
+        <BaseButton variant="secondary" size="sm" data-file-open-notice-reveal="true" @click="emit('reveal')">
+          <template #icon><LocateIcon /></template>
+          {{ revealLabel }}
+        </BaseButton>
       </div>
     </div>
   </Teleport>

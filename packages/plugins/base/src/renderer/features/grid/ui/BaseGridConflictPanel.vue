@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { BaseButton } from '@linnya/renderer-ui';
+import {
+  BaseButton,
+  DROPDOWN_SURFACE_CLASSES,
+  PopoverFooter,
+  PopoverText,
+} from '@linnya/renderer-ui';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -38,31 +43,35 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
 
 <template>
   <div
-    :class="variant === 'embedded' ? 'base-grid__popover-conflict' : 'base-grid__conflict-panel'"
+    :class="
+      variant === 'embedded'
+        ? 'base-grid__popover-conflict'
+        : [DROPDOWN_SURFACE_CLASSES.root, DROPDOWN_SURFACE_CLASSES.content, 'base-grid__conflict-panel']
+    "
     role="alert"
     data-conflict-panel="true"
   >
-    <div class="base-grid__conflict-title">
+    <PopoverText kind="title" class="base-grid__conflict-title">
       {{
         conflict.rowMissing
           ? tGrid('base.grid.conflict.titleMissing')
           : tGrid('base.grid.conflict.titleUpdated')
       }}
-    </div>
+    </PopoverText>
     <div v-if="!conflict.rowMissing" class="base-grid__conflict-row">
-      <span class="base-grid__conflict-label">{{ tGrid('base.grid.conflict.latestLabel') }}</span>
+      <PopoverText kind="label" as="span">{{ tGrid('base.grid.conflict.latestLabel') }}</PopoverText>
       <span class="base-grid__conflict-value" data-conflict-latest="true">
         {{ conflict.latestDisplay || tGrid('base.grid.conflict.emptyValue') }}
       </span>
     </div>
     <div v-if="showDraft" class="base-grid__conflict-row">
-      <span class="base-grid__conflict-label">{{ tGrid('base.grid.conflict.draftLabel') }}</span>
+      <PopoverText kind="label" as="span">{{ tGrid('base.grid.conflict.draftLabel') }}</PopoverText>
       <span class="base-grid__conflict-value" data-conflict-draft="true">
         {{ draft || tGrid('base.grid.conflict.emptyValue') }}
       </span>
     </div>
     <!-- 紧凑浮层按钮按规范用 plain：左次要（用最新的），右主要（强调色 用我的）。 -->
-    <div class="base-grid__conflict-actions">
+    <PopoverFooter align="end">
       <BaseButton
         variant="plain"
         size="sm"
@@ -85,6 +94,6 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
       >
         {{ tGrid('base.grid.conflict.useMine') }}
       </BaseButton>
-    </div>
+    </PopoverFooter>
   </div>
 </template>

@@ -182,6 +182,7 @@ describe('useGridStructureOps', () => {
         refreshWindow: () => {
           calls.refreshed += 1;
         },
+        focusContent: () => {},
         focusRowById: async rowId => {
           calls.focusedIds.push(rowId);
         },
@@ -374,6 +375,7 @@ describe('useGridStructureOps', () => {
         getCachedRow: idx => rows[idx],
         getLoadedRowRange: () => ({ first: 0, last: 2 }),
         refreshWindow: () => {},
+        focusContent: () => {},
         focusRowById: async () => {},
       })
     );
@@ -386,6 +388,76 @@ describe('useGridStructureOps', () => {
     expect(await ops.reorderRowsByIndices(0, 2, 'after')).toBe(false);
     expect(singleMoveCalled).toBe(0);
     expect(ops.noticeMessage.value).toContain('不支持同时拖动多条记录');
+    scope.stop();
+  });
+
+  it('筛选视图里拖动记录，撤销位置记的是整张表里的前一行，不是筛选结果里的', async () => {
+    const all = ['隐藏甲', '可见乙', '隐藏丙', '可见丁'].map(
+      (title, index): BaseWindowRow => ({ rowId: `r${index}`, version: 1, cells: { c0: title } })
+    );
+    const filter: BaseView['filter'] = {
+      match: 'all',
+      conditions: [{ field: 'c0', op: 'contains', value: '可见' }],
+    };
+    const rowsFor = (active: BaseView['filter'] | undefined) =>
+      active ? all.filter(row => String(row.cells.c0).includes('可见')) : all;
+    const visible = rowsFor(filter);
+    const moved: Array<{ readonly previousAfterRowId: string | null; readonly nextAfterRowId: string | null }> = [];
+    const source: BaseRowWindowSource = {
+      operations: {
+        addRow: async () => ({ ok: false, code: 'unsupported', message: 'unused' }),
+        deleteRow: async () => ({ ok: false, code: 'unsupported', message: 'unused' }),
+        moveRow: async req => ({ ok: true, result: { rowId: req.rowId, version: req.expectedVersion + 1 } }),
+        writeCells: async () => ({ ok: true, result: [] }),
+        saveViewColumns: async () => ({ ok: true, result: { viewId: 'v1', revision: 2 } }),
+      },
+      async readWindow(query) {
+        const start = query.window.kind === 'range' ? query.window.start : 0;
+        return {
+          start,
+          rows: rowsFor(query.filter).slice(start, start + query.window.limit),
+          nextCursor: null,
+        };
+      },
+      count: async query => rowsFor(query.filter).length,
+      async locate(query, rowId) {
+        const index = rowsFor(query.filter).findIndex(row => row.rowId === rowId);
+        return index < 0 ? null : index;
+      },
+      subscribe: () => () => {},
+      writeCell: async () => ({ ok: false, code: 'invalid_value', message: 'unused' }),
+    };
+    const scope = effectScope();
+    const ops = scope.run(() =>
+      useGridStructureOps({
+        table: computed<BaseGridTableSource>(() => ({
+          source, containerId: 'sample', columnIds: ['c0'], filter, sorts: [],
+        })),
+        source: ref(source),
+        containerId: ref('sample'),
+        filter: ref(filter),
+        sorts: ref([]),
+        rowCount: ref(visible.length),
+        resolvedColumns: computed(() => columns),
+        allColumnIds: computed(() => ['c0']),
+        editorRegistry: ref(DEFAULT_GRID_CELL_EDITOR_REGISTRY),
+        selectionBounds: computed(() => null),
+        activeCell: computed(() => null),
+        getCachedRow: index => visible[index],
+        getLoadedRowRange: () => ({ first: 0, last: visible.length - 1 }),
+        refreshWindow: () => {},
+        focusContent: () => {},
+        focusRowById: async () => {},
+        onRowsMoved: payload => moved.push(payload),
+      })
+    );
+    if (!ops) throw new Error('expected ops');
+
+    // 第一条可见记录在整张表里排第二：撤销要回到“隐藏甲”后面，而不是表的最前面。
+    expect(await ops.reorderRowsByIndices(0, 1, 'after')).toBe(true);
+    expect(moved[moved.length - 1]).toMatchObject({ previousAfterRowId: 'r0', nextAfterRowId: 'r3' });
+    expect(await ops.reorderRowsByIndices(1, 0, 'before')).toBe(true);
+    expect(moved[moved.length - 1]).toMatchObject({ previousAfterRowId: 'r2', nextAfterRowId: null });
     scope.stop();
   });
 });

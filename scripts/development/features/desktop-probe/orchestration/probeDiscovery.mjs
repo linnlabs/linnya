@@ -20,20 +20,44 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, edit
       .filter(name => name.startsWith(markerPrefix))
       .map(name => element.getAttribute(name))
       .sort();
-  const panel = { canvas: '.linnya-canvas,.canvas-portal-menu,.canvas-color-palette,.canvas-settings-page,.app-header-right,.sidebar-shell,.canvas-history-preview', chat: '.conversation-chat-surface,.app-header-right,.sidebar-shell,.citation-popover,.conversation-reference-hover,.context-window-usage-panel-wrapper,.image-preview-modal', editor: '.document-pane,.header-tool-panel,.draggable-panel,[data-editor-floating-toolbar],.editor-citation-popover,.table-structure-chrome,.document-reference-return,.outline-sidebar,.reading-typography-panel,.latex-input-panel,.image-resize-panel,.text-selection-link-form,.text-selection-color-panel,.ai-writing-container-horizontal,.table-size-selector,.editor-command-bar', sidebar: '.sidebar-shell', settings: '.settings-modal-overlay', overview: '.project-overview', slides: '.document-pane,.app-header-right [aria-label=更多菜单]' }[pilot];
+  const panel = { base: '.base-document,.base-grid__action-menu-layer,[data-view-tab-menu-panel],[data-view-tabs-add-panel],[data-summary-menu],[data-board-card-menu-panel],[data-file-link-menu],[data-base-toolbar-panel],.base-grid-editor-popover,.base-grid__dialog,.base-record-detail,.project-overview,.app-header-right', canvas: '.linnya-canvas,.canvas-portal-menu,.canvas-color-palette,.canvas-settings-page,.app-header-right,.sidebar-shell,.canvas-history-preview', chat: '.conversation-chat-surface,.app-header-right,.sidebar-shell,.citation-popover,.conversation-reference-hover,.context-window-usage-panel-wrapper,.image-preview-modal', editor: '.document-pane,.header-tool-panel,.draggable-panel,[data-editor-floating-toolbar],.editor-citation-popover,.table-structure-chrome,.document-reference-return,.outline-sidebar,.reading-typography-panel,.latex-input-panel,.image-resize-panel,.text-selection-link-form,.text-selection-color-panel,.ai-writing-container-horizontal,.table-size-selector,.editor-command-bar', sidebar: '.sidebar-shell', settings: '.settings-modal-overlay', overview: '.project-overview', slides: '.document-pane,.app-header-right [aria-label=更多菜单]' }[pilot];
   const appScene = pilot === 'sidebar'
     ? document.querySelector('#app')?.__vue_app__?.config.globalProperties.$pinia?._s.get('layout')?.state.scene.kind
     : undefined;
-  const floating = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],.asset-preview-backdrop,.project-overview-filter-button__panel,.project-overview-filter-panel,.project-overview-columns,.project-overview-suggestions,.project-overview-save,.context-menu-container';
+  const floating = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],.asset-preview-backdrop,.project-overview-filter-button__panel,.project-overview-filter-panel,.project-overview-columns,.visibility-order-panel,.project-overview-suggestions,.project-overview-save,.context-menu-container';
   const triggers = new Map();
   for (const trigger of root.querySelectorAll('[aria-controls][aria-expanded="true"]')) {
     for (const id of trigger.getAttribute('aria-controls').split(/\s+/u)) triggers.set(id, trigger);
   }
   // 编辑器的命令条、浮层和 NodeView 各有自己的挂载点。编辑区不把旁边的对话输入带进队列。
-  const editorOverlay = '.modal-overlay,.draggable-panel,[role=menu],[role=listbox],[role=dialog],[role=alertdialog],.dropdown-panel,.image-resize-panel,.latex-input-panel,.editor-citation-popover,.text-selection-link-form,.text-selection-color-panel,.table-size-selector,.block-color-picker,.table-toolbar-root';
+  const editorOverlay = '.modal-overlay,.draggable-panel,[role=menu],[role=listbox],[role=dialog],[role=alertdialog],.dropdown-panel,.image-resize-panel,.latex-input-panel,.editor-citation-popover,.text-selection-link-form,.text-selection-color-panel,.table-size-selector,.shared-color-picker-panel,.table-toolbar-root';
   // 演示稿的属性浮条在舞台内，颜色面板、下拉和导出、历史弹窗移到 body，同样属于当前文稿的操作面。
   const slidesOpen = Boolean(document.querySelector('.document-pane .slides-view'));
   const slidesOverlay = '.modal-overlay,.modal-container,[role=menu],[role=listbox],[role=dialog],[role=alertdialog],.dropdown-panel,.linnya-floating-toolbar,.source-selection-prompt';
+  const baseOverlay = '.modal-overlay,.modal-container,[role=menu],[role=listbox],[role=dialog],[role=alertdialog],.dropdown-panel,.base-grid__action-menu-layer,[data-view-tab-menu-panel],[data-view-tabs-add-panel],[data-summary-menu],[data-board-card-menu-panel],[data-file-link-menu],[data-base-toolbar-panel],.base-grid-editor-popover,.base-grid__dialog';
+  // 从当前挂载的网格读取列 ID 到列类型的映射，供单元格按“列类型 × 状态”归类，不按 DOM 行数扩张。
+  const baseColumnTypes = new Map();
+  if (pilot === 'base') {
+    const gridEl = document.querySelector('.base-grid');
+    for (let vm = gridEl?.__vueParentComponent; vm; vm = vm.parent) {
+      const cols = vm.props?.columns ?? vm.props?.tableColumns;
+      if (Array.isArray(cols) && cols.length) {
+        for (const col of cols) if (col?.id && col?.type) baseColumnTypes.set(col.id, col.type);
+        break;
+      }
+    }
+  }
+  function baseCellSignature(element) {
+    if (pilot !== 'base') return undefined;
+    const cell = element.closest('[role="gridcell"][data-column-id]');
+    if (!cell) return undefined;
+    const colType = baseColumnTypes.get(cell.getAttribute('data-column-id')) ?? 'unknown';
+    const editing = cell.classList.contains('base-grid__cell--editing') || cell.classList.contains('base-grid__cell--popover-editing');
+    const readonly = cell.getAttribute('aria-readonly') === 'true';
+    const hasContent = Boolean(cell.textContent?.trim() || cell.querySelector('img,[aria-checked="true"],input:checked'));
+    const state = editing ? 'editing' : readonly ? 'readonly' : hasContent ? 'filled' : 'empty';
+    return `${colType}:${state}`;
+  }
   // Portal 浮层通过现有 aria-controls 回到触发器，再使用稳定的源码、表单 ID 或列表键区分同名选项。
   function triggerIdentity(trigger) {
     const source = [];
@@ -70,6 +94,9 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, edit
     const tree = element.closest('.tree-item');
     const input = element.matches('input,textarea');
     return {
+      baseCell: baseCellSignature(element),
+      baseIntent: pilot === 'base' && (element.closest('.base-grid-gen__dialog-submit,[data-generation-run],[data-generation-retry]') ||
+        /^gen:(run|retry|stop|configure)$/u.test(element.getAttribute(optionMarker) ?? '')) ? 'model' : undefined,
       chatTarget: chatRegion && element.matches(chatRegion),
       chatHover,
       editorLabel: editorRegion && (element.getAttribute('data-linnya-tooltip') || element.title ||
@@ -130,6 +157,20 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, edit
   // 选项值在不同菜单里可能重名（缩略图与浮条都有“创建副本”），按所属菜单分开记账。演示稿的菜单都是手动模式的
   // CustomSelect，没有 aria-controls 可回溯触发器，只能按菜单名和产品声明的选项值认。子菜单的入口项没有声明值，
   // 跟随同一菜单里其他选项的归属；一项都认不出的菜单（对话输入的添加菜单等）不属于演示稿。
+  function baseMenuArea(element) {
+    if (!element.hasAttribute(optionMarker)) return null;
+    if (element.closest('[data-column-menu-panel]')) return 'base-column';
+    if (element.closest('[data-row-menu-panel]')) return 'base-row';
+    if (element.closest('[data-view-tab-menu-panel]')) return 'base-view-tab';
+    if (element.closest('[data-view-tabs-add-panel]')) return 'base-view-add';
+    if (element.closest('[data-summary-menu]')) return 'base-summary';
+    if (element.closest('[data-board-card-menu-panel]')) return 'base-board-card';
+    if (element.closest('[data-file-link-menu]')) return 'base-file-link';
+    const menu = element.closest('[role=menu],[role=listbox]');
+    const has = value => menu?.querySelector(`[${optionMarker}="${value}"]`);
+    if (has('36') && has('56') && has('88')) return 'base-row-height';
+    return null;
+  }
   function canvasMenuArea(element) {
     if (!element.hasAttribute(optionMarker)) return null;
     const menu = element.closest('[role=menu],[role=listbox]');
@@ -168,7 +209,7 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, edit
 
   for (const element of [root, ...root.querySelectorAll('*')]) {
     if (panel && !element.closest(panel) && !element.closest(floating) &&
-        !(pilot === 'editor' ? element.closest(editorOverlay) : pilot === 'slides' ? element.closest(slidesOverlay) : element.hasAttribute(optionMarker))) continue;
+        !(pilot === 'editor' ? element.closest(editorOverlay) : pilot === 'slides' ? element.closest(slidesOverlay) : pilot === 'base' ? element.closest(baseOverlay) : element.hasAttribute(optionMarker))) continue;
     const sourceIds = markers(element);
     const listeners = Object.keys(getEventListeners(element)).sort();
     const labeledChoice = element.matches('label') && element.control?.matches('input[type=radio],input[type=checkbox]');
@@ -204,7 +245,7 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, edit
       name: labeledChoice ? getAccessibleName(element.control) || element.innerText : getAccessibleName(element),
       menuValue: element.getAttribute(optionMarker), testId: element.getAttribute('data-testid'),
       opensSubmenu: element.getAttribute('aria-haspopup') === 'menu' && element.hasAttribute(optionMarker),
-      menuArea: pilot === 'canvas' ? canvasMenuArea(element) : pilot === 'editor' ? editorMenuArea(element) : pilot === 'slides' ? slidesMenuArea(element) : element.closest('.sidebar-project-menu-wrapper') ? 'workspace-project'
+      menuArea: pilot === 'base' ? baseMenuArea(element) : pilot === 'canvas' ? canvasMenuArea(element) : pilot === 'editor' ? editorMenuArea(element) : pilot === 'slides' ? slidesMenuArea(element) : element.closest('.sidebar-project-menu-wrapper') ? 'workspace-project'
         : element.closest('.tree-item-menu-wrapper,.context-menu-container') ? 'workspace-node'
           : element.closest('.project-conversation-more') ? 'overview-conversation'
             : element.closest('.project-overview-filter__menu') ? 'overview-saved-filter' : null,

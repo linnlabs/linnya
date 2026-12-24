@@ -4,7 +4,7 @@
  * 每行：类型图标、文件名（能直接打开的可点）、第二行状态字和说明，或者大小和修改时间。
  * 行尾“更多”只在悬停、键盘聚焦或菜单打开时出现（设计规范 9.6）；菜单由列表自己开关。
  */
-import { IconButton, MiddleTruncateText } from '@linnya/renderer-ui';
+import { IconButton, LinkButton, MiddleTruncateText, PopoverRow } from '@linnya/renderer-ui';
 import { MoreIcon } from '@linnya/renderer-ui/icons';
 import { computed, shallowRef } from 'vue';
 import type { FileLinkAction, FileLinkPresentation } from '../definitions/fileLinks';
@@ -48,27 +48,30 @@ function onNameClick(item: FileLinkPresentation, event: MouseEvent): void {
 
 <template>
   <div class="file-links-list" data-file-links-list="true">
-    <div
+    <PopoverRow
       v-for="item in items"
       :key="item.locator"
+      as="div"
       class="file-links-list__item"
       :data-tone="item.tone"
       :data-menu-open="menu?.item.locator === item.locator ? 'true' : undefined"
       data-file-link-row="true"
     >
-      <FileLinkIcon :kind="item.icon" class="file-links-list__icon" />
-      <div class="file-links-list__text">
-        <button
+      <template #leading><FileLinkIcon :kind="item.icon" class="file-links-list__icon" /></template>
+      <template #label>
+        <LinkButton
           v-if="item.opensOnClick"
-          type="button"
-          class="file-links-list__name file-links-list__name--openable"
+          class="file-links-list__name"
+          underline="hover"
           :data-linnya-tooltip="item.path"
           data-file-link-action="open"
           @mousedown.stop
           @click.stop="onNameClick(item, $event)"
-        ><MiddleTruncateText :text="item.name" /></button>
+        ><MiddleTruncateText :text="item.name" /></LinkButton>
         <span v-else class="file-links-list__name" :data-linnya-tooltip="item.path"><MiddleTruncateText :text="item.name" /></span>
-        <div v-if="metaSegments(item, text, format).length > 0" class="file-links-list__meta">
+      </template>
+      <template v-if="metaSegments(item, text, format).length > 0" #description>
+        <span class="file-links-list__meta">
           <template v-for="(segment, segmentIndex) in metaSegments(item, text, format)" :key="segmentIndex">
             <span v-if="segmentIndex > 0" class="file-links-list__sep"> · </span>
             <span
@@ -76,21 +79,23 @@ function onNameClick(item: FileLinkPresentation, event: MouseEvent): void {
               :data-tone="segment.tone"
             >{{ segment.text }}</span>
           </template>
-        </div>
-      </div>
-      <IconButton
-        class="file-links-list__more"
-        size="xs"
-        variant="ghost"
-        :label="text('base.file.moreAria', { name: item.name })"
-        data-file-link-more="true"
-        data-file-link-action="more"
-        @mousedown.stop
-        @click.stop="toggleMenu(item, $event)"
-      >
-        <MoreIcon />
-      </IconButton>
-    </div>
+        </span>
+      </template>
+      <template #trailing>
+        <IconButton
+          class="file-links-list__more"
+          size="xs"
+          variant="ghost"
+          :label="text('base.file.moreAria', { name: item.name })"
+          data-file-link-more="true"
+          data-file-link-action="more"
+          @mousedown.stop
+          @click.stop="toggleMenu(item, $event)"
+        >
+          <MoreIcon />
+        </IconButton>
+      </template>
+    </PopoverRow>
     <slot />
     <FileLinkMenu
       :anchor-el="menu?.anchorEl ?? null"

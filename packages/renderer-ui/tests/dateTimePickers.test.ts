@@ -274,7 +274,7 @@ describe('TimePicker', () => {
     await picker.press('ArrowDown');
     await picker.press('ArrowDown');
     await picker.press('ArrowDown');
-    expect(document.querySelector('.linnya-time-picker__option.linnya-ui-is-active')?.textContent).toBe('10:00');
+    expect(document.getElementById(picker.input.getAttribute('aria-activedescendant') ?? '')?.textContent).toBe('10:00');
 
     await picker.press('Enter');
     expect(picker.updates).toEqual([new Date(2026, 8, 10, 10, 0)]);

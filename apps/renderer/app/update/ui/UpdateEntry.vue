@@ -59,14 +59,14 @@
           v-if="isOpen && presentation.opensPanel"
           ref="panelRef"
           class="app-update-panel"
-          :class="[DROPDOWN_SURFACE_CLASSES.root, DROPDOWN_SURFACE_CLASSES.panel, DROPDOWN_SURFACE_CLASSES.portal]"
+          :class="[DROPDOWN_SURFACE_CLASSES.root, DROPDOWN_SURFACE_CLASSES.content, DROPDOWN_SURFACE_CLASSES.portal]"
           :style="panelStyle"
           role="dialog"
           :aria-label="panelTitle"
         >
-          <h4 class="app-update-panel__title">
+          <PopoverText kind="title" as="h4" class="app-update-panel__title">
             {{ panelTitle }}
-          </h4>
+          </PopoverText>
           <p class="app-update-panel__subtitle">
             {{ panelSubtitle }}
           </p>
@@ -141,6 +141,7 @@ import {
   DROPDOWN_SURFACE_CLASSES,
   HoverTooltip,
   IconButton,
+  PopoverText,
   useAnchoredPosition,
 } from '@linnya/renderer-ui';
 import { RefreshIcon, UpdateIcon } from '@linnya/renderer-ui/icons';

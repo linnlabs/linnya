@@ -7,6 +7,7 @@ import {
   BaseButton,
   CustomSelect,
   IconButton,
+  PopoverText,
   useEscapeLayer,
   type CustomSelectOption,
   type CustomSelectOptionValue,
@@ -385,15 +386,15 @@ defineExpose({
     class="base-grid-toolbar__popover--filter"
     data-toolbar-popover="filter"
   >
-    <p v-if="!hasAnyEntries" class="base-toolbar-panel__empty">
+    <PopoverText v-if="!hasAnyEntries" kind="empty" as="p">
       {{ tGrid('base.grid.filter.empty') }}
-    </p>
+    </PopoverText>
 
     <div v-else class="base-toolbar-panel__form">
       <div class="base-grid-toolbar__filter-head">
-        <span class="base-grid-toolbar__filter-head-label">
+        <PopoverText kind="label" as="span">
           {{ tGrid('base.grid.filter.matchPrefix') }}
-        </span>
+        </PopoverText>
         <CustomSelect
           class="base-grid-toolbar__filter-match"
           :model-value="matchKind"
@@ -479,13 +480,14 @@ defineExpose({
             </span>
           </div>
 
-          <p
+          <PopoverText
             v-if="validationHintFor(draft)"
-            class="base-toolbar-panel__note"
+            kind="note"
+            as="p"
             data-filter-row-hint="true"
           >
             {{ validationHintFor(draft) }}
-          </p>
+          </PopoverText>
         </div>
       </div>
     </div>

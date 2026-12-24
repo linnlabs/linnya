@@ -11,7 +11,7 @@ import {
   isGenerationInputType,
 } from '../../../../shared/features/generation/inputTypes';
 import type { GenerationOutputType } from '../../../../shared/features/generation/outputTypes';
-import { formatGenerationMessage } from '../definitions/generationMessages';
+import { formatGenerationMessage, type GenerationMessageKey } from '../definitions/generationMessages';
 import { formatGridMessage, type GridTranslateFn } from '../definitions/gridMessages';
 
 export const GENERATION_DEFAULT_TEXT_SAMPLE = 5;
@@ -193,6 +193,68 @@ export function computeGenerationBatchStats(
     isStopping: progress.state === 'stopping',
     isRunning: progress.state === 'running' || progress.state === 'stopping',
   };
+}
+
+export interface GenerationBatchSummaryInput {
+  readonly columnLabel: string;
+  readonly notice: string | null;
+  readonly progress: BaseGenerationProgress;
+  readonly stats: GenerationBatchStats;
+}
+
+/** 横条主文案与完成通知共用这一处拼接，有跳过项时在完成文案后接统一分隔与计数。 */
+export function formatGenerationBatchSummaryText(
+  batch: GenerationBatchSummaryInput,
+  translate: GridTranslateFn
+): string {
+  if (batch.notice) return batch.notice;
+  if (batch.progress.state === 'stopping') {
+    return formatGenerationMessage(translate, 'base.grid.generation.barStopping', {
+      count: batch.progress.inFlightCount,
+    });
+  }
+  const key: GenerationMessageKey =
+    batch.progress.state === 'running'
+      ? 'base.grid.generation.barRunning'
+      : batch.progress.state === 'stopped'
+        ? batch.stats.notStartedRowIds.length > 0
+          ? 'base.grid.generation.barStoppedDone'
+          : 'base.grid.generation.barStopped'
+        : batch.progress.state === 'consecutive_failures'
+          ? 'base.grid.generation.barConsecutiveFailures'
+          : 'base.grid.generation.barFinished';
+  const text = formatGenerationMessage(translate, key, {
+    column: batch.columnLabel,
+    done: batch.stats.completed,
+    total: batch.stats.total,
+  });
+  if (batch.progress.state !== 'finished' || batch.stats.skippedCount === 0) return text;
+  return `${text} · ${formatGenerationMessage(
+    translate,
+    'base.grid.generation.barSkippedCount',
+    { count: batch.stats.skippedCount }
+  )}`;
+}
+
+export interface GenerationCompletionNoticeInput extends GenerationBatchSummaryInput {
+  readonly isSample: boolean;
+  readonly errorReason: string | null;
+}
+
+/**
+ * 本页发起或操作的批次结束时，只有完全无需用户处理才返回 info 通知文字。
+ * 试跑要留“生成其余记录”，失败、未开始或其他结束状态都要留横条继续处理。
+ */
+export function resolveGenerationCompletionNotice(
+  batch: GenerationCompletionNoticeInput,
+  translate: GridTranslateFn
+): string | null {
+  if (batch.notice !== null) return formatGenerationBatchSummaryText(batch, translate);
+  if (batch.isSample) return null;
+  if (batch.progress.state !== 'finished') return null;
+  if (batch.stats.failedRowIds.length > 0 || batch.stats.notStartedRowIds.length > 0) return null;
+  if (batch.errorReason) return null;
+  return formatGenerationBatchSummaryText(batch, translate);
 }
 
 /**

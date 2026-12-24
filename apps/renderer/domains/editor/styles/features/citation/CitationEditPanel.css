@@ -130,6 +130,9 @@
 
 .citation-edit-form .notice-icon {
   flex-shrink: 0;
+  /* InfoIcon 默认 1em（13px），显式指定 16px 与正文同行提示图标档位一致 */
+  width: 16px;
+  height: 16px;
   margin-top: 1px;
 }
 

@@ -47,7 +47,6 @@
         :save-state="saveState"
         :result-count="isFiltering && status === 'ready' ? sortedRows.length : null"
         @filter-change="setFilterField"
-        @filter-clear="clearFilterField"
         @condition-clear="removeCondition"
         @clear-all="clearFilterConditions"
         @sort="chooseSort"
@@ -386,7 +385,6 @@ const {
   savedFilterSummary,
   defaultSaveName,
   setFilterField,
-  clearFilterField,
   clearFilterConditions,
   removeCondition,
   clearFilters,

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { showNotice } from '../../../shared/testkit/workspaceNotifications';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import type {
   BaseGenerationItem,
@@ -269,7 +270,7 @@ describe('BaseGrid recoverableGenerationBatches 合并与交互', () => {
     }
   });
 
-  it('同一 batchId 同时存在于本页发起与找回列表时严格去重为一份，本页完成后仍保留完成提示', async () => {
+  it('同一 batchId 同时存在于本页发起与找回列表时严格去重为一份，本页完成后自动收起并通知', async () => {
     const sharedProgress: BaseGenerationProgress = {
       state: 'running',
       inFlightCount: 2,
@@ -307,21 +308,21 @@ describe('BaseGrid recoverableGenerationBatches 合并与交互', () => {
       expect(host.querySelectorAll('[data-generation-bar="true"]')).toHaveLength(1);
       expect(host.querySelectorAll('[data-generation-header-progress="true"]')).toHaveLength(1);
 
-      // 本页批次 100% 完成后，后端从 recoverable 移除该句柄；本页仍保留完成提示直到用户关闭
+      // 本页批次 100% 完成后自动收起、释放后端批次并发出完成通知
       fixture.setProgress('batch_shared', {
         state: 'finished',
         inFlightCount: 0,
         items: Array.from({ length: 6 }, (_, i) => ({ id: `r${i}`, state: 'completed' })),
       });
       await vi.waitFor(() => {
-        expect(
-          host.querySelector('[data-generation-bar="true"]')?.getAttribute('data-generation-bar-state')
-        ).toBe('finished');
+        expect(showNotice).toHaveBeenCalledWith('「AI 摘要」生成完成 · 成功 6/6', 'info');
       });
+      expect(host.querySelectorAll('[data-generation-bar="true"]')).toHaveLength(0);
+      expect(fixture.releaseCalls).toContain('batch_shared');
+      expect(host.querySelector('[data-generation-header-progress="true"]')).toBeNull();
       recoverable.value = [];
       await nextTick();
-      expect(host.querySelectorAll('[data-generation-bar="true"]')).toHaveLength(1);
-      expect(host.querySelector('[data-generation-bar="true"]')?.textContent).toContain('成功 6/6');
+      expect(host.querySelectorAll('[data-generation-bar="true"]')).toHaveLength(0);
     } finally {
       unmount();
     }

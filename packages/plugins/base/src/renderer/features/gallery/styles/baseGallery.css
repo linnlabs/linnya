@@ -4,6 +4,8 @@
 
 .base-gallery {
   position: relative;
+  /* 根元素承载工具条撤销后的内容焦点，不显示焦点框。 */
+  outline: none;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -289,7 +291,12 @@
 .base-gallery__group-toggle:hover,
 .base-gallery__group-toggle:focus-visible {
   background-color: var(--color-bg-hover);
-  outline: none;
+}
+
+/* 分组标题贴近可滚动视口，焦点环向内画，避免被容器裁掉。 */
+.base-gallery__group-toggle:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 .base-gallery__group-chevron {

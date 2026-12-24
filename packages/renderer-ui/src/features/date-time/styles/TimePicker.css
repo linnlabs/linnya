@@ -12,26 +12,8 @@
 .linnya-time-picker__panel.linnya-dropdown-panel {
   width: 96px;
   max-height: 208px;
-  padding: var(--space-1);
 }
 
 .linnya-time-picker__option {
-  height: 28px;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-body);
   font-variant-numeric: tabular-nums;
-  line-height: 28px;
-  cursor: pointer;
-}
-
-.linnya-time-picker__option:hover,
-.linnya-time-picker__option.linnya-ui-is-active {
-  background-color: var(--color-bg-hover);
-}
-
-.linnya-time-picker__option.linnya-ui-is-selected {
-  background-color: var(--color-accent-bg);
-  color: var(--color-accent-text);
-  font-weight: var(--font-weight-medium);
 }

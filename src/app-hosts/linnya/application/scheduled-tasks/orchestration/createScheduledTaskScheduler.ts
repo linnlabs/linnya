@@ -15,6 +15,8 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
   let previousCheck: { now: number; timezone: string; offset: number; anomalous: boolean } | undefined;
   let startupAdmissions: ScheduledRunRecord[] | undefined;
   const ownedAdmissions = new Set<string>();
+  // 应用退出时的暂停与用户手动暂停落下同一个原因，运行事实里分不出来，只能在暂停前记下是哪几次。
+  const pausingForAppExit = new Set<string>();
   let work: Promise<unknown> = Promise.resolve();
   let pendingPoke = false;
   const approvalsWaitingForSlot = new Map<string, Array<() => void>>();
@@ -34,6 +36,7 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
     const { now, anomaly } = readScheduledClock(ports);
     const outcome = anomaly && status === 'failed' ? 'interrupted' : status;
     ownedAdmissions.delete(run.id);
+    pausingForAppExit.delete(run.id);
     approvalsWaitingForSlot.delete(run.id);
     const result = store.transaction(() => {
       if (store.readRunAt(run.task_id, run.planned_at)?.status !== 'admitted') return undefined;
@@ -90,7 +93,7 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
       if (fact?.state === 'completed') finish(run, 'completed', null);
       else if (fact?.state === 'failed') finish(run, 'failed', 'run_failed');
       else if (fact?.state === 'missing') finish(run, 'interrupted', 'app_quit');
-      else if (fact?.state === 'interrupted') finish(run, 'interrupted', 'stopped_by_user');
+      else if (fact?.state === 'interrupted') finish(run, 'interrupted', pausingForAppExit.has(run.id) ? 'app_quit' : 'stopped_by_user');
       else if (fact) {
         const waiting = fact.state === 'awaiting_approval';
         const approval_pending: ScheduledRunRecord['approval_pending'] = waiting ? 1 : 0;
@@ -321,6 +324,9 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
       accepting = false;
       clearTimeout(alarm);
       return serialize(async () => { await stopRuns(undefined, 'app_quit'); });
+    },
+    expectAppExitPause() {
+      for (const id of ownedAdmissions) pausingForAppExit.add(id);
     },
     async activeCount() {
       const facts = await readFacts(store.pendingRuns().filter(run => run.status === 'admitted'));

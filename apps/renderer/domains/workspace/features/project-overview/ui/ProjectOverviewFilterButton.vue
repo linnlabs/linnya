@@ -25,6 +25,7 @@
         :id="panelId"
         ref="panelRef"
         :show="open"
+        inset="content"
         class="project-overview-filter-button__panel"
         role="dialog"
         tabindex="-1"
@@ -38,7 +39,6 @@
           :fixed="fixed"
           :labels="labels"
           @change="change"
-          @clear="id => emit('clear', id)"
           @clear-fixed="index => emit('clear-fixed', index)"
           @clear-all="emit('clear-all')"
         />
@@ -74,7 +74,6 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   change: [id: Id, value: string];
-  clear: [id: Id];
   'clear-fixed': [index: number];
   'clear-all': [];
 }>();

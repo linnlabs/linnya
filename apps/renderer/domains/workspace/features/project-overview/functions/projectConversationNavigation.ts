@@ -29,17 +29,6 @@ export function countProjectConversationFilterConditions(filters: ProjectConvers
   return PROJECT_CONVERSATION_FILTER_FIELDS.filter(field => isProjectConversationFilterFieldSet(filters, field)).length;
 }
 
-export function clearProjectConversationFilterField(
-  filters: ProjectConversationFilters,
-  field: ProjectConversationFilterField,
-): ProjectConversationFilters {
-  switch (field) {
-    case 'agent': return { ...filters, agent: null };
-    case 'activity': return { ...filters, activity: 'any' };
-    case 'documents': return { ...filters, documents: 'any' };
-  }
-}
-
 /** “清除全部条件”保留搜索词：搜索框就在旁边，清条件时不该连它一起清掉。 */
 export function clearProjectConversationFilterConditions(filters: ProjectConversationFilters): ProjectConversationFilters {
   return { ...EMPTY_PROJECT_CONVERSATION_FILTERS, query: filters.query };

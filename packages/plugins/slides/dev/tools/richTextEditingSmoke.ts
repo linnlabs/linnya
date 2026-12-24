@@ -33,7 +33,7 @@ export async function verifyRichTextEditing(window: BrowserWindow): Promise<void
   for (let i = 0; i < 4; i++) await key('Left', ['shift']);
   await assert('s.phase === "editing" && s.font === "14" && !s.hasDelete && s.commands.length === 0');
   await click(control('[data-property="text"]'));
-  await click(control('[title="#DC2626"]'));
+  await click(control('[data-color-value="#DC2626"]'));
   await assert('s.phase === "editing" && s.commands.length === 0 && s.draft[0].text === "Plain " && s.draft[1].text === "text" && s.draft[1].style.color === "#DC2626"');
   await click(control('.slides-element-property-toolbar__font input'));
   await evaluate('window.shapeTextEditingSmoke.prepareNumberInput(".slides-element-property-toolbar__font input")');
@@ -64,7 +64,7 @@ export async function verifyRichTextEditing(window: BrowserWindow): Promise<void
   await window.webContents.insertText('24');
   await key('Enter');
   await click(control('[data-property="text"]'));
-  await click(control('[title="#2563EB"]'));
+  await click(control('[data-color-value="#2563EB"]'));
   await assert('s.font === "24" && s.hasDelete && s.commands.length === 1');
   await click('window.shapeTextEditingSmoke.point("standalone")', true);
   await assert('s.draft.every(run => run.style.fontSize === 24 && run.style.color === "#2563EB")');

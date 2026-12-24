@@ -4,11 +4,6 @@
   gap: var(--space-2);
   min-width: 450px;
   max-width: 600px;
-  padding: var(--space-3);
-  border: 0.5px solid var(--color-border-default);
-  border-radius: var(--radius-lg);
-  background-color: var(--color-bg-surface);
-  box-shadow: var(--shadow-lg);
 }
 
 .latex-panel-main-content {
@@ -30,7 +25,8 @@
   outline: none;
   color: var(--color-text-primary);
   font-family: inherit;
-  font-size: 0.9em;
+  /* 面板字号不跟随正文：正文字号可调，面板是界面的一部分。 */
+  font-size: var(--font-size-prose);
   resize: none;
 }
 
@@ -48,6 +44,6 @@
 .latex-panel-error {
   width: 100%;
   color: var(--color-error-text);
-  font-size: 0.75em;
+  font-size: var(--font-size-footnote);
   text-align: left;
 }

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import '../../../shared/testkit/workspaceNotifications';
 import type { JsonValue } from '@app/schemas';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import type {
@@ -356,7 +357,7 @@ describe('BaseGrid AI column UI', () => {
     const submit = document.querySelector<HTMLButtonElement>('[data-generation-submit="true"]')!;
     await vi.waitFor(() => expect(name.value).toBe('生成图片'));
 
-    const tabs = document.querySelectorAll<HTMLButtonElement>('[data-generation-kind-tabs="true"] button[role="tab"]');
+    const tabs = document.querySelectorAll<HTMLButtonElement>('[data-generation-kind="true"] [role="radio"]');
     Array.from(tabs).find(tab => tab.textContent?.trim() === '邮箱')?.click();
     await vi.waitFor(() => expect(replies).toHaveLength(2));
     expect(name.value).toBe('生成图片');
@@ -424,7 +425,7 @@ describe('BaseGrid AI column UI', () => {
 
       // 2. 邮箱沿用文字模型的试跑规则，建列时要保留用户选择的结果类型。
       const tabs = document.querySelectorAll<HTMLButtonElement>(
-        '[data-generation-kind-tabs="true"] button[role="tab"]'
+        '[data-generation-kind="true"] [role="radio"]'
       );
       const emailTab = Array.from(tabs).find(tab => tab.textContent?.trim() === '邮箱');
       expect(emailTab).toBeDefined();

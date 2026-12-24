@@ -163,7 +163,7 @@ export function mountManualPropertySmoke() {
       const panel = live('.slides-element-color__submenu');
       assert(Boolean(panel) === open, 'Unexpected custom submenu visibility');
       assert(button('.slides-element-color__custom').getAttribute('aria-expanded') === String(open), 'Custom row expansion differs');
-      if (focus === 'palette') assert(document.activeElement === live('.slides-element-property-popover'), 'Hover stole palette focus');
+      if (focus === 'palette') assert(document.activeElement === live('[role="radio"][aria-checked="true"]'), 'Hover stole palette focus');
       if (focus === 'submenu') assert(document.activeElement === panel, 'Keyboard opening did not focus the form');
       if (focus === 'row') assert(document.activeElement === button('.slides-element-color__custom'), 'Custom dismissal did not restore row focus');
       if (open && panel) {
@@ -173,14 +173,14 @@ export function mountManualPropertySmoke() {
       }
     },
     assertColorDraft(color: string, valid: boolean) {
-      const input = live('.slides-element-color__hex input');
-      assert(input instanceof HTMLInputElement && input.value.toUpperCase() === color, 'RGB/HSV/HEX drafts diverged');
-      assert(button('.linnya-ui-button--primary').disabled === !valid, 'Invalid RGB draft can be applied');
+      const input = live('.linnya-color-editor__hex input');
+      assert(input instanceof HTMLInputElement && input.value.toUpperCase() === color, 'HSV/HEX drafts diverged');
+      assert(button('.linnya-ui-button--primary').disabled === !valid, 'Invalid HEX draft can be applied');
       assert(operations.length === 0, 'Color draft was applied without confirmation');
     },
     assertCustomApplied(color: string) {
       const operation = operations[0];
-      assert(operations.length === 1 && operation?.op === 'set_fill_color' && operation.color === color, 'Custom RGB did not submit exactly one color');
+      assert(operations.length === 1 && operation?.op === 'set_fill_color' && operation.color === color, 'Custom color did not submit exactly one color');
       assert(document.activeElement === button('[data-property="fill"] > button'), 'Apply did not restore toolbar focus');
     },
     async resetColorChecks() {
@@ -190,39 +190,39 @@ export function mountManualPropertySmoke() {
     async verifyColorsAndNumbers() {
       await nextTick();
       await open('fill');
-      assert(button('[title="#2563EB"]').classList.contains('linnya-ui-is-current'), 'Initial preset is not selected');
-      await click('[title="#DC2626"]');
+      assert(button('[data-color-value="#2563EB"]').getAttribute('aria-checked') === 'true', 'Initial preset is not selected');
+      await click('[data-color-value="#DC2626"]');
       await open('fill');
-      assert(button('[title="#DC2626"]').classList.contains('linnya-ui-is-current'), 'Pending preset is not selected');
-      assert(getComputedStyle(button('[title="#DC2626"]')).backgroundColor === 'rgb(220, 38, 38)', 'Panel styles replaced the actual preset color');
+      assert(button('[data-color-value="#DC2626"]').getAttribute('aria-checked') === 'true', 'Pending preset is not selected');
+      assert(getComputedStyle(button('[data-color-value="#DC2626"]')).backgroundColor === 'rgb(220, 38, 38)', 'Panel styles replaced the actual preset color');
       assert(button('.slides-element-color__custom').getAttribute('aria-pressed') === 'false', 'Preset also selected custom');
       await click('.slides-element-color__custom');
-      await input('.slides-element-color__hex input', '#12');
+      await input('.linnya-color-editor__hex input', '#12');
       assert(button('.linnya-ui-button--primary').disabled, 'Invalid HEX can be submitted');
-      await input('.slides-element-color__hex input', '123456');
+      await input('.linnya-color-editor__hex input', '123456');
       assert(operations.length === 1, 'Draft color submitted before Apply');
       await click('.linnya-ui-button--primary');
       await open('fill');
       assert(button('.slides-element-color__custom').getAttribute('aria-pressed') === 'true', 'Custom color is not selected');
-      assert(!live('.shared-color-picker-panel__cell.linnya-ui-is-current'), 'Custom color retained a preset selection');
+      assert(!live('[role="radio"][aria-checked="true"]'), 'Custom color retained a preset selection');
       await click('.slides-element-color__custom');
-      await input('.slides-element-color__hex input', '#ABCDEF');
+      await input('.linnya-color-editor__hex input', '#ABCDEF');
       await click('.linnya-ui-button--secondary');
       assert(operations.length === 2, 'Cancel submitted a color');
       await open('size');
       await input('input[type="number"]', '3');
       await open('fill');
-      await click('[title="#16A34A"]');
+      await click('[data-color-value="#16A34A"]');
       await open('size');
       const widthInput = live('input[type="number"]');
       assert(widthInput instanceof HTMLInputElement && widthInput.value === '3', 'Color update reset the in-progress size');
       await input('input[type="number"]', '3', true);
       assert(properties.value.visualSize?.width === 3 && operations.length === 4, 'Number change did not submit directly');
       await open('fill');
-      assert(button('[title="#16A34A"]').classList.contains('linnya-ui-is-current'), 'Size edit lost color selection');
+      assert(button('[data-color-value="#16A34A"]').getAttribute('aria-checked') === 'true', 'Size edit lost color selection');
       queued.value = []; operations.length = 0;
       await nextTick();
-      assert(button('[title="#2563EB"]').classList.contains('linnya-ui-is-current'), 'Rollback did not restore preset');
+      assert(button('[data-color-value="#2563EB"]').getAttribute('aria-checked') === 'true', 'Rollback did not restore preset');
       await click('[data-property="fill"] > button');
       return { colorAndNumberChecks: 13 };
     },
@@ -304,17 +304,10 @@ export function mountManualPropertySmoke() {
       submit({ op: 'set_fill_color', target: target.authoringRef, targetKind: 'shape', color: '#426A91' });
       await nextTick();
       await open('fill');
-      if (!live('.slides-element-color__editor')) await click('.slides-element-color__custom');
-    },
-    async showMode(mode: 'hsv' | 'rgb') {
-      const tab = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
-        .find(item => !item.closest('[inert]') && item.textContent?.trim() === mode.toUpperCase());
-      if (!tab) throw new Error('Missing color mode');
-      tab.click();
-      await nextTick();
+      if (!live('.linnya-color-editor')) await click('.slides-element-color__custom');
     },
     async prepareSliderKeyboard() {
-      await input('.slides-element-color__hex input', '#FF0000');
+      await input('.linnya-color-editor__hex input', '#FF0000');
       const slider = live('input[type="range"]');
       if (!(slider instanceof HTMLInputElement)) throw new Error('Hue slider missing');
       slider.focus();
@@ -323,7 +316,7 @@ export function mountManualPropertySmoke() {
       await nextTick();
       const slider = live('input[type="range"]');
       assert(slider instanceof HTMLInputElement && slider.valueAsNumber === hue, 'Native slider keyboard value differs');
-      const hex = live('.slides-element-color__hex input');
+      const hex = live('.linnya-color-editor__hex input');
       assert(hex instanceof HTMLInputElement && hex.value !== '#426A91', 'Slider did not update the color draft');
       assert(properties.value.fill?.kind === 'solid' && properties.value.fill.color === '#426A91', 'Slider draft unexpectedly submitted');
     },

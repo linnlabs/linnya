@@ -27,7 +27,8 @@
   transition: color var(--duration-medium) var(--ease-standard);
 }
 
-.segmented-tabs__button:hover:not(:disabled) {
+/* 当前页保持强调色：点中后鼠标还停在上面，不能又变回普通悬停色。 */
+.segmented-tabs__button:hover:not(:disabled, .linnya-ui-is-active) {
   color: var(--color-text-primary);
 }
 

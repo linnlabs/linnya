@@ -35,28 +35,30 @@
         <div
           v-if="openMenu === 'suggestions'"
           ref="suggestPanelRef"
-          :class="[DROPDOWN_SURFACE_CLASSES.root, DROPDOWN_SURFACE_CLASSES.panel, 'project-overview-suggestions']"
+          :class="[DROPDOWN_SURFACE_CLASSES.root, 'project-overview-suggestions']"
           :style="suggestStyle"
           role="dialog"
           :aria-label="labels.suggestions(suggestions.length)"
           @keydown.esc.stop="openMenu = null"
         >
-          <div
+          <PopoverRow
             v-for="filter in suggestions"
             :key="filter.id"
+            split
             class="project-overview-suggestions__item"
-            :class="{ 'is-active': filter.id === activeId }"
+            :label="filter.name"
+            :description="summary(filter) || undefined"
+            :selected="filter.id === activeId"
+            @activate="chooseSuggestion(filter.id)"
           >
-            <button type="button" class="project-overview-suggestions__open" @click="chooseSuggestion(filter.id)">
-              <span class="project-overview-suggestions__name">{{ filter.name }}</span>
-              <span v-if="summary(filter)" class="project-overview-suggestions__meta">{{ summary(filter) }}</span>
-            </button>
-            <BaseButton variant="plain" size="sm" @click="pin(filter.id)">
-              <template #icon><PinIcon /></template>
-              {{ labels.pin }}
-            </BaseButton>
-          </div>
-          <p class="project-overview-suggestions__foot">{{ labels.suggestionsFooter }}</p>
+            <template #trailing>
+              <BaseButton variant="plain" size="sm" @click="pin(filter.id)">
+                <template #icon><PinIcon /></template>
+                {{ labels.pin }}
+              </BaseButton>
+            </template>
+          </PopoverRow>
+          <PopoverText kind="note" as="p">{{ labels.suggestionsFooter }}</PopoverText>
         </div>
       </DropdownTransition>
       <DropdownTransition leave-only>
@@ -97,6 +99,8 @@ import {
   CustomSelect,
   DropdownTransition,
   DROPDOWN_SURFACE_CLASSES,
+  PopoverRow,
+  PopoverText,
   SegmentedTabs,
   useAnchoredPosition,
   type CustomSelectOption,

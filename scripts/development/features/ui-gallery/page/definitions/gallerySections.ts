@@ -23,7 +23,7 @@ export const GALLERY_SECTIONS = [
   {
     id: 'selection',
     label: '选择',
-    description: '复选、单选、开关、分段页签与标签。',
+    description: '复选、单选、开关、页签、选项与标签。',
   },
   {
     id: 'menus',

@@ -1,25 +1,16 @@
+/* 底色、圆角、投影和 12px 外沿来自共用浮层表面；这里只管尺寸、箭头和卡片内容。 */
 .citation-popover {
   --citation-popover-surface: var(--color-bg-surface);
   --citation-popover-subtle-bg: var(--color-bg-sidebar);
-  --citation-popover-hover-bg: var(--color-bg-hover);
   --citation-popover-accent: var(--color-accent);
-  --citation-popover-accent-hover: var(--color-accent-hover);
   --citation-popover-error-color: var(--color-error);
-  --citation-popover-shadow-color: color-mix(in srgb, var(--color-black) 12%, transparent);
-  --citation-popover-scrollbar-thumb: color-mix(in srgb, var(--color-text-primary) 20%, transparent);
 
   position: fixed;
   z-index: var(--linnya-ui-layer-tooltip);
-  display: flex;
-  flex-direction: column;
+  min-width: 0;
   max-height: 300px;
-  padding: var(--space-3);
   /* 箭头会超出浮层边界，根容器不能裁剪；内容滚动交给内部 snippet。 */
   overflow: visible;
-  background: var(--citation-popover-surface);
-  border: 1px solid var(--color-border-light);
-  border-radius: var(--radius-lg);
-  box-shadow: 0 4px 16px var(--citation-popover-shadow-color);
 }
 
 .citation-popover .popover-arrow {
@@ -118,9 +109,6 @@
 
 .citation-popover .doc-title {
   overflow: hidden;
-  color: var(--color-text-primary);
-  font-size: var(--font-size-body);
-  font-weight: var(--font-weight-medium);
   white-space: nowrap;
 }
 
@@ -209,34 +197,4 @@
   color: var(--color-text-tertiary);
   font-size: var(--font-size-body);
   text-align: center;
-}
-
-.citation-popover-fade-enter-active {
-  transform-origin: bottom center;
-  transition: var(--popup-transition-enter);
-}
-
-.citation-popover-fade-leave-active {
-  transform-origin: bottom center;
-  transition: var(--popup-transition-leave);
-}
-
-.citation-popover-fade-enter-from {
-  opacity: 0;
-  transform: var(--popup-enter-up);
-}
-
-.citation-popover-fade-leave-to {
-  opacity: 0;
-  transform: var(--popup-leave);
-}
-
-/* 弹窗翻到触发点下方时，改为从上沿向下展开。 */
-[data-placement='bottom'].citation-popover-fade-enter-active,
-[data-placement='bottom'].citation-popover-fade-leave-active {
-  transform-origin: top center;
-}
-
-[data-placement='bottom'].citation-popover-fade-enter-from {
-  transform: var(--popup-enter-down);
 }

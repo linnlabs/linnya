@@ -47,16 +47,18 @@ export function parseSchedulesCommand(command: SchedulesCommand, args: string[])
   if (positionals.length !== Number(expectsTask)) throw new Error(expectsTask ? 'Provide one task ID.' : 'Unexpected positional argument.');
   const timing = [values.once, values.cron, values.schedule].filter(value => value !== undefined);
   if (timing.length > 1) throw new Error('Use only one of --once, --cron or --schedule.');
+  const fields = {
+    name: values.name, prompt: values.prompt, agent: values.agent,
+    schedule: values.once !== undefined ? parseOnce(values.once)
+      : values.schedule !== undefined ? parseScheduleJson(values.schedule)
+        : values.cron ? { kind: 'cron', expression: values.cron } : undefined,
+    model_config_id: values.model === 'default' ? null : values.model,
+    missed_policy: values['missed-policy'], permission_level: values.permission,
+  };
   return {
     taskId: positionals[0],
     expectedRevision: typeof values.revision === 'string' ? Number(values.revision) : undefined,
-    fields: {
-      name: values.name, prompt: values.prompt, agent: values.agent,
-      schedule: values.once !== undefined ? parseOnce(values.once)
-        : values.schedule !== undefined ? parseScheduleJson(values.schedule)
-          : values.cron ? { kind: 'cron', expression: values.cron } : undefined,
-      model_config_id: values.model === 'default' ? null : values.model,
-      missed_policy: values['missed-policy'], permission_level: values.permission,
-    },
+    // 没写的选项不能留成 undefined 键：校验会原样保留它，更新时就把任务原来的内容盖掉了。
+    fields: Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)),
   };
 }

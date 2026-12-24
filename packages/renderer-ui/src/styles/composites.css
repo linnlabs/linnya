@@ -4,7 +4,9 @@
  * 不再依赖顺序，无论特异性高低都胜过 linnya-ui.base 层。
  * - FilterMenu：覆盖 CustomSelect 触发器（minimal）的颜色与悬停；
  * - RecurrenceFields：给 CustomSelect 与 TimePicker 在同一行内分配宽度。
+ * - PopoverFooter：调整里面 PopoverRow 与无底色 BaseButton 的左右内边距。
  * 新增的组合类组件加在这里，普通组件加在 ./package.css。
  */
 @import '../features/filter-menu/styles/FilterMenu.css';
 @import '../features/date-time/styles/RecurrenceFields.css';
+@import '../features/popover/styles/PopoverFooter.css';

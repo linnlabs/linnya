@@ -4,6 +4,15 @@
   --linnya-ui-slider-track-height: 4px;
   --linnya-ui-slider-thumb-size: 18px;
   --linnya-ui-slider-thumb-offset: -7px;
+  /* 包内组件（如取色面板的色相条）只换轨道与滑块的画法，手势和键盘仍是同一个滑块。 */
+  --linnya-ui-slider-thumb-background: var(--color-accent);
+  --linnya-ui-slider-thumb-border: none;
+  --linnya-ui-slider-track-radius: var(--radius-xs);
+  --linnya-ui-slider-track-background: linear-gradient(to right,
+    var(--color-accent) 0%,
+    var(--color-accent) var(--linnya-ui-slider-progress),
+    var(--color-border-default) var(--linnya-ui-slider-progress),
+    var(--color-border-default) 100%);
   --linnya-ui-slider-thumb-shadow: 0 2px 4px color-mix(in srgb, var(--color-black) 15%, transparent);
   --linnya-ui-slider-thumb-shadow-hover: 0 2px 6px color-mix(in srgb, var(--color-black) 25%, transparent);
 
@@ -36,11 +45,12 @@
 .linnya-ui-slider::-webkit-slider-thumb {
   width: var(--linnya-ui-slider-thumb-size);
   height: var(--linnya-ui-slider-thumb-size);
+  box-sizing: border-box;
   margin-top: var(--linnya-ui-slider-thumb-offset);
-  border: none;
+  border: var(--linnya-ui-slider-thumb-border);
   border-radius: var(--radius-full);
   appearance: none;
-  background: var(--color-accent);
+  background: var(--linnya-ui-slider-thumb-background);
   box-shadow: var(--linnya-ui-slider-thumb-shadow);
   transition: box-shadow var(--duration-medium), transform var(--duration-micro);
 }
@@ -73,12 +83,8 @@
 
 .linnya-ui-slider::-webkit-slider-runnable-track {
   height: var(--linnya-ui-slider-track-height);
-  border-radius: var(--radius-xs);
-  background: linear-gradient(to right,
-    var(--color-accent) 0%,
-    var(--color-accent) var(--linnya-ui-slider-progress),
-    var(--color-border-default) var(--linnya-ui-slider-progress),
-    var(--color-border-default) 100%);
+  border-radius: var(--linnya-ui-slider-track-radius);
+  background: var(--linnya-ui-slider-track-background);
 }
 
 .linnya-ui-slider::-moz-range-track {

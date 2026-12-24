@@ -21,6 +21,7 @@
       <DropdownPanel
         ref="panelRef"
         class="sdp-panel"
+        inset="content"
         :show="isOpen"
         :direction="direction"
         :style="panelStyle"

@@ -23,6 +23,7 @@
 - `relativeLuminance`、`contrastRatio`、`deltaEOK`
 - `rgbToCielab`
 - `maxSrgbChroma`（给定明度与色相的 sRGB 最大彩度，用于相对彩度）
+- `rgbToHsv`、`hsvToRgb`（取色面板的坐标；判断颜色关系仍用 OKLCH）
 - `normalizeHue`、`hueDistance`、`isHueWithinArc`
 - `simulateColorVisionDeficiency`、`COLOR_VISION_DEFICIENCY_MATRICES`（矩阵也可直接用于 SVG `feColorMatrix`，其默认在线性 RGB 中运算）
 

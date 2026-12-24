@@ -13,6 +13,7 @@ const props = defineProps<{
   rowNumber: number;
   record: BaseWindowRow | undefined;
   width: number;
+  isLastFrozen?: boolean;
   isRowChecked: boolean;
   isEditing: boolean;
   hasRowReorderPort: boolean;
@@ -64,11 +65,13 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
   <div
     class="base-grid__cell base-grid__cell--row-number"
     :class="{
+      'base-grid__cell--frozen-last': isLastFrozen,
       'base-grid__cell--row-number-checked': isRowChecked,
       'base-grid__cell--row-number-menu-open': isMenuOpen,
     }"
     :data-row-index="rowIndex"
     :data-row-id="record?.rowId"
+    :data-frozen-last="isLastFrozen ? 'true' : undefined"
     data-row-number-cell="true"
     :style="{ width: `${width}px` }"
   >

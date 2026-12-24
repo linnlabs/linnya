@@ -100,8 +100,7 @@
 1	SCALE-05-spacing	packages/plugins/knowledge/src/renderer/styles/components/CreateKnowledgeBaseModal.css
 1	MOTION-02-non-compositor-motion	packages/plugins/knowledge/src/renderer/styles/components/FileUploadTab.css
 1	SCALE-05-spacing	packages/plugins/knowledge/src/renderer/styles/components/FileUploadTab.css
-1	MOTION-02-non-compositor-motion	packages/plugins/knowledge/src/renderer/styles/components/KnowledgeBaseDetail.css
-4	SCALE-05-spacing	packages/plugins/knowledge/src/renderer/styles/components/KnowledgeBaseDetail.css
+2	SCALE-05-spacing	packages/plugins/knowledge/src/renderer/styles/components/KnowledgeBaseDetail.css
 1	SCALE-05-spacing	packages/plugins/knowledge/src/renderer/styles/components/KnowledgeBaseList.css
 1	SCALE-05-spacing	packages/plugins/knowledge/src/renderer/styles/components/KnowledgeProjectAssociation.css
 1	SCALE-01-font-size	packages/plugins/slides/src/renderer/features/deckNavigator/ui/DeckFilmstrip.css
@@ -111,10 +110,7 @@
 4	SCALE-05-spacing	packages/plugins/slides/src/renderer/features/deckNavigator/ui/DeckFilmstrip.css
 3	SCALE-07-duration	packages/plugins/slides/src/renderer/features/deckNavigator/ui/DeckFilmstrip.css
 3	SCALE-08-easing	packages/plugins/slides/src/renderer/features/deckNavigator/ui/DeckFilmstrip.css
-2	SCALE-04-radius	packages/plugins/slides/src/renderer/features/deckNavigator/ui/DeckNavigatorBar.css
-6	SCALE-05-spacing	packages/plugins/slides/src/renderer/features/deckNavigator/ui/DeckNavigatorBar.css
-3	SCALE-07-duration	packages/plugins/slides/src/renderer/features/deckNavigator/ui/DeckNavigatorBar.css
-3	SCALE-08-easing	packages/plugins/slides/src/renderer/features/deckNavigator/ui/DeckNavigatorBar.css
+4	SCALE-05-spacing	packages/plugins/slides/src/renderer/features/deckNavigator/ui/DeckNavigatorBar.css
 1	SCALE-01-font-size	packages/plugins/slides/src/renderer/features/deckNavigator/ui/SlideGridView.css
 1	SCALE-02-font-weight	packages/plugins/slides/src/renderer/features/deckNavigator/ui/SlideGridView.css
 1	SCALE-03-line-height	packages/plugins/slides/src/renderer/features/deckNavigator/ui/SlideGridView.css
@@ -128,9 +124,7 @@
 1	SCALE-08-easing	packages/plugins/slides/src/renderer/features/documentBuildFailure/ui/SlidesDraftFailureLog.css
 10	SCALE-09-legacy-alias	packages/plugins/slides/src/renderer/features/documentBuildFailure/ui/SlidesDraftFailureLog.css
 1	SCALE-06-z-index	packages/plugins/slides/src/renderer/features/editingCommands/ui/SlideEditingCommandBar.css
-9	COLOR-02-raw-color-literal	packages/plugins/slides/src/renderer/features/elementProperties/ui/ElementPropertyToolbar.css
 5	SCALE-05-spacing	packages/plugins/slides/src/renderer/features/elementProperties/ui/ElementPropertyToolbar.css
-14	SCALE-09-legacy-alias	packages/plugins/slides/src/renderer/features/elementProperties/ui/ElementPropertyToolbar.css
 2	SCALE-04-radius	packages/plugins/slides/src/renderer/features/manualEditing/ui/ManualResizeHandles.css
 2	SCALE-05-spacing	packages/plugins/slides/src/renderer/features/manualEditing/ui/ManualResizeHandles.css
 2	SCALE-08-easing	packages/plugins/slides/src/renderer/features/manualEditing/ui/ManualResizeHandles.css

@@ -1,15 +1,3 @@
-.block-color-picker {
-  position: relative;
-  padding: var(--space-3);
-  user-select: none;
-  background-color: transparent;
-  outline: none;
-}
-
-.block-action-color-palette {
-  padding: 0;
-}
-
 /* 块菜单按内容自适应高度，只在窗口放不下时按可用高度限高（由 BlockActionMenu 的定位写入）。 */
 .block-action-menu-wrapper .custom-select__options {
   max-height: var(--block-action-menu-available-height, none);

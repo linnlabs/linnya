@@ -27,12 +27,13 @@ const pilots = { editor: runEditorPilot, sidebar: runSidebarPilot, overview: run
 export async function runProbeExplorer({ pilot, name, from, maxActions, maxSeconds, checksOnly, connect }) {
   requireUnusedProbeName(name);
   const { seed, cloneData } = readStoppedProbeSeed(from);
-  for (const kind of ['chat', 'editor', 'slides', 'canvas']) {
+  for (const kind of ['chat', 'editor', 'slides', 'canvas', 'base']) {
     if ((pilot === kind) !== (seed.size === kind)) throw new ProbeError('SEED_REQUIRED', `${kind} 试点与种子必须配套使用`);
   }
   const chat = pilot === 'chat' ? await import('./probeChatPilot.mjs') : undefined;
   const slides = pilot === 'slides' ? { ...await import('./probeSlidesPilot.mjs'), ...await import('./probeSlidesFrontier.mjs') } : undefined;
   const canvas = pilot === 'canvas' ? await import('./probeCanvasPilot.mjs') : undefined;
+  const base = pilot === 'base' ? await import('./probeBasePilot.mjs') : undefined;
   const inventory = readPilotInventory(pilot);
   const copyReferences = scanDiagnosticCopy();
   const seedDatabase = join(cloneData, 'workspace', 'workspace.sqlite');
@@ -72,7 +73,7 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
         await prepareOfflineModelCatalog(clone.root);
         // 命令权限 owner 在 App Server 启动时读取各对话的显式档位，须在副本启动前放入夹具。
         await prepareConversationFixture(clone, seed.primary.id, { permissionFixture: true, workFiles: false });
-      } : chat ? (clone => chat.prepareChatClone(clone, seed.primary.id, { setup, traverse })) : canvas ? clone => canvas.prepareCanvasClone(clone, seed.canvas) : slides && copySeedAppData,
+      } : chat ? (clone => chat.prepareChatClone(clone, seed.primary.id, { setup, traverse })) : canvas ? clone => canvas.prepareCanvasClone(clone, seed.canvas) : base ? clone => base.prepareBaseClone(clone) : slides && copySeedAppData,
     });
     const started = performance.now();
     const stopSampling = startExplorerMemorySampling(session.root);
@@ -83,6 +84,11 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
       const run = await createProbeExplorerRun({ cdp, session, pilot, record, budget, branch });
       if (canvas) {
         await canvas.runCanvasPilot({ run, seed, session, cdp, regression, frontier, inventory,
+          check: (label, execute) => fixtureCheck(label, branch, execute) });
+        return;
+      }
+      if (base) {
+        await base.runBasePilot({ run, seed, session, cdp, regression, frontier, inventory,
           check: (label, execute) => fixtureCheck(label, branch, execute) });
         return;
       }
@@ -154,7 +160,7 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
   try {
     // 删除文档与保存筛选均是专项重放的最后一步，遍历另开干净分叉。设置沿用已保存的回环模型作为前置。
     await fork(name, true, pilot === 'settings');
-    if (!checksOnly && pilot !== 'settings') await fork(canvas ? `${name.slice(0, 36)}-${randomUUID().slice(0, 10)}` : `frontier-${randomUUID()}`, false, true);
+    if (!checksOnly && pilot !== 'settings') await fork(canvas || base ? `${name.slice(0, 36)}-${randomUUID().slice(0, 10)}` : `frontier-${randomUUID()}`, false, true);
     // 上一个危险动作已丢弃整个分叉。队列只保留结构 ID 和复原路径，不持有旧窗口或元素引用。
     while (queue.pending.size || queue.moreSurfaces) await fork(`frontier-${randomUUID()}`, pilot === 'settings', true);
     if (chat && !checksOnly) await fork(`frontier-${randomUUID()}`, false, false, true);
@@ -200,7 +206,7 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
     exclusions: [
       { action: '登录或 OAuth', reason: '需要受控授权回调' },
       { action: '外部服务请求', reason: '只对显式配置的本机模型夹具发起请求' },
-      { action: '系统或跨应用剪贴板、系统文件输入', reason: canvas ? '只用隔离剪贴板和副本内合成的 PNG，文件选择由探针接管' : chat ? '只用内存剪贴板和副本内的合成 PNG，系统下载已拦截' : '探索只使用页面内的合成剪贴板和取消式原生选框' },
+      { action: '系统或跨应用剪贴板、系统文件输入', reason: canvas || base ? '只用隔离剪贴板和副本内合成的 PNG，文件选择由探针接管' : chat ? '只用内存剪贴板和副本内的合成 PNG，系统下载已拦截' : '探索只使用页面内的合成剪贴板和取消式原生选框' },
     ],
   };
   const destinationPatterns = {

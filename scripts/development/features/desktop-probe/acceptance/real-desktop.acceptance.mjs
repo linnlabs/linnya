@@ -62,7 +62,7 @@ try {
   // 位置列默认不显示：先在“显示的列”里打开，表格里才有下面要用的两行“资料”。
   const columnsButton = '.project-overview-toolbar button[aria-label="显示的列"]';
   await run('click', '--selector', columnsButton);
-  await run('eval', `[...document.querySelectorAll('.project-overview-columns__item')].find(item => item.textContent.trim() === '位置').click()`);
+  await run('eval', `[...document.querySelectorAll('.visibility-order-panel__item')].find(item => item.textContent.trim() === '位置').click()`);
   await run('click', '--selector', columnsButton);
   await run('wait', '--selector', '.project-overview__cell--location', '--state', 'visible');
   // 两行的“位置”都是“资料”：分不出时报歧义并给出 @引用；位置选择框打开时，菜单项优先于表格里的同名文字。

@@ -1,4 +1,4 @@
-export type { Cielab, Oklab, Oklch, ParsedColor, RgbChannels } from './definitions/color.js'
+export type { Cielab, Hsv, Oklab, Oklch, ParsedColor, RgbChannels } from './definitions/color.js'
 export { mixColors, parseColor, toHex, withAlpha } from './functions/parseColor.js'
 export {
   isLinearRgbInGamut,
@@ -16,6 +16,7 @@ export {
 } from './functions/colorSpace.js'
 export { rgbToCielab } from './functions/cielab.js'
 export { contrastRatio, relativeLuminance } from './functions/contrast.js'
+export { hsvToRgb, rgbToHsv } from './functions/hsv.js'
 export { hueDistance, isHueWithinArc, normalizeHue } from './functions/hue.js'
 export {
   COLOR_VISION_DEFICIENCY_MATRICES,

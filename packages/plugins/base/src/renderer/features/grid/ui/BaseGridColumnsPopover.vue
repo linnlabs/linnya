@@ -2,7 +2,14 @@
 import { useBasePopoverPress } from '../../../shared/orchestration/useBasePopoverPress';
 import type { BaseView } from '@plugin/base/shared';
 import BaseToolbarPanel from '../../../shared/ui/BaseToolbarPanel.vue';
-import { BaseButton, CustomCheckbox, useEscapeLayer } from '@linnya/renderer-ui';
+import {
+  BaseButton,
+  CustomCheckbox,
+  PopoverList,
+  PopoverRow,
+  PopoverText,
+  useEscapeLayer,
+} from '@linnya/renderer-ui';
 import { DragHandleIcon } from '@linnya/renderer-ui/icons';
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
 import {
@@ -44,7 +51,7 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
 }
 
 const panelRef = ref<{ element: HTMLDivElement | null } | null>(null);
-const listRef = ref<HTMLDivElement | null>(null);
+const listRef = ref<InstanceType<typeof PopoverList> | null>(null);
 const floatingEl = computed(() => panelRef.value?.element ?? null);
 
 const entries = computed(() => buildColumnVisibilityList(props.columns, props.visibleColumnIds));
@@ -66,7 +73,7 @@ function cleanupDragListeners(): void {
 }
 
 function resolveDropTargetFromY(clientY: number, draggedId: string): ColumnDragState | null {
-  const container = listRef.value;
+  const container = listRef.value?.element;
   if (!container) return null;
   const rows = Array.from(
     container.querySelectorAll<HTMLElement>('[data-columns-panel-row="true"][data-column-visible="true"]')
@@ -208,9 +215,9 @@ onBeforeUnmount(() => {
     data-toolbar-popover="columns"
   >
     <template #header>
-      <span class="base-toolbar-panel__title">
+      <PopoverText kind="label" as="span">
         {{ tGrid('base.grid.toolbar.columnsTitle') }}
-      </span>
+      </PopoverText>
       <BaseButton
         v-if="hiddenCount > 0"
         size="sm"
@@ -222,11 +229,12 @@ onBeforeUnmount(() => {
       </BaseButton>
     </template>
 
-    <div ref="listRef" class="base-grid-toolbar__columns-list" role="list">
-      <div
+    <PopoverList ref="listRef" class="base-grid-toolbar__columns-list" role="list">
+      <PopoverRow
         v-for="entry in entries"
         :key="entry.column.id"
-        class="base-toolbar-panel__row base-grid-toolbar__columns-row"
+        as="div"
+        class="base-grid-toolbar__columns-row"
         :class="{
           'base-grid-toolbar__columns-row--dragging': dragState?.draggedId === entry.column.id,
           'base-grid-toolbar__columns-row--hidden': !entry.visible,
@@ -238,22 +246,24 @@ onBeforeUnmount(() => {
         :data-column-drop-side="dropSideFor(entry.column.id)"
         @keydown="onRowKeydown(entry, $event)"
       >
-        <span
-          class="base-grid-toolbar__columns-drag"
-          :class="{
-            'base-grid-toolbar__columns-drag--disabled': !entry.visible || entry.locked,
-          }"
-          :tabindex="entry.visible && !entry.locked ? 0 : -1"
-          :aria-label="
-            entry.visible && !entry.locked
-              ? tGrid('base.grid.toolbar.columnsDragAria', { column: entry.column.label })
-              : undefined
-          "
-          :data-columns-drag-handle="entry.column.id"
-          @pointerdown="onDragHandlePointerDown(entry, $event)"
-        >
-          <DragHandleIcon aria-hidden="true" />
-        </span>
+        <template #leading>
+          <span
+            class="base-grid-toolbar__columns-drag"
+            :class="{
+              'base-grid-toolbar__columns-drag--disabled': !entry.visible || entry.locked,
+            }"
+            :tabindex="entry.visible && !entry.locked ? 0 : -1"
+            :aria-label="
+              entry.visible && !entry.locked
+                ? tGrid('base.grid.toolbar.columnsDragAria', { column: entry.column.label })
+                : undefined
+            "
+            :data-columns-drag-handle="entry.column.id"
+            @pointerdown="onDragHandlePointerDown(entry, $event)"
+          >
+            <DragHandleIcon aria-hidden="true" />
+          </span>
+        </template>
 
         <label class="base-grid-toolbar__columns-toggle">
           <CustomCheckbox
@@ -262,14 +272,14 @@ onBeforeUnmount(() => {
             :data-columns-checkbox="entry.column.id"
             @update:model-value="toggleColumn(entry.column.id)"
           />
-          <BaseGridColumnTypeIcon :type="columnKindOf(entry.column)" class="base-toolbar-panel__row-icon" />
-          <span class="base-toolbar-panel__row-label">{{ entry.column.label }}</span>
+          <BaseGridColumnTypeIcon :type="columnKindOf(entry.column)" class="base-grid-toolbar__columns-icon" />
+          <span class="base-grid-toolbar__columns-name">{{ entry.column.label }}</span>
         </label>
 
-        <span v-if="entry.locked" class="base-toolbar-panel__row-meta">
+        <template v-if="entry.locked" #trailing>
           {{ tGrid('base.grid.toolbar.columnsPinned') }}
-        </span>
-      </div>
-    </div>
+        </template>
+      </PopoverRow>
+    </PopoverList>
   </BaseToolbarPanel>
 </template>

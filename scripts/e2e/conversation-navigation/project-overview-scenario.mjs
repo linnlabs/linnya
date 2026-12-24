@@ -49,7 +49,15 @@ export async function runProjectOverviewScenario({ cdp, evaluate, waitFor, proje
     await waitFor(() => evaluate(cdp, `Boolean(${option})`), `筛选选项 ${match}`);
     await evaluate(cdp, `${option}.click()`);
   };
-  const clearFilter = row => evaluate(cdp, `document.querySelector('${filterRow(row)} .project-overview-filter-panel__clear').click()`);
+  // 每行选回第一项“全部 / 不限”就是清除这一项条件。
+  const clearFilter = async row => {
+    await openFilterPanel();
+    await evaluate(cdp, `document.querySelector('${filterRow(row)} button[aria-haspopup]').click()`);
+    // 正在退场的旧菜单带 inert，要避开。
+    const first = `Array.from(document.querySelectorAll('[role="listbox"] [role="option"]')).find(el=>!el.closest('[inert]'))`;
+    await waitFor(() => evaluate(cdp, `Boolean(${first})`), '筛选选项“全部”');
+    await evaluate(cdp, `${first}.click()`);
+  };
   const columnsButton = `document.querySelector('.project-overview-toolbar button[aria-label="显示的列"]')`;
   const chooseHeaderMenu = async (header, label) => {
     await evaluate(cdp, `document.querySelector('${header} .project-overview__header-button').click()`);
@@ -73,15 +81,15 @@ export async function runProjectOverviewScenario({ cdp, evaluate, waitFor, proje
   await waitFor(() => evaluate(cdp, `document.documentElement.getAttribute('data-linnya-ui-theme') === 'dark'`), '暗色主题');
   await screenshot('dark');
   await evaluate(cdp, `${columnsButton}.click()`);
-  await waitFor(() => evaluate(cdp, `document.querySelector('.project-overview-columns')?.getBoundingClientRect().height > 0`), '列设置');
+  await waitFor(() => evaluate(cdp, `document.querySelector('.visibility-order-panel')?.getBoundingClientRect().height > 0`), '列设置');
   await screenshot('columns');
   const originalOrder = await evaluate(cdp, `Array.from(document.querySelectorAll('.project-overview__header-cell'),el=>el.textContent.trim())`);
-  await evaluate(cdp, `(() => { const items=document.querySelectorAll('.project-overview-columns__item'); const transfer=new DataTransfer(); items[0].dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:transfer})); items[1].dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:transfer})); })()`);
+  await evaluate(cdp, `(() => { const items=document.querySelectorAll('.visibility-order-panel__item'); const transfer=new DataTransfer(); items[0].dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:transfer})); items[1].dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:transfer})); })()`);
   assert.deepEqual(await evaluate(cdp, `Array.from(document.querySelectorAll('.project-overview__header-cell'),el=>el.textContent.trim())`), [originalOrder[0], originalOrder[2], originalOrder[1], ...originalOrder.slice(3)]);
-  await evaluate(cdp, `document.querySelector('.project-overview-columns__reset').click()`);
+  await evaluate(cdp, `document.querySelector('.visibility-order-panel__reset').click()`);
   assert.deepEqual(await evaluate(cdp, `Array.from(document.querySelectorAll('.project-overview__header-cell'),el=>el.textContent.trim())`), originalOrder);
 
-  await evaluate(cdp, `document.querySelector('.project-overview-columns__item').click()`);
+  await evaluate(cdp, `document.querySelector('.visibility-order-panel__item').click()`);
   assert.equal(await evaluate(cdp, `document.querySelectorAll('.project-overview__header-cell').length`), 5);
   await evaluate(cdp, `${columnsButton}.click()`);
   await evaluate(cdp, `(() => { const input=document.querySelector('.project-overview__search-input'); input.value='行业'; input.dispatchEvent(new Event('input',{bubbles:true})); })()`);
@@ -91,7 +99,7 @@ export async function runProjectOverviewScenario({ cdp, evaluate, waitFor, proje
   await setSearch('储能');
   await waitFor(() => evaluate(cdp, `document.querySelectorAll('.project-overview__row').length === 1 && document.querySelector('.project-overview__row').textContent.includes('行业报告')`), '正文搜索');
   await setSearch('');
-  const filterCount = `document.querySelector('.project-overview-filter-button .project-overview-toolbar__count')?.textContent.trim() ?? '0'`;
+  const filterCount = `(document.querySelector('.project-overview-filter-button .project-overview-toolbar__count')?.textContent.trim() ?? '0')`;
   await selectFilter(1, '文档');
   await waitFor(() => evaluate(cdp, `${filterCount} === '1'`), '类型筛选');
   await clearFilter(1);

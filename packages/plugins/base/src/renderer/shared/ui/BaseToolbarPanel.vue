@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { DropdownPanel, rendererUiOverlayLayer, useAnchoredPosition } from '@linnya/renderer-ui';
+import { DropdownPanel, PopoverFooter, rendererUiOverlayLayer, useAnchoredPosition } from '@linnya/renderer-ui';
 import { computed, ref, type CSSProperties } from 'vue';
 
 /*
  * 视图工具条与看板、画廊配置条的下拉面板外壳（排序、筛选、显示的列、卡片字段）。
- * 外观逐项对齐 CustomSelect 菜单，数值写在 toolbarPanel.css；这里只负责传送、贴着按钮定位和层级。
+ * 外沿、行、小标题和底部操作都来自 renderer-ui 的浮层组件；这里只负责传送、贴着按钮定位和层级。
  * 开关、点外部关闭与 Escape 留在各面板自己：它们的边界和例外不同（筛选要放过日期面板，显示的列拖动时不关）。
  * 调用方用 v-if 挂载本组件，挂上即打开。
  */
@@ -15,10 +15,10 @@ const props = defineProps<{
 }>();
 
 defineSlots<{
-  /** 标题行：标题用 .base-toolbar-panel__title，右侧可放一个轻操作按钮。 */
+  /** 标题行：左边放 PopoverText 的 label，右侧可放一个轻操作按钮。 */
   header?: () => unknown;
   default: () => unknown;
-  /** 底部操作行；有内容时自动在上方画一条与菜单分隔线相同的线。 */
+  /** 底部操作行；有内容时自动在上方画一条细线。 */
   footer?: () => unknown;
 }>();
 
@@ -52,6 +52,7 @@ defineExpose({ element });
       ref="panelRef"
       :show="true"
       direction="down"
+      inset="list"
       class="base-toolbar-panel"
       :style="panelStyle"
       v-bind="$attrs"
@@ -60,12 +61,9 @@ defineExpose({ element });
         <slot name="header" />
       </div>
       <slot />
-      <template v-if="$slots.footer">
-        <div class="base-toolbar-panel__separator" aria-hidden="true" />
-        <div class="base-toolbar-panel__footer">
-          <slot name="footer" />
-        </div>
-      </template>
+      <PopoverFooter v-if="$slots.footer" align="between" divided>
+        <slot name="footer" />
+      </PopoverFooter>
     </DropdownPanel>
   </Teleport>
 </template>
