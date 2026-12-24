@@ -9,6 +9,7 @@
 - `DropdownPanel` 新增 `inset`，`ToolbarMenuButton` 新增 `panelInset`，取 `'list'`（4px）或 `'content'`（12px）；不传时和以前一样不留外沿。`DROPDOWN_SURFACE_CLASSES` 新增 `content`。
 - 新增 token `--popover-list-inset`、`--popover-row-height`、`--popover-row-gap`、`--popover-row-radius`、`--popover-row-inset`、`--popover-row-inset-with-icon`。
 - `CustomSelect` 菜单的分组标题左侧从 6px 改为 10px，与下面选项的文字对齐。
+- `SegmentedTabs` 的当前页在鼠标停留时保持强调色，不再变成普通悬停色。
 - `ColorPickerPanel` 的分组标题、`TimePicker` 的时间列表改用上面的组件；分组标题从次级色改为三级色。
 
 ## 3.48.0 - 2026-12-24
