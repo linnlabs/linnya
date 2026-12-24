@@ -110,11 +110,13 @@ jobs:
 
   test-shards:
     if: ${{ !inputs.architecture-only }}
-    name: Public tests (${{ matrix.shard }}/3)
+    name: Public tests (${{ matrix.shard }}/2)
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        # 一个账号的标准 macOS 机器同时最多 5 台。推送一次 main，两片测试加上对话回归、源码构建、
+        # 画布回归正好 5 个 macOS 任务；再多一片就总有任务排不到机器，被 GitHub 取消后要人工重跑。
+        shard: [1, 2]
     # 完整 backend 会构建 Desktop Plugin CLI native client；产品当前只支持 macOS/Windows，
     # 因此不能用没有正式 runtime target 的 Linux 冒充受支持宿主。
     runs-on: macos-latest
@@ -150,11 +152,11 @@ jobs:
       - name: Run tests without external credentials
         # 部分恢复用例会再起一个 Vitest 子进程；给冷编译和子进程留出 runner 资源，
         # 避免全核并发把计算型测试与进程就绪检查一起挤出各自的期限。
-        run: pnpm exec vitest run --config scripts/test-runner/vitest.ci.config.ts --maxWorkers=2 --shard=${{ matrix.shard }}/3
+        run: pnpm exec vitest run --config scripts/test-runner/vitest.ci.config.ts --maxWorkers=2 --shard=${{ matrix.shard }}/2
       - name: Run real CLI process scenarios
         env:
           LINNYA_CI_REAL_CLI_PROCESSES: '1'
-        run: pnpm exec vitest run --config scripts/test-runner/vitest.ci.config.ts --maxWorkers=1 --shard=${{ matrix.shard }}/3
+        run: pnpm exec vitest run --config scripts/test-runner/vitest.ci.config.ts --maxWorkers=1 --shard=${{ matrix.shard }}/2
 
   tests:
     # 保留原必需检查名称；任一分片失败、取消或未运行都不能给出绿灯。
