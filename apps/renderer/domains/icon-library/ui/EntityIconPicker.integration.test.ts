@@ -64,7 +64,7 @@ describe('EntityIconPicker 手绘页', () => {
   it('先选背景再选人物，背景跟着生效；换成图标再换回来，图标配色和人物背景都保留', async () => {
     const { icon, color, find, click, openTab } = await openPicker({ kind: 'builtin', id: 'briefcase' });
     await openTab('手绘');
-    await click('[data-testid=entity-icon-portrait-backgrounds] [data-color=teal]');
+    await click('[data-testid=entity-icon-portrait-backgrounds] [data-color-value=teal]');
     expect(icon.value).toEqual({ kind: 'builtin', id: 'briefcase' });
 
     await click('[data-portrait-id=zhouyou]');
@@ -78,7 +78,7 @@ describe('EntityIconPicker 手绘页', () => {
     await openTab('手绘');
     await click('[data-portrait-id=yiran]');
     expect(icon.value).toEqual({ kind: 'portrait', id: 'yiran', background: 'teal' });
-    await click('[data-testid=entity-icon-portrait-backgrounds] [data-color=none]');
+    await click('[data-testid=entity-icon-portrait-backgrounds] [data-color-value=""]');
     expect(icon.value).toEqual({ kind: 'portrait', id: 'yiran', background: null });
     expect(find('[data-portrait-id=yiran]').getAttribute('aria-selected')).toBe('true');
   });
@@ -86,6 +86,6 @@ describe('EntityIconPicker 手绘页', () => {
   it('已经用着手绘人物时，打开就在手绘页，选中的是现在的人物和背景', async () => {
     const { find } = await openPicker({ kind: 'portrait', id: 'pingan', background: 'amber' });
     expect(find('[data-portrait-id=pingan]').getAttribute('aria-selected')).toBe('true');
-    expect(find('[data-testid=entity-icon-portrait-backgrounds] [data-color=amber]').getAttribute('aria-checked')).toBe('true');
+    expect(find('[data-testid=entity-icon-portrait-backgrounds] [data-color-value=amber]').getAttribute('aria-checked')).toBe('true');
   });
 });

@@ -38,30 +38,18 @@
     </div>
 
     <section class="entity-icon-picker__color-section">
-      <h3 id="entity-icon-picker-portrait-background-title" class="entity-icon-picker__color-title">
+      <h3 class="entity-icon-picker__color-title">
         {{ iconLibraryMessage('iconLibrary.picker.backgroundColor') }}
       </h3>
-      <div
-        class="entity-icon-picker__portrait-background-row"
-        role="radiogroup"
-        aria-labelledby="entity-icon-picker-portrait-background-title"
+      <ColorSwatchGrid
+        class="entity-icon-picker__swatches"
+        :label="iconLibraryMessage('iconLibrary.picker.backgroundColor')"
+        :empty-option="{ label: iconLibraryMessage('iconLibrary.picker.background.none') }"
+        :options="backgroundOptions"
+        :model-value="background"
         data-testid="entity-icon-portrait-backgrounds"
-      >
-        <button
-          v-for="option in backgroundOptions"
-          :key="option ?? 'none'"
-          type="button"
-          role="radio"
-          class="entity-icon-picker__background"
-          :class="{ 'is-none': option === null, 'is-selected': background === option }"
-          :style="{ backgroundColor: resolvePortraitBackground(option) }"
-          :aria-checked="background === option"
-          :aria-label="backgroundLabel(option)"
-          :data-linnya-tooltip="backgroundLabel(option)"
-          :data-color="option ?? 'none'"
-          @click="emit('update:background', option)"
-        />
-      </div>
+        @select="selectBackground"
+      />
     </section>
   </div>
 </template>
@@ -70,6 +58,7 @@
 import { computed, ref, watch } from 'vue';
 import { AGENT_PORTRAITS, type AgentPortraitId } from '@app/schemas/agent-icons';
 import type { CustomAgentHue } from '@app/schemas/custom-agents';
+import { ColorSwatchGrid, type ColorSwatchOption } from '@linnya/renderer-ui';
 import { AGENT_PORTRAIT_IMAGES } from '../definitions/agentPortraitImages';
 import { ENTITY_AVATAR_HUE_ORDER, resolvePortraitBackground } from '../functions/entityAvatarColors';
 import { builtinIconTitle } from '../functions/iconSearch';
@@ -91,7 +80,11 @@ const emit = defineEmits<{
 
 const { currentLocale, iconLibraryMessage } = useIconLibraryLocalization();
 const portraits = AGENT_PORTRAITS;
-const backgroundOptions: readonly (CustomAgentHue | null)[] = [null, ...ENTITY_AVATAR_HUE_ORDER];
+const backgroundOptions = computed<readonly ColorSwatchOption[]>(() => ENTITY_AVATAR_HUE_ORDER.map(hue => ({
+  value: hue,
+  label: iconLibraryMessage(`iconLibrary.picker.background.soft.${hue}`),
+  color: resolvePortraitBackground(hue),
+})));
 const gridRef = ref<HTMLElement | null>(null);
 const activeIndex = ref(0);
 
@@ -108,10 +101,8 @@ watch(
   { immediate: true },
 );
 
-function backgroundLabel(option: CustomAgentHue | null): string {
-  return iconLibraryMessage(option === null
-    ? 'iconLibrary.picker.background.none'
-    : `iconLibrary.picker.background.soft.${option}`);
+function selectBackground(value: string | null): void {
+  emit('update:background', ENTITY_AVATAR_HUE_ORDER.find(hue => hue === value) ?? null);
 }
 
 /** 回车和空格由按钮自己触发点击，这里只管移动焦点。 */

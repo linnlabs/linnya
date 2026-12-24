@@ -45,64 +45,30 @@
 
         <div class="entity-icon-picker__color-sections">
           <section class="entity-icon-picker__color-section">
-            <h3 id="entity-icon-picker-icon-color-title" class="entity-icon-picker__color-title">
-              {{ iconLibraryMessage(activeTab === 'text' ? 'iconLibrary.picker.textColor' : 'iconLibrary.picker.iconColor') }}
-            </h3>
-            <div
-              class="entity-icon-picker__color-row"
-              role="radiogroup"
-              aria-labelledby="entity-icon-picker-icon-color-title"
+            <h3 class="entity-icon-picker__color-title">{{ iconColorTitle }}</h3>
+            <ColorSwatchGrid
+              class="entity-icon-picker__swatches"
+              shape="round"
+              :label="iconColorTitle"
+              :options="iconColorOptions"
+              :model-value="effectiveIconHue"
               data-testid="entity-icon-colors"
-            >
-              <button
-                v-for="hue in colorSwatches"
-                :key="hue"
-                type="button"
-                role="radio"
-                class="entity-icon-picker__color"
-                :class="{ 'is-selected': effectiveIconHue === hue, 'is-on-solid': color.tone === 'solid' }"
-                :style="iconColorStyle(hue)"
-                :aria-checked="effectiveIconHue === hue"
-                :aria-label="iconColorLabel(hue)"
-                :data-linnya-tooltip="iconColorLabel(hue)"
-                :data-color="hue"
-                @click="selectIconColor(hue)"
-              />
-            </div>
+              @select="selectIconColor"
+            />
           </section>
 
           <section class="entity-icon-picker__color-section">
-            <h3 id="entity-icon-picker-background-color-title" class="entity-icon-picker__color-title">
+            <h3 class="entity-icon-picker__color-title">
               {{ iconLibraryMessage('iconLibrary.picker.backgroundColor') }}
             </h3>
-            <div
-              class="entity-icon-picker__background-grid"
-              role="radiogroup"
-              aria-labelledby="entity-icon-picker-background-color-title"
+            <ColorSwatchGrid
+              class="entity-icon-picker__swatches"
+              :label="iconLibraryMessage('iconLibrary.picker.backgroundColor')"
+              :options="backgroundOptions"
+              :model-value="backgroundValue(color.background, color.tone)"
               data-testid="entity-icon-background-colors"
-            >
-              <div
-                v-for="tone in backgroundTones"
-                :key="tone"
-                class="entity-icon-picker__background-row"
-              >
-                <button
-                  v-for="hue in colorSwatches"
-                  :key="hue"
-                  type="button"
-                  role="radio"
-                  class="entity-icon-picker__background"
-                  :class="{ 'is-selected': color.background === hue && color.tone === tone }"
-                  :style="backgroundStyle(hue, tone)"
-                  :aria-checked="color.background === hue && color.tone === tone"
-                  :aria-label="backgroundLabel(hue, tone)"
-                  :data-linnya-tooltip="backgroundLabel(hue, tone)"
-                  :data-color="hue"
-                  :data-tone="tone"
-                  @click="selectBackground(hue, tone)"
-                />
-              </div>
-            </div>
+              @select="selectBackground"
+            />
           </section>
         </div>
       </template>
@@ -120,12 +86,14 @@ import type {
   CustomAgentIcon,
 } from '@app/schemas/custom-agents';
 import {
+  ColorSwatchGrid,
   containsWithControlledPopups,
   DropdownPanel,
   rendererUiOverlayLayer,
   SegmentedTabs,
   useAnchoredPosition,
   useEscapeLayer,
+  type ColorSwatchOption,
   type SegmentedTabItem,
 } from '@linnya/renderer-ui';
 import {
@@ -166,9 +134,6 @@ const floatingElement = computed<HTMLElement | null>(() => panelRef.value?.eleme
 const activeTab = ref<PickerTabId>('builtin');
 /** 还没选人物时也能先选背景；换到别的图标再换回来，背景沿用上次选的。 */
 const portraitBackground = ref<CustomAgentHue | null>(null);
-
-const colorSwatches = ENTITY_AVATAR_HUE_ORDER;
-const backgroundTones = BACKGROUND_TONES;
 
 const effectiveIconHue = computed<CustomAgentHue>(() =>
   props.color.glyph ?? resolveFollowGlyphHue(props.color));
@@ -212,20 +177,38 @@ function backgroundLabel(hue: CustomAgentHue, tone: CustomAgentColorTone): strin
   return iconLibraryMessage(`iconLibrary.picker.background.${tone}.${hue}`);
 }
 
-function iconColorStyle(hue: CustomAgentHue): Record<string, string> {
-  return { backgroundColor: entityAvatarGlyphVar(hue, props.color.tone) };
+const iconColorTitle = computed(() =>
+  iconLibraryMessage(activeTab.value === 'text' ? 'iconLibrary.picker.textColor' : 'iconLibrary.picker.iconColor'));
+
+const iconColorOptions = computed<readonly ColorSwatchOption[]>(() => ENTITY_AVATAR_HUE_ORDER.map(hue => ({
+  value: hue,
+  label: iconColorLabel(hue),
+  color: entityAvatarGlyphVar(hue, props.color.tone),
+})));
+
+/** 一格背景同时定下色相和深浅，色板只认字符串，所以合成一个值。 */
+function backgroundValue(hue: CustomAgentHue, tone: CustomAgentColorTone): string {
+  return `${tone}:${hue}`;
 }
 
-function backgroundStyle(hue: CustomAgentHue, tone: CustomAgentColorTone): Record<string, string> {
-  return { backgroundColor: entityAvatarBackgroundVar(hue, tone) };
+const BACKGROUNDS = BACKGROUND_TONES.flatMap(tone =>
+  ENTITY_AVATAR_HUE_ORDER.map(hue => ({ value: backgroundValue(hue, tone), hue, tone })));
+
+/** 十六格由色板排成两行：上面浅色，下面深色。 */
+const backgroundOptions = computed<readonly ColorSwatchOption[]>(() => BACKGROUNDS.map(({ value, hue, tone }) => ({
+  value,
+  label: backgroundLabel(hue, tone),
+  color: entityAvatarBackgroundVar(hue, tone),
+})));
+
+function selectIconColor(value: string | null): void {
+  const hue = ENTITY_AVATAR_HUE_ORDER.find(item => item === value);
+  if (hue) emit('update:color', { ...props.color, glyph: resolveIconColorSelection(props.color, hue) });
 }
 
-function selectIconColor(hue: CustomAgentHue): void {
-  emit('update:color', { ...props.color, glyph: resolveIconColorSelection(props.color, hue) });
-}
-
-function selectBackground(hue: CustomAgentHue, tone: CustomAgentColorTone): void {
-  emit('update:color', resolveBackgroundSelection(props.color, hue, tone));
+function selectBackground(value: string | null): void {
+  const selected = BACKGROUNDS.find(item => item.value === value);
+  if (selected) emit('update:color', resolveBackgroundSelection(props.color, selected.hue, selected.tone));
 }
 
 // ---- 开关同步与外部点击关闭 ----
