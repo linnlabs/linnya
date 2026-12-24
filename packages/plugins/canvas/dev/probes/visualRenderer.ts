@@ -1,5 +1,6 @@
 import '@linnya/renderer-ui/tokens.css';
 import '@linnya/document-preview/style.css';
+import { sleep } from '@linnya/foundation';
 import { readCanvasVisualSampling, assertSoftwareVisualSampling } from './visualSampling';
 import { waitForCanvasPerformanceDraw } from './waitForCanvasPerformanceDraw';
 import './sceneVisualRenderer';
@@ -173,14 +174,13 @@ Object.defineProperty(window, 'prepareCanvasThumbnailVisualProbe', { value: thum
 // 由Electron端真的结束显卡进程。二维画布和位图的像素也在那个进程里；WEBGL_lose_context只丢WebGL，测不出贴图没重建。
 let graphicsRestart: { readonly kernel: CanvasKernel; readonly raster: ReturnType<typeof createCanvasRasterPresentation>;
   readonly ids: readonly CanvasCard['id'][]; readonly errors: readonly string[]; readonly lost: Promise<boolean> } | undefined;
-const later = (milliseconds: number) => new Promise<void>(resolve => setTimeout(resolve, milliseconds));
 async function graphicsRestartFrames() {
   if (!graphicsRestart) throw new Error('graphics_restart_fixture_missing');
   const { kernel, raster, ids, errors } = graphicsRestart, near = { x: 20, y: 20, zoom: 1 }, started = performance.now();
   // 只等，不催：恢复后重新出图必须是产品自己发起的。30秒只防挂死，共享runner上显卡进程重启和重编着色器都慢；出图失败立即报错。
   while (kernel.readRenderStatus().phase !== 'ready' || !raster.readReadiness(ids).complete || kernel.readStats().fadingCards) {
     if (errors.length || performance.now() - started > 30000) throw new Error(`graphics_restart_body_not_ready:${errors}:${JSON.stringify(raster.readReadiness(ids))}`);
-    await later(20);
+    await sleep(20);
   }
   const body = await kernel.captureImage('png'); kernel.setCamera({ x: 20, y: 20, zoom: 0.2 });
   const overview = await kernel.captureImage('png'); kernel.setCamera(near); raster.refresh();
