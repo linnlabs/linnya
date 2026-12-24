@@ -341,6 +341,7 @@ describe('添加与直达', () => {
               provider_model_id: 'image-pro',
               display_name: 'Image Pro',
               picker_enabled: false,
+              runtime_available: false,
               capabilities: ['image_generation'],
               image_input: false,
             },

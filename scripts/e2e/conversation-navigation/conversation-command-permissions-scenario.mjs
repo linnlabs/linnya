@@ -46,7 +46,7 @@ export async function runConversationCommandPermissionsScenario({
   const readSettingsModal = () => page(`(async () => {
     const { useUIStore } = await import('/apps/renderer/shared/stores/ui.ts');
     const ui = useUIStore();
-    return { visible: ui.settingsModalVisible, tab: ui.settingsInitialTabId };
+    return { visible: ui.settingsModalVisible, tab: ui.settingsRequest?.tabId };
   })()`);
   const closeSettingsModal = () => page(`(async () => {
     const { useUIStore } = await import('/apps/renderer/shared/stores/ui.ts');
