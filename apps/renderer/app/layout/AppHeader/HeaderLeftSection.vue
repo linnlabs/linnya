@@ -21,7 +21,7 @@
           :label="layoutMessage('layout.header.settings')"
           :tooltip="false"
           class="settings-button"
-          @click="toggleSettings"
+          @click="openSettings"
         >
           <SettingsIcon />
         </IconButton>
@@ -71,7 +71,7 @@ const toggleSidebar = () => {
   uiStore.toggleSidebar();
 };
 
-const toggleSettings = () => {
-  uiStore.toggleSettingsModal();
+const openSettings = () => {
+  uiStore.openSettingsModal();
 };
 </script>

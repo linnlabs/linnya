@@ -208,7 +208,7 @@ try {
       const selected = (
         await run(
           'eval',
-          `(async()=> (await import('/apps/renderer/domains/model-configuration/features/purpose-model-bindings/orchestration/modelPurposeBindings.ts')).readSelectedModelPurposeBinding(${JSON.stringify(model.purpose)}))()`
+          `(async()=> (await import('/apps/renderer/domains/model-configuration/features/purpose-model-bindings/orchestration/modelPurposeBindings.ts')).readEffectiveModelPurposeBinding(${JSON.stringify(model.purpose)}))()`
         )
       ).value;
       assert.equal(selected, model.id);
@@ -222,7 +222,7 @@ try {
       await run(
         'wait',
         '--expr',
-        `(async()=> (await import('/apps/renderer/domains/model-configuration/features/purpose-model-bindings/orchestration/modelPurposeBindings.ts')).readSelectedModelPurposeBinding(${JSON.stringify(model.purpose)}) === ${JSON.stringify(model.id)})()`
+        `(async()=> (await import('/apps/renderer/domains/model-configuration/features/purpose-model-bindings/orchestration/modelPurposeBindings.ts')).readEffectiveModelPurposeBinding(${JSON.stringify(model.purpose)}) === ${JSON.stringify(model.id)})()`
       );
     }
   });
