@@ -6,6 +6,7 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createToolContextFixture } from '@linnlabs/linnkit/testkit';
+import { ToolRegistry } from 'src/app-hosts/linnya/adapters/tools/toolRegistry';
 import { currentActionActor, withActionActor } from 'src/domains/action-ledger';
 import { backendPluginRegistry } from 'src/app-hosts/linnya/plugin-registry/registry';
 import { pluginDiagnostics } from 'src/app-hosts/linnya/plugin-registry/diagnostics';
@@ -49,10 +50,25 @@ const meta = {
   builtin: false,
 };
 const appVersion = '1.0.0';
+const toolMetadata = `
+  const { BaseTool } = require('@plugin/backend/toolRuntime');
+  class DemoMetadata extends BaseTool {
+    name = 'demo_tool';
+    get description() { return 'Demo tool'; }
+    parameters = { type: 'object', properties: { text: { type: 'string', description: 'Text' } }, required: ['text'] };
+  }
+`;
 const declaration = `
   const { onFirstUse } = require('@plugin/backend/pluginContribution');
+  ${toolMetadata}
   module.exports.backendPlugin = {
     meta: require('./plugin.json'),
+    toolClasses: [class extends DemoMetadata {
+      validateArguments = onFirstUse;
+      getExecutionSummary = onFirstUse;
+      run = onFirstUse;
+      streaming = { emitPlaceholder: true, describe: onFirstUse };
+    }],
     documentTypeHooks: [{
       docType: 'demo', displayName: 'Demo', isEnabled: () => true, readVfsContent: onFirstUse,
     }],
@@ -67,11 +83,27 @@ const declaration = `
 `;
 const backend = `
   const { sliceTextByUnitsZhEn } = require('@plugin/backend/textUnitRuntime');
+  ${toolMetadata}
   const record = step => require('node:fs').appendFileSync(__dirname + '/steps', step + '\\n');
   record('load');
   let services;
   module.exports.backendPlugin = {
     meta: require('./plugin.json'),
+    toolClasses: [class extends DemoMetadata {
+      #calls = 0;
+      constructor() { super(); record('tool'); }
+      validateArguments(args) {
+        return args.text ? { success: true } : { success: false, error: 'empty text' };
+      }
+      getExecutionSummary(text) { return text + ':' + this.#calls; }
+      streaming = { emitPlaceholder: true, describe() { return this.getExecutionSummary('stream'); } };
+      run(args, context) {
+        if (args.error) throw args.error;
+        this.#calls++;
+        if (args.reply) return args.reply(args, context);
+        return Promise.resolve(this.getExecutionSummary(args.text));
+      }
+    }],
     documentTypeHooks: [{
       docType: 'demo', displayName: 'Demo', isEnabled: () => true,
       readVfsContent({ nodeName }) {
@@ -153,6 +185,76 @@ afterEach(async () => {
 });
 
 describe('磁盘插件按首次业务调用加载', () => {
+  it('工具登记只读目录，参数校验、执行与嵌套策略共享真实实例，重新启用后实例独立', async () => {
+    writePlugin(pluginDir, backend);
+    backendPluginRegistry.register(load());
+    setPluginRuntimeStateForTests({ enabledPluginIds: ['demo'] });
+    const registry = new ToolRegistry({ strictInitialization: true });
+    expect(registry.getToolInfo('demo_tool')).toMatchObject({
+      description: 'Demo tool',
+      requiredParams: ['text'],
+    });
+    const definition = registry.getToolDefinition('demo_tool');
+    expect(definition?.streaming?.emitPlaceholder).toBe(true);
+    expect(steps()).toEqual([]);
+    expect(registry.validateToolCall('demo_tool', { text: '' })).toEqual({
+      success: false,
+      error: 'empty text',
+    });
+    const context = createToolContextFixture();
+    await expect(
+      registry.executeTool('demo_tool', { text: 'first' }, context)
+    ).resolves.toMatchObject({
+      success: true,
+      result: 'first:1',
+    });
+    const policy = definition?.streaming;
+    if (!policy || !('describe' in policy) || typeof policy.describe !== 'function') {
+      throw new Error('缺少嵌套策略方法');
+    }
+    expect(policy.describe()).toBe('stream:1');
+    expect(steps()).toEqual(['load', 'tool']);
+
+    registry.withdrawPluginTools('demo');
+    setPluginRuntimeStateForTests({ installedPluginIds: ['demo'], enabledPluginIds: [] });
+    registry.reinitialize();
+    expect(registry.getTool('demo_tool')).toBeUndefined();
+    setPluginRuntimeStateForTests({ enabledPluginIds: ['demo'] });
+    registry.reinitialize();
+    registry.restorePluginTools('demo');
+    await expect(
+      registry.executeTool('demo_tool', { text: 'again' }, context)
+    ).resolves.toMatchObject({
+      success: true,
+      result: 'again:1',
+    });
+    expect(steps()).toEqual(['load', 'tool', 'tool']);
+  });
+
+  it('直接执行原样传递参数、上下文、Promise 和同步异常', () => {
+    writePlugin(pluginDir, backend);
+    const Tool = load().toolClasses?.[0];
+    if (!Tool) throw new Error('未登记工具');
+    const tool = new Tool();
+    const context = createToolContextFixture();
+    const result = Promise.resolve('ok');
+    const args = {
+      reply: vi.fn<(input: unknown, context: unknown) => Promise<string>>(() => result),
+    };
+    expect(steps()).toEqual([]);
+    expect(tool.run(args, context)).toBe(result);
+    expect(args.reply.mock.calls[0]?.[0]).toBe(args);
+    expect(args.reply.mock.calls[0]?.[1]).toBe(context);
+    const error = new Error('业务失败');
+    expect.assertions(6);
+    try {
+      tool.run({ error }, context);
+    } catch (caught) {
+      expect(caught).toBe(error);
+    }
+    expect(steps()).toEqual(['load', 'tool']);
+  });
+
   it('轻量查询不加载，文档同步读取保留调用者、位置、参数和 SDK 作用域，旧入口仍直接执行', () => {
     writePlugin(pluginDir, backend);
     const original: unknown = Reflect.get(Module, '_load');

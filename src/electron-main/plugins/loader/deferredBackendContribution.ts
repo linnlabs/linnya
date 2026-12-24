@@ -7,6 +7,7 @@ import type {
   BackendPluginIpcHandler,
   BackendPluginIpcHandlerRegistrar,
   PluginBackendContribution,
+  ToolClassCtor,
 } from '../../../app-hosts/linnya/plugin-registry/types';
 import { onFirstUse } from '../../../plugin-sdk/backend/pluginContribution';
 
@@ -18,12 +19,12 @@ type LoadBackend = (prepare: PrepareBackend) => PluginBackendContribution;
 const boundDeclarations = new WeakMap<PluginBackendContribution, PluginBackendContribution>();
 
 function invokeAt(
-  backend: PluginBackendContribution,
+  root: object,
   path: ContributionPath,
   receiver: unknown,
   args: unknown[]
 ): unknown {
-  let target: unknown = backend;
+  let target: unknown = root;
   for (const key of path) {
     target = typeof target === 'object' && target !== null ? Reflect.get(target, key) : undefined;
   }
@@ -34,10 +35,11 @@ function invokeAt(
 }
 
 /** 只复制包含占位的分支，不能改写 require 缓存里的原清单，也不能展开 Set、类实例或真函数。 */
-function bindDeclaration(
-  declaration: PluginBackendContribution,
-  forward: (path: ContributionPath) => unknown
-): PluginBackendContribution {
+function bindPlaceholders<TSource extends object>(
+  source: TSource,
+  forward: (path: ContributionPath) => unknown,
+  mode: 'copy' | 'instance' = 'copy'
+): TSource {
   function visit(value: unknown, path: ContributionPath): unknown {
     if (value === onFirstUse) return forward(path);
     if (Array.isArray(value)) {
@@ -49,19 +51,57 @@ function bindDeclaration(
     return prototype === Object.prototype || prototype === null ? bindObject(value, path) : value;
   }
 
-  function bindObject<T extends object>(source: T, path: ContributionPath): T {
+  function bindObject<T extends object>(source: T, path: ContributionPath, inPlace = false): T {
+    // 新工具只改自身含占位的字段。嵌套的策略可能被多个实例共用，仍然按分支复制。
     let result = source;
-    for (const key of Object.keys(source)) {
+    const keys = inPlace ? Object.getOwnPropertyNames(source) : Object.keys(source);
+    for (const key of keys) {
       const value: unknown = Reflect.get(source, key);
       const bound = visit(value, [...path, key]);
       if (Object.is(bound, value)) continue;
-      if (result === source) result = { ...source };
+      if (!inPlace && result === source) result = { ...source };
       Reflect.set(result, key, bound);
     }
     return result;
   }
 
-  return bindObject(declaration, []);
+  return bindObject(source, [], mode === 'instance');
+}
+
+function deferredToolClass(
+  Declaration: ToolClassCtor,
+  index: number,
+  backendForUse: (trigger: string) => PluginBackendContribution
+): ToolClassCtor {
+  type ToolInstance = InstanceType<ToolClassCtor>;
+  return class DeferredTool extends Declaration {
+    // ToolClassCtor 只暴露抽象基类的实例类型。这些成员由清单类提供，不能生成覆盖它们的字段。
+    declare readonly name: ToolInstance['name'];
+    declare readonly description: ToolInstance['description'];
+    declare readonly parameters: ToolInstance['parameters'];
+    declare readonly run: ToolInstance['run'];
+
+    constructor() {
+      super();
+      // 工具表每次重建都会创建新实例。校验、执行和摘要须共享这个实例自己的真实工具，
+      // 包括从嵌套策略对象取出单独调用的函数，不能把清单或策略对象当作 this。
+      let tool: ToolInstance | undefined;
+      bindPlaceholders(
+        this,
+        path =>
+          (...args: unknown[]) => {
+            if (!tool) {
+              const trigger = `toolClasses[${index}].${path.join('.')}`;
+              const Tool = backendForUse(trigger).toolClasses?.[index];
+              if (!Tool) throw new Error(`插件完整后端缺少工具: ${trigger}`);
+              tool = new Tool();
+            }
+            return invokeAt(tool, path, tool, args);
+          },
+        'instance'
+      );
+    }
+  };
 }
 
 export function deferredBackendContribution(
@@ -140,7 +180,7 @@ export function deferredBackendContribution(
     };
   }
 
-  const contribution = bindDeclaration(declaration, path => {
+  const bound = bindPlaceholders(declaration, path => {
     const [group, index, method] = path;
     if (group === 'ipc' && index === 'register' && declaration.ipc) {
       return deferredRegister(declaration.ipc);
@@ -177,6 +217,12 @@ export function deferredBackendContribution(
       return invokeAt(backendForUse(path.join('.')), path, this, args);
     };
   });
+  const contribution = bound.toolClasses
+    ? {
+        ...bound,
+        toolClasses: bound.toolClasses.map((Tool, i) => deferredToolClass(Tool, i, backendForUse)),
+      }
+    : bound;
   boundDeclarations.set(declaration, contribution);
   return contribution;
 }
