@@ -58,6 +58,8 @@ export function useGlobalKeyboardShortcuts() {
     // 处理保存快捷键 (Ctrl+S / Cmd+S)
     if (isModS) {
       event.preventDefault(); // 阻止浏览器默认的保存行为
+      // 弹窗里的改动由弹窗自己提交；在弹窗里按 ⌘S 不保存背后的文档，也不提示没有打开的文件。
+      if (isModalOverlayOpen()) return;
       await handleSaveShortcut();
       return;
     }

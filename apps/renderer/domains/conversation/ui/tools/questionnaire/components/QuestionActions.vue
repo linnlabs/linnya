@@ -4,10 +4,10 @@
       <!-- 键盘快捷键提示 -->
       <div v-if="!isSubmitting && !isCompleted && hasQuestions" class="keyboard-hints">
         <span class="hint-item" :class="{ 'hint-disabled': !isFormValid }">
-          <kbd>Ctrl</kbd> + <kbd>Enter</kbd> {{ conversationMessage('conversation.tool.askQuestions.shortcutSubmit') }}
+          <kbd>{{ submitShortcut }}</kbd> {{ conversationMessage('conversation.tool.askQuestions.shortcutSubmit') }}
         </span>
         <span class="hint-item">
-          <kbd>ESC</kbd> {{ conversationMessage('conversation.tool.askQuestions.shortcutSkip') }}
+          <kbd>Esc</kbd> {{ conversationMessage('conversation.tool.askQuestions.shortcutSkip') }}
         </span>
       </div>
     </div>
@@ -48,6 +48,7 @@
 <script setup lang="ts">
 import { ActionButtons } from '@linnya/renderer-ui';
 import { CheckmarkIcon } from '@linnya/renderer-ui/icons';
+import { isMacPlatform } from '@/shared/utils/platform';
 import type { QuestionnaireStatus } from '../definitions/questionnaire';
 import type { ConversationMessageResolver } from '../../../../definitions/conversationMessages';
 import { useConversationLocalization } from '../../../useConversationLocalization';
@@ -63,6 +64,7 @@ const props = defineProps<{
   conversationMessage: ConversationMessageResolver;
 }>();
 
+const submitShortcut = isMacPlatform() ? '⌘ Enter' : 'Ctrl+Enter';
 const { currentLocale } = useConversationLocalization();
 const { conversationMessage } = props;
 
