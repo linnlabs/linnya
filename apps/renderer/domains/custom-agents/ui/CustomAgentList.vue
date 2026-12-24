@@ -59,6 +59,10 @@
 
       <div v-else-if="filteredAgents.length === 0" class="custom-agent-state">
         <p>{{ customAgentMessage('customAgents.empty.filtered') }}</p>
+        <!-- 从对话里打开时会先筛到当前项目，空列表容易让人以为自己的 Agent 不见了，给一步看到全部的出口。 -->
+        <BaseButton variant="secondary" size="md" @click="emit('update:projectFilter', ALL_PROJECTS_FILTER)">
+          {{ customAgentMessage('customAgents.empty.showAllProjects') }}
+        </BaseButton>
       </div>
 
       <div v-else class="custom-agent-rows">

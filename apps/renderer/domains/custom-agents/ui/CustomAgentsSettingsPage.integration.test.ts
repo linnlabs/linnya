@@ -216,6 +216,22 @@ describe('从别处打开“我的 Agent”', () => {
     expect(description()?.value).toBe('周报的说明');
   });
 
+  it('当前项目没有自己的 Agent 时，能一步看到其他项目的', async () => {
+    const PROJECT_EMPTY = 'project-empty';
+    useWorkspaceProjectsStore().replaceProjects([
+      project(PROJECT_A, '新品发布'),
+      project(PROJECT_EMPTY, '默认项目'),
+    ]);
+    openCustomAgentsSettings({ projectId: PROJECT_EMPTY });
+    await settle();
+    expect(listText()).not.toContain('审稿');
+
+    [...host.querySelectorAll('button')].find(item => item.textContent?.includes('查看全部项目'))?.click();
+    await settle();
+    expect(listText()).toContain('审稿');
+    expect(listText()).toContain('周报');
+  });
+
   it('设置已经开在别的页，或同一个 Agent 看过又翻走，再次打开都生效', async () => {
     useUIStore().openSettingsModal('appearance');
     await settle();
