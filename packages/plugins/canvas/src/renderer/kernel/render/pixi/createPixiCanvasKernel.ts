@@ -1,5 +1,3 @@
-// Pixi 的静态 uniform polyfill 支持严格 CSP；不放开 script-src unsafe-eval。
-import 'pixi.js/unsafe-eval';
 import { sleep } from '@linnya/foundation';
 import { nextFrame } from '@linnya/renderer-ui';
 import { Application } from 'pixi.js';
@@ -8,6 +6,7 @@ import type { CanvasKernel } from '../../definitions/canvasKernel';
 import type { CanvasKernelOptions } from '../../definitions/canvasKernelOptions';
 import { readCanvasWindowWidth } from './CanvasBackingSize';
 import { CanvasMultisampleBuffer } from './CanvasMultisampleBuffer';
+import { drivePixiSchedulerByFrames } from './canvasPixiEnvironment';
 import { warmCanvasGraphicsPipeline } from './warmCanvasGraphicsPipeline';
 import {
   hasParkedCanvasApplication,
@@ -120,10 +119,13 @@ async function initCanvasApplication(): Promise<Application> {
     autoDensity: true,
     autoStart: false,
     preference: 'webgl',
+    // 用得到的部件由 canvasPixiEnvironment 引入，不装默认的全套。
+    skipExtensionImports: true,
     // 画进纹理的内容（出图、滤镜、遮罩）按它抗锯齿；主画布的由 CanvasMultisampleBuffer 负责。
     antialias: true,
     backgroundAlpha: 0,
   });
   CanvasMultisampleBuffer.attach(app.renderer);
+  drivePixiSchedulerByFrames(app.renderer);
   return app;
 }

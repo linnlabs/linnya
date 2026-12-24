@@ -7,6 +7,8 @@ export interface CanvasFrameDrawingOptions {
   readonly readIdentities: () => Pick<CanvasIdentityAtlas, 'needsPreparation' | 'flush'>;
   readonly readCaptureFrame: () => CanvasCaptureFrame;
   readonly buffer: CanvasBufferWidth;
+  /** 图形上下文丢失的当场与恢复之后。 */
+  readonly lost: () => void;
   readonly restored: () => void;
   readonly software: boolean;
   readonly text: Pick<CanvasKernelText, 'restoring' | 'titlesLimited' | 'software'>;

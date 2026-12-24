@@ -8,7 +8,7 @@ const id = CanvasCardIdSchema.parse('c1');
 function layer(): CanvasBitmapLayer {
   const bitmap: ImageBitmap = { width: 1, height: 1, close() {} }, frame = { x: 0, y: 0, width: 1, height: 1 };
   const region: CanvasBitmapRegion = { ...frame, scale: 1, sprite: new Sprite(Texture.EMPTY), texture: Texture.EMPTY,
-    owner: { texture: Texture.EMPTY, bitmap, frame, references: 1 } };
+    owner: { texture: Texture.EMPTY, bitmap, pixelWidth: 1, pixelHeight: 1, frame, references: 1 } };
   return { regions: [region], alpha: 1 };
 }
 afterEach(() => { vi.useRealTimers(); });

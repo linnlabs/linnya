@@ -80,13 +80,13 @@ try {
     const other = db.prepare('SELECT id, name FROM projects WHERE id<>?').get(projectId);
     assert.ok(other);
     await run('open', projectId, '--overview');
-    const clickSidebar = async name => {
-      const { entries } = await run('snapshot', '--json', '--within', 'aside', '--role', 'button', '--max-lines', '160');
+    const clickSidebar = async (name, role = 'button') => {
+      const { entries } = await run('snapshot', '--json', '--within', 'aside', '--role', role, '--max-lines', '160');
       const targets = entries.filter(entry => entry.name === name);
       assert.equal(targets.length, 1, JSON.stringify(entries.map(entry => entry.name)));
       await run('click', targets[0].ref);
     };
-    await clickSidebar('文件');
+    await clickSidebar('文件', 'radio');
     await clickSidebar('新建');
     await run('click', 'text=画布');
     const add = '.canvas-command-bar button[aria-label="添加文档"]';

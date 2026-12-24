@@ -18,7 +18,6 @@ const state = vi.hoisted(() => ({
   created: 0,
   received: [] as unknown[],
 }));
-vi.mock('pixi.js/unsafe-eval', () => ({}));
 vi.mock('pixi.js', () => {
   class WebGLRenderer {
     readonly context = {
@@ -42,6 +41,7 @@ vi.mock('pixi.js', () => {
     },
   };
 });
+vi.mock('../canvasPixiEnvironment', () => ({ drivePixiSchedulerByFrames: vi.fn() }));
 vi.mock('../CanvasMultisampleBuffer', () => ({ CanvasMultisampleBuffer: { attach: vi.fn() } }));
 vi.mock('../warmCanvasGraphicsPipeline', () => ({ warmCanvasGraphicsPipeline: vi.fn() }));
 vi.mock('../readCanvasGpuMode', () => ({

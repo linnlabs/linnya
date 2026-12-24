@@ -48,6 +48,11 @@ async function executeCanvasWorkerRequest(
       resolution: request.dpr,
       renderingMode: 'capture',
     });
+    // 正文分批装入。途中显卡进程重启过，先装好的几批已经清掉，截图时内核却已恢复正常：整次作废，由调用方重来。
+    const graphics = new AbortController();
+    const graphicsLost = () => graphics.abort(new Error('canvas_graphics_context_lost'));
+    kernel.canvas.addEventListener('webglcontextlost', graphicsLost);
+    const usable = AbortSignal.any([signal, graphics.signal]);
     try {
       configureCanvasWorkerScene(kernel, request);
       const camera = kernel.readCamera();
@@ -60,7 +65,7 @@ async function executeCanvasWorkerRequest(
       const scale = Math.max(0.25, camera.zoom * request.dpr);
       // 前后台使用同一正文测高、裁切提示和批量paint，不另写一套逐片正文路径。
       for (let start = 0; start < cards.length; start += 32) {
-        signal.throwIfAborted();
+        usable.throwIfAborted();
         const batch = cards.slice(start, start + 32);
         const results = await renderBatch(
           batch.map(card => ({
@@ -69,7 +74,7 @@ async function executeCanvasWorkerRequest(
             scale,
             regions: splitCardRasterRegions(kernel.readVisibleCardRegions(card.id), scale),
           })),
-          signal
+          usable
         );
         const failed = results.find(result => result.kind === 'failed');
         if (failed) {
@@ -87,7 +92,7 @@ async function executeCanvasWorkerRequest(
             );
         });
       }
-      signal.throwIfAborted();
+      usable.throwIfAborted();
       const dataUrl = await kernel.captureImage(request.format, request.quality);
       return {
         status: 'rendered',
@@ -99,6 +104,8 @@ async function executeCanvasWorkerRequest(
         dataUrl,
       };
     } finally {
+      // 画布元素会停放下来给下一次出图用，监听要自己收回。
+      kernel.canvas.removeEventListener('webglcontextlost', graphicsLost);
       kernel.destroy();
     }
   } finally {
