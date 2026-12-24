@@ -190,9 +190,11 @@
   gap: var(--space-0-5);
   max-height: 260px;
   overflow-y: auto;
-  /* 列表项用负外边距让悬停底色伸到两侧；滚动容器会裁掉它并出现横向滚动条，所以容器向外让出同样的宽度。 */
-  margin: 0 calc(-1 * var(--space-1-5));
-  padding: 0 var(--space-1-5);
+}
+
+/* 弹出列表里行的底色就停在外壳内边距上，四边离外壳一样远（与选项列表相同）；只有详情里才向两侧伸出。 */
+.file-links-popover__list .file-links-list__item {
+  margin: 0;
 }
 
 /* 菜单打开期间保持行的悬停外观，直到菜单关闭（设计规范 9.6）。 */

@@ -129,7 +129,6 @@
 10	SCALE-09-legacy-alias	packages/plugins/slides/src/renderer/features/documentBuildFailure/ui/SlidesDraftFailureLog.css
 1	SCALE-06-z-index	packages/plugins/slides/src/renderer/features/editingCommands/ui/SlideEditingCommandBar.css
 5	SCALE-05-spacing	packages/plugins/slides/src/renderer/features/elementProperties/ui/ElementPropertyToolbar.css
-2	SCALE-09-legacy-alias	packages/plugins/slides/src/renderer/features/elementProperties/ui/ElementPropertyToolbar.css
 2	SCALE-04-radius	packages/plugins/slides/src/renderer/features/manualEditing/ui/ManualResizeHandles.css
 2	SCALE-05-spacing	packages/plugins/slides/src/renderer/features/manualEditing/ui/ManualResizeHandles.css
 2	SCALE-08-easing	packages/plugins/slides/src/renderer/features/manualEditing/ui/ManualResizeHandles.css

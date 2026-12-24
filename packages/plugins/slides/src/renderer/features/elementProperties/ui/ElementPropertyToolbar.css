@@ -54,12 +54,16 @@
   outline: none;
   padding: var(--popover-inset);
 }
+/* 行距由容器给，首尾不带外边距，四边才都等于面板内边距。 */
+.slides-element-property-popover--fields {
+  display: grid;
+  gap: var(--space-2);
+}
 .slides-element-property-popover__field {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--spacing-sm);
-  margin: var(--spacing-sm) 0;
+  gap: var(--space-2);
   color: var(--color-text-secondary);
   font-size: var(--font-size-xs);
 }
@@ -70,16 +74,16 @@
 
 .slides-element-color {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-1-5);
 }
-/* 悬停底色向两侧伸出，行内的色块仍与上面的色板左对齐。 */
+/* 悬停底色向左右和底部各伸出 6px，离面板边缘三边相等；行内的色块仍与上面的色板左对齐。 */
 .slides-element-color__custom {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   box-sizing: border-box;
   height: 28px;
-  margin-inline: calc(-1 * var(--space-1-5));
+  margin: 0 calc(-1 * var(--space-1-5)) calc(-1 * var(--space-1-5));
   padding: 0 var(--space-1-5);
   border: none;
   border-radius: var(--radius-md);

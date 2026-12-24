@@ -1,7 +1,7 @@
 /* 阅读排版浮层：外壳与入场动画来自 DropdownPanel，这里只排内部。 */
 .reading-typography-panel {
   width: 300px;
-  padding: var(--popover-inset) var(--popover-inset) var(--space-2);
+  padding: var(--popover-inset);
   box-sizing: border-box;
 }
 .reading-typography-panel__header {
@@ -41,7 +41,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1-5);
-  padding-bottom: var(--space-1);
 }
 /* 字体名用该字体本身显示，字号比界面文字大一点才看得出字形。 */
 .reading-typography-panel__font {
