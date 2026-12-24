@@ -1,10 +1,7 @@
 import { z } from 'zod';
+import { NonNegativeIntegerSchema, PositiveIntegerSchema, TrimmedStringSchema } from '../scalar-schemas';
 import { HistoricalSharedMemoryUriSchema } from './conversation-artifact-read';
 import { HistoricalResourceListArgsSchema } from './document-list';
-
-const NonEmptyStringSchema = z.string().trim().min(1);
-const NonNegativeIntegerSchema = z.number().int().nonnegative();
-const PositiveIntegerSchema = z.number().int().positive();
 
 /** 以下 schema 只接纳历史 Conversation 事件，不对应 live Agent 工具。 */
 export const HistoricalSharedMemoryListArgsSchema = z.object({}).strict();
@@ -15,7 +12,7 @@ export const HistoricalSharedMemoryResourceListArgsSchema = HistoricalResourceLi
 });
 
 export const HistoricalSharedMemoryListDocumentSchema = z.object({
-  name: NonEmptyStringSchema,
+  name: TrimmedStringSchema,
   uri: HistoricalSharedMemoryUriSchema,
   size_bytes: NonNegativeIntegerSchema,
   size_chars: NonNegativeIntegerSchema,
@@ -25,16 +22,16 @@ export const HistoricalSharedMemoryListDocumentSchema = z.object({
 
 export const HistoricalSharedMemoryListResultSchema = z.object({
   data: z.object({
-    conversation_id: NonEmptyStringSchema,
-    instance_id: NonEmptyStringSchema,
+    conversation_id: TrimmedStringSchema,
+    instance_id: TrimmedStringSchema,
     docs: z.array(HistoricalSharedMemoryListDocumentSchema),
   }).strict(),
-  observation: NonEmptyStringSchema,
+  observation: TrimmedStringSchema,
 }).strict();
 
 export const HistoricalSharedMemoryResourceListDocumentSchema = z.object({
-  id: NonEmptyStringSchema,
-  name: NonEmptyStringSchema,
+  id: TrimmedStringSchema,
+  name: TrimmedStringSchema,
   uri: HistoricalSharedMemoryUriSchema,
   sizeBytes: NonNegativeIntegerSchema,
   sizeChars: NonNegativeIntegerSchema,
@@ -45,8 +42,8 @@ export const HistoricalSharedMemoryResourceListDocumentSchema = z.object({
 export const HistoricalSharedMemoryResourceListResultSchema = z.object({
   data: z.object({
     source: z.literal('shared_memory'),
-    conversation_id: NonEmptyStringSchema,
-    instance_id: NonEmptyStringSchema,
+    conversation_id: TrimmedStringSchema,
+    instance_id: TrimmedStringSchema,
     docs: z.array(HistoricalSharedMemoryResourceListDocumentSchema),
     total_count: NonNegativeIntegerSchema,
     has_more: z.literal(false),
@@ -60,7 +57,7 @@ export const HistoricalSharedMemoryResourceListResultSchema = z.object({
       });
     }
   }),
-  observation: NonEmptyStringSchema,
+  observation: TrimmedStringSchema,
 }).strict();
 
 export const HistoricalSharedMemoryWriteArgsSchema = z.object({
@@ -75,20 +72,20 @@ export const HistoricalSharedMemoryWriteArgsSchema = z.object({
 }).strict();
 
 export const HistoricalSharedMemoryCitationWarningSchema = z.object({
-  ref: NonEmptyStringSchema,
-  display_ref: NonEmptyStringSchema,
-  reason: NonEmptyStringSchema,
+  ref: TrimmedStringSchema,
+  display_ref: TrimmedStringSchema,
+  reason: TrimmedStringSchema,
 }).strict();
 
 export const HistoricalSharedMemoryWriteResultSchema = z.object({
   data: z.object({
     source: z.literal('shared_memory'),
     operation: z.enum(['create', 'update']),
-    conversation_id: NonEmptyStringSchema,
-    instance_id: NonEmptyStringSchema,
-    doc_name: NonEmptyStringSchema,
+    conversation_id: TrimmedStringSchema,
+    instance_id: TrimmedStringSchema,
+    doc_name: TrimmedStringSchema,
     uri: HistoricalSharedMemoryUriSchema,
-    file_path: NonEmptyStringSchema,
+    file_path: TrimmedStringSchema,
     action: z.enum(['write', 'append']),
     version: PositiveIntegerSchema,
     created: z.boolean(),
@@ -102,7 +99,7 @@ export const HistoricalSharedMemoryWriteResultSchema = z.object({
       });
     }
   }),
-  observation: NonEmptyStringSchema,
+  observation: TrimmedStringSchema,
 }).strict();
 
 export type HistoricalSharedMemoryListDocument = z.infer<

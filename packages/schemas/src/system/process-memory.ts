@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema, PositiveIntegerSchema } from '../scalar-schemas';
 
 export const ElectronProcessRoleSchema = z.enum([
   'main',
@@ -11,10 +12,10 @@ export const ElectronProcessRoleSchema = z.enum([
 export type ElectronProcessRole = z.infer<typeof ElectronProcessRoleSchema>;
 
 export const ElectronProcessMemoryMetricSchema = z.object({
-  pid: z.number().int().positive(),
-  type: z.string().min(1),
+  pid: PositiveIntegerSchema,
+  type: NonEmptyStringSchema,
   role: ElectronProcessRoleSchema,
-  ownerId: z.string().min(1).nullable(),
+  ownerId: NonEmptyStringSchema.nullable(),
   name: z.string().optional(),
   serviceName: z.string().optional(),
   workingSetMB: z.number().nonnegative(),
@@ -42,7 +43,7 @@ export type SystemMemory = z.infer<typeof SystemMemorySchema>;
 
 export const ElectronProcessMemorySnapshotSchema = z.object({
   success: z.literal(true),
-  timestamp: z.number().int().nonnegative(),
+  timestamp: NonNegativeIntegerSchema,
   totalWorkingSetMB: z.number().nonnegative(),
   totalPrivateMB: z.number().nonnegative().nullable(),
   mainProcess: MainProcessMemorySchema,
@@ -53,7 +54,7 @@ export type ElectronProcessMemorySnapshot = z.infer<typeof ElectronProcessMemory
 
 export const ElectronProcessMemoryErrorSchema = z.object({
   success: z.literal(false),
-  error: z.string().min(1),
+  error: NonEmptyStringSchema,
 });
 export type ElectronProcessMemoryError = z.infer<typeof ElectronProcessMemoryErrorSchema>;
 

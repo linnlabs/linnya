@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema } from './scalar-schemas';
 import { HostFileLocatorSchema } from './file-locator';
 
 // 只有隔离的 Preload 能构造 transfer。普通插件调用与通用 invoke 不转发这两个频道。
@@ -9,8 +10,8 @@ export const LOCAL_FILE_AUTHORIZATION_LIMIT = 10_000;
 export const LOCAL_FILE_LINK_BYTES = 4096;
 
 export const LocalFileLinksAdmissionSchema = z.strictObject({
-  id: z.string().min(1),
-  name: z.string().min(1),
+  id: NonEmptyStringSchema,
+  name: NonEmptyStringSchema,
 });
 export type LocalFileLinksAdmission = z.infer<typeof LocalFileLinksAdmissionSchema>;
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema } from '../scalar-schemas';
 
 /**
  * Conversation UI 消息身份定义。
@@ -7,7 +8,7 @@ import { z } from 'zod';
  * RuntimeEvent ID 别名：多条事实可以归并成一条消息。答案消息由一个 answer segment
  * 唯一承载，因此其 message_id 必须从第一块开始就等于 answer_id，seal 时禁止改名。
  */
-export const ConversationMessageIdSchema = z.string().min(1);
+export const ConversationMessageIdSchema = NonEmptyStringSchema;
 export type ConversationMessageId = z.infer<typeof ConversationMessageIdSchema>;
 
 /** 答案段到 UI 消息是一对一映射；集中入口防止调用方改用 chunk/seal event id。 */
@@ -15,8 +16,7 @@ export function conversationMessageIdFromAnswerId(answerId: string): Conversatio
   return ConversationMessageIdSchema.parse(answerId);
 }
 
-const ConversationRuntimeIdentityPartSchema = z.string()
-  .min(1)
+const ConversationRuntimeIdentityPartSchema = NonEmptyStringSchema
   .refine(value => value === value.trim(), 'identity must not contain leading or trailing whitespace');
 
 /**

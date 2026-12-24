@@ -1,8 +1,9 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, PositiveIntegerSchema } from './scalar-schemas';
 import { IMAGE_GENERATION_MAX_REFERENCE_IMAGES } from './tools/image-generation';
 
-const id = z.string().min(1).refine(value => value.trim().length > 0);
-const promptText = z.string().min(1).refine(text => text.trim().length > 0);
+const id = NonEmptyStringSchema.refine(value => value.trim().length > 0);
+const promptText = NonEmptyStringSchema.refine(text => text.trim().length > 0);
 const item = z.object({ id, prompt: promptText }).strict();
 const image = item.extend({
   count: z.number().int().min(1).max(4),
@@ -10,7 +11,7 @@ const image = item.extend({
     z.object({ kind: z.literal('aspect_ratio'), aspectRatio: id }).strict()]),
   referenceAssetIds: z.array(id).max(IMAGE_GENERATION_MAX_REFERENCE_IMAGES).optional(),
 }).strict();
-const batch = z.object({ projectId: id, maxConcurrency: z.number().int().positive() });
+const batch = z.object({ projectId: id, maxConcurrency: PositiveIntegerSchema });
 export const PluginGenerationRequestSchema = z.discriminatedUnion('kind', [
   batch.extend({ kind: z.literal('text'), instructions: promptText.optional(), items: z.array(item).min(1) }).strict(),
   batch.extend({ kind: z.literal('image'), items: z.array(image).min(1) }).strict(),

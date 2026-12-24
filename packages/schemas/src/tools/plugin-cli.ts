@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { NonEmptyStringSchema } from '../scalar-schemas';
 
 /**
  * plugin_cli 工具的结果数据。Host 工具写出它，linnya 命令行读取 stdout，把插件报告的
@@ -8,7 +9,7 @@ import * as z from 'zod';
  * tools call 的命令行回执里给调用方。
  */
 export const PluginCliToolResultDataSchema = z.object({
-  plugin_id: z.string().min(1),
+  plugin_id: NonEmptyStringSchema,
   argv: z.array(z.string()),
   exit_code: z.number().int().min(0).max(255),
   /** 插件的报告；Linnya 官方插件都输出一个 JSON 报告，产物是其中完整的 conversation:/ 字符串值。 */
@@ -29,7 +30,7 @@ export type PluginCliToolStructuredResult = z.infer<typeof PluginCliToolStructur
  * 仍归 Host 工具；这里只认展示需要的两个字段，读不出时界面不显示命令。
  */
 export const PluginCliToolDisplayArgsSchema = z.object({
-  plugin_id: z.string().min(1),
+  plugin_id: NonEmptyStringSchema,
   argv: z.array(z.string()),
 });
 export type PluginCliToolDisplayArgs = z.infer<typeof PluginCliToolDisplayArgsSchema>;

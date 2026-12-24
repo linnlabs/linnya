@@ -1,4 +1,11 @@
 import { z } from 'zod';
+import {
+  NonBlankStringSchema,
+  NonEmptyStringSchema,
+  NonNegativeIntegerSchema,
+  PositiveIntegerSchema,
+  TrimmedStringSchema,
+} from '../scalar-schemas';
 
 import {
   WorkspaceFileNodeSourceSchema,
@@ -17,11 +24,6 @@ import {
 const HISTORICAL_READ_FILE_DEFAULT_LIMIT = 20_000;
 const HISTORICAL_READ_FILE_MAX_LIMIT = 120_000;
 
-const NonEmptyStringSchema = z.string().trim().min(1);
-const NonEmptyPreservedStringSchema = z.string()
-  .refine(value => value.trim().length > 0, 'String must contain non-whitespace content');
-const NonNegativeIntegerSchema = z.number().int().nonnegative();
-const PositiveIntegerSchema = z.number().int().positive();
 const NonNegativeNumberSchema = z.number().finite().nonnegative();
 
 /**
@@ -32,32 +34,32 @@ const NonNegativeNumberSchema = z.number().finite().nonnegative();
  */
 
 export const HistoricalWorkspaceFileEntrySchema = z.object({
-  name: NonEmptyStringSchema,
-  path: NonEmptyStringSchema,
-  inode: NonEmptyStringSchema,
+  name: TrimmedStringSchema,
+  path: TrimmedStringSchema,
+  inode: TrimmedStringSchema,
   type: WorkspaceFileNodeTypeSchema,
   source: WorkspaceFileNodeSourceSchema,
   is_virtual: z.boolean(),
-  parent_id: NonEmptyStringSchema.nullable(),
+  parent_id: TrimmedStringSchema.nullable(),
   updated_at: NonNegativeNumberSchema,
-  resource_uri: NonEmptyStringSchema.refine(
+  resource_uri: TrimmedStringSchema.refine(
     value => value.startsWith('asset://assets/'),
     'Historical Workspace asset resource URI must use asset://assets/<asset_id>',
   ).optional(),
 }).strict();
 
 const HistoricalWorkspaceFileDocumentAliasSchema = z.object({
-  id: NonEmptyStringSchema,
-  title: NonEmptyStringSchema,
+  id: TrimmedStringSchema,
+  title: TrimmedStringSchema,
   type: WorkspaceFileNodeTypeSchema,
-  parentId: NonEmptyStringSchema.nullable(),
-  path: NonEmptyStringSchema,
-  inode: NonEmptyStringSchema,
+  parentId: TrimmedStringSchema.nullable(),
+  path: TrimmedStringSchema,
+  inode: TrimmedStringSchema,
 }).strict();
 
 export const HistoricalWorkspaceListFilesArgsSchema = z.object({
-  path: NonEmptyStringSchema.default('/'),
-  inode: NonEmptyStringSchema.optional(),
+  path: TrimmedStringSchema.default('/'),
+  inode: TrimmedStringSchema.optional(),
   limit: PositiveIntegerSchema.max(200).default(80),
   offset: NonNegativeIntegerSchema.default(0),
   include_system_nodes: z.boolean().default(false),
@@ -65,9 +67,9 @@ export const HistoricalWorkspaceListFilesArgsSchema = z.object({
 
 export const HistoricalWorkspaceListFilesResultSchema = z.object({
   data: z.object({
-    path: NonEmptyStringSchema,
-    inode: NonEmptyStringSchema.optional(),
-    parent_inode: NonEmptyStringSchema.optional(),
+    path: TrimmedStringSchema,
+    inode: TrimmedStringSchema.optional(),
+    parent_inode: TrimmedStringSchema.optional(),
     entries: z.array(HistoricalWorkspaceFileEntrySchema),
     documents: z.array(HistoricalWorkspaceFileDocumentAliasSchema),
     total_count: NonNegativeIntegerSchema,
@@ -91,12 +93,12 @@ export const HistoricalWorkspaceListFilesResultSchema = z.object({
       });
     }
   }),
-  observation: NonEmptyStringSchema,
+  observation: TrimmedStringSchema,
 }).strict();
 
 const HistoricalWorkspaceReadFileArgsInputSchema = z.object({
-  path: NonEmptyStringSchema.optional(),
-  inode: NonEmptyStringSchema.optional(),
+  path: TrimmedStringSchema.optional(),
+  inode: TrimmedStringSchema.optional(),
   offset: NonNegativeIntegerSchema.optional(),
   limit: PositiveIntegerSchema.max(HISTORICAL_READ_FILE_MAX_LIMIT).optional(),
   view: z.enum(['text', 'document']).default('text'),
@@ -168,12 +170,12 @@ function requireHistoricalWindow(data: {
   }
 }
 
-const HistoricalWorkspaceReadFileContentTypeSchema = NonEmptyStringSchema;
+const HistoricalWorkspaceReadFileContentTypeSchema = TrimmedStringSchema;
 
 const HistoricalWorkspaceReadFileVfsResultSchema = z.object({
   data: z.object({
-    path: NonEmptyStringSchema,
-    inode: NonEmptyStringSchema,
+    path: TrimmedStringSchema,
+    inode: TrimmedStringSchema,
     content_type: HistoricalWorkspaceReadFileContentTypeSchema,
     node: HistoricalWorkspaceFileEntrySchema,
     offset: NonNegativeIntegerSchema,
@@ -200,15 +202,15 @@ const HistoricalWorkspaceReadFileVfsResultSchema = z.object({
     requireHistoricalWindow(data, context);
     requirePairedHistoricalCitationFields(data, context);
   }),
-  observation: NonEmptyPreservedStringSchema,
+  observation: NonBlankStringSchema,
 }).strict();
 
 const HistoricalWorkspaceReadFileConversationTextResultSchema = z.object({
   data: z.object({
     source: z.literal('conversation_file'),
-    path: NonEmptyStringSchema,
-    relative_path: NonEmptyStringSchema,
-    file_name: NonEmptyStringSchema,
+    path: TrimmedStringSchema,
+    relative_path: TrimmedStringSchema,
+    file_name: TrimmedStringSchema,
     content_type: z.enum(['text/plain', 'text/markdown', 'application/json']),
     offset: NonNegativeIntegerSchema,
     limit: PositiveIntegerSchema.max(HISTORICAL_READ_FILE_MAX_LIMIT),
@@ -225,16 +227,16 @@ const HistoricalWorkspaceReadFileConversationTextResultSchema = z.object({
     }
     requireHistoricalWindow(data, context);
   }),
-  observation: NonEmptyPreservedStringSchema,
+  observation: NonBlankStringSchema,
 }).strict();
 
 /** 历史 event 已把 modelInput 消费为 attachments，因此 replay result 不再要求该运行期字段。 */
 const HistoricalWorkspaceReadFileConversationImageEventResultSchema = z.object({
   data: z.object({
     source: z.literal('conversation_file'),
-    path: NonEmptyStringSchema,
-    relative_path: NonEmptyStringSchema,
-    file_name: NonEmptyStringSchema,
+    path: TrimmedStringSchema,
+    relative_path: TrimmedStringSchema,
+    file_name: TrimmedStringSchema,
     content_type: z.enum(['image/jpeg', 'image/png', 'image/webp']),
   }).strict().superRefine((data, context) => {
     if (data.path !== data.relative_path) {
@@ -245,22 +247,22 @@ const HistoricalWorkspaceReadFileConversationImageEventResultSchema = z.object({
       });
     }
   }),
-  observation: NonEmptyPreservedStringSchema,
+  observation: NonBlankStringSchema,
 }).strict();
 
 const HistoricalWorkspaceReadFileDocumentResultSchema = z.object({
   data: z.object({
     source: z.literal('workspace_document'),
-    path: NonEmptyStringSchema,
-    inode: NonEmptyStringSchema,
+    path: TrimmedStringSchema,
+    inode: TrimmedStringSchema,
     content_type: z.literal('application/vnd.linnya.document-view'),
     document: WorkspaceDocumentReadDataSchema,
     ...HistoricalWorkspaceReadFileCitationFieldsSchema,
   }).strict().superRefine(requirePairedHistoricalCitationFields),
-  observation: NonEmptyPreservedStringSchema,
+  observation: NonBlankStringSchema,
   observationPreviewMeta: z.object({
-    document_name: NonEmptyStringSchema,
-    doc_type: NonEmptyStringSchema,
+    document_name: TrimmedStringSchema,
+    doc_type: TrimmedStringSchema,
   }).strict(),
 }).strict();
 
@@ -285,8 +287,8 @@ export const HistoricalWorkspaceFileLifecycleArgsSchema = z.object({
 }).catchall(z.unknown());
 
 export const HistoricalWorkspaceWriteFileArgsSchema = z.object({
-  path: NonEmptyStringSchema.optional(),
-  inode: NonEmptyStringSchema.optional(),
+  path: TrimmedStringSchema.optional(),
+  inode: TrimmedStringSchema.optional(),
   content: z.string(),
 }).strict().superRefine((args, context) => {
   if (!args.path && !args.inode) {
@@ -300,30 +302,30 @@ export const HistoricalWorkspaceWriteFileArgsSchema = z.object({
 
 const HistoricalWorkspaceDocumentDiagnosticSchema = z.object({
   severity: z.enum(['error', 'warning', 'info']),
-  code: NonEmptyStringSchema,
-  message: NonEmptyStringSchema,
-  target: NonEmptyStringSchema.optional(),
+  code: TrimmedStringSchema,
+  message: TrimmedStringSchema,
+  target: TrimmedStringSchema.optional(),
 }).strict();
 
 const HistoricalWorkspaceWriteFileResultSchema = z.object({
   data: z.object({
-    path: NonEmptyStringSchema,
-    inode: NonEmptyStringSchema,
+    path: TrimmedStringSchema,
+    inode: TrimmedStringSchema,
     operation: z.enum(['create', 'update']),
-    documentId: NonEmptyStringSchema,
+    documentId: TrimmedStringSchema,
     node: HistoricalWorkspaceFileEntrySchema,
     diagnostics: z.array(HistoricalWorkspaceDocumentDiagnosticSchema).max(20).readonly().optional(),
     diagnosticsTruncatedCount: PositiveIntegerSchema.optional(),
   }).strict().superRefine(requireHistoricalWorkspaceMutationIdentity),
-  observation: NonEmptyStringSchema,
+  observation: TrimmedStringSchema,
 }).strict();
 
 export { HistoricalWorkspaceWriteFileResultSchema };
 
 export const HistoricalWorkspaceEditFileArgsSchema = z.object({
-  path: NonEmptyStringSchema.optional(),
-  inode: NonEmptyStringSchema.optional(),
-  old_string: z.string().min(1),
+  path: TrimmedStringSchema.optional(),
+  inode: TrimmedStringSchema.optional(),
+  old_string: NonEmptyStringSchema,
   new_string: z.string(),
   replace_all: z.boolean().default(false),
 }).strict().superRefine((args, context) => {
@@ -345,15 +347,15 @@ export const HistoricalWorkspaceEditFileArgsSchema = z.object({
 
 export const HistoricalWorkspaceEditFileResultSchema = z.object({
   data: z.object({
-    path: NonEmptyStringSchema,
-    inode: NonEmptyStringSchema,
-    documentId: NonEmptyStringSchema,
+    path: TrimmedStringSchema,
+    inode: TrimmedStringSchema,
+    documentId: TrimmedStringSchema,
     node: HistoricalWorkspaceFileEntrySchema,
     replaced: PositiveIntegerSchema,
     diagnostics: z.array(HistoricalWorkspaceDocumentDiagnosticSchema).max(20).readonly().optional(),
     diagnosticsTruncatedCount: PositiveIntegerSchema.optional(),
   }).strict().superRefine(requireHistoricalWorkspaceMutationIdentity),
-  observation: NonEmptyStringSchema,
+  observation: TrimmedStringSchema,
 }).strict();
 
 function requireHistoricalWorkspaceMutationIdentity(data: {
@@ -401,18 +403,18 @@ export const HistoricalWorkspaceGrepLifecycleArgsSchema = z.object({
 }).catchall(z.unknown());
 
 export const HistoricalWorkspaceGrepArgsSchema = z.object({
-  pattern: NonEmptyStringSchema,
-  path: NonEmptyStringSchema.default('/'),
-  inode: NonEmptyStringSchema.optional(),
+  pattern: TrimmedStringSchema,
+  path: TrimmedStringSchema.default('/'),
+  inode: TrimmedStringSchema.optional(),
   case_sensitive: z.boolean().default(false),
   max_results: PositiveIntegerSchema.max(500).default(50),
   max_indexed_nodes: PositiveIntegerSchema.max(20_000).default(5_000),
 }).strict();
 
 const HistoricalWorkspaceGrepMatchSchema = z.object({
-  path: NonEmptyStringSchema,
-  inode: NonEmptyStringSchema,
-  name: NonEmptyStringSchema,
+  path: TrimmedStringSchema,
+  inode: TrimmedStringSchema,
+  name: TrimmedStringSchema,
   type: WorkspaceFileNodeTypeSchema,
   source: WorkspaceFileNodeSourceSchema,
   line: PositiveIntegerSchema,
@@ -431,8 +433,8 @@ const HistoricalWorkspaceGrepIndexSchema = z.object({
 
 export const HistoricalWorkspaceGrepResultSchema = z.object({
   data: z.object({
-    pattern: NonEmptyStringSchema,
-    searched_path: NonEmptyStringSchema,
+    pattern: TrimmedStringSchema,
+    searched_path: TrimmedStringSchema,
     matches: z.array(HistoricalWorkspaceGrepMatchSchema),
     total_count: NonNegativeIntegerSchema,
     truncated: z.boolean(),
@@ -446,5 +448,5 @@ export const HistoricalWorkspaceGrepResultSchema = z.object({
       });
     }
   }),
-  observation: NonEmptyStringSchema,
+  observation: TrimmedStringSchema,
 }).strict();

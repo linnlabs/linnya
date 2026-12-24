@@ -1,7 +1,7 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, PositiveIntegerSchema } from '../scalar-schemas';
 
-const NonEmptyExactStringSchema = z.string()
-  .min(1)
+const NonEmptyExactStringSchema = NonEmptyStringSchema
   .refine(value => value === value.trim(), 'value must not contain leading or trailing whitespace');
 
 export const AgentTodoToolStatusSchema = z.enum([
@@ -39,7 +39,7 @@ export const EmptyAgentTodoToolDataSchema = z.object({
 
 export const ActiveAgentTodoToolDataSchema = z.object({
   todo_list_id: NonEmptyExactStringSchema,
-  version: z.number().int().positive(),
+  version: PositiveIntegerSchema,
   items: AgentTodoToolItemsSchema,
 }).strict();
 
@@ -54,13 +54,13 @@ export const AgentTodoToolDataSchema = z.union([
 
 export const AgentTodoToolResultSchema = z.object({
   data: AgentTodoToolDataSchema,
-  observation: z.string().min(1),
+  observation: NonEmptyStringSchema,
 }).strict();
 
 /** todo_write 成功后必须产生活跃快照；空状态只属于尚未写入时的 todo_read。 */
 export const AgentTodoWriteResultSchema = z.object({
   data: ActiveAgentTodoToolDataSchema,
-  observation: z.string().min(1),
+  observation: NonEmptyStringSchema,
 }).strict();
 
 export type AgentTodoToolItem = z.infer<typeof AgentTodoToolItemSchema>;

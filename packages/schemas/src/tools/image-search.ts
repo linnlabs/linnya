@@ -1,9 +1,12 @@
 import { z } from 'zod';
+import {
+  NonBlankStringSchema,
+  NonNegativeIntegerSchema,
+  PositiveIntegerSchema,
+  TrimmedStringSchema,
+} from '../scalar-schemas';
 import { HttpCitationUrlSchema } from '../citation';
 import { WebFailureKindSchema } from './web-common';
-
-const NonEmptyStringSchema = z.string()
-  .refine(value => value.trim().length > 0, 'String must contain non-whitespace content');
 
 /** 免 key 的开放图片来源。Openverse 聚合 Flickr、Europeana、各博物馆等，与 Commons 重复的部分由 Commons 直接提供。 */
 export const IMAGE_SEARCH_SOURCES = ['wikimedia_commons', 'openverse'] as const;
@@ -15,7 +18,7 @@ export const IMAGE_SEARCH_MAX_RESULTS = 20;
 export const IMAGE_SEARCH_QUERY_MAX_CHARS = 200;
 
 export const ImageSearchArgsSchema = z.object({
-  query: z.string().trim().min(1).max(IMAGE_SEARCH_QUERY_MAX_CHARS),
+  query: TrimmedStringSchema.max(IMAGE_SEARCH_QUERY_MAX_CHARS),
   /** 缺省两个来源都查。 */
   source: ImageSearchSourceSchema.optional(),
   /** 只要许可允许商用的图（排除 NC 和条款不明的）。 */
@@ -37,7 +40,7 @@ export type ImageLicenseCode = z.infer<typeof ImageLicenseCodeSchema>;
 export const ImageLicenseSchema = z.object({
   code: ImageLicenseCodeSchema,
   /** 来源给出的许可名称，如 "CC BY-SA 3.0"、"Public domain"。 */
-  name: NonEmptyStringSchema.max(200),
+  name: NonBlankStringSchema.max(200),
   url: HttpCitationUrlSchema.optional(),
   /** 许可允许商用（仍须满足署名、相同方式共享等条件）。 */
   commercial_use: z.boolean(),
@@ -53,8 +56,8 @@ export const ImageSearchCandidateSchema = z.object({
   id: z.string().regex(/^c\d{1,2}$/),
   source: ImageSearchSourceSchema,
   /** 实际收藏方或上传站点，如 wikimedia_commons、flickr、met、smithsonian_*。 */
-  provider: NonEmptyStringSchema.max(100),
-  title: NonEmptyStringSchema.max(300),
+  provider: NonBlankStringSchema.max(100),
+  title: NonBlankStringSchema.max(300),
   /** 原图地址。 */
   image_url: HttpCitationUrlSchema,
   /** 建议下载的 JPEG/PNG/WebP 地址：原图过大或不是这三种格式时为来源提供的缩放版本。 */
@@ -63,28 +66,28 @@ export const ImageSearchCandidateSchema = z.object({
   page_url: HttpCitationUrlSchema,
   /** 来源提供的小缩略图（约 300 像素宽），只用于界面预览，不用于下载。 */
   thumbnail_url: HttpCitationUrlSchema.optional(),
-  width: z.number().int().positive().optional(),
-  height: z.number().int().positive().optional(),
-  download_width: z.number().int().positive().optional(),
-  creator: NonEmptyStringSchema.max(300).optional(),
-  description: NonEmptyStringSchema.max(500).optional(),
+  width: PositiveIntegerSchema.optional(),
+  height: PositiveIntegerSchema.optional(),
+  download_width: PositiveIntegerSchema.optional(),
+  creator: NonBlankStringSchema.max(300).optional(),
+  description: NonBlankStringSchema.max(500).optional(),
   license: ImageLicenseSchema,
   /** 按许可写好的署名文字，可直接放进致谢或备注。 */
-  attribution: NonEmptyStringSchema.max(600),
+  attribution: NonBlankStringSchema.max(600),
 }).strict();
 export type ImageSearchCandidate = z.infer<typeof ImageSearchCandidateSchema>;
 
 export const ImageSearchSourceStatusSchema = z.object({
   source: ImageSearchSourceSchema,
   status: z.enum(['ok', 'failed']),
-  result_count: z.number().int().nonnegative(),
+  result_count: NonNegativeIntegerSchema,
   error_kind: WebFailureKindSchema.optional(),
 }).strict();
 export type ImageSearchSourceStatus = z.infer<typeof ImageSearchSourceStatusSchema>;
 
 export const ImageSearchResultSchema = z.object({
   data: z.object({
-    query: NonEmptyStringSchema,
+    query: NonBlankStringSchema,
     commercial_only: z.boolean(),
     candidates: z.array(ImageSearchCandidateSchema).max(IMAGE_SEARCH_MAX_RESULTS),
     sources: z.array(ImageSearchSourceStatusSchema).min(1).max(IMAGE_SEARCH_SOURCES.length),
@@ -100,6 +103,6 @@ export const ImageSearchResultSchema = z.object({
       }
     }
   }),
-  observation: NonEmptyStringSchema,
+  observation: NonBlankStringSchema,
 }).strict();
 export type ImageSearchResult = z.infer<typeof ImageSearchResultSchema>;

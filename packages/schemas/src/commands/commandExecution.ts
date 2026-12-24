@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonNegativeIntegerSchema } from '../scalar-schemas';
 
 import {
   CommandAgentRunIdSchema,
@@ -23,7 +24,7 @@ export const CommandExecutionIdentitySchema = z.object({
   origin_tool_call_id: CommandOriginToolCallIdSchema,
   command_execution_id: CommandExecutionIdSchema,
   owner_generation_id: CommandOwnerGenerationIdSchema,
-  created_at_ms: z.number().int().nonnegative().safe(),
+  created_at_ms: NonNegativeIntegerSchema.safe(),
 }).strict();
 export type CommandExecutionIdentity = z.infer<typeof CommandExecutionIdentitySchema>;
 

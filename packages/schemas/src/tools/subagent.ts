@@ -1,9 +1,8 @@
 import { z } from 'zod';
+import { TrimmedStringSchema } from '../scalar-schemas';
 
 import { ToolOutputBlobIdSchema } from './tool-output-read';
 import { WorkspaceFileLocatorSchema } from '../file-locator';
-
-const NonEmptyStringSchema = z.string().trim().min(1);
 
 function requireUniqueStrings(items: readonly string[], context: z.RefinementCtx): void {
   const seen = new Set<string>();
@@ -22,10 +21,10 @@ function requireUniqueStrings(items: readonly string[], context: z.RefinementCtx
 
 export const SubagentArgsSchema = z
   .object({
-    description: NonEmptyStringSchema,
-    prompt: NonEmptyStringSchema,
+    description: TrimmedStringSchema,
+    prompt: TrimmedStringSchema,
     /** 具体 enum 由启用插件的 subagent registry 在 Tool JSON Schema 中动态收窄。 */
-    subagent_type: NonEmptyStringSchema.optional(),
+    subagent_type: TrimmedStringSchema.optional(),
   })
   .strict();
 
@@ -84,7 +83,7 @@ const UniqueSubagentArtifactRefsSchema = z
   .array(SubagentArtifactRefSchema)
   .superRefine(requireUniqueStrings);
 const SingleSubrunIdSchema = z
-  .array(NonEmptyStringSchema)
+  .array(TrimmedStringSchema)
   .length(1)
   .superRefine(requireUniqueStrings);
 
@@ -92,20 +91,20 @@ export const SubagentResultSchema = z
   .object({
     data: z
       .object({
-        description: NonEmptyStringSchema,
-        subagent_type: NonEmptyStringSchema,
+        description: TrimmedStringSchema,
+        subagent_type: TrimmedStringSchema,
         /** child run 启动时锁定的 Host 模型身份，供父 Agent 与只读详情展示同一执行事实。 */
-        model_id: NonEmptyStringSchema,
+        model_id: TrimmedStringSchema,
         /** 单次 subagent 当前只创建一个 child；数组形状与 Conversation 权威顺序协议一致。 */
         subrun_ids: SingleSubrunIdSchema,
         status: SubagentStatusSchema,
         final_answer: z.string(),
         artifacts: UniqueSubagentArtifactRefsSchema,
-        last_progress: NonEmptyStringSchema.optional(),
-        error: NonEmptyStringSchema.optional(),
+        last_progress: TrimmedStringSchema.optional(),
+        error: TrimmedStringSchema.optional(),
       })
       .strict(),
-    observation: NonEmptyStringSchema,
+    observation: TrimmedStringSchema,
   })
   .strict();
 

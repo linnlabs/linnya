@@ -1,51 +1,48 @@
 import { z } from 'zod';
-
-const NonEmptyStringSchema = z
-  .string()
-  .refine(value => value.trim().length > 0, 'String must contain non-whitespace content');
+import { NonBlankStringSchema, NonNegativeIntegerSchema } from '../scalar-schemas';
 
 export const AssembleDocumentsArgsSchema = z
   .object({
-    query: NonEmptyStringSchema,
+    query: NonBlankStringSchema,
     selected_blocks: z.array(
       z
         .object({
-          doc_id: NonEmptyStringSchema,
-          block_id: NonEmptyStringSchema,
+          doc_id: NonBlankStringSchema,
+          block_id: NonBlankStringSchema,
         })
         .strict()
     ),
-    summary: NonEmptyStringSchema.optional(),
+    summary: NonBlankStringSchema.optional(),
   })
   .strict();
 
 export const AssembleDocumentsKeptItemSchema = z
   .object({
-    doc_id: NonEmptyStringSchema,
-    block_id: NonEmptyStringSchema,
+    doc_id: NonBlankStringSchema,
+    block_id: NonBlankStringSchema,
     snippet: z.string(),
-    doc_name: NonEmptyStringSchema,
+    doc_name: NonBlankStringSchema,
   })
   .strict();
 
 export const AssembleDocumentsDroppedItemSchema = z
   .object({
-    doc_id: NonEmptyStringSchema,
-    block_id: NonEmptyStringSchema,
+    doc_id: NonBlankStringSchema,
+    block_id: NonBlankStringSchema,
   })
   .strict();
 
 export const AssembleDocumentsResultDataSchema = z
   .object({
-    query: NonEmptyStringSchema,
-    summary: NonEmptyStringSchema.optional(),
+    query: NonBlankStringSchema,
+    summary: NonBlankStringSchema.optional(),
     kept: z.array(AssembleDocumentsKeptItemSchema),
     dropped: z.array(AssembleDocumentsDroppedItemSchema),
     stats: z
       .object({
-        total_input: z.number().int().nonnegative(),
-        kept_count: z.number().int().nonnegative(),
-        dropped_count: z.number().int().nonnegative(),
+        total_input: NonNegativeIntegerSchema,
+        kept_count: NonNegativeIntegerSchema,
+        dropped_count: NonNegativeIntegerSchema,
       })
       .strict(),
   })
@@ -77,11 +74,11 @@ export const AssembleDocumentsResultDataSchema = z
 export const AssembleDocumentsToolOutputSchema = z
   .object({
     data: AssembleDocumentsResultDataSchema,
-    observation: NonEmptyStringSchema,
+    observation: NonBlankStringSchema,
     control: z
       .object({
         terminateRun: z.literal(true),
-        reason: NonEmptyStringSchema,
+        reason: NonBlankStringSchema,
       })
       .strict(),
   })

@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { NonEmptyStringSchema, PositiveIntegerSchema } from '../scalar-schemas';
 
 import { isValidRendererUiCompatibilityRange } from './renderer-ui-compatibility';
 import type { PluginDiskSpaceShortfall, PluginOperationErrorCode } from './errors';
@@ -212,26 +213,26 @@ export const PluginSourceSchema = z.enum(['builtin', 'local', 'remote']);
 
 export const PluginManifestEntrySchema = z
   .object({
-    backend: z.string().min(1).optional(),
-    renderer: z.string().min(1).optional(),
+    backend: NonEmptyStringSchema.optional(),
+    renderer: NonEmptyStringSchema.optional(),
   })
-  .catchall(z.string().min(1))
+  .catchall(NonEmptyStringSchema)
   .refine(entry => Object.keys(entry).length > 0, {
     message: 'plugin manifest entry must declare at least one entrypoint',
   });
 
 export const PluginManifestCompatSchema = z
   .object({
-    minApp: z.string().min(1).optional(),
-    rendererUi: z.string().min(1).refine(isValidRendererUiCompatibilityRange, {
+    minApp: NonEmptyStringSchema.optional(),
+    rendererUi: NonEmptyStringSchema.refine(isValidRendererUiCompatibilityRange, {
       message: 'compat.rendererUi must be a valid node-semver range',
     }).optional(),
   })
   .passthrough();
 
 export const PluginManifestMigrationSchema = z.object({
-  version: z.number().int().positive(),
-  description: z.string().min(1),
+  version: PositiveIntegerSchema,
+  description: NonEmptyStringSchema,
 });
 
 export const PluginManifestArtifactSchema = z
@@ -241,9 +242,7 @@ export const PluginManifestArtifactSchema = z
   })
   .strict();
 
-export const PluginManifestAssetPathSchema = z
-  .string()
-  .min(1)
+export const PluginManifestAssetPathSchema = NonEmptyStringSchema
   .refine(
     value => {
       const normalized = value.replace(/\\/g, '/');
@@ -255,23 +254,23 @@ export const PluginManifestAssetPathSchema = z
   );
 
 export const PluginManifestCapabilitySchema = z.object({
-  name: z.string().min(1),
-  description: z.string().min(1).optional(),
+  name: NonEmptyStringSchema,
+  description: NonEmptyStringSchema.optional(),
 });
 
 export const PluginManifestSkillSchema = PluginManifestCapabilitySchema;
 export const PluginManifestAgentSchema = PluginManifestCapabilitySchema;
 
 export const PluginManifestReleaseNoteSchema = z.object({
-  version: z.string().min(1),
-  title: z.string().min(1).optional(),
-  description: z.string().min(1).optional(),
+  version: NonEmptyStringSchema,
+  title: NonEmptyStringSchema.optional(),
+  description: NonEmptyStringSchema.optional(),
 });
 
 export const PluginOwnedFileTypeSchema = z.object({
-  nodeType: z.string().min(1),
+  nodeType: NonEmptyStringSchema,
   extension: z.string().min(2).startsWith('.'),
-  label: z.string().min(1),
+  label: NonEmptyStringSchema,
 });
 
 /**
@@ -288,7 +287,7 @@ export const PluginManifestDataStorageSchema = z.object({
     derived: z.array(PluginManifestAssetPathSchema).default([]),
     runtime: z.array(PluginManifestAssetPathSchema).default([]),
   }).default({ source: [], derived: [], runtime: [] }),
-  userDataTables: z.array(z.string().min(1)).default([]),
+  userDataTables: z.array(NonEmptyStringSchema).default([]),
   /** 自有资料表的 id 会在完整清理后保留为引用删除事实；不保留标题或原文。 */
   citationSourceTable: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/u).optional(),
 });
@@ -309,15 +308,15 @@ function hasStrictlyIncreasingMigrationVersions(
 /** 插件所需的原生运行时组件（Host 通用合同）；远程安装时先装好满足 range 的版本。 */
 export const PluginRuntimeRequirementSchema = z.object({
   id: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,127}$/u),
-  range: z.string().min(1).refine(isValidRendererUiCompatibilityRange, {
+  range: NonEmptyStringSchema.refine(isValidRendererUiCompatibilityRange, {
     message: 'runtime range must be a valid node-semver range',
   }),
 }).strict();
 
 /** 产品批准的历史工具接入。声明本身不授予运行或重试资格。 */
 export const PluginCoreAgentToolSchema = z.object({
-  name: z.string().min(1),
-  agents: z.array(z.string().min(1)).min(1),
+  name: NonEmptyStringSchema,
+  agents: z.array(NonEmptyStringSchema).min(1),
   citationFormat: z.enum(['knowledge-search', 'knowledge-read']).optional(),
   recovery: z.literal('retry-read').optional(),
 }).strict();
@@ -325,25 +324,25 @@ export type PluginCoreAgentTool = z.infer<typeof PluginCoreAgentToolSchema>;
 
 export const PluginManifestSchema = z
   .object({
-    id: z.string().min(1),
-    version: z.string().min(1),
-    name: z.string().min(1),
-    description: z.string().min(1),
-    developer: z.string().min(1),
-    details: z.array(z.string().min(1)).min(1),
+    id: NonEmptyStringSchema,
+    version: NonEmptyStringSchema,
+    name: NonEmptyStringSchema,
+    description: NonEmptyStringSchema,
+    developer: NonEmptyStringSchema,
+    details: z.array(NonEmptyStringSchema).min(1),
     releaseNotes: z.array(PluginManifestReleaseNoteSchema).optional(),
     screenshots: z.array(PluginManifestAssetPathSchema).optional(),
     homepage: z.string().url().optional(),
     skills: z.array(PluginManifestSkillSchema).optional(),
     agents: z.array(PluginManifestAgentSchema).optional(),
     entry: PluginManifestEntrySchema,
-    dependsOn: z.array(z.string().min(1)).optional(),
+    dependsOn: z.array(NonEmptyStringSchema).optional(),
     permissions: z.array(PluginPermissionSchema).optional(),
     compat: PluginManifestCompatSchema.optional(),
     coreAgentTools: z.array(PluginCoreAgentToolSchema).optional(),
     applicationSurfaceSlot: PluginApplicationSurfaceSlotSchema.optional(),
     ownedFileTypes: z.array(PluginOwnedFileTypeSchema).default([]),
-    ownedTables: z.array(z.string().min(1)).default([]),
+    ownedTables: z.array(NonEmptyStringSchema).default([]),
     dataStorage: PluginManifestDataStorageSchema.default({
       legacyRoots: [],
       directories: { source: [], derived: [], runtime: [] },

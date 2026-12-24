@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema, TrimmedStringSchema } from './scalar-schemas';
 import { SEMANTIC_GENERATED_KINDS, SEMANTIC_VALUE_TYPES } from './semantic-field-values/definitions/semanticFieldValue';
 import { ReadModelRootAgentSchema } from './conversation/selected-agent';
 
@@ -10,8 +11,8 @@ export const SEMANTIC_SCHEMA_MANAGE_CHANNEL = 'semantic-schema:manage' as const;
 
 export const SemanticValueTypeSchema = z.enum(SEMANTIC_VALUE_TYPES);
 
-const Ref = z.string().trim().min(1);
-const Name = z.string().trim().min(1);
+const Ref = TrimmedStringSchema;
+const Name = TrimmedStringSchema;
 
 /** 标签、字段可写 ID 或名称；界面传 ID，命令行传名称。 */
 export const SemanticSchemaOperationSchema = z.discriminatedUnion('op', [
@@ -24,7 +25,7 @@ export const SemanticSchemaOperationSchema = z.discriminatedUnion('op', [
   /** 带 ID 的是已有选项（可改名、调顺序），不带的是新选项，没列出的删除。 */
   z.object({
     op: z.literal('update_options'), property: Ref,
-    options: z.array(z.object({ id: z.string().min(1).optional(), name: Name }).strict()).min(1),
+    options: z.array(z.object({ id: NonEmptyStringSchema.optional(), name: Name }).strict()).min(1),
   }).strict(),
 ]);
 
@@ -35,12 +36,12 @@ export const SemanticSchemaManageRequestSchema = z.discriminatedUnion('action', 
   z.object({ action: z.literal('apply'), operation: SemanticSchemaOperationSchema }).strict(),
   z.object({ action: z.literal('undo'), change_id: Ref }).strict(),
   /** 整体替换标签带的字段（按给出的顺序）。值不迁移、不删除，不记改动批次：字段移回来值就回来。 */
-  z.object({ action: z.literal('set_tag_fields'), tag: Ref, field_ids: z.array(z.string().min(1)) }).strict(),
+  z.object({ action: z.literal('set_tag_fields'), tag: Ref, field_ids: z.array(NonEmptyStringSchema) }).strict(),
 ]);
 
-const Count = z.number().int().nonnegative();
-const Time = z.number().int().nonnegative();
-const Named = z.object({ id: z.string().min(1), name: z.string().min(1) }).strict();
+const Count = NonNegativeIntegerSchema;
+const Time = NonNegativeIntegerSchema;
+const Named = z.object({ id: NonEmptyStringSchema, name: NonEmptyStringSchema }).strict();
 
 /**
  * 谁做的：Agent 带对话和 Agent ID；对话删除后标题为 null。
@@ -48,35 +49,35 @@ const Named = z.object({ id: z.string().min(1), name: z.string().min(1) }).stric
  */
 export const SemanticSchemaActorSchema = z.object({
   kind: z.enum(['user', 'run', 'subrun', 'plugin', 'external']),
-  conversation_id: z.string().min(1).nullable(),
+  conversation_id: NonEmptyStringSchema.nullable(),
   conversation_title: z.string().nullable(),
-  agent_id: z.string().min(1).nullable(),
+  agent_id: NonEmptyStringSchema.nullable(),
   root_agent: ReadModelRootAgentSchema.nullable(),
 }).strict();
 
 export const SemanticSchemaTagItemSchema = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1),
+  id: NonEmptyStringSchema,
+  name: NonEmptyStringSchema,
   /** 不在回收站的文档，所有项目合计。 */
   document_count: Count,
   /** 名称相近的其他标签，可能是同一类。 */
   similar: z.array(Named),
-  field_ids: z.array(z.string().min(1)),
+  field_ids: z.array(NonEmptyStringSchema),
   created_at: Time,
   /** 迁移前建的没有记录。 */
   created_by: SemanticSchemaActorSchema.nullable(),
 }).strict();
 
 export const SemanticSchemaPropertyItemSchema = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1),
+  id: NonEmptyStringSchema,
+  name: NonEmptyStringSchema,
   value_type: SemanticValueTypeSchema,
   generated: z.enum(SEMANTIC_GENERATED_KINDS).optional(),
   options: z.array(Named),
   /** 插件声明的字段只读。 */
-  owner_plugin_id: z.string().min(1).nullable(),
+  owner_plugin_id: NonEmptyStringSchema.nullable(),
   /** 带这个字段的标签。 */
-  tag_ids: z.array(z.string().min(1)),
+  tag_ids: z.array(NonEmptyStringSchema),
   /** 填了值的文档（不在回收站）。 */
   document_count: Count,
 }).strict();
@@ -98,7 +99,7 @@ export const SemanticSchemaChangeSummarySchema = z.discriminatedUnion('kind', [
 ]);
 
 export const SemanticSchemaChangeItemSchema = z.object({
-  id: z.string().min(1),
+  id: NonEmptyStringSchema,
   summary: SemanticSchemaChangeSummarySchema,
   actor: SemanticSchemaActorSchema,
   /** 随这批改动改写的保存的筛选个数。 */
@@ -115,22 +116,22 @@ export const SemanticSchemaOverviewSchema = z.object({
 }).strict();
 
 const DocumentItem = z.object({
-  id: z.string().min(1),
+  id: NonEmptyStringSchema,
   title: z.string(),
-  node_type: z.string().min(1),
-  project_id: z.string().min(1).nullable(),
+  node_type: NonEmptyStringSchema,
+  project_id: NonEmptyStringSchema.nullable(),
 }).strict();
 
 const SavedFilterItem = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1),
-  project_id: z.string().min(1),
+  id: NonEmptyStringSchema,
+  name: NonEmptyStringSchema,
+  project_id: NonEmptyStringSchema,
   project_name: z.string(),
   layout: z.enum(['table', 'board']),
 }).strict();
 
 export const SemanticSchemaUsageSchema = z.object({
-  projects: z.array(z.object({ id: z.string().min(1), name: z.string(), document_count: Count }).strict()),
+  projects: z.array(z.object({ id: NonEmptyStringSchema, name: z.string(), document_count: Count }).strict()),
   /** 按项目、名称排列，最多 200 份。 */
   documents: z.array(DocumentItem),
   saved_filters: z.array(SavedFilterItem),
@@ -173,8 +174,8 @@ export const SemanticSchemaPreviewSchema = z.discriminatedUnion('kind', [
 
 const Failure = z.object({
   ok: z.literal(false),
-  code: z.string().min(1),
-  message: z.string().min(1),
+  code: NonEmptyStringSchema,
+  message: NonEmptyStringSchema,
   /** 名称相近时的候选。 */
   candidates: z.array(Named).optional(),
 }).strict();

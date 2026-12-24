@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TrimmedStringSchema } from '../scalar-schemas';
 
 export const EMBEDDING_CAPABILITY_IDS = {
   OPENAI_COMPATIBLE: 'ai-sdk:openai-compatible-embeddings',
@@ -11,14 +12,12 @@ export const EMBEDDING_ROUTE_PROFILES = [{
   auth_profiles: ['none', 'bearer'],
 }] as const;
 
-const NonEmptyStringSchema = z.string().trim().min(1);
-
 export const ModelEmbeddingRouteSchema = z.object({
   api_surface: z.literal('openai_embeddings'),
   capability_id: z.literal(EMBEDDING_CAPABILITY_IDS.OPENAI_COMPATIBLE),
-  endpoint_id: NonEmptyStringSchema,
-  endpoint_model_id: NonEmptyStringSchema,
-  base_url: NonEmptyStringSchema.transform(value => value.replace(/\/+$/, '')),
+  endpoint_id: TrimmedStringSchema,
+  endpoint_model_id: TrimmedStringSchema,
+  base_url: TrimmedStringSchema.transform(value => value.replace(/\/+$/, '')),
   auth_profile: z.enum(['none', 'bearer']),
   usage: z.object({
     response_usage: z.enum(['provider_reported_optional', 'unavailable']),

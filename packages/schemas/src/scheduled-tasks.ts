@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema, TrimmedStringSchema } from './scalar-schemas';
 import { CommandPermissionLevelSchema } from './commands/commandPermission';
 import { formatScheduledDate, type HistoryTimeOptions } from './history-time';
 
@@ -53,9 +54,8 @@ export const SCHEDULED_TASK_PROMPT_MAX_CHARS = 20_000;
 /** 每小时预设允许的间隔小时数。 */
 export const SCHEDULED_TASK_HOURLY_INTERVALS = [1, 2, 3, 4, 6, 8, 12] as const;
 
-const Id = z.string().trim().min(1);
-const EpochMs = z.number().int().nonnegative();
-const NonNegativeInt = z.number().int().nonnegative();
+const Id = TrimmedStringSchema;
+const EpochMs = NonNegativeIntegerSchema;
 /** 本地钟点，24 小时制。 */
 const LocalTimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/u);
 /** 本地日期。 */
@@ -90,7 +90,7 @@ export const ScheduledTaskScheduleSchema = z.discriminatedUnion('kind', [
     day: z.union([z.number().int().min(1).max(28), z.literal('last')]),
     time: LocalTimeSchema,
   }).strict(),
-  z.object({ kind: z.literal('cron'), expression: z.string().trim().min(1).max(120) }).strict(),
+  z.object({ kind: z.literal('cron'), expression: TrimmedStringSchema.max(120) }).strict(),
 ]);
 
 /** 定时运行可选的 Agent；App Server 分别映射到对应的无人值守变体。 */
@@ -169,7 +169,7 @@ export const ScheduledTaskRunSchema = z.object({
   planned_at: EpochMs,
   /** 旧记录和手动运行可能没有本地计划分钟。 */
   planned_local: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/u).optional(),
-  time_zone: z.string().min(1).optional(),
+  time_zone: NonEmptyStringSchema.optional(),
   trigger: ScheduledTaskRunTriggerSchema,
   status: ScheduledTaskRunStatusSchema,
   reason: ScheduledTaskRunReasonSchema.nullable(),
@@ -184,7 +184,7 @@ export const ScheduledTaskRunSchema = z.object({
   permission_level: CommandPermissionLevelSchema,
   model_config_id: Id.nullable(),
   /** 这次运行（含子运行）用掉的 token；没开跑或账本没有记录时为 null。 */
-  total_tokens: NonNegativeInt.nullable(),
+  total_tokens: NonNegativeIntegerSchema.nullable(),
   /** 完成后还没打开过这次的对话。 */
   unread: z.boolean(),
 }).strict();
@@ -192,8 +192,8 @@ export const ScheduledTaskRunSchema = z.object({
 export const ScheduledTaskSchema = z.object({
   id: Id,
   project_id: Id,
-  name: z.string().min(1).max(SCHEDULED_TASK_NAME_MAX_CHARS),
-  prompt: z.string().min(1).max(SCHEDULED_TASK_PROMPT_MAX_CHARS),
+  name: NonEmptyStringSchema.max(SCHEDULED_TASK_NAME_MAX_CHARS),
+  prompt: NonEmptyStringSchema.max(SCHEDULED_TASK_PROMPT_MAX_CHARS),
   agent: ScheduledTaskAgentSchema,
   /** null：每次运行时取设置里的默认模型。 */
   model_config_id: Id.nullable(),
@@ -206,17 +206,17 @@ export const ScheduledTaskSchema = z.object({
   /** 暂停、已结束时为 null。 */
   next_run_at: EpochMs.nullable(),
   last_run: ScheduledTaskRunSchema.nullable(),
-  consecutive_failures: NonNegativeInt,
+  consecutive_failures: NonNegativeIntegerSchema,
   /** 完成后还没打开过的运行次数。 */
-  unread_count: NonNegativeInt,
-  run_count: NonNegativeInt,
+  unread_count: NonNegativeIntegerSchema,
+  run_count: NonNegativeIntegerSchema,
   /** 这个任务的定时对话占用的存储；没测过为 null。 */
-  storage_bytes: NonNegativeInt.nullable(),
+  storage_bytes: NonNegativeIntegerSchema.nullable(),
   source: ScheduledTaskSourceSchema,
   created_at: EpochMs,
   updated_at: EpochMs,
   /** 乐观并发：修改时带上读到的值。 */
-  revision: NonNegativeInt,
+  revision: NonNegativeIntegerSchema,
 }).strict();
 
 export const ScheduledTaskSettingsSchema = z.object({
@@ -236,7 +236,7 @@ export const ScheduledTasksListResultSchema = z.object({
   tasks: z.array(ScheduledTaskSchema),
   settings: ScheduledTaskSettingsSchema,
   /** 正在运行的定时运行数（不含等审批的），与 `settings.max_concurrent_runs` 对比显示名额。 */
-  running_count: NonNegativeInt,
+  running_count: NonNegativeIntegerSchema,
   /** 开发环境默认关闭定时器；关闭时界面说明到点不会运行。 */
   scheduler_enabled: z.boolean(),
   clock_anomaly: z.object({ now: EpochMs, expected_after: EpochMs }).strict().optional(),
@@ -255,8 +255,8 @@ export const ScheduledTaskRunsResultSchema = z.object({
 }).strict();
 
 const ScheduledTaskEditableFields = {
-  name: z.string().trim().min(1).max(SCHEDULED_TASK_NAME_MAX_CHARS),
-  prompt: z.string().trim().min(1).max(SCHEDULED_TASK_PROMPT_MAX_CHARS),
+  name: TrimmedStringSchema.max(SCHEDULED_TASK_NAME_MAX_CHARS),
+  prompt: TrimmedStringSchema.max(SCHEDULED_TASK_PROMPT_MAX_CHARS),
   agent: ScheduledTaskAgentSchema,
   model_config_id: Id.nullable(),
   schedule: ScheduledTaskScheduleSchema,
@@ -272,7 +272,7 @@ export const ScheduledTaskCreateRequestSchema = z.object({
 /** 修改从下一次运行生效；正在运行的这次按原设置跑完。 */
 export const ScheduledTaskUpdateRequestSchema = z.object({
   task_id: Id,
-  expected_revision: NonNegativeInt,
+  expected_revision: NonNegativeIntegerSchema,
   name: ScheduledTaskEditableFields.name.optional(),
   prompt: ScheduledTaskEditableFields.prompt.optional(),
   agent: ScheduledTaskEditableFields.agent.optional(),
@@ -336,7 +336,7 @@ export const ScheduledTaskPreviewScheduleResultSchema = z.discriminatedUnion('ok
     ok: z.literal(false),
     code: ScheduledTaskScheduleErrorCodeSchema,
     /** 给用户看的一句话。 */
-    message: z.string().min(1),
+    message: NonEmptyStringSchema,
   }).strict(),
 ]);
 
@@ -353,13 +353,13 @@ export const ScheduledTaskMutationResultSchema = z.discriminatedUnion('ok', [
   z.object({
     ok: z.literal(false),
     code: ScheduledTaskMutationErrorCodeSchema,
-    message: z.string().min(1),
+    message: NonEmptyStringSchema,
   }).strict(),
 ]);
 
 export const ScheduledTaskDeleteResultSchema = z.discriminatedUnion('ok', [
-  z.object({ ok: z.literal(true), stopped_runs: NonNegativeInt }).strict(),
-  z.object({ ok: z.literal(false), code: z.literal('task_not_found'), message: z.string().min(1) }).strict(),
+  z.object({ ok: z.literal(true), stopped_runs: NonNegativeIntegerSchema }).strict(),
+  z.object({ ok: z.literal(false), code: z.literal('task_not_found'), message: NonEmptyStringSchema }).strict(),
 ]);
 
 export const ScheduledTaskSettingsSetRequestSchema = ScheduledTaskSettingsSchema.partial().refine(
@@ -378,7 +378,7 @@ export const ConversationRunScheduledTaskSchema = z.object({
   /** 已被用户删除时为 null，卡片只显示名称。 */
   task: ScheduledTaskSchema.nullable(),
   task_id: Id,
-  task_name: z.string().min(1),
+  task_name: NonEmptyStringSchema,
   /** 同一轮先建后改记为 created。 */
   action: z.enum(['created', 'updated']),
   /** 档位高于这一轮对话的档位（卡片显著警告）。 */
@@ -399,22 +399,22 @@ export { ScheduledConversationFoldSchema, type ScheduledConversationFold } from 
  * 启动时补跑多个任务合并成一条 `catch_up`。
  */
 export const ScheduledTaskNotificationSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('completed'), task_id: Id, task_name: z.string().min(1), conversation_id: Id }).strict(),
-  z.object({ kind: z.literal('awaiting_approval'), task_id: Id, task_name: z.string().min(1), conversation_id: Id,
+  z.object({ kind: z.literal('completed'), task_id: Id, task_name: NonEmptyStringSchema, conversation_id: Id }).strict(),
+  z.object({ kind: z.literal('awaiting_approval'), task_id: Id, task_name: NonEmptyStringSchema, conversation_id: Id,
     /** 重启后原审批已失效；点击仍打开原对话。 */
     interrupted: z.literal(true).optional(),
   }).strict(),
   z.object({
     kind: z.literal('failed'),
     task_id: Id,
-    task_name: z.string().min(1),
+    task_name: NonEmptyStringSchema,
     conversation_id: Id.nullable(),
     reason: ScheduledTaskRunReasonSchema,
   }).strict(),
   z.object({
     kind: z.literal('auto_paused'),
     task_id: Id,
-    task_name: z.string().min(1),
+    task_name: NonEmptyStringSchema,
     cause: z.enum(['failures', 'unviewed']),
   }).strict(),
   z.object({ kind: z.literal('catch_up'), task_count: z.number().int().min(2) }).strict(),

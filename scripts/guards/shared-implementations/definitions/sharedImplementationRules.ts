@@ -288,4 +288,12 @@ export const SHARED_IMPLEMENTATION_RULES: readonly SharedImplementationRule[] = 
     owners: ['packages/text-diff-core/'],
     use: '纯文本与行级 unified diff 使用 @linnya/text-diff-core（computeUnifiedLineDiff、computePlainTextDiff、computeDiffStats）；不要在本包外重复实现 diffPresentationSources、computeTextDiff 或 diff_linesToChars_ 行切分。',
   },
+  {
+    id: 'SCHEMAS-scalar-schemas',
+    pattern: /\bz\s*\.string\(\)\s*(?:\.trim\(\)\s*)?\.min\(1\)|\bz\s*\.number\(\)\s*\.int\(\)\s*\.(?:positive|nonnegative)\(\)/gu,
+    wholeSource: true,
+    scope: ['packages/schemas/src/'],
+    owners: ['packages/schemas/src/scalar-schemas.ts'],
+    use: '合同里的非空文字、正整数、非负整数用同目录的 scalar-schemas（NonEmptyStringSchema、TrimmedStringSchema、PositiveIntegerSchema、NonNegativeIntegerSchema），需要更多限制时接着往后写；每份重复写法都会多占常驻内存。',
+  },
 ];

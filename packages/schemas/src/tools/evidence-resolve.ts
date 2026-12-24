@@ -3,17 +3,14 @@
  * 这里只供 Renderer 与引用接纳严格回放旧会话事件。
  */
 import { z } from 'zod';
+import { NonBlankStringSchema, NonNegativeIntegerSchema, PositiveIntegerSchema } from '../scalar-schemas';
 import { CitationRefSchema, HttpCitationUrlSchema } from '../citation';
 
-const NonEmptyStringSchema = z.string()
-  .refine(value => value.trim().length > 0, 'String must contain non-whitespace content');
-const NonNegativeIntegerSchema = z.number().int().nonnegative();
-const PositiveIntegerSchema = z.number().int().positive();
 const EvidenceBundleIdSchema = z.string().regex(/^[a-f0-9]{16}$/i);
 
 const EvidenceResolveWireArgsSchema = z.object({
   mode: z.enum(['resolve_refs', 'list_refs']).default('resolve_refs'),
-  refs: z.array(NonEmptyStringSchema).optional(),
+  refs: z.array(NonBlankStringSchema).optional(),
   offset: NonNegativeIntegerSchema.default(0),
   limit: PositiveIntegerSchema.default(50),
   max_units: PositiveIntegerSchema.default(200),
@@ -50,24 +47,24 @@ export const EvidenceResolveArgsSchema = EvidenceResolveWireArgsSchema.transform
 const KnowledgeEvidenceListItemSchema = z.object({
   ref_id: CitationRefSchema,
   source_type: z.literal('knowledge_base'),
-  title: NonEmptyStringSchema,
-  doc_id: NonEmptyStringSchema,
-  block_id: NonEmptyStringSchema,
+  title: NonBlankStringSchema,
+  doc_id: NonBlankStringSchema,
+  block_id: NonBlankStringSchema,
   occurrences: PositiveIntegerSchema,
 }).strict();
 
 const WebEvidenceListItemSchema = z.object({
   ref_id: CitationRefSchema,
   source_type: z.literal('web'),
-  title: NonEmptyStringSchema,
+  title: NonBlankStringSchema,
   url: HttpCitationUrlSchema,
   occurrences: PositiveIntegerSchema,
 }).strict();
 
 export const EvidenceListRefsToolOutputSchema = z.object({
   data: z.object({
-    conversation_id: NonEmptyStringSchema,
-    instance_id: NonEmptyStringSchema,
+    conversation_id: NonBlankStringSchema,
+    instance_id: NonBlankStringSchema,
     mode: z.literal('list_refs'),
     total_refs: NonNegativeIntegerSchema,
     offset: NonNegativeIntegerSchema,
@@ -85,7 +82,7 @@ export const EvidenceListRefsToolOutputSchema = z.object({
       });
     }
   }),
-  observation: NonEmptyStringSchema,
+  observation: NonBlankStringSchema,
 }).strict();
 
 const EvidenceResolveCitationSchema = z.discriminatedUnion('sourceType', [
@@ -93,31 +90,31 @@ const EvidenceResolveCitationSchema = z.discriminatedUnion('sourceType', [
     ref: CitationRefSchema,
     index: PositiveIntegerSchema,
     sourceType: z.literal('knowledge_base'),
-    docId: NonEmptyStringSchema,
-    blockId: NonEmptyStringSchema,
-    docTitle: NonEmptyStringSchema,
+    docId: NonBlankStringSchema,
+    blockId: NonBlankStringSchema,
+    docTitle: NonBlankStringSchema,
     snippet: z.string(),
   }).strict(),
   z.object({
     ref: CitationRefSchema,
     index: PositiveIntegerSchema,
     sourceType: z.literal('web'),
-    docTitle: NonEmptyStringSchema,
+    docTitle: NonBlankStringSchema,
     snippet: z.string(),
     url: HttpCitationUrlSchema,
-    siteName: NonEmptyStringSchema.optional(),
-    publishedAt: NonEmptyStringSchema.optional(),
+    siteName: NonBlankStringSchema.optional(),
+    publishedAt: NonBlankStringSchema.optional(),
   }).strict(),
 ]);
 
 const ResolvedKnowledgeEvidenceSchema = z.object({
   ref: CitationRefSchema,
   source_type: z.literal('knowledge_base'),
-  title: NonEmptyStringSchema,
+  title: NonBlankStringSchema,
   snippet: z.string(),
-  doc_id: NonEmptyStringSchema,
-  block_id: NonEmptyStringSchema,
-  doc_name: NonEmptyStringSchema.optional(),
+  doc_id: NonBlankStringSchema,
+  block_id: NonBlankStringSchema,
+  doc_name: NonBlankStringSchema.optional(),
   text: z.string(),
   text_truncated: z.boolean(),
 }).strict();
@@ -125,11 +122,11 @@ const ResolvedKnowledgeEvidenceSchema = z.object({
 const ResolvedWebEvidenceSchema = z.object({
   ref: CitationRefSchema,
   source_type: z.literal('web'),
-  title: NonEmptyStringSchema,
+  title: NonBlankStringSchema,
   snippet: z.string(),
   url: HttpCitationUrlSchema,
-  site_name: NonEmptyStringSchema.optional(),
-  published_at: NonEmptyStringSchema.optional(),
+  site_name: NonBlankStringSchema.optional(),
+  published_at: NonBlankStringSchema.optional(),
   text: z.string(),
   text_truncated: z.boolean(),
 }).strict();
@@ -137,22 +134,22 @@ const ResolvedWebEvidenceSchema = z.object({
 const IncompleteEvidenceRefSchema = z.object({
   ref: CitationRefSchema,
   bundle_id: EvidenceBundleIdSchema,
-  instance_id: NonEmptyStringSchema,
+  instance_id: NonBlankStringSchema,
   reason: z.enum(['missing_doc_id', 'missing_block_id', 'missing_url', 'missing_content_text']),
 }).strict();
 
 const EvidenceRefConflictSchema = z.object({
   ref: CitationRefSchema,
   kept_bundle_id: EvidenceBundleIdSchema,
-  kept_instance_id: NonEmptyStringSchema,
+  kept_instance_id: NonBlankStringSchema,
   ignored_bundle_ids: z.array(EvidenceBundleIdSchema),
-  ignored_instance_ids: z.array(NonEmptyStringSchema),
+  ignored_instance_ids: z.array(NonBlankStringSchema),
 }).strict();
 
 export const EvidenceResolveRefsToolOutputSchema = z.object({
   data: z.object({
-    conversation_id: NonEmptyStringSchema,
-    instance_id: NonEmptyStringSchema,
+    conversation_id: NonBlankStringSchema,
+    instance_id: NonBlankStringSchema,
     mode: z.literal('resolve_refs'),
     resolved_count: NonNegativeIntegerSchema,
     missing_count: NonNegativeIntegerSchema,
@@ -193,7 +190,7 @@ export const EvidenceResolveRefsToolOutputSchema = z.object({
       });
     }
   }),
-  observation: NonEmptyStringSchema,
+  observation: NonBlankStringSchema,
 }).strict();
 
 export const EvidenceResolveToolOutputSchema = z.union([

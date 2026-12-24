@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema } from './scalar-schemas';
 
 import { ConversationExternalSenderSchema } from './conversation/external-sender';
 
@@ -14,8 +15,8 @@ export const CONVERSATION_ATTENTION_NOTIFY_CHANNEL = 'conversation-attention:not
  */
 export const ConversationAttentionNotificationSchema = z.object({
   kind: z.enum(['awaiting_approval', 'awaiting_answer']),
-  conversation_id: z.string().min(1),
-  project_id: z.string().min(1).nullable(),
+  conversation_id: NonEmptyStringSchema,
+  project_id: NonEmptyStringSchema.nullable(),
   conversation_title: z.string().nullable(),
   /** 谁发起的这次运行；名称是调用方自报的，只用于显示。 */
   sender: ConversationExternalSenderSchema,

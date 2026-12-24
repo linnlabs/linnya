@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema } from '../scalar-schemas';
 
 export const CONVERSATION_UI_WINDOW_MAX_ROWS = 320;
 
@@ -62,8 +63,8 @@ export interface ConversationUiWindowRefreshRange {
 export const ConversationUiWindowUnchangedSchema = z.object({
   success: z.literal(true),
   status: z.literal('unchanged'),
-  conversation_id: z.string().min(1),
-  revision: z.number().int().nonnegative(),
+  conversation_id: NonEmptyStringSchema,
+  revision: NonNegativeIntegerSchema,
 }).strict();
 
 export type ConversationUiWindowUnchanged = z.infer<typeof ConversationUiWindowUnchangedSchema>;

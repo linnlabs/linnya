@@ -1,7 +1,7 @@
 import { z } from 'zod';
+import { TrimmedStringSchema } from '../scalar-schemas';
 import { CustomApiFormatSchema, CustomCapabilityApiFormatSchema } from '../custom-api-onboarding';
 
-const NonEmptyStringSchema = z.string().trim().min(1);
 const ReasoningEffortSchema = z.enum(['off', 'minimal', 'low', 'medium', 'high', 'xhigh']);
 const CredentialUnavailableReasonSchema = z.literal('missing');
 
@@ -16,12 +16,12 @@ export const ModelPickerReasoningSchema = z
 export const ModelPickerMaterializedModelSchema = z
   .object({
     materialized: z.literal(true),
-    model_config_id: NonEmptyStringSchema,
-    provider_model_id: NonEmptyStringSchema.optional(),
-    display_name: NonEmptyStringSchema,
+    model_config_id: TrimmedStringSchema,
+    provider_model_id: TrimmedStringSchema.optional(),
+    display_name: TrimmedStringSchema,
     picker_enabled: z.boolean(),
     runtime_available: z.boolean(),
-    capabilities: z.array(NonEmptyStringSchema).min(1),
+    capabilities: z.array(TrimmedStringSchema).min(1),
     image_input: z.boolean(),
     reasoning: ModelPickerReasoningSchema.optional(),
   })
@@ -31,12 +31,12 @@ export const ModelPickerMaterializedModelSchema = z
 export const ModelPickerUnmaterializedModelSchema = z
   .object({
     materialized: z.literal(false),
-    activation_unavailable_reason: NonEmptyStringSchema.optional(),
-    provider_model_id: NonEmptyStringSchema,
-    display_name: NonEmptyStringSchema,
+    activation_unavailable_reason: TrimmedStringSchema.optional(),
+    provider_model_id: TrimmedStringSchema,
+    display_name: TrimmedStringSchema,
     picker_enabled: z.literal(false),
     runtime_available: z.literal(false),
-    capabilities: z.array(NonEmptyStringSchema).min(1),
+    capabilities: z.array(TrimmedStringSchema).min(1),
     image_input: z.boolean(),
   })
   .strict();
@@ -68,10 +68,10 @@ export const UnadmittedModelReasonKindSchema = z.enum([
  */
 export const ModelPickerUnadmittedModelSchema = z
   .object({
-    model_config_id: NonEmptyStringSchema,
-    display_name: NonEmptyStringSchema,
+    model_config_id: TrimmedStringSchema,
+    display_name: TrimmedStringSchema,
     reason_kind: UnadmittedModelReasonKindSchema,
-    reason: NonEmptyStringSchema,
+    reason: TrimmedStringSchema,
     /** 只有正式 Provider 成员、且 Provider 当前定义里仍有这个模型时为 true。 */
     repairable: z.boolean(),
   })
@@ -84,11 +84,11 @@ export const ModelPickerProviderModelSchema = z.discriminatedUnion('materialized
 
 export const ModelPickerConfiguredProviderSchema = z
   .object({
-    configured_provider_id: NonEmptyStringSchema,
-    provider_definition_id: NonEmptyStringSchema,
-    provider_connection_definition_id: NonEmptyStringSchema,
-    display_name: NonEmptyStringSchema,
-    connection_display_name: NonEmptyStringSchema,
+    configured_provider_id: TrimmedStringSchema,
+    provider_definition_id: TrimmedStringSchema,
+    provider_connection_definition_id: TrimmedStringSchema,
+    display_name: TrimmedStringSchema,
+    connection_display_name: TrimmedStringSchema,
     can_refresh_models: z.boolean(),
     kind: z.enum(['direct', 'local_runtime']),
     /** connection setup 决定的凭据形态；只有 `api_key` 允许在模型管理中更换密钥。 */
@@ -101,11 +101,10 @@ export const ModelPickerConfiguredProviderSchema = z
   })
   .strict();
 
-
 export const ModelPickerCustomProviderGroupSchema = z
   .object({
-    provider_id: NonEmptyStringSchema,
-    provider_name: NonEmptyStringSchema,
+    provider_id: TrimmedStringSchema,
+    provider_name: TrimmedStringSchema,
     api_format: CustomApiFormatSchema.optional(),
     capability_api_format: CustomCapabilityApiFormatSchema.optional(),
     base_url: z.string().optional(),

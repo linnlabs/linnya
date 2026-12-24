@@ -7,6 +7,12 @@
  */
 
 import { z } from 'zod';
+import {
+  NonEmptyStringSchema,
+  NonNegativeIntegerSchema,
+  PositiveIntegerSchema,
+  TrimmedStringSchema,
+} from './scalar-schemas';
 import { ModelPurposeSnapshotSchema } from './model-purpose-snapshot';
 import { ConversationUiSpecSchema } from './conversation/presentation';
 import {
@@ -32,7 +38,7 @@ import { ResearchRunArgsSchema } from './tools/research-run';
 export const ConversationExistingAttachmentSelectionItemSchema = z
   .object({
     source: z.literal('existing'),
-    attachmentId: z.string().min(1).max(200),
+    attachmentId: NonEmptyStringSchema.max(200),
   })
   .strict();
 
@@ -94,7 +100,7 @@ const IncrementalToolOutputEventSchema = z.discriminatedUnion('status', [
        */
       tool_name: z.string(),
       status: z.literal('success'),
-      observation: z.string().trim().min(1),
+      observation: TrimmedStringSchema,
       data: JsonValueSchema,
       id: z.string().optional(),
       turn_id: z.string().optional(),
@@ -108,9 +114,9 @@ const IncrementalToolOutputEventSchema = z.discriminatedUnion('status', [
       tool_call_id: z.string(),
       tool_name: z.string(),
       status: z.literal('error'),
-      observation: z.string().trim().min(1),
-      error: z.string().trim().min(1),
-      error_code: z.string().trim().min(1).optional(),
+      observation: TrimmedStringSchema,
+      error: TrimmedStringSchema,
+      error_code: TrimmedStringSchema.optional(),
       id: z.string().optional(),
       turn_id: z.string().optional(),
       metadata: ConversationInteractionResponseToolMetadataSchema.optional(),
@@ -154,9 +160,9 @@ export const ConversationImageDraftStageResponseSchema = z
   .object({
     draft: ConversationDraftAttachmentRefSchema,
     mediaType: ConversationImageMediaTypeSchema,
-    byteLength: z.number().int().positive().max(CONVERSATION_IMAGE_MAX_BYTES),
-    width: z.number().int().positive(),
-    height: z.number().int().positive(),
+    byteLength: PositiveIntegerSchema.max(CONVERSATION_IMAGE_MAX_BYTES),
+    width: PositiveIntegerSchema,
+    height: PositiveIntegerSchema,
     sha256: z.string().regex(/^[a-f0-9]{64}$/),
   })
   .strict();
@@ -177,13 +183,13 @@ export type ConversationImageAttachmentErrorResponse = z.infer<
 
 export const ConversationUserInputCommittedEventSchema = z
   .object({
-    id: z.string().min(1),
+    id: NonEmptyStringSchema,
     type: z.literal('user_input_committed'),
     timestamp: z.number(),
-    conversation_id: z.string().min(1),
-    turn_id: z.string().min(1),
+    conversation_id: NonEmptyStringSchema,
+    turn_id: NonEmptyStringSchema,
     operation: z.enum(['append', 'replace']),
-    replaced_from_message_id: z.string().min(1).optional(),
+    replaced_from_message_id: NonEmptyStringSchema.optional(),
     content: z.string(),
     /** 用户实际提交的 message；不得混入 Host 注入上下文、引用或附件描述。 */
     raw_content: z.string(),
@@ -242,7 +248,7 @@ const ContextFenceInjection = z.object({
  * 调用方只声明工具与业务参数；事件 ID、tool call ID 和图执行状态均由 host 生成。
  */
 export const HostToolCallRequest = z.object({
-  tool_name: z.string().trim().min(1),
+  tool_name: TrimmedStringSchema,
   args: z.record(z.string(), JsonValueSchema),
   completion_mode: z.enum(['continue_to_llm', 'yield_after_batch']).optional(),
 });
@@ -251,9 +257,9 @@ export type HostToolCallRequestData = z.infer<typeof HostToolCallRequest>;
 
 /** App Host 生成的定时运行身份，随根运行 descriptor 冻结。 */
 export const ScheduledRunBindingSchema = z.object({
-  task_id: z.string().min(1),
-  task_run_id: z.string().min(1),
-  planned_at: z.number().int().nonnegative(),
+  task_id: NonEmptyStringSchema,
+  task_run_id: NonEmptyStringSchema,
+  planned_at: NonNegativeIntegerSchema,
 }).strict();
 export type ScheduledRunBinding = z.infer<typeof ScheduledRunBindingSchema>;
 
@@ -472,14 +478,14 @@ export type ConversationNextRequest = z.infer<typeof ConversationNextRequest>;
 /** 用户对一个已暂停 foreground run 的一次性响应命令。 */
 export const ConversationInteractionResponseRequest = z
   .object({
-    conversation_id: z.string().min(1),
-    run_id: z.string().min(1),
-    interaction_id: z.string().min(1),
-    resume_token: z.string().min(1),
-    checkpoint_revision: z.number().int().nonnegative(),
-    tool_call_id: z.string().min(1),
-    tool_name: z.string().min(1),
-    observation: z.string().trim().min(1),
+    conversation_id: NonEmptyStringSchema,
+    run_id: NonEmptyStringSchema,
+    interaction_id: NonEmptyStringSchema,
+    resume_token: NonEmptyStringSchema,
+    checkpoint_revision: NonNegativeIntegerSchema,
+    tool_call_id: NonEmptyStringSchema,
+    tool_name: NonEmptyStringSchema,
+    observation: TrimmedStringSchema,
     data: JsonValueSchema,
     interaction_status: z.enum(['submitted', 'skipped', 'approved', 'modified']),
     interaction_submitted_at: z.number().nonnegative(),
@@ -495,28 +501,28 @@ export type ConversationInteractionResponseRequest = z.infer<
 
 export const ConversationActiveRun = z
   .object({
-    run_id: z.string().min(1),
-    turn_id: z.string().min(1),
-    execution_id: z.string().min(1).optional(),
+    run_id: NonEmptyStringSchema,
+    turn_id: NonEmptyStringSchema,
+    execution_id: NonEmptyStringSchema.optional(),
     status: z.enum(['pending', 'running', 'awaiting_user', 'paused']),
     lane: z.literal('foreground'),
     /** 运行开始的时间（毫秒）。切到后台仍在运行的对话时，本轮用户消息可能还没加载，用时以它为准。 */
-    started_at: z.number().int().nonnegative(),
+    started_at: NonNegativeIntegerSchema,
     pause: z
       .object({
         settled: z.boolean(),
-        updated_at: z.number().int().nonnegative(),
+        updated_at: NonNegativeIntegerSchema,
         reason: z.string().optional(),
       })
       .strict()
       .optional(),
     pending_interaction: z
       .object({
-        interaction_id: z.string().min(1),
-        run_id: z.string().min(1),
-        tool_call_id: z.string().min(1),
-        checkpoint_revision: z.number().int().nonnegative(),
-        resume_token: z.string().min(1),
+        interaction_id: NonEmptyStringSchema,
+        run_id: NonEmptyStringSchema,
+        tool_call_id: NonEmptyStringSchema,
+        checkpoint_revision: NonNegativeIntegerSchema,
+        resume_token: NonEmptyStringSchema,
       })
       .strict()
       .optional(),
@@ -527,7 +533,7 @@ export type ConversationActiveRun = z.infer<typeof ConversationActiveRun>;
 
 export const ConversationActiveRunResponse = z
   .object({
-    conversation_id: z.string().min(1),
+    conversation_id: NonEmptyStringSchema,
     run: ConversationActiveRun.nullable(),
   })
   .strict();
@@ -538,12 +544,12 @@ export const ConversationRunTerminalStatus = z.enum(['completed', 'failed', 'can
 
 export const ConversationRunSettlementTerminal = z
   .object({
-    run_id: z.string().min(1),
+    run_id: NonEmptyStringSchema,
     status: ConversationRunTerminalStatus,
     lane: z.literal('foreground'),
     error: z
       .object({
-        error_code: z.string().min(1),
+        error_code: NonEmptyStringSchema,
         message: z.string(),
         recoverable: z.boolean(),
       })
@@ -561,8 +567,8 @@ export type ConversationRunSettlementTerminal = z.infer<typeof ConversationRunSe
  */
 export const ConversationRunSettlementResponse = z
   .object({
-    conversation_id: z.string().min(1),
-    requested_run_id: z.string().min(1),
+    conversation_id: NonEmptyStringSchema,
+    requested_run_id: NonEmptyStringSchema,
     run: z.union([ConversationActiveRun, ConversationRunSettlementTerminal]).nullable(),
   })
   .strict();
@@ -571,8 +577,8 @@ export type ConversationRunSettlementResponse = z.infer<typeof ConversationRunSe
 
 export const ConversationRunCancelRequest = z
   .object({
-    conversation_id: z.string().min(1),
-    reason: z.string().min(1).max(500),
+    conversation_id: NonEmptyStringSchema,
+    reason: NonEmptyStringSchema.max(500),
   })
   .strict();
 
@@ -586,7 +592,7 @@ export const ConversationRunCancelResponse = z.discriminatedUnion('outcome', [
   z
     .object({
       success: z.literal(true),
-      run_id: z.string().min(1),
+      run_id: NonEmptyStringSchema,
       outcome: z.literal('cancelled'),
       terminal_status: z.literal('cancelled'),
     })
@@ -594,7 +600,7 @@ export const ConversationRunCancelResponse = z.discriminatedUnion('outcome', [
   z
     .object({
       success: z.literal(true),
-      run_id: z.string().min(1),
+      run_id: NonEmptyStringSchema,
       outcome: z.literal('already_terminal'),
       terminal_status: ConversationRunTerminalStatus,
     })

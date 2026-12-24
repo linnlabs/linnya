@@ -1,12 +1,12 @@
 import { z } from 'zod';
+import { NonNegativeIntegerSchema, PositiveIntegerSchema, TrimmedStringSchema } from '../scalar-schemas';
 
-const PositiveSafeIntegerSchema = z.number().int().positive().safe();
-const NonEmptyStringSchema = z.string().trim().min(1);
+const PositiveSafeIntegerSchema = PositiveIntegerSchema.safe();
 
 export const ProviderModelDefinitionSchema = z
   .object({
-    id: NonEmptyStringSchema,
-    display_name: NonEmptyStringSchema,
+    id: TrimmedStringSchema,
+    display_name: TrimmedStringSchema,
     release_status: z.enum(['active', 'preview']),
     context_window_tokens: PositiveSafeIntegerSchema,
     max_input_tokens: PositiveSafeIntegerSchema,
@@ -14,8 +14,8 @@ export const ProviderModelDefinitionSchema = z
     capabilities: z
       .object({ image_input: z.boolean(), tool_call: z.boolean(), reasoning: z.boolean() })
       .strict(),
-    family: NonEmptyStringSchema.optional(),
-    release_date: NonEmptyStringSchema.optional(),
+    family: TrimmedStringSchema.optional(),
+    release_date: TrimmedStringSchema.optional(),
   })
   .strict()
   .superRefine((model, context) => {
@@ -33,11 +33,11 @@ export const ProviderModelDefinitionSchema = z
  */
 export const ProviderImageModelDefinitionSchema = z
   .object({
-    id: NonEmptyStringSchema,
-    display_name: NonEmptyStringSchema,
+    id: TrimmedStringSchema,
+    display_name: TrimmedStringSchema,
     release_status: z.enum(['active', 'preview']),
-    family: NonEmptyStringSchema.optional(),
-    release_date: NonEmptyStringSchema.optional(),
+    family: TrimmedStringSchema.optional(),
+    release_date: TrimmedStringSchema.optional(),
   })
   .strict();
 
@@ -47,7 +47,7 @@ export const ProviderSetupFieldSchema = z.discriminatedUnion('kind', [
       id: z.literal('api_key'),
       kind: z.literal('secret'),
       required: z.literal(true),
-      label: NonEmptyStringSchema,
+      label: TrimmedStringSchema,
     })
     .strict(),
   z
@@ -55,7 +55,7 @@ export const ProviderSetupFieldSchema = z.discriminatedUnion('kind', [
       id: z.literal('service_url'),
       kind: z.literal('url'),
       required: z.literal(true),
-      label: NonEmptyStringSchema,
+      label: TrimmedStringSchema,
       default_value: z.string().url(),
     })
     .strict(),
@@ -64,17 +64,17 @@ export const ProviderSetupFieldSchema = z.discriminatedUnion('kind', [
       id: z.literal('authorization'),
       kind: z.literal('oauth'),
       required: z.literal(true),
-      label: NonEmptyStringSchema,
+      label: TrimmedStringSchema,
     })
     .strict(),
 ]);
 
 export const ProviderConnectionDefinitionSchema = z
   .object({
-    id: NonEmptyStringSchema,
-    display_name: NonEmptyStringSchema,
-    description: NonEmptyStringSchema.optional(),
-    badge: NonEmptyStringSchema.optional(),
+    id: TrimmedStringSchema,
+    display_name: TrimmedStringSchema,
+    description: TrimmedStringSchema.optional(),
+    badge: TrimmedStringSchema.optional(),
     setup_help_url: z.string().url().optional(),
     kind: z.enum(['direct', 'local_runtime']),
     release_status: z.enum(['stable', 'preview', 'hidden']),
@@ -88,15 +88,15 @@ export const ProviderConnectionDefinitionSchema = z
 
 export const ProviderDefinitionSchema = z
   .object({
-    id: NonEmptyStringSchema,
-    display_name: NonEmptyStringSchema,
+    id: TrimmedStringSchema,
+    display_name: TrimmedStringSchema,
     connections: z.array(ProviderConnectionDefinitionSchema).min(1),
   })
   .strict();
 
 export const ProviderCatalogGenerationSchema = z
   .object({
-    id: NonEmptyStringSchema,
+    id: TrimmedStringSchema,
     source_url: z.string().url(),
     source_sha256: z.string().regex(/^[a-f0-9]{64}$/),
     synced_at: z.string().datetime(),
@@ -116,7 +116,7 @@ export const ProviderCatalogListResponseSchema = z
   .object({
     generation: ProviderCatalogGenerationSchema,
     providers: z.array(ProviderDefinitionSchema),
-    total: z.number().int().nonnegative().safe(),
+    total: NonNegativeIntegerSchema.safe(),
   })
   .strict()
   .superRefine((response, context) => {

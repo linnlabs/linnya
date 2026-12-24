@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonNegativeIntegerSchema, PositiveIntegerSchema, TrimmedStringSchema } from '../scalar-schemas';
 
 export const ToolOutputBlobIdSchema = z.string().regex(
   /^[a-f0-9]{16}$/i,
@@ -12,14 +13,14 @@ export function parseToolOutputBlobId(value: unknown): ToolOutputBlobId {
 
 const ToolOutputReadDataBaseSchema = z.object({
   blob_id: ToolOutputBlobIdSchema,
-  start_offset: z.number().int().nonnegative(),
-  end_offset_exclusive: z.number().int().positive(),
-  total_chars: z.number().int().positive(),
-  start_line: z.number().int().positive(),
-  end_line: z.number().int().positive(),
-  total_lines: z.number().int().positive(),
+  start_offset: NonNegativeIntegerSchema,
+  end_offset_exclusive: PositiveIntegerSchema,
+  total_chars: PositiveIntegerSchema,
+  start_line: PositiveIntegerSchema,
+  end_line: PositiveIntegerSchema,
+  total_lines: PositiveIntegerSchema,
   has_more: z.boolean(),
-  next_offset: z.number().int().positive().nullable(),
+  next_offset: PositiveIntegerSchema.nullable(),
   window_text: z.string(),
 }).strict();
 
@@ -63,7 +64,7 @@ export const ToolOutputReadDataSchema = ToolOutputReadDataBaseSchema.superRefine
 
 export const ToolOutputReadResultSchema = z.object({
   data: ToolOutputReadDataSchema,
-  observation: z.string().trim().min(1),
+  observation: TrimmedStringSchema,
 }).strict();
 
 /** 历史 resource_read(tool_output://...) 结果的 replay admission 合同。 */
@@ -74,7 +75,7 @@ export const HistoricalToolOutputResourceReadDataSchema = ToolOutputReadDataBase
 
 export const HistoricalToolOutputResourceReadResultSchema = z.object({
   data: HistoricalToolOutputResourceReadDataSchema,
-  observation: z.string().trim().min(1),
+  observation: TrimmedStringSchema,
 }).strict();
 
 export type ToolOutputReadData = z.infer<typeof ToolOutputReadDataSchema>;
