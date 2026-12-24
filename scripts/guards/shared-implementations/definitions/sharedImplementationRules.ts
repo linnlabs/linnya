@@ -290,8 +290,9 @@ export const SHARED_IMPLEMENTATION_RULES: readonly SharedImplementationRule[] = 
   },
   {
     id: 'SCHEMAS-scalar-schemas',
-    // zod 的 int()、nonempty() 简写与长写法结果一样，一起拦；先限长再判断空白的写法报错顺序不同，不算重复。
-    pattern: /\bz\s*\.string\(\)\s*(?:(?:\.trim\(\)\s*)?\.(?:min\(1\)|nonempty\(\))|\.refine\([^\n]*'String must contain non-whitespace content')|\bz\s*\.(?:number\(\)\s*\.)?int\(\)\s*\.(?:positive|nonnegative)\(\)/gu,
+    // zod 的 int()、nonempty()、min(0) 等写法与共用校验的结果和报错完全一样，一起拦。
+    // int().min(1) 的报错是“至少为 1”，先限长再判断空白的写法报错顺序不同，这两种不算重复。
+    pattern: /\bz\s*\.string\(\)\s*(?:(?:\.trim\(\)\s*)?\.(?:min\(1\)|nonempty\(\))|\.refine\([^;]*?'String must contain non-whitespace content')|\bz\s*\.(?:number\(\)\s*\.)?int\(\)\s*\.(?:(?:positive|nonnegative)\(\)|(?:min|gte|gt)\(0\))/gu,
     wholeSource: true,
     scope: ['packages/schemas/src/'],
     owners: ['packages/schemas/src/scalar-schemas.ts'],

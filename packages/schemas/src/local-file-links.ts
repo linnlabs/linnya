@@ -86,7 +86,7 @@ export const LocalFileStatusSchema = z.union([
 export type LocalFileStatus = z.infer<typeof LocalFileStatusSchema>;
 
 const rejection = z.strictObject({
-  index: z.int().min(0).lt(LOCAL_FILE_AUTHORIZATION_LIMIT),
+  index: NonNegativeIntegerSchema.lt(LOCAL_FILE_AUTHORIZATION_LIMIT),
   reason: z.enum(['no_disk_path', 'path_not_allowed', 'unsupported_target', 'unsupported_platform',
     'needs_confirmation', 'unreachable', 'missing', 'volume_disconnected', 'access_denied']),
   candidate: LocalFileLocatorSchema.optional(),

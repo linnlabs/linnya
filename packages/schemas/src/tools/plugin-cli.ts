@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import { NonEmptyStringSchema } from '../scalar-schemas';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema } from '../scalar-schemas';
 
 /**
  * plugin_cli 工具的结果数据。Host 工具写出它，linnya 命令行读取 stdout，把插件报告的
@@ -11,7 +11,7 @@ import { NonEmptyStringSchema } from '../scalar-schemas';
 export const PluginCliToolResultDataSchema = z.object({
   plugin_id: NonEmptyStringSchema,
   argv: z.array(z.string()),
-  exit_code: z.number().int().min(0).max(255),
+  exit_code: NonNegativeIntegerSchema.max(255),
   /** 插件的报告；Linnya 官方插件都输出一个 JSON 报告，产物是其中完整的 conversation:/ 字符串值。 */
   stdout: z.string(),
   stderr: z.string(),

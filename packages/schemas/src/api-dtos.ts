@@ -374,7 +374,7 @@ export const ConversationOptions = z.object({
   /** 审阅角色 ID（系统内置 or agents 表） */
   agent_id: z.string().optional(),
   /** 当前 chunk 索引（从 0 开始） */
-  chunk_index: z.number().int().min(0).optional(),
+  chunk_index: NonNegativeIntegerSchema.optional(),
   /** 总 chunk 数（>= 1） */
   total_chunks: z.number().int().min(1).optional(),
   /** 审阅背景（可为空字符串） */
@@ -670,7 +670,7 @@ export const AgentInvokeRequest = z.object({
   // ============================================================================
   review_run_id: z.string().optional(),
   agent_id: z.string().optional(),
-  chunk_index: z.number().int().min(0).optional(),
+  chunk_index: NonNegativeIntegerSchema.optional(),
   total_chunks: z.number().int().min(1).optional(),
   review_background: z.string().optional(),
   review_goal: z.string().optional(),

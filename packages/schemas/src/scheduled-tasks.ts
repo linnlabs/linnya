@@ -74,7 +74,7 @@ export const ScheduledTaskScheduleSchema = z.discriminatedUnion('kind', [
     every_hours: z.union([
       z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(6), z.literal(8), z.literal(12),
     ]),
-    minute: z.number().int().min(0).max(59),
+    minute: NonNegativeIntegerSchema.max(59),
   }).strict(),
   z.object({ kind: z.literal('daily'), time: LocalTimeSchema }).strict(),
   z.object({ kind: z.literal('weekdays'), time: LocalTimeSchema }).strict(),

@@ -28,7 +28,8 @@ describe('共享实现棘轮', () => {
     ['packages/renderer-ui/src/features/select-menu/functions/filterSelectOptions.ts', 'function matchesSearchQuery(fields, query) {}', 'RENDERER-text-search'],
     ['packages/schemas/src/x.ts', 'const name = z\n  .string()\n  .trim()\n  .nonempty();', 'SCHEMAS-scalar-schemas'],
     ['packages/schemas/src/x.ts', 'const size = z.int().nonnegative().nullable();', 'SCHEMAS-scalar-schemas'],
-    ['packages/schemas/src/x.ts', "z.string()\n  .refine(text => text.trim().length > 0, 'String must contain non-whitespace content')", 'SCHEMAS-scalar-schemas'],
+    ['packages/schemas/src/x.ts', "z.string().refine(\n  text => text.trim().length > 0,\n  'String must contain non-whitespace content',\n)", 'SCHEMAS-scalar-schemas'],
+    ['packages/schemas/src/x.ts', 'const code = z.number().int().min(0).max(255);', 'SCHEMAS-scalar-schemas'],
   ])('阻止 %s 恢复已经迁走的规则', (file, source, ruleId) => {
     expect(countSharedImplementationHits(file, source)).toMatchObject([{ ruleId, count: 1 }]);
   });
@@ -38,8 +39,9 @@ describe('共享实现棘轮', () => {
     expect(countSharedImplementationHits('packages/plugins/slides/src/backend/engine/parser/xml/GeometryParser.ts', 'export function buildGroupTransform(xfrm, parent) {}')).toEqual([]);
   });
 
-  it('先限长再判断空白的文字校验报错顺序不同，不算重复', () => {
+  it('报错内容或顺序与共用校验不同的写法不算重复', () => {
     expect(countSharedImplementationHits('packages/schemas/src/x.ts', "z.string().max(200).refine(text => text.trim().length > 0, 'String must contain non-whitespace content')")).toEqual([]);
+    expect(countSharedImplementationHits('packages/schemas/src/x.ts', 'z.int().min(1).max(12)')).toEqual([]);
   });
 
   it('合同 declare 和共享 owner 不算第二份运行实现', () => {
