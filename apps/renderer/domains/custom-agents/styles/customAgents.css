@@ -226,7 +226,11 @@
   margin: var(--space-4) 0 var(--space-6);
 }
 
+/* 悬停提示用一圈浅底，不描边：头像自己常有底色，外面再套线就成了框里套框。
+   选图标的浮层打开时不留这圈底，否则选了“无背景”看着却像有灰底。 */
 .custom-agent-editor__avatar-button {
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   flex: none;
   padding: 0;
@@ -234,13 +238,21 @@
   border-radius: var(--radius-2xl);
   background: transparent;
   cursor: pointer;
-  transition: box-shadow var(--duration-micro) var(--ease-standard);
 }
 
-.custom-agent-editor__avatar-button:hover,
-.custom-agent-editor__avatar-button:focus-visible,
-.custom-agent-editor__avatar-button.is-open {
-  box-shadow: 0 0 0 2px var(--color-bg-default), 0 0 0 3px var(--color-border-default);
+.custom-agent-editor__avatar-button::before {
+  position: absolute;
+  z-index: -1;
+  inset: calc(-1 * var(--space-1));
+  border-radius: calc(var(--radius-2xl) + var(--space-1));
+  background: var(--color-bg-hover);
+  opacity: 0;
+  transition: opacity var(--duration-micro) var(--ease-standard);
+  content: '';
+}
+
+.custom-agent-editor__avatar-button:not([aria-expanded='true']):hover::before {
+  opacity: 1;
 }
 
 .custom-agent-editor__identity {

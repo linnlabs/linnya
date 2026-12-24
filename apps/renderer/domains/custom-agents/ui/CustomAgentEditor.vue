@@ -25,7 +25,6 @@
         ref="avatarButtonRef"
         type="button"
         class="custom-agent-editor__avatar-button"
-        :class="{ 'is-open': iconPickerOpen }"
         :aria-label="customAgentMessage('customAgents.editor.changeIcon')"
         :aria-expanded="iconPickerOpen"
         aria-haspopup="dialog"
