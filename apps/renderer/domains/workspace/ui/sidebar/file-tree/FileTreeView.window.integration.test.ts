@@ -84,17 +84,21 @@ afterEach(() => {
 });
 
 /**
- * jsdom 不排版，这里补上文件树要读的高度和滚动位置。
- * 切到“对话”时面板只是藏起来，与浏览器一致：两者都读成 0，写滚动位置无效，再显示时位置还在。
+ * jsdom 不排版，这里补上文件树要读的高度和滚动位置。与浏览器一致：
+ * 内容变短时，滚动位置立刻被截断；切到“对话”时面板只是藏起来，两者都读成 0，写滚动位置无效，再显示时位置还在。
  */
 function simulatePanel(element: HTMLElement) {
   let scrollTop = 0;
   const visibility = { shown: true };
+  const clamp = (top: number): number => {
+    const contentHeight = Number.parseFloat(host.querySelector<HTMLElement>('.file-tree-rows')!.style.height);
+    return Math.max(0, Math.min(top, contentHeight - VIEWPORT_HEIGHT));
+  };
   Object.defineProperties(element, {
     clientHeight: { get: () => (visibility.shown ? VIEWPORT_HEIGHT : 0) },
     scrollTop: {
-      get: () => (visibility.shown ? scrollTop : 0),
-      set: (top: number) => { if (visibility.shown) scrollTop = Math.max(0, top); },
+      get: () => (visibility.shown ? (scrollTop = clamp(scrollTop)) : 0),
+      set: (top: number) => { if (visibility.shown) scrollTop = clamp(top); },
     },
   });
   return visibility;
@@ -116,6 +120,27 @@ function rowsInView(): string[] {
     const top = Number.parseFloat(element.style.top) - scrollTop;
     return top >= 0 && top < VIEWPORT_HEIGHT ? [element.dataset.nodeId ?? ''] : [];
   });
+}
+
+/** 一行离视野顶端多远。 */
+function offsetInView(nodeId: string): number {
+  return Number.parseFloat(row(nodeId)!.style.top) - host.querySelector('.tree-scroll-container')!.scrollTop;
+}
+
+/** 在“资料”里建几个目录，展开其中一个，把它放到视野最上面。 */
+async function openGroupAtTop(groupCount: number, openIndex: number, childCount: number): Promise<string[]> {
+  const tree = useWorkspaceTree();
+  let groupIds: string[] = [];
+  await changeInBackground(() => {
+    groupIds = Array.from({ length: groupCount }, (_, index) => (
+      workspace.createFolder('p', `${String(index + 1).padStart(2, '0')} 组`, materialsId)
+    ));
+    for (let index = 0; index < childCount; index += 1) workspace.createFolder('p', `子目录 ${index + 10}`, groupIds[openIndex]);
+  });
+  await tree.toggleExpand(groupIds[openIndex]!);
+  await vi.waitFor(() => expect(tree.findNodeById(groupIds[openIndex]!)?.children).toHaveLength(childCount));
+  await scrollTo(Number.parseFloat(row(groupIds[openIndex]!)!.style.top) + 6);
+  return groupIds;
 }
 
 /** Agent 或别的窗口改了“资料”里的内容，侧栏随后重新读取。 */
@@ -174,13 +199,12 @@ it('焦点所在的行滚出可视范围后还在，方向键从它继续走', a
 
 it('视野上方的目录多出一个文件时，正在看的行留在原处；停在最顶端时新文件照常出现', async () => {
   const element = host.querySelector<HTMLElement>('.tree-scroll-container')!;
-  const topOf = (nodeId: string) => Number.parseFloat(row(nodeId)!.style.top) - element.scrollTop;
   const reading = childIds[60]!;
   await scrollTo(2000);
-  const before = topOf(reading);
+  const before = offsetInView(reading);
   await changeInBackground(() => workspace.createFolder('p', '新目录', materialsId));
   expect(row(reading)!.getAttribute('aria-posinset')).toBe('62');
-  expect(topOf(reading)).toBe(before);
+  expect(offsetInView(reading)).toBe(before);
 
   // 键盘跳转会立刻改滚动位置，滚动事件下一帧才来；这中间树变了，要以真实位置为准。
   element.scrollTop = 5000;
@@ -194,24 +218,28 @@ it('视野上方的目录多出一个文件时，正在看的行留在原处；�
   expect(element.scrollTop).toBe(0);
 });
 
-it('视野最上面的目录在别处被改名、带着子项排到后面时，下面正在看的行不动', async () => {
-  const tree = useWorkspaceTree();
-  let groupIds: string[] = [];
-  await changeInBackground(() => {
-    groupIds = [1, 2, 3, 4, 5, 6].map(index => workspace.createFolder('p', `${index} 组`, materialsId));
-    workspace.createFolder('p', '子目录', groupIds[3]);
-  });
-  const renamedId = groupIds[3]!;
-  const reading = groupIds[4]!;
-  await tree.toggleExpand(renamedId);
-  await vi.waitFor(() => expect(tree.findNodeById(renamedId)?.children).toHaveLength(1));
-  await scrollTo(Number.parseFloat(row(renamedId)!.style.top) + 6);
-  const topOf = () => Number.parseFloat(row(reading)!.style.top) - host.querySelector('.tree-scroll-container')!.scrollTop;
-  const before = topOf();
+it('快到底部时上方删掉一批文件，列表变短，正在看的行仍留在原处', async () => {
+  const reading = childIds[185]!;
+  await scrollTo(5900);
+  const before = offsetInView(reading);
+  await changeInBackground(() => childIds.slice(20, 120).forEach(id => workspace.deleteNode(id)));
+  expect(offsetInView(reading)).toBe(before);
+});
 
-  await changeInBackground(() => workspace.renameNode(renamedId, '9 组'));
-  expect(row(renamedId)!.getAttribute('aria-posinset')).toBe('6');
-  expect(topOf()).toBe(before);
+it('视野最上面的目录在别处被改名、带着子项排到后面时，下面正在看的行不动', async () => {
+  const groupIds = await openGroupAtTop(6, 3, 1);
+  const before = offsetInView(groupIds[4]!);
+  await changeInBackground(() => workspace.renameNode(groupIds[3]!, '99 组'));
+  expect(row(groupIds[3]!)!.getAttribute('aria-posinset')).toBe('6');
+  expect(offsetInView(groupIds[4]!)).toBe(before);
+});
+
+it('整屏都是同一个目录的子项时，它在别处被改名、排到后面，眼前仍是这些子项', async () => {
+  const groupIds = await openGroupAtTop(40, 0, 30);
+  const shown = rowsInView();
+  await changeInBackground(() => workspace.renameNode(groupIds[0]!, '99 组'));
+  expect(row(groupIds[0]!)!.getAttribute('aria-posinset')).toBe('40');
+  expect(rowsInView()).toEqual(shown);
 });
 
 it('切到“对话”期间多出文件，切回来时正在看的位置没有空白', async () => {

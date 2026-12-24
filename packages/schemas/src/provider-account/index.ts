@@ -1,6 +1,5 @@
 import { z } from 'zod';
-
-const NonEmptyStringSchema = z.string().trim().min(1);
+import { TrimmedStringSchema } from '../scalar-schemas';
 
 export const PROVIDER_ACCOUNT_AUTHORIZATION_ERROR_CODES = [
   'model_catalog.user_configuration_unavailable',
@@ -15,16 +14,16 @@ export const PROVIDER_ACCOUNT_AUTHORIZATION_ERROR_CODES = [
 
 export const ProviderAccountAuthorizationResponseSchema = z
   .object({
-    account_id: NonEmptyStringSchema,
-    provider_connection_definition_id: NonEmptyStringSchema,
+    account_id: TrimmedStringSchema,
+    provider_connection_definition_id: TrimmedStringSchema,
     status: z.literal('connected'),
   })
   .strict();
 
 export const ProviderAccountAuthorizationStatusResponseSchema = z
   .object({
-    account_id: NonEmptyStringSchema,
-    provider_connection_definition_id: NonEmptyStringSchema,
+    account_id: TrimmedStringSchema,
+    provider_connection_definition_id: TrimmedStringSchema,
     status: z.enum(['connected', 'disconnected']),
   })
   .strict();
@@ -32,7 +31,7 @@ export const ProviderAccountAuthorizationStatusResponseSchema = z
 export const ProviderAccountAuthorizationErrorResponseSchema = z
   .object({
     code: z.enum(PROVIDER_ACCOUNT_AUTHORIZATION_ERROR_CODES),
-    message: NonEmptyStringSchema,
+    message: TrimmedStringSchema,
   })
   .strict();
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TrimmedStringSchema } from '../scalar-schemas';
 
 export const CUSTOM_CAPABILITY_API_FORMATS = [
   {
@@ -48,19 +49,17 @@ export const CustomCapabilityApiFormatSchema = z.enum([
 export type CustomCapabilityApiFormat = z.infer<typeof CustomCapabilityApiFormatSchema>;
 export type CustomCapabilityModelKind = (typeof CUSTOM_CAPABILITY_API_FORMATS)[number]['kind'];
 
-const NonEmptyStringSchema = z.string().trim().min(1);
-
 /** 类型由显式协议决定；不从模型名、URL 或发现列表推测能力。 */
 export const CustomCapabilityModelCommandSchema = z
   .object({
     api_format: CustomCapabilityApiFormatSchema,
-    provider_name: NonEmptyStringSchema,
-    base_url: NonEmptyStringSchema,
-    api_key: NonEmptyStringSchema.optional(),
-    endpoint_model_id: NonEmptyStringSchema,
-    display_name: NonEmptyStringSchema.optional(),
+    provider_name: TrimmedStringSchema,
+    base_url: TrimmedStringSchema,
+    api_key: TrimmedStringSchema.optional(),
+    endpoint_model_id: TrimmedStringSchema,
+    display_name: TrimmedStringSchema.optional(),
     ocr_mode: z.enum(['document_upload', 'page_image']).optional(),
-    image_sizes: z.array(NonEmptyStringSchema).min(1).optional(),
+    image_sizes: z.array(TrimmedStringSchema).min(1).optional(),
   })
   .strict()
   .transform((command, context) => {
@@ -103,7 +102,7 @@ export type CustomCapabilityModelCommand = z.output<typeof CustomCapabilityModel
 
 export const CustomCapabilityTestResultSchema = z
   .object({
-    message: NonEmptyStringSchema,
+    message: TrimmedStringSchema,
   })
   .strict();
 export type CustomCapabilityTestResult = z.infer<typeof CustomCapabilityTestResultSchema>;
@@ -116,10 +115,10 @@ export function readCustomCapabilityFormatForProfile(
 
 export const CustomCapabilityProviderUpdateCommandSchema = z
   .object({
-    current_provider_name: NonEmptyStringSchema,
-    provider_name: NonEmptyStringSchema,
-    base_url: NonEmptyStringSchema.url(),
-    api_key: NonEmptyStringSchema.optional(),
+    current_provider_name: TrimmedStringSchema,
+    provider_name: TrimmedStringSchema,
+    base_url: TrimmedStringSchema.url(),
+    api_key: TrimmedStringSchema.optional(),
   })
   .strict();
 export type CustomCapabilityProviderUpdateCommand = z.infer<

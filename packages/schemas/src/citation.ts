@@ -12,6 +12,7 @@
  */
 
 import { z } from 'zod';
+import { PositiveIntegerSchema, TrimmedStringSchema } from './scalar-schemas';
 
 /**
  * Citation 在协议层使用的 canonical ref。
@@ -90,12 +91,12 @@ export const SearchResultCitationSchema = z.discriminatedUnion('sourceType', [
   z
     .object({
       ref: CitationRefSchema,
-      index: z.number().int().positive(),
+      index: PositiveIntegerSchema,
       sourceType: z.literal('knowledge_base'),
-      docId: z.string().trim().min(1),
-      blockId: z.string().trim().min(1),
+      docId: TrimmedStringSchema,
+      blockId: TrimmedStringSchema,
       docTitle: z.string(),
-      pageNumber: z.number().int().positive().optional(),
+      pageNumber: PositiveIntegerSchema.optional(),
       snippet: z.string(),
       score: z.number().min(0).max(1).optional(),
       matchType: CitationMatchTypeSchema.optional(),
@@ -105,14 +106,14 @@ export const SearchResultCitationSchema = z.discriminatedUnion('sourceType', [
   z
     .object({
       ref: CitationRefSchema,
-      index: z.number().int().positive(),
+      index: PositiveIntegerSchema,
       sourceType: z.literal('web'),
       url: HttpCitationUrlSchema,
       docTitle: z.string(),
       snippet: z.string(),
-      siteName: z.string().trim().min(1).optional(),
-      publishedAt: z.string().trim().min(1).optional(),
-      author: z.string().trim().min(1).optional(),
+      siteName: TrimmedStringSchema.optional(),
+      publishedAt: TrimmedStringSchema.optional(),
+      author: TrimmedStringSchema.optional(),
     })
     .strict(),
 ]);
@@ -128,13 +129,13 @@ export type SearchResultCitation = z.infer<typeof SearchResultCitationSchema>;
  */
 export const ConversationCitationSchema = z.discriminatedUnion('sourceType', [
   SearchResultCitationSchema.options[0].extend({
-    kbId: z.string().trim().min(1).optional(),
+    kbId: TrimmedStringSchema.optional(),
   }),
   SearchResultCitationSchema.options[1]
     .omit({ author: true, siteName: true })
     .extend({
-      authors: z.array(z.string().trim().min(1)).optional(),
-      containerTitle: z.string().trim().min(1).optional(),
+      authors: z.array(TrimmedStringSchema).optional(),
+      containerTitle: TrimmedStringSchema.optional(),
     }),
 ]);
 export type ConversationCitation = z.infer<typeof ConversationCitationSchema>;

@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema } from '../scalar-schemas';
 
 /**
  * 远程安装进度事件（Host → Renderer）。安装开始时先发出 planned，列出本次真正需要下载的组件与字节数；
@@ -6,10 +7,10 @@ import * as z from 'zod';
  */
 export const PluginInstallDownloadItemSchema = z.object({
   kind: z.enum(['runtime', 'plugin']),
-  id: z.string().min(1),
-  version: z.string().min(1),
+  id: NonEmptyStringSchema,
+  version: NonEmptyStringSchema,
   /** 开发用 latest.json 来源没有声明大小时为 null。 */
-  totalBytes: z.number().int().nonnegative().nullable(),
+  totalBytes: NonNegativeIntegerSchema.nullable(),
 });
 
 export const PluginInstallProgressSchema = z.discriminatedUnion('stage', [
@@ -17,14 +18,14 @@ export const PluginInstallProgressSchema = z.discriminatedUnion('stage', [
   z.object({
     stage: z.literal('downloading'),
     item: PluginInstallDownloadItemSchema,
-    receivedBytes: z.number().int().nonnegative(),
+    receivedBytes: NonNegativeIntegerSchema,
   }),
   /** 下载完成，正在解压、校验与落盘；此阶段不可取消。 */
   z.object({ stage: z.literal('installing'), item: PluginInstallDownloadItemSchema }),
 ]);
 
 export const PluginInstallProgressEventSchema = z.object({
-  pluginId: z.string().min(1),
+  pluginId: NonEmptyStringSchema,
   progress: PluginInstallProgressSchema,
 });
 

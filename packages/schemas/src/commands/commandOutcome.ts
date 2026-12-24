@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema } from '../scalar-schemas';
 
 import {
   COMMAND_RUNTIME_PROTOCOL_VERSION,
@@ -47,7 +48,7 @@ const ProcessExitNotStartedSchema = z.object({
 const ProcessExitObservedSchema = z.object({
   status: z.literal('observed'),
   exit_code: z.number().int().safe().nullable(),
-  signal: z.string().min(1).max(128).nullable(),
+  signal: NonEmptyStringSchema.max(128).nullable(),
 }).strict().superRefine((exit, context) => {
   if (exit.exit_code === null && exit.signal === null) {
     context.addIssue({
@@ -122,7 +123,7 @@ const CommandExecutionTerminalBaseSchema = z.object({
   protocol_version: z.literal(COMMAND_RUNTIME_PROTOCOL_VERSION),
   kind: z.literal('command_execution_terminal'),
   identity: CommandExecutionIdentitySchema,
-  settled_at_ms: z.number().int().nonnegative().safe(),
+  settled_at_ms: NonNegativeIntegerSchema.safe(),
   process_exit: CommandProcessExitSchema,
   output_drain: CommandOutputDrainResultSchema,
   tree_cleanup: CommandTreeCleanupResultSchema,

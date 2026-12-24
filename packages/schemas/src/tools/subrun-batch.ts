@@ -1,16 +1,15 @@
 import { z } from 'zod';
-
-const NonEmptyStringSchema = z.string().trim().min(1);
+import { NonNegativeIntegerSchema, PositiveIntegerSchema, TrimmedStringSchema } from '../scalar-schemas';
 
 export const SubrunBatchItemSchema = z.object({
-  unit_id: NonEmptyStringSchema,
-  subrun_id: NonEmptyStringSchema,
-  description: NonEmptyStringSchema,
-  prompt: NonEmptyStringSchema,
+  unit_id: TrimmedStringSchema,
+  subrun_id: TrimmedStringSchema,
+  description: TrimmedStringSchema,
+  prompt: TrimmedStringSchema,
 }).strict();
 
 export const SubrunBatchArgsSchema = z.object({
-  worker_prompt_key: NonEmptyStringSchema,
+  worker_prompt_key: TrimmedStringSchema,
   subruns: z.array(SubrunBatchItemSchema).min(1),
 }).strict().superRefine((value, context) => {
   addDuplicateFieldIssues(value.subruns, 'unit_id', 'subruns', context);
@@ -20,21 +19,21 @@ export const SubrunBatchArgsSchema = z.object({
 export const SubrunBatchResultStatusSchema = z.enum(['completed', 'failed', 'cancelled']);
 
 export const SubrunBatchResultItemSchema = z.object({
-  unit_id: NonEmptyStringSchema,
-  subrun_id: NonEmptyStringSchema,
-  description: NonEmptyStringSchema,
+  unit_id: TrimmedStringSchema,
+  subrun_id: TrimmedStringSchema,
+  description: TrimmedStringSchema,
   status: SubrunBatchResultStatusSchema,
   final_answer: z.string(),
-  error: NonEmptyStringSchema.optional(),
+  error: TrimmedStringSchema.optional(),
 }).strict();
 
 export const SubrunBatchDataSchema = z.object({
   status: z.enum(['completed', 'partial', 'failed', 'cancelled']),
-  total: z.number().int().positive(),
-  succeeded: z.number().int().nonnegative(),
-  failed: z.number().int().nonnegative(),
-  cancelled: z.number().int().nonnegative(),
-  subrun_ids: z.array(NonEmptyStringSchema).min(1),
+  total: PositiveIntegerSchema,
+  succeeded: NonNegativeIntegerSchema,
+  failed: NonNegativeIntegerSchema,
+  cancelled: NonNegativeIntegerSchema,
+  subrun_ids: z.array(TrimmedStringSchema).min(1),
   results: z.array(SubrunBatchResultItemSchema).min(1),
 }).strict().superRefine((value, context) => {
   addDuplicateFieldIssues(value.results, 'unit_id', 'results', context);

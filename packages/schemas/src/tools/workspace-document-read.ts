@@ -1,8 +1,8 @@
 import { z } from 'zod';
+import { NonNegativeIntegerSchema, PositiveIntegerSchema, TrimmedStringSchema } from '../scalar-schemas';
 import { CitationRefSchema, HttpCitationUrlSchema } from '../citation';
 import { DocumentBlockIdSchema } from '../document-view';
 
-const NonEmptyStringSchema = z.string().trim().min(1);
 function requireUniqueIds(
   items: readonly { readonly id: string }[],
   context: z.RefinementCtx,
@@ -23,14 +23,14 @@ function requireUniqueIds(
 
 export const WorkspaceDocumentReadBlockSchema = z.object({
   id: DocumentBlockIdSchema,
-  ordinal: z.number().int().positive(),
+  ordinal: PositiveIntegerSchema,
   text: z.string(),
 }).strict();
 
 export const WorkspaceDocumentReadOutlineItemSchema = z.object({
-  id: NonEmptyStringSchema,
-  depth: z.number().int().nonnegative(),
-  text: NonEmptyStringSchema,
+  id: TrimmedStringSchema,
+  depth: NonNegativeIntegerSchema,
+  text: TrimmedStringSchema,
   hasChildren: z.boolean(),
 }).strict();
 
@@ -38,7 +38,7 @@ export const WorkspaceDocumentReadPresentationSchema = z.discriminatedUnion('kin
   z.object({
     kind: z.literal('blocks'),
     viewMode: z.enum(['preview', 'base']),
-    viewLabel: NonEmptyStringSchema,
+    viewLabel: TrimmedStringSchema,
     items: z.array(WorkspaceDocumentReadBlockSchema).superRefine(requireUniqueIds),
   }).strict(),
   z.object({
@@ -53,7 +53,7 @@ export const WorkspaceDocumentReadPresentationSchema = z.discriminatedUnion('kin
 
 export const WorkspaceDocumentReadImageSchema = z.object({
   blockId: DocumentBlockIdSchema,
-  locator: NonEmptyStringSchema,
+  locator: TrimmedStringSchema,
   alt: z.string().optional(),
   caption: z.string().optional(),
   width: z.number().positive().optional(),
@@ -70,10 +70,10 @@ export const WorkspaceDocumentReadImageSchema = z.object({
 export const WorkspaceDocumentKnowledgeCitationSourceSchema = z.object({
   sourceType: z.literal('knowledge_base'),
   ref: CitationRefSchema,
-  docId: NonEmptyStringSchema,
-  blockId: NonEmptyStringSchema,
-  kbId: NonEmptyStringSchema.optional(),
-  docTitle: NonEmptyStringSchema,
+  docId: TrimmedStringSchema,
+  blockId: TrimmedStringSchema,
+  kbId: TrimmedStringSchema.optional(),
+  docTitle: TrimmedStringSchema,
   snippet: z.string(),
 }).strict();
 
@@ -81,11 +81,11 @@ export const WorkspaceDocumentWebCitationSourceSchema = z.object({
   sourceType: z.literal('web'),
   ref: CitationRefSchema,
   url: HttpCitationUrlSchema,
-  docTitle: NonEmptyStringSchema,
+  docTitle: TrimmedStringSchema,
   snippet: z.string(),
-  authors: z.array(NonEmptyStringSchema),
-  publishedAt: NonEmptyStringSchema.optional(),
-  containerTitle: NonEmptyStringSchema.optional(),
+  authors: z.array(TrimmedStringSchema),
+  publishedAt: TrimmedStringSchema.optional(),
+  containerTitle: TrimmedStringSchema.optional(),
 }).strict();
 
 export const WorkspaceDocumentCitationSourceSchema = z.discriminatedUnion('sourceType', [
@@ -101,17 +101,17 @@ export const WorkspaceDocumentCitationDiagnosticSchema = z.object({
     'excerpt_truncated',
     'excerpt_omitted',
   ]),
-  message: NonEmptyStringSchema,
-  marker: NonEmptyStringSchema,
+  message: TrimmedStringSchema,
+  marker: TrimmedStringSchema,
   ref: CitationRefSchema.optional(),
 }).strict();
 
 const WorkspaceDocumentReadCommonDataSchema = z.object({
-  documentId: NonEmptyStringSchema,
-  docType: NonEmptyStringSchema,
-  documentName: NonEmptyStringSchema,
+  documentId: TrimmedStringSchema,
+  docType: TrimmedStringSchema,
+  documentName: TrimmedStringSchema,
   truncatedByChars: z.boolean(),
-  totalTextLength: z.number().int().nonnegative(),
+  totalTextLength: NonNegativeIntegerSchema,
   presentation: WorkspaceDocumentReadPresentationSchema,
   images: z.array(WorkspaceDocumentReadImageSchema).optional(),
   details: z.record(z.string(), z.unknown()).optional(),
@@ -132,19 +132,19 @@ function requireMatchingTruncationCursor(
 }
 
 export const WorkspaceDocumentReadDataSchema = WorkspaceDocumentReadCommonDataSchema.extend({
-  nextOffset: z.number().int().nonnegative().nullable(),
+  nextOffset: NonNegativeIntegerSchema.nullable(),
 }).strict().superRefine((data, context) => {
   requireMatchingTruncationCursor(data.truncatedByChars, data.nextOffset, 'nextOffset', context);
 });
 
 const WorkspaceDocumentReadObservationPreviewMetaSchema = z.object({
-  document_name: NonEmptyStringSchema,
-  doc_type: NonEmptyStringSchema,
+  document_name: TrimmedStringSchema,
+  doc_type: TrimmedStringSchema,
 }).strict();
 
 export const WorkspaceDocumentReadResultSchema = z.object({
   data: WorkspaceDocumentReadDataSchema,
-  observation: NonEmptyStringSchema,
+  observation: TrimmedStringSchema,
   observationPreviewMeta: WorkspaceDocumentReadObservationPreviewMetaSchema,
   citationSources: z.array(WorkspaceDocumentCitationSourceSchema).optional(),
   citationDiagnostics: z.array(WorkspaceDocumentCitationDiagnosticSchema).optional(),

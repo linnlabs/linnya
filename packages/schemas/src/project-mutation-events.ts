@@ -1,8 +1,9 @@
 import { z } from 'zod';
+import { TrimmedStringSchema } from './scalar-schemas';
 
 const ProjectMutationFields = {
-  mutationId: z.string().trim().min(1),
-  projectId: z.string().trim().min(1),
+  mutationId: TrimmedStringSchema,
+  projectId: TrimmedStringSchema,
 };
 
 // 项目目录是整个数据工作区的列表，不能按当前界面的 projectId 丢弃其他项目事件。

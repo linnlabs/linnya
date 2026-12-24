@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TrimmedStringSchema } from '../scalar-schemas';
 
 /** 客户端只报告故障类别，禁止把 Provider 原文、请求正文或凭据上传成历史消息。 */
 export const ConversationClientNoticeCommandSchema = z.object({
@@ -19,7 +20,7 @@ export type ConversationClientNoticePayload = z.infer<typeof ConversationClientN
 
 export const ConversationClientNoticeReceiptSchema = z.object({
   state: z.enum(['retained', 'removed']),
-  conversation_id: z.string().trim().min(1),
+  conversation_id: TrimmedStringSchema,
   accepted_at: z.number().finite().nonnegative(),
   notice: ConversationClientNoticePayloadSchema,
 }).strict();

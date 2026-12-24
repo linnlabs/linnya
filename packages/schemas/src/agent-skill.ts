@@ -6,6 +6,7 @@
  * 完整用法不抄进技能，Linnya 升级后技能才不会过期。
  */
 import { z } from 'zod';
+import { NonEmptyStringSchema } from './scalar-schemas';
 
 export const LINNYA_AGENT_SKILL_NAME = 'linnya';
 export const LINNYA_AGENT_SKILL_FILE = 'SKILL.md';
@@ -169,14 +170,14 @@ export const AgentSkillTargetIdSchema = z.enum(AGENT_SKILL_TARGET_IDS);
 
 export const AgentSkillSetupViewSchema = z.object({
   /** 本机的命令入口；`available` 为 false 表示还没发布（源码运行不发布）。 */
-  entry: z.object({ path: z.string().min(1), available: z.boolean() }).strict(),
+  entry: z.object({ path: NonEmptyStringSchema, available: z.boolean() }).strict(),
   agents: z.array(z.object({
     id: AgentSkillTargetIdSchema,
-    label: z.string().min(1),
+    label: NonEmptyStringSchema,
     /** 这台机器上找到了该 Agent 的配置目录。 */
     detected: z.boolean(),
     state: z.enum(['missing', 'current', 'outdated', 'modified']),
-    path: z.string().min(1),
+    path: NonEmptyStringSchema,
   }).strict()),
 }).strict();
 export type AgentSkillSetupView = z.infer<typeof AgentSkillSetupViewSchema>;

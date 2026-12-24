@@ -1,7 +1,8 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema, TrimmedStringSchema } from './scalar-schemas';
 
 export const PROJECT_TRASH_CHANNEL = 'workspace:project-trash';
-const id = z.string().min(1);
+const id = NonEmptyStringSchema;
 const kind = z.enum(['document', 'record']);
 const item = z.object({ kind, id }).strict();
 const cursor = item.extend({ deletedAt: z.number().int(), projectId: id, filter: kind.nullable() });
@@ -22,12 +23,12 @@ const entry = item.extend({
 });
 const decision = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('cancel') }).strict(),
-  z.object({ kind: z.literal('rename'), names: z.record(id, z.string().trim().min(1)) }).strict(),
+  z.object({ kind: z.literal('rename'), names: z.record(id, TrimmedStringSchema) }).strict(),
 ]);
 const version = z.string().regex(/^[a-f0-9]{64}$/);
 const counts = z.object({
-  documents: z.number().int().nonnegative(),
-  records: z.number().int().nonnegative(),
+  documents: NonNegativeIntegerSchema,
+  records: NonNegativeIntegerSchema,
 });
 export const ProjectTrashRequestSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('purge'), projectId: id, item }).strict(),

@@ -1,6 +1,5 @@
 import { z } from 'zod';
-
-const NonEmptyStringSchema = z.string().trim().min(1);
+import { TrimmedStringSchema } from '../scalar-schemas';
 
 export const PROVIDER_ONBOARDING_ERROR_CODES = [
   'model_catalog.user_configuration_unavailable',
@@ -21,50 +20,50 @@ export const PROVIDER_ONBOARDING_ERROR_CODES = [
 /** Renderer 提交正式 Provider 模型时唯一允许的公开 command。 */
 export const DirectProviderModelRegistrationCommandSchema = z
   .object({
-    provider_connection_definition_id: NonEmptyStringSchema,
-    provider_model_id: NonEmptyStringSchema,
-    api_key: NonEmptyStringSchema.optional(),
-    display_name: NonEmptyStringSchema.optional(),
+    provider_connection_definition_id: TrimmedStringSchema,
+    provider_model_id: TrimmedStringSchema,
+    api_key: TrimmedStringSchema.optional(),
+    display_name: TrimmedStringSchema.optional(),
   })
   .strict();
 
 export const DirectProviderModelRegistrationResponseSchema = z
   .object({
-    model_id: NonEmptyStringSchema,
-    provider_definition_id: NonEmptyStringSchema,
-    provider_connection_definition_id: NonEmptyStringSchema,
-    provider_model_id: NonEmptyStringSchema,
+    model_id: TrimmedStringSchema,
+    provider_definition_id: TrimmedStringSchema,
+    provider_connection_definition_id: TrimmedStringSchema,
+    provider_model_id: TrimmedStringSchema,
   })
   .strict();
 
 /** Renderer 首次连接直连 Provider 时只提交连接身份和密钥。 */
 export const DirectProviderConnectionOnboardingCommandSchema = z
   .object({
-    provider_connection_definition_id: NonEmptyStringSchema,
-    api_key: NonEmptyStringSchema,
+    provider_connection_definition_id: TrimmedStringSchema,
+    api_key: TrimmedStringSchema,
   })
   .strict();
 
 export const DirectProviderConnectionOnboardingResponseSchema = z
   .object({
-    provider_definition_id: NonEmptyStringSchema,
-    provider_connection_definition_id: NonEmptyStringSchema,
-    model_ids: z.array(NonEmptyStringSchema).min(1),
+    provider_definition_id: TrimmedStringSchema,
+    provider_connection_definition_id: TrimmedStringSchema,
+    model_ids: z.array(TrimmedStringSchema).min(1),
   })
   .strict();
 
 /** 已连接的 API-Key Provider 更换密钥时只提交连接身份和新 Key；URL 与协议仍由 Host 目录决定。 */
 export const DirectProviderCredentialReplacementCommandSchema = z
   .object({
-    provider_connection_definition_id: NonEmptyStringSchema,
-    api_key: NonEmptyStringSchema,
+    provider_connection_definition_id: TrimmedStringSchema,
+    api_key: TrimmedStringSchema,
   })
   .strict();
 
 export const ProviderOnboardingErrorResponseSchema = z
   .object({
     code: z.enum(PROVIDER_ONBOARDING_ERROR_CODES),
-    message: NonEmptyStringSchema,
+    message: TrimmedStringSchema,
   })
   .strict();
 

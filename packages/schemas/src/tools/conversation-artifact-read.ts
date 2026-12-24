@@ -1,7 +1,5 @@
 import { z } from 'zod';
-
-const NonEmptyStringSchema = z.string().trim().min(1);
-const NonNegativeIntegerSchema = z.number().int().nonnegative();
+import { NonNegativeIntegerSchema, PositiveIntegerSchema, TrimmedStringSchema } from '../scalar-schemas';
 
 /** 以下合同只接纳历史 Conversation 事件，不对应 live Agent 工具。 */
 export const HistoricalConversationArtifactReadSourceSchema = z.enum([
@@ -13,15 +11,15 @@ export type HistoricalConversationArtifactReadSource = z.infer<
   typeof HistoricalConversationArtifactReadSourceSchema
 >;
 
-export const HistoricalSharedMemoryUriSchema = NonEmptyStringSchema.refine(
+export const HistoricalSharedMemoryUriSchema = TrimmedStringSchema.refine(
   uri => uri.startsWith('shared_memory://docs/') && uri.toLowerCase().endsWith('.md'),
   'SharedMemory URI must use shared_memory://docs/<name>.md'
 );
-const EvidenceBundleUriSchema = NonEmptyStringSchema.refine(
+const EvidenceBundleUriSchema = TrimmedStringSchema.refine(
   uri => uri.startsWith('evidence://bundles/'),
   'Evidence URI must use evidence://bundles/<bundle_id>'
 );
-const CitationSnapshotBundleUriSchema = NonEmptyStringSchema.refine(
+const CitationSnapshotBundleUriSchema = TrimmedStringSchema.refine(
   uri => uri.startsWith('citation_snapshot://bundles/'),
   'Citation snapshot URI must use citation_snapshot://bundles/<bundle_id>'
 );
@@ -37,17 +35,17 @@ export const HistoricalConversationArtifactResourceReadArgsSchema = z
   .object({
     uri: HistoricalConversationArtifactResourceUriSchema,
     offset: NonNegativeIntegerSchema.optional(),
-    limit: z.number().int().positive().optional(),
+    limit: PositiveIntegerSchema.optional(),
     view: z.enum(['full', 'overview']).optional(),
     variant: z.enum(['preview', 'base']).optional(),
-    range: NonEmptyStringSchema.optional(),
+    range: TrimmedStringSchema.optional(),
   })
   .strict();
 
 /** 旧版 sharedmemory_read 参数，只允许 Renderer 回放已落盘事件。 */
 export const HistoricalSharedMemoryReadArgsSchema = z
   .object({
-    doc_name: NonEmptyStringSchema,
+    doc_name: TrimmedStringSchema,
   })
   .strict();
 
@@ -55,10 +53,10 @@ export const HistoricalSharedMemoryArtifactReadDataSchema = z
   .object({
     source: z.literal('shared_memory'),
     uri: HistoricalSharedMemoryUriSchema,
-    doc_name: NonEmptyStringSchema,
-    conversation_id: NonEmptyStringSchema,
-    instance_id: NonEmptyStringSchema,
-    version: z.number().int().positive(),
+    doc_name: TrimmedStringSchema,
+    conversation_id: TrimmedStringSchema,
+    instance_id: TrimmedStringSchema,
+    version: PositiveIntegerSchema,
     updated_at_ms: NonNegativeIntegerSchema.nullable(),
     size_chars: NonNegativeIntegerSchema,
     content: z.string(),
@@ -69,8 +67,8 @@ export const HistoricalEvidenceArtifactReadDataSchema = z
   .object({
     source: z.literal('evidence'),
     uri: EvidenceBundleUriSchema,
-    bundle_id: NonEmptyStringSchema,
-    evidence_instance_id: NonEmptyStringSchema,
+    bundle_id: TrimmedStringSchema,
+    evidence_instance_id: TrimmedStringSchema,
     item_count: NonNegativeIntegerSchema,
     size_chars: NonNegativeIntegerSchema,
     content: z.string(),
@@ -81,7 +79,7 @@ export const HistoricalCitationSnapshotArtifactReadDataSchema = z
   .object({
     source: z.literal('citation_snapshot'),
     uri: CitationSnapshotBundleUriSchema,
-    bundle_id: NonEmptyStringSchema,
+    bundle_id: TrimmedStringSchema,
     citation_count: NonNegativeIntegerSchema,
     size_chars: NonNegativeIntegerSchema,
     content: z.string(),
@@ -100,24 +98,24 @@ export type HistoricalConversationArtifactReadData = z.infer<
 const HistoricalSharedMemoryArtifactReadResultSchema = z
   .object({
     data: HistoricalSharedMemoryArtifactReadDataSchema,
-    observation: NonEmptyStringSchema,
-    observationPreviewMeta: z.object({ doc_name: NonEmptyStringSchema }).strict(),
+    observation: TrimmedStringSchema,
+    observationPreviewMeta: z.object({ doc_name: TrimmedStringSchema }).strict(),
   })
   .strict();
 
 const HistoricalEvidenceArtifactReadResultSchema = z
   .object({
     data: HistoricalEvidenceArtifactReadDataSchema,
-    observation: NonEmptyStringSchema,
-    observationPreviewMeta: z.object({ document_name: NonEmptyStringSchema }).strict(),
+    observation: TrimmedStringSchema,
+    observationPreviewMeta: z.object({ document_name: TrimmedStringSchema }).strict(),
   })
   .strict();
 
 const HistoricalCitationSnapshotArtifactReadResultSchema = z
   .object({
     data: HistoricalCitationSnapshotArtifactReadDataSchema,
-    observation: NonEmptyStringSchema,
-    observationPreviewMeta: z.object({ document_name: NonEmptyStringSchema }).strict(),
+    observation: TrimmedStringSchema,
+    observationPreviewMeta: z.object({ document_name: TrimmedStringSchema }).strict(),
   })
   .strict();
 

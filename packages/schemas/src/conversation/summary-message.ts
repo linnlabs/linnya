@@ -1,11 +1,12 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema } from '../scalar-schemas';
 
 /** Conversation 摘要展示需要的统计信息；比例统一使用 0..1。 */
 export const ConversationSummaryInfoSchema = z.object({
-  originalMessageCount: z.number().int().nonnegative(),
-  compressedMessageCount: z.number().int().nonnegative().optional(),
+  originalMessageCount: NonNegativeIntegerSchema,
+  compressedMessageCount: NonNegativeIntegerSchema.optional(),
   compressionRatio: z.number().min(0).max(1).optional(),
-  timeSaved: z.string().min(1).optional(),
+  timeSaved: NonEmptyStringSchema.optional(),
 }).strict();
 export type ConversationSummaryInfo = z.infer<typeof ConversationSummaryInfoSchema>;
 
@@ -24,10 +25,10 @@ export function conversationSummarizationPresentationIdFromEventId(
 }
 
 export const ConversationSummarizationProgressMetadataSchema = z.object({
-  summarization_id: z.string().min(1),
-  turn_id: z.string().min(1),
-  run_id: z.string().min(1),
-  execution_id: z.string().min(1),
+  summarization_id: NonEmptyStringSchema,
+  turn_id: NonEmptyStringSchema,
+  run_id: NonEmptyStringSchema,
+  execution_id: NonEmptyStringSchema,
   summary: z.discriminatedUnion('status', [
     z.object({
       status: z.literal('summarizing'),
@@ -37,7 +38,7 @@ export const ConversationSummarizationProgressMetadataSchema = z.object({
       status: z.literal('completed'),
       info: ConversationSummaryInfoSchema,
       /** completed presentation 只能由这一条 durable summary fact 收口。 */
-      historySummaryId: z.string().min(1),
+      historySummaryId: NonEmptyStringSchema,
     }).strict(),
     z.object({
       status: z.literal('error'),
@@ -58,7 +59,7 @@ export type ConversationSummarizationProgressMetadata = z.infer<
 export const ConversationHistorySummaryPayloadSchema = z.object({
   summary: z.object({
     info: ConversationSummaryInfoSchema,
-    replacedMessageIds: z.array(z.string().min(1)),
+    replacedMessageIds: z.array(NonEmptyStringSchema),
     includedOldSummary: z.boolean().optional(),
   }).strict(),
 }).strict();
