@@ -74,6 +74,7 @@
 
         <div
           v-if="activeContribution"
+          ref="panelBodyRef"
           :id="tabPanelId(activeContribution.id)"
           class="settings-modal-panel-body"
           role="tabpanel"
@@ -89,6 +90,7 @@
           <component
             :is="activeContribution.component"
             :key="activeContribution.id"
+            v-bind="pageEntryProps"
           />
         </div>
       </section>
@@ -98,9 +100,10 @@
 
 <script setup lang="ts">
 import { IconButton, NavList, NavListItem, useModalOverlay } from '@linnya/renderer-ui';
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, watch } from 'vue';
 import { useLocalization } from '@/app/localization';
 import { useUIStore } from '../../../shared/stores/ui';
+import type { SettingsPageEntry } from '../../../shared/types';
 import type { SettingsContribution } from '../definitions/settingsContribution';
 import { listSettingsContributions } from '../registry/settingsRegistry';
 import {
@@ -108,15 +111,22 @@ import {
   groupSettingsContributions,
 } from '../functions/groupSettingsContributions';
 import { resolveSettingsContributionTitle } from '../functions/resolveSettingsContributionTitle';
+import { provideSettingsPageHost } from '../orchestration/provideSettingsPageHost';
 import { useSettingsLocalization } from './useSettingsLocalization';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
 
 const uiStore = useUIStore();
 const { message } = useLocalization();
 const { settingsMessage } = useSettingsLocalization();
-const activeTab = ref('appearance');
+const activeTab = ref(uiStore.settingsRequest?.tabId ?? 'appearance');
+/** 打开当前页时带来的参数；用户自己点导航翻到的页没有。 */
+const pageEntry = shallowRef<SettingsPageEntry | null>(uiStore.settingsRequest?.entry ?? null);
+/** 请求的页此刻还不可用（例如它所属的插件正在启用）时记下来，等它出现再切过去，只切这一次。 */
+let pendingTabId = uiStore.settingsRequest?.tabId ?? null;
 const containerRef = ref<HTMLElement | null>(null);
 const navRef = ref<HTMLElement | null>(null);
+const panelBodyRef = ref<HTMLElement | null>(null);
+const { leavePage } = provideSettingsPageHost(panelBodyRef);
 
 const settingsTabs = computed(() => listSettingsContributions());
 const navigationGroups = computed(() => groupSettingsContributions(settingsTabs.value));
@@ -125,14 +135,15 @@ const activeContribution = computed(() => {
   return settingsTabs.value.find((tab) => tab.id === activeTab.value) ?? settingsTabs.value[0] ?? null;
 });
 
-// 打开意图只生效一次：定位后立刻取走。否则页签集合变化（例如停用插件）会把用户拉回最初的页，
-// 用户自己切走后再次直达同一页又不会触发。
+// 没有参数时不传这个 prop：多数设置页没有声明它，传了会落成根节点上的属性。
+const pageEntryProps = computed(() => (pageEntry.value ? { entry: pageEntry.value } : {}));
+
 watch(
-  [settingsTabs, () => uiStore.settingsInitialTabId],
-  ([tabs, requestedTabId]) => {
-    if (requestedTabId && tabs.some((tab) => tab.id === requestedTabId)) {
-      activeTab.value = requestedTabId;
-      uiStore.completeSettingsNavigation();
+  settingsTabs,
+  (tabs) => {
+    if (pendingTabId && tabs.some((tab) => tab.id === pendingTabId)) {
+      activeTab.value = pendingTabId;
+      pendingTabId = null;
       return;
     }
     if (!tabs.some((tab) => tab.id === activeTab.value) && tabs[0]) {
@@ -143,8 +154,26 @@ watch(
 );
 
 const closeSettings = () => {
-  uiStore.closeSettingsModal();
+  leavePage(() => uiStore.closeSettingsModal());
 };
+
+function showPage(tabId: string, entry: SettingsPageEntry | null = null): void {
+  pendingTabId = null;
+  activeTab.value = tabId;
+  pageEntry.value = entry;
+}
+
+// 设置已经开着时别处再次请求打开某一页。
+watch(
+  () => uiStore.settingsRequest,
+  (request) => {
+    const tabId = request?.tabId;
+    if (!tabId || !settingsTabs.value.some((tab) => tab.id === tabId)) return;
+    // 已经在这一页又没带参数，就没有要离开的东西，不打断用户。
+    if (tabId === activeTab.value && !request.entry) return;
+    leavePage(() => showPage(tabId, request.entry));
+  },
+);
 
 function tabButtonId(tabId: string): string {
   return `settings-tab-${tabId}`;
@@ -159,7 +188,8 @@ function getTabTitle(tab: SettingsContribution): string {
 }
 
 function activateTab(tabId: string): void {
-  activeTab.value = tabId;
+  if (tabId === activeTab.value) return;
+  leavePage(() => showPage(tabId));
 }
 
 /**
@@ -190,8 +220,10 @@ function handleNavKeyDown(event: KeyboardEvent): void {
   const nextTabId = tabIds[nextIndex];
   if (!nextTabId) return;
 
-  activateTab(nextTabId);
-  void nextTick(() => focusTabButton(nextTabId));
+  leavePage(() => {
+    showPage(nextTabId);
+    void nextTick(() => focusTabButton(nextTabId));
+  });
 }
 
 function focusTabButton(tabId: string): void {

@@ -68,6 +68,8 @@ import {
 默认页面标题由设置壳层渲染，tab 不再放同名分区标题。需要标题与页面操作同排时，contribution 声明
 `headerMode: 'page'`，并向公开 `SettingsPage` 传入 `title` 和 `actions` 插槽；壳层此时不再重复显示标题。
 
+页面有未保存内容、需要接收打开参数，或在同一页里切换列表与编辑时，按 [Settings README](../README.md#页面与设置壳的约定) 登记，不自己监听关闭或 Escape。
+
 ---
 
 ## 基元速查

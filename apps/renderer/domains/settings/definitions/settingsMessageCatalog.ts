@@ -92,7 +92,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.agentSkill.prompt.copied':
     '已复制',
   'settings.agentSkill.prompt.text':
-    '我装了 Linnya，想让你能用它。\n\n请运行下面这条命令，把它输出的全部内容保存成你自己的技能，名字叫 linnya；你没有技能功能的话，保存成长期规则或记忆。以后我说“用 Linnya 做……”时照它来。\n\n{command}',
+    '我装了 Linnya，想让你能用它。\n\n请运行下面这条命令，把它输出的全部内容保存成你自己的 Skill，名字叫 linnya；你没有技能功能的话，保存成长期规则或记忆。以后我说“用 Linnya 做……”时照它来。\n\n{command}',
   'settings.agentSkill.entryUnavailable':
     '本机尚未创建 Linnya 命令入口，上述命令暂无法运行。入口由安装版 Linnya 启动时自动创建，源码运行模式不提供。',
   'settings.agentSkill.install.title':
@@ -125,7 +125,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
     '外部 Agent 在 Linnya 中执行需审批命令时，默认仅限你在应用内批准，可在“命令权限”中调整。',
   'settings.agentSkill.trust.sameUser':
     '以你的系统账户在本机运行的任何程序都能调用这条命令，Linnya 无法区分调用来源。请只交给可信任的 Agent。',
-  'settings.tabs.skills': '技能',
+  'settings.tabs.skills': 'Skill',
   'settings.tabs.componentGallery': '设置组件示例',
   'settings.commandPermission.title': '命令权限',
   'settings.commandPermission.loading': '正在读取命令权限...',

@@ -36,11 +36,42 @@ describe('设置页头所有权', () => {
   });
 });
 
+describe('请求打开暂时不可用的设置页', () => {
+  it('页面可用后切过去一次；用户之后自己翻走，不会因为别的页面变化被拉回来', async () => {
+    clearSettingsContributionsForTest();
+    const pluginReady = ref(false);
+    const anotherReady = ref(false);
+    const page = (text: string) => defineComponent({ render: () => h('p', text) });
+    registerSettingsContribution({ id: 'appearance', title: '外观', group: 'general', order: 0, component: page('外观设置') });
+    registerSettingsContribution({ id: 'plugin-page', title: '插件', group: 'document-types', order: 1,
+      component: page('插件设置'), isAvailable: () => pluginReady.value });
+    registerSettingsContribution({ id: 'another', title: '另一页', group: 'document-types', order: 2,
+      component: page('另一页设置'), isAvailable: () => anotherReady.value });
+    const pinia = createPinia();
+    useUIStore(pinia).openSettingsModal('plugin-page');
+    container = document.createElement('div'); document.body.append(container);
+    app = createApp(SettingsModal); app.use(pinia); app.mount(container);
+    await nextTick();
+    const panelText = () => container?.querySelector('.settings-modal-panel-body p')?.textContent;
+    expect(panelText()).toBe('外观设置');
+
+    pluginReady.value = true;
+    await nextTick();
+    expect(panelText()).toBe('插件设置');
+
+    container.querySelector<HTMLButtonElement>('[data-tab-id="appearance"]')?.click();
+    await nextTick();
+    anotherReady.value = true;
+    await nextTick();
+    expect(panelText()).toBe('外观设置');
+  });
+});
+
 describe('设置里的嵌套弹窗', () => {
   it('Escape 先关闭最上层的详情弹窗，再次 Escape 才关闭设置', async () => {
     clearSettingsContributionsForTest();
     const detailVisible = ref(false);
-    registerSettingsContribution({ id: 'models', title: '模型管理', group: 'general', order: 0,
+    registerSettingsContribution({ id: 'models', title: '对话模型', group: 'models', order: 0,
       component: defineComponent({ render: () => h(Modal, {
         isVisible: detailVisible.value,
         title: '模型详情',
