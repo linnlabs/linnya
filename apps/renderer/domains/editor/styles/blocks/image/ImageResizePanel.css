@@ -21,6 +21,6 @@
 
 .image-resize-panel .resize-input-group label {
   color: var(--color-text-secondary);
-  font-size: 0.85em;
+  font-size: var(--font-size-body);
   white-space: nowrap;
 }

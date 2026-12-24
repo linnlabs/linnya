@@ -100,8 +100,7 @@
 1	SCALE-05-spacing	packages/plugins/knowledge/src/renderer/styles/components/CreateKnowledgeBaseModal.css
 1	MOTION-02-non-compositor-motion	packages/plugins/knowledge/src/renderer/styles/components/FileUploadTab.css
 1	SCALE-05-spacing	packages/plugins/knowledge/src/renderer/styles/components/FileUploadTab.css
-1	MOTION-02-non-compositor-motion	packages/plugins/knowledge/src/renderer/styles/components/KnowledgeBaseDetail.css
-4	SCALE-05-spacing	packages/plugins/knowledge/src/renderer/styles/components/KnowledgeBaseDetail.css
+2	SCALE-05-spacing	packages/plugins/knowledge/src/renderer/styles/components/KnowledgeBaseDetail.css
 1	SCALE-05-spacing	packages/plugins/knowledge/src/renderer/styles/components/KnowledgeBaseList.css
 1	SCALE-05-spacing	packages/plugins/knowledge/src/renderer/styles/components/KnowledgeProjectAssociation.css
 1	SCALE-01-font-size	packages/plugins/slides/src/renderer/features/deckNavigator/ui/DeckFilmstrip.css
