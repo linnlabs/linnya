@@ -16,8 +16,9 @@
   margin-bottom: var(--space-6);
 }
 
-/* 返回链接在标题上方，与标题左缘对齐。 */
+/* 返回链接在标题上方，与标题左缘对齐；页面自己是纵向 flex 时也不拉满整行，旁边的空白不能点。 */
 .settings-page-back {
+  align-self: flex-start;
   margin-bottom: var(--space-3);
   font-size: var(--font-size-sm);
   line-height: var(--line-height-normal);

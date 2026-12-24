@@ -206,23 +206,11 @@
 
 /* ---------- 编辑页 ---------- */
 
-.custom-agent-editor__back {
-  align-self: flex-start;
-  font-size: var(--font-size-body);
-  font-weight: var(--font-weight-medium);
-  line-height: 1;
-}
-
-.custom-agent-editor__back-icon {
-  width: 14px;
-  height: 14px;
-}
-
 .custom-agent-editor__header {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin: var(--space-4) 0 var(--space-6);
+  margin-bottom: var(--space-6);
 }
 
 /* 悬停提示用一圈浅底，不描边：头像自己常有底色，外面再套线就成了框里套框。

@@ -1,6 +1,6 @@
 <!--
   Agent 新建与编辑页（同一个组件）。
-  顶部返回“Agent”，头部含 56px 头像、22px 标题位名称输入、创建/修改记录、“更多”和“保存”；
+  返回链接由外层 SettingsPage 提供；头部含 56px 头像、22px 标题位名称输入、创建/修改记录、“更多”和“保存”；
   主体左宽右窄（240px），窗口窄到放不下两栏时右栏移到左栏下面。系统提示词占满剩余高度，写长了在框内滚动。
 -->
 <template>
@@ -10,16 +10,6 @@
     data-testid="custom-agent-editor"
     @submit.prevent="handleSave"
   >
-    <LinkButton
-      class="custom-agent-editor__back"
-      tone="muted"
-      data-testid="custom-agent-back"
-      @click="emit('back')"
-    >
-      <template #icon><ChevronIcon direction="left" class="custom-agent-editor__back-icon" /></template>
-      {{ customAgentMessage('customAgents.editor.back') }}
-    </LinkButton>
-
     <header class="custom-agent-editor__header">
       <button
         ref="avatarButtonRef"
@@ -176,9 +166,8 @@ import {
   BaseButton,
   CustomTextarea,
   CustomTextInput,
-  LinkButton,
 } from '@linnya/renderer-ui';
-import { ChatIcon, ChevronIcon } from '@linnya/renderer-ui/icons';
+import { ChatIcon } from '@linnya/renderer-ui/icons';
 import { EntityAvatar, EntityIconPicker } from '@/domains/icon-library';
 import { isMacPlatform } from '@/shared/utils/platform';
 import type { CustomAgentDraft, CustomAgentFieldErrors } from '../definitions/customAgentDraft';
@@ -210,7 +199,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:draft': [next: CustomAgentDraft];
   save: [];
-  back: [];
   'open-history': [];
   duplicate: [];
   'request-delete': [];

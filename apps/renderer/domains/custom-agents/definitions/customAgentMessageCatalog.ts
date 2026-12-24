@@ -22,7 +22,6 @@ export const CUSTOM_AGENT_MESSAGE_FALLBACKS = {
   'customAgents.action.duplicate': '复制一份',
   'customAgents.action.delete': '删除',
 
-  'customAgents.editor.back': 'Agent',
   'customAgents.editor.changeIcon': '更换图标',
   'customAgents.editor.name': '名称',
   'customAgents.editor.namePlaceholder': 'Agent 名称',
@@ -176,7 +175,6 @@ const EN: Readonly<Record<CustomAgentMessageKey, string>> = {
   'customAgents.action.duplicate': 'Duplicate',
   'customAgents.action.delete': 'Delete',
 
-  'customAgents.editor.back': 'Agents',
   'customAgents.editor.changeIcon': 'Change icon',
   'customAgents.editor.name': 'Name',
   'customAgents.editor.namePlaceholder': 'Agent name',

@@ -24,7 +24,12 @@
     @update:project-filter="value => { projectFilter = value; }"
   />
 
-  <SettingsPage v-if="isSubpage" class="custom-agent-subpage">
+  <SettingsPage
+    v-if="isSubpage"
+    class="custom-agent-subpage"
+    :back-label="customAgentMessage(history.active.value ? 'customAgents.history.backToEdit' : 'customAgents.title')"
+    @back="goBack"
+  >
     <CustomAgentHistoryView
       v-if="history.active.value"
       :versions="history.versions.value"
@@ -38,7 +43,6 @@
       :projects="projects"
       @select-version="history.selectVersion"
       @restore="history.restoreSelected"
-      @back-to-edit="handleBackFromHistory"
       @retry="history.retry"
     />
     <SkeletonRows
@@ -52,9 +56,6 @@
       <div class="custom-agent-state__actions">
         <BaseButton variant="secondary" size="md" @click="editor.retryLoad">
           {{ customAgentMessage('customAgents.retry') }}
-        </BaseButton>
-        <BaseButton variant="ghost" size="md" @click="editor.returnToListImmediately">
-          {{ customAgentMessage('customAgents.editor.back') }}
         </BaseButton>
       </div>
     </div>
@@ -70,7 +71,6 @@
       :shortcuts-paused="isDialogOpen"
       @update:draft="editor.updateDraft"
       @save="editor.save"
-      @back="editor.requestBackToList"
       @open-history="handleOpenHistory"
       @duplicate="handleDuplicateFromEditor"
       @request-delete="requestDeleteFromEditor"
@@ -275,6 +275,14 @@ function handleBackFromHistory(): void {
   } else {
     void editor.syncFromRemoteChange();
   }
+}
+
+/** 历史版本退回编辑页，编辑页退回列表。 */
+function goBack(): void {
+  // 恢复完成后会自动打开编辑页；这时先退回列表，用户会被重新拉进来。
+  if (history.restoring.value) return;
+  if (history.active.value) handleBackFromHistory();
+  else void editor.requestBackToList();
 }
 
 function startNew(): void {
