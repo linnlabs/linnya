@@ -61,6 +61,11 @@ Flow 不负责：
 或其它业务。接纳后的 Host 请求交给后续冻结，持久化后的准备只刷新 context history，保留原
 请求和 effective options。resume 跳过此扩展点，仍从原 descriptor 恢复。
 
+首次准备按请求里的项目编号从数据库读取[项目信息](./orchestration/createProjectMetadataReader.ts)，再交给上述接纳。
+定时任务、命令行和外部 Agent 只带编号，得到的内容与界面发起的运行相同；界面随消息带来的名称和描述不作数。
+读到的内容随请求冻结，continue / resume 不重读，所以改动从下一条消息生效。项目已不存在时保留请求自带的内容。
+上下文用量估算使用同一个读取端口。
+
 首次准备还会读取 AgentDefinition 的可选 `hostEntry`，在 run admission 前生成并校验固定工具
 入口。参数规则由声明的用例拥有，Flow 只要求工具名及 `yield_after_batch` 与声明一致；实际
 执行继续使用现有 host-forced ToolNode。descriptor 保存接纳后的工具请求，继续、审批响应和

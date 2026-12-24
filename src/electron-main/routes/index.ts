@@ -126,6 +126,7 @@ import {
 } from '../../app-hosts/linnya/adapters/flow/flow.history-handler.service';
 import { AgentRunnerService } from '../../app-hosts/linnya/adapters/flow/flow.agent-runner.service';
 import { FlowOrchestrator } from '../../app-hosts/linnya/adapters/flow/flow.orchestrator';
+import { createProjectMetadataReader } from '../../app-hosts/linnya/adapters/flow/orchestration/createProjectMetadataReader';
 import { PendingUserInputRegistry } from 'src/app-hosts/linnya/adapters/flow/pending-user-inputs/pendingUserInputRegistry';
 import { createClaimRevocationNoticeStore } from 'src/app-hosts/linnya/adapters/persistence/claim-revocation-notices';
 import type { CancelClaimRevocationRun } from 'src/app-hosts/linnya/application/semantic-records/orchestration/recordClaimRevocationEvent';
@@ -863,6 +864,8 @@ export async function configureRoutes(
       commandRuntime: commandAgentRuntimes.root,
     });
 
+    const projects = createProjectLifecycle(db);
+    const readProjectMetadata = createProjectMetadataReader(projects);
     // 3. 创建编排器（统一只走 AgentRunner；旧编排概念已废弃）
     const initializedFlowOrchestrator = new FlowOrchestrator(
       historyHandler,
@@ -870,6 +873,7 @@ export async function configureRoutes(
       persistenceCoordinator,
       incomingEventPreparer,
       agentRuntime,
+      readProjectMetadata,
       pendingUserInputs,
     );
     flowOrchestrator = initializedFlowOrchestrator;
@@ -889,7 +893,6 @@ export async function configureRoutes(
       stopFlowAndWait: conversationId =>
         initializedFlowOrchestrator.stopConversationActivityAndWait(conversationId),
     });
-    const projects = createProjectLifecycle(db);
     const deletionCatalog = createSqliteProjectDeletionCatalog(db, projects);
     dependencies.projectDeletionRegistration.register({
       requestDeletion(projectId) {
@@ -950,6 +953,7 @@ export async function configureRoutes(
           conversationEventStore.getConversationMetadata(conversationId),
         readHistory: async conversationId =>
           (await flowHistory.readForegroundFrom(conversationId)).events,
+        readProjectMetadata,
         toolRuntime: dependencies.agentToolEnvironment?.toolRuntime ?? defaultToolRuntimePort,
         toolManager: dependencies.agentToolEnvironment?.toolManager,
       })

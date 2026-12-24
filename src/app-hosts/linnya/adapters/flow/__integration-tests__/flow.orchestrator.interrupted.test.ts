@@ -152,6 +152,7 @@ describe('FlowOrchestrator interrupted termination', () => {
       persistence.coordinator,
       new FlowIncomingEventPreparer({ kind: 'disabled' }),
       persistence.runtimePersistence,
+      async () => undefined,
     );
 
     const receipt = await orchestrator.nextDetached({
@@ -221,7 +222,8 @@ describe('FlowOrchestrator interrupted termination', () => {
       agentRunner,
       persistence.coordinator,
       new FlowIncomingEventPreparer({ kind: 'disabled' }),
-      persistence.runtimePersistence
+      persistence.runtimePersistence,
+      async () => undefined,
     );
 
     const sseSink = vi.fn();
@@ -355,7 +357,8 @@ describe('FlowOrchestrator interrupted termination', () => {
       agentRunner,
       persistence.coordinator,
       new FlowIncomingEventPreparer({ kind: 'disabled' }),
-      persistence.runtimePersistence
+      persistence.runtimePersistence,
+      async () => undefined,
     );
     const execution = orchestrator.next(
       {
@@ -453,7 +456,8 @@ describe('FlowOrchestrator interrupted termination', () => {
       agentRunner,
       persistence.coordinator,
       new FlowIncomingEventPreparer({ kind: 'disabled' }),
-      persistence.runtimePersistence
+      persistence.runtimePersistence,
+      async () => undefined,
     );
     const execution = orchestrator.next(
       {
@@ -564,7 +568,8 @@ describe('FlowOrchestrator interrupted termination', () => {
       agentRunner,
       persistence.coordinator,
       new FlowIncomingEventPreparer({ kind: 'disabled' }),
-      persistence.runtimePersistence
+      persistence.runtimePersistence,
+      async () => undefined,
     );
 
     const sseSink = vi.fn();

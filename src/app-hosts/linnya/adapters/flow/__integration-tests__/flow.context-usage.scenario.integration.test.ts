@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CanonicalLlmUsage, RuntimeEvent } from '@linnlabs/linnkit/contracts';
+import { createProjectLifecycle } from 'src/domains/projects';
 import { defaultTokenizerPort } from 'src/app-hosts/linnya/adapters/runtime-assembly/defaultTokenizerPort';
 import { messageText, validCheckpoint } from 'src/app-hosts/linnya/testkit/agent-harness/__tests__/contextCompactionRootChildHarness';
 import { createFlowScenario, type FlowScenario } from '../__test-helpers__/flowScenario';
 import { createConversationContextUsageReader } from '../context-usage/orchestration/createConversationContextUsageReader';
+import { createProjectMetadataReader } from '../orchestration/createProjectMetadataReader';
 
 const MODEL_ID = 'scripted-test-model';
 /** 128K 窗口扣除 4096 输出，自动整理在占用到 80% 时触发。 */
@@ -42,6 +44,7 @@ describe('上下文用量跟随服务商上报', () => {
     const usage = await createConversationContextUsageReader({
       readMetadata: id => fixture.eventStore.getConversationMetadata(id),
       readHistory: async id => (await fixture.eventStore.readEvents(id, { limit: 200 })).events,
+      readProjectMetadata: createProjectMetadataReader(createProjectLifecycle(fixture.db)),
       toolRuntime: { getToolSchemas: () => [] },
     })(conversationId, MODEL_ID);
     if (!usage) throw new Error('缺少用量估算');
