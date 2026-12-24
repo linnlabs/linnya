@@ -100,12 +100,11 @@ export class CanvasLineLabels {
       }),
     });
     this.cache.set(key, { texture });
-    this.trimCache();
     return texture;
   }
 
-  private trimCache(): void {
-    while (this.cache.size > MAX_CACHED_PILLS) {
+  private trimCache(limit: number): void {
+    while (this.cache.size > limit) {
       const oldest = this.cache.entries().next();
       if (oldest.done) break;
       this.cache.delete(oldest.value[0]);
@@ -142,6 +141,9 @@ export class CanvasLineLabels {
       sprite.scale.set(scale);
     }
     this.hideFrom(used);
+    // 整批画完再淘汰。这一批用到的都排在最后，按用量放宽上限，就不会删掉正在显示的贴图：
+    // 销毁后的贴图没有来源，拿去画会抛错。
+    this.trimCache(Math.max(MAX_CACHED_PILLS, used));
   }
 
   private hideFrom(start: number): void {
