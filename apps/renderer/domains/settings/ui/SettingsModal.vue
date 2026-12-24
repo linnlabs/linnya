@@ -114,7 +114,7 @@ import { CloseIcon } from '@linnya/renderer-ui/icons';
 const uiStore = useUIStore();
 const { message } = useLocalization();
 const { settingsMessage } = useSettingsLocalization();
-const activeTab = ref(uiStore.settingsInitialTabId ?? 'appearance');
+const activeTab = ref('appearance');
 const containerRef = ref<HTMLElement | null>(null);
 const navRef = ref<HTMLElement | null>(null);
 
@@ -125,12 +125,14 @@ const activeContribution = computed(() => {
   return settingsTabs.value.find((tab) => tab.id === activeTab.value) ?? settingsTabs.value[0] ?? null;
 });
 
+// 打开意图只生效一次：定位后立刻取走。否则页签集合变化（例如停用插件）会把用户拉回最初的页，
+// 用户自己切走后再次直达同一页又不会触发。
 watch(
-  settingsTabs,
-  (tabs) => {
-    const requestedTabId = uiStore.settingsInitialTabId;
+  [settingsTabs, () => uiStore.settingsInitialTabId],
+  ([tabs, requestedTabId]) => {
     if (requestedTabId && tabs.some((tab) => tab.id === requestedTabId)) {
       activeTab.value = requestedTabId;
+      uiStore.completeSettingsNavigation();
       return;
     }
     if (!tabs.some((tab) => tab.id === activeTab.value) && tabs[0]) {
@@ -143,16 +145,6 @@ watch(
 const closeSettings = () => {
   uiStore.closeSettingsModal();
 };
-
-watch(
-  () => uiStore.settingsInitialTabId,
-  (tabId) => {
-    if (!tabId) return;
-    if (settingsTabs.value.some((tab) => tab.id === tabId)) {
-      activeTab.value = tabId;
-    }
-  },
-);
 
 function tabButtonId(tabId: string): string {
   return `settings-tab-${tabId}`;

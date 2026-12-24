@@ -17,7 +17,7 @@ describe('设置页头所有权', () => {
     clearSettingsContributionsForTest();
     registerSettingsContribution({ id: 'appearance', title: '外观', group: 'general', order: 0,
       component: defineComponent({ render: () => h('p', '外观设置') }) });
-    registerSettingsContribution({ id: 'skills', title: 'Skill', group: 'document-types', order: 1, headerMode: 'page',
+    registerSettingsContribution({ id: 'skills', title: 'Skill', group: 'agents', order: 1, headerMode: 'page',
       component: defineComponent({ render: () => h(SettingsPage, { title: '已安装的 Skill' }, {
         actions: () => h('button', '安装'), default: () => h('p', 'Skill 列表'),
       }) }) });
@@ -106,5 +106,52 @@ describe('设置里的嵌套弹窗', () => {
     clickBackdrop();
     await nextTick();
     expect(uiStore.settingsModalVisible).toBe(false);
+  });
+});
+
+describe('设置窗已打开时的直达', () => {
+  function mountWithPages(isKnowledgeAvailable = ref(true)) {
+    clearSettingsContributionsForTest();
+    const page = (text: string) => defineComponent({ render: () => h('p', text) });
+    registerSettingsContribution({ id: 'appearance', title: '外观与语言', group: 'general', order: 0, component: page('外观内容') });
+    registerSettingsContribution({ id: 'image-generation', title: '图片生成', group: 'models', order: 1, component: page('图片内容') });
+    registerSettingsContribution({ id: 'knowledge-retrieval', title: '知识库检索', group: 'models', order: 2, component: page('知识库内容'),
+      isAvailable: () => isKnowledgeAvailable.value });
+    const pinia = createPinia();
+    const uiStore = useUIStore(pinia);
+    uiStore.openSettingsModal('image-generation');
+    container = document.createElement('div'); document.body.append(container);
+    app = createApp(SettingsModal); app.use(pinia); app.mount(container);
+    const selected = () => container?.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute('data-tab-id');
+    return { uiStore, selected, isKnowledgeAvailable };
+  }
+
+  it('打开别的页立即切换；用户自己切走后，再次直达同一页仍然生效', async () => {
+    const { uiStore, selected } = mountWithPages();
+    await nextTick();
+    expect(selected()).toBe('image-generation');
+
+    uiStore.openSettingsModal('knowledge-retrieval');
+    await nextTick();
+    expect(selected()).toBe('knowledge-retrieval');
+
+    container?.querySelector<HTMLButtonElement>('[data-tab-id="appearance"]')?.click();
+    await nextTick();
+    uiStore.openSettingsModal('knowledge-retrieval');
+    await nextTick();
+    expect(selected()).toBe('knowledge-retrieval');
+  });
+
+  it('插件停用使页面消失时，留在用户当前的页，不跳回最初直达的页', async () => {
+    const { selected, isKnowledgeAvailable } = mountWithPages();
+    await nextTick();
+    container?.querySelector<HTMLButtonElement>('[data-tab-id="appearance"]')?.click();
+    await nextTick();
+
+    isKnowledgeAvailable.value = false;
+    await nextTick();
+
+    expect(container?.querySelector('[data-tab-id="knowledge-retrieval"]')).toBeNull();
+    expect(selected()).toBe('appearance');
   });
 });

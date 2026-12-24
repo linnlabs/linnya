@@ -58,7 +58,8 @@
 
 /* 标题文字要和下方导航项的文字左对齐：导航项文字缩进 = 滚动容器 10px + 按钮 8px。 */
 .settings-modal-nav-title {
-  padding: var(--space-5) var(--space-4) var(--space-3);
+  /* 下方留白与各组之间的间距相同，第一组不会贴着“设置”。 */
+  padding: var(--space-5) var(--space-4) var(--space-4);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-tight);

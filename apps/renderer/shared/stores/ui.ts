@@ -42,6 +42,7 @@ export const useUIStore = defineStore('ui', {
     fontSmoothing: true,
     // 设置模态窗口状态
     settingsModalVisible: false,
+    // 一次性打开意图：设置窗定位后立即取走，因此窗口已打开时再次直达同一页也会生效。
     settingsInitialTabId: null as string | null,
     // 添加 AI 提示框状态
     aiPromptVisible: false,
@@ -121,6 +122,11 @@ export const useUIStore = defineStore('ui', {
     openSettingsModal(initialTabId: string | null = null) {
       this.settingsInitialTabId = initialTabId;
       this.settingsModalVisible = true;
+    },
+
+    /** 设置窗已定位到请求的 tab；清空后用户可以自由切换，下一次直达仍能触发。 */
+    completeSettingsNavigation() {
+      this.settingsInitialTabId = null;
     },
 
     closeSettingsModal() {

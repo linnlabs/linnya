@@ -46,16 +46,16 @@ export function ensureCoreSettingsContributionsRegistered(): void {
     id: 'command-permission',
     title: SETTINGS_MESSAGE_FALLBACKS['settings.tabs.commandPermission'],
     titleMessageKey: 'settings.tabs.commandPermission',
-    group: 'general',
-    order: 30,
+    group: 'agents',
+    order: 80,
     component: CommandPermissionSettingsTab,
   });
   registerSettingsContribution({
     id: 'external-agents',
     title: SETTINGS_MESSAGE_FALLBACKS['settings.tabs.externalAgents'],
     titleMessageKey: 'settings.tabs.externalAgents',
-    group: 'general',
-    order: 35,
+    group: 'agents',
+    order: 85,
     component: AgentSkillSetupTab,
   });
   registerSettingsContribution({
@@ -63,15 +63,15 @@ export function ensureCoreSettingsContributionsRegistered(): void {
     title: SETTINGS_MESSAGE_FALLBACKS['settings.tabs.storageSpace'],
     titleMessageKey: 'settings.tabs.storageSpace',
     group: 'general',
-    order: 40,
+    order: 20,
     component: StorageSpaceSettingsTab,
   });
   registerSettingsContribution({
     id: 'web-search',
     title: SETTINGS_MESSAGE_FALLBACKS['settings.tabs.webSearch'],
     titleMessageKey: 'settings.tabs.webSearch',
-    group: 'models',
-    order: 45,
+    group: 'agents',
+    order: 75,
     component: WebSearchTab,
   });
   registerSettingsContribution({
@@ -102,8 +102,8 @@ export function ensureCoreSettingsContributionsRegistered(): void {
     id: 'skills',
     title: SETTINGS_MESSAGE_FALLBACKS['settings.tabs.skills'],
     titleMessageKey: 'settings.tabs.skills',
-    group: 'document-types',
-    order: 80,
+    group: 'agents',
+    order: 70,
     component: SkillManagementSettingsPage,
     headerMode: 'page',
   });
@@ -121,8 +121,8 @@ export function ensureCoreSettingsContributionsRegistered(): void {
     id: 'kit-gallery',
     title: SETTINGS_MESSAGE_FALLBACKS['settings.tabs.componentGallery'],
     titleMessageKey: 'settings.tabs.componentGallery',
-    group: 'document-types',
-    order: 900,
+    group: 'development',
+    order: 910,
     component: KitGalleryTab,
     isAvailable: () => import.meta.env.DEV === true,
   });
