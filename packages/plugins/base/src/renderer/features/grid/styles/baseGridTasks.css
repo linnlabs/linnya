@@ -184,22 +184,8 @@
 }
 
 /* 对话标题是去看过程的入口，沿用网址格的链接色与悬停下划线。 */
-.base-detail-task__conversation {
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--color-text-link);
-  font: inherit;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
 .base-detail-task__conversation:hover {
   color: var(--color-text-link-hover);
-  text-decoration: underline;
 }
 
 .base-detail-task__separator {

@@ -1035,4 +1035,155 @@ describe('BaseBoardView', () => {
       vi.restoreAllMocks();
     }
   });
+
+  it('拖放卡片结束后焦点回到看板内容区，紧接着按 Cmd+Z 撤销这次移动', async () => {
+    let rows: Array<{ rowId: string; version: number; cells: Record<string, string | null> }> = [
+      { rowId: 'r_todo', version: 1, cells: { c0: '待办卡片', c2: 'st_todo' } },
+    ];
+    const source: BaseRowWindowSource = {
+      async groups() {
+        return {
+          groups: [
+            { key: 'st_todo', count: rows.filter(row => row.cells.c2 === 'st_todo').length },
+            { key: 'st_doing', count: rows.filter(row => row.cells.c2 === 'st_doing').length },
+          ],
+          version: { dataRevision: rows.length, definitionRevision: 1, orderRevision: 1 },
+        };
+      },
+      async readWindow(req) {
+        const key = req.group?.key ?? null;
+        const matched = rows.filter(row => (row.cells.c2 ?? null) === key);
+        const start = req.window.kind === 'range' ? req.window.start : 0;
+        return {
+          start,
+          rows: matched.slice(start, start + req.window.limit).map(row => ({ ...row })),
+          nextCursor: null,
+        };
+      },
+      async count() {
+        return rows.length;
+      },
+      async locate(_query, rowId) {
+        const index = rows.findIndex(row => row.rowId === rowId);
+        return index < 0 ? null : index;
+      },
+      subscribe() {
+        return () => {};
+      },
+      async writeCell(req) {
+        const hit = rows.find(row => row.rowId === req.rowId);
+        if (!hit) return { ok: false, code: 'not_found', message: 'not found' };
+        hit.version += 1;
+        hit.cells = { ...hit.cells, [req.columnId]: req.value as string | null };
+        return { ok: true, result: { rowId: hit.rowId, columnId: req.columnId, version: hit.version } };
+      },
+      operations: {
+        async addRow() { return { ok: false, code: 'unsupported', message: 'stub' }; },
+        async deleteRow() { return { ok: false, code: 'unsupported', message: 'stub' }; },
+        async moveRow() { return { ok: false, code: 'unsupported', message: 'stub' }; },
+        async writeCells() { return { ok: false, code: 'unsupported', message: 'stub', cells: [] }; },
+        async saveViewColumns() { return { ok: false, code: 'unsupported', message: 'stub' }; },
+        async moveBoardCard(req) {
+          const index = rows.findIndex(row => row.rowId === req.rowId);
+          if (index < 0) return { ok: false, code: 'not_found', message: 'not found' };
+          const target = rows[index]!;
+          if (target.version !== req.expectedVersion) {
+            return { ok: false, code: 'version_conflict', message: '行版本已变化。' };
+          }
+          const updated = {
+            ...target,
+            version: target.version + 1,
+            cells: { ...target.cells, [req.columnId]: req.value as string | null },
+          };
+          const rest = rows.filter(row => row.rowId !== req.rowId);
+          if (req.afterRowId === null) rows = [updated, ...rest];
+          else {
+            const pos = rest.findIndex(row => row.rowId === req.afterRowId);
+            if (pos < 0) return { ok: false, code: 'record_unavailable', message: '前一行不可用。' };
+            rest.splice(pos + 1, 0, updated);
+            rows = rest;
+          }
+          return { ok: true, result: { rowId: updated.rowId, version: updated.version } };
+        },
+      },
+    };
+    const columns: readonly BaseGridColumn[] = [
+      { id: 'c0', label: '标题', type: 'text', width: 180 },
+      {
+        id: 'c2',
+        label: '状态',
+        type: 'status',
+        width: 120,
+        options: [
+          { id: 'st_todo', name: '待办', category: 'todo', color: 'gray' },
+          { id: 'st_doing', name: '进行中', category: 'doing', color: 'blue' },
+        ],
+      },
+    ];
+    const boardRef = shallowRef<BaseBoardExposedHandle | null>(null);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseBoardView, {
+          ref: inst => {
+            boardRef.value = inst as BaseBoardExposedHandle | null;
+          },
+          titleColumnId: 'c0',
+          table: { source, containerId: 'tbl_board_drag_focus', columnIds: columns.map(c => c.id), sorts: [] },
+          columns,
+          groupColumnId: 'c2',
+        }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_key, fallback) => fallback,
+    });
+    try {
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(520);
+      const makeRect = (left: number, top: number, width: number, height: number) => ({
+        left, top, right: left + width, bottom: top + height, width, height, x: left, y: top,
+        toJSON: () => ({}),
+      }) as DOMRect;
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        const laneKey = this.getAttribute('data-board-lane-key');
+        if (laneKey === 's:st_todo') return makeRect(0, 0, 200, 500);
+        if (laneKey === 's:st_doing') return makeRect(220, 0, 200, 500);
+        if (this.getAttribute('data-board-card-row-id')) return makeRect(0, 0, 180, 50);
+        if (this.getAttribute('data-board-lane-key') === null) return makeRect(0, 0, 0, 0);
+        return makeRect(0, 0, 0, 0);
+      });
+      app.mount(host);
+      await nextTick();
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-board-card-row-id="r_todo"]')).not.toBeNull();
+      });
+
+      const card = host.querySelector<HTMLElement>('[data-board-card-row-id="r_todo"]')!;
+      card.focus();
+      card.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 50, clientY: 20 }));
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 320, clientY: 20 }));
+      window.dispatchEvent(new MouseEvent('pointerup', { clientX: 320, clientY: 20 }));
+
+      await vi.waitFor(() => {
+        expect(rows[0]?.cells.c2).toBe('st_doing');
+      });
+      const boardSection = host.querySelector<HTMLElement>('[data-base-board="true"]')!;
+      expect(document.activeElement).toBe(boardSection);
+
+      boardSection.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true, cancelable: true })
+      );
+      await vi.waitFor(() => {
+        expect(rows[0]?.cells.c2).toBe('st_todo');
+      });
+      expect(rows.map(row => row.rowId)).toEqual(['r_todo']);
+      await vi.waitFor(() => {
+        expect(boardRef.value?.getUndoState().canRedo).toBe(true);
+      });
+    } finally {
+      app.unmount();
+      host.remove();
+      vi.restoreAllMocks();
+    }
+  });
 });

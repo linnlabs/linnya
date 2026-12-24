@@ -6,8 +6,6 @@ import {
   CustomCheckbox,
   CustomSelect,
   Modal,
-  PopoverList,
-  PopoverRow,
 } from '@linnya/renderer-ui';
 import { useHistoryTime, useLocalization } from '@app/localization';
 import { CSV_UNDO_MAX_ROWS, type BaseCsvSkippedRow } from '../../../shared/definitions/csv';
@@ -137,14 +135,12 @@ function formatIssue(issue: BaseCsvSkippedRow): string {
   return csvIssueText(issue, issueFormatContext.value);
 }
 
-defineExpose({ openImport: () => start('import') });
+defineExpose({
+  openImport: () => start('import'),
+  openExport: () => start('export'),
+});
 </script>
 <template>
-  <!-- 只出现在“更多”菜单里：两行选项，外壳和外沿由菜单给。 -->
-  <PopoverList>
-    <PopoverRow :label="label('import')" @click="start('import')" />
-    <PopoverRow :label="label('export')" @click="start('export')" />
-  </PopoverList>
   <Modal
     v-if="mode"
     :is-visible="true"

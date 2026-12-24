@@ -1,6 +1,7 @@
 import { hideWorkspaceNotification, showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
 import { computed, getCurrentScope, watch } from 'vue';
 import { formatGridMessage, resolveGridText, type GridTranslateFn } from '../definitions/gridMessages';
+import type { useGridGeneration } from './useGridGeneration';
 import type { useGridRuntime } from './useGridRuntime';
 import type { useGridTasks } from './useGridTasks';
 
@@ -15,6 +16,7 @@ export function useGridNotifications(
   grid: ReturnType<typeof useGridRuntime>,
   containerId: () => string,
   translate: () => GridTranslateFn,
+  generation: ReturnType<typeof useGridGeneration>,
 ) {
   const { selectionState, getCellIssue, imageUploadNotice, statistics, rowSelection, structureOps,
     copyController, pasteAndFill, clearImageUploadNotice, columnMenu } = grid;
@@ -45,6 +47,12 @@ export function useGridNotifications(
   });
   watch(columnMenu.notice, notice => {
     if (notice) showWorkspaceNotification(notice.text, notice.isError ? 'error' : 'info');
+  });
+  watch(generation.notice, notices => {
+    if (notices.length === 0) return;
+    // 同时结束的多列各自送出，不能后一条覆盖前一条。
+    for (const text of notices) showWorkspaceNotification(text, 'info');
+    generation.clearNotice();
   });
 
   // 粘贴和填充共用一份问题格列表。切换活动格只更新这一条，清除、写入成功或退出网格后撤回。

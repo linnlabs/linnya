@@ -414,6 +414,7 @@
 /* 外沿、行、小标题、底部操作都来自 renderer-ui 的浮层组件；这里只管块与块的排布和列表最高多高。 */
 .base-grid__popover-body {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   gap: var(--popover-list-inset);
 }
@@ -489,7 +490,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1-5);
+  min-width: 0;
   max-height: 220px;
+  overflow-x: hidden;
   overflow-y: auto;
 }
 
@@ -497,10 +500,12 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
+  width: 100%;
 }
 
 .base-grid__image-popover-id {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -508,6 +513,14 @@
   color: var(--color-text-secondary);
   font-size: var(--font-size-footnote);
   line-height: var(--line-height-footnote);
+}
+
+.base-grid__image-popover-id--placeholder {
+  color: var(--color-text-tertiary);
+}
+
+.base-grid__image-popover-action {
+  flex-shrink: 0;
 }
 
 .base-grid__image-library {
@@ -637,24 +650,7 @@
 }
 
 .base-grid__cell-copy {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  max-width: 100%;
-  min-width: 0;
-  padding: 0;
-  border: none;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
   cursor: copy;
-}
-
-.base-grid__cell-copy-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .base-grid__cell-copy-icon {

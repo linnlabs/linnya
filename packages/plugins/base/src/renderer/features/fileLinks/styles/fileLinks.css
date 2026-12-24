@@ -72,19 +72,6 @@
   color: var(--color-accent-text);
 }
 
-.file-link-caption--action {
-  padding: 0;
-  border: 0;
-  background: none;
-  font-family: inherit;
-  cursor: pointer;
-}
-
-.file-link-caption--action:hover {
-  text-decoration: underline;
-}
-
-
 /* ---------- 记录详情里的列表 ---------- */
 .file-links-list {
   display: flex;
@@ -113,30 +100,19 @@
 }
 
 .file-links-list__name {
-  display: block;
-  overflow: hidden;
+  color: var(--color-text-primary);
   /* 文件名截中间（MiddleTruncateText），保住扩展名和末尾版本号；外层只负责约束宽度。 */
   white-space: nowrap;
-  color: var(--color-text-primary);
+}
+
+/* 非按钮文件名需要块级宽度约束；按钮的布局与单行截断由 LinkButton 负责。 */
+span.file-links-list__name {
+  display: block;
+  overflow: hidden;
 }
 
 .file-links-list__item:not([data-tone='normal']) .file-links-list__name {
   color: var(--color-text-secondary);
-}
-
-.file-links-list__name--openable {
-  display: block;
-  max-width: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.file-links-list__name--openable:hover {
-  text-decoration: underline;
 }
 
 .file-links-list__meta {

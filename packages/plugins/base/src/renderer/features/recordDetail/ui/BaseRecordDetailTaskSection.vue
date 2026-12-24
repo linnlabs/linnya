@@ -4,6 +4,7 @@ import {
   CustomTextarea,
   DETAIL_PANE_CLASSES,
   IconButton,
+  LinkButton,
 } from '@linnya/renderer-ui';
 import { ClockIcon, CloseIcon, LinnyaIcon } from '@linnya/renderer-ui/icons';
 import { computed, nextTick, ref, watch } from 'vue';
@@ -266,16 +267,17 @@ function handleReturnKeydown(event: KeyboardEvent): void {
                 <span>{{ handler.agentLabel }}</span>
                 <span class="base-detail-task__separator" aria-hidden="true">·</span>
               </template>
-              <button
+              <LinkButton
                 v-if="openConversation"
-                type="button"
                 class="base-detail-task__conversation"
+                tone="accent"
+                underline="hover"
                 :data-linnya-tooltip="tTask('base.grid.task.openConversation')"
                 data-detail-task-conversation="true"
                 @click="openConversation(handler.conversationId)"
               >
                 {{ handlerConversation }}
-              </button>
+              </LinkButton>
               <span v-else data-detail-task-conversation="true">{{ handlerConversation }}</span>
             </span>
           </div>

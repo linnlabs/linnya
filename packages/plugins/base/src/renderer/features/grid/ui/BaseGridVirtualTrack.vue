@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import type { BaseWindowRow } from '@plugin/base/shared';
+import { IconButton } from '@linnya/renderer-ui';
+import { SidebarIcon } from '@linnya/renderer-ui/icons';
 import type { GridCellEditorRegistration } from '../definitions/cellEditorRegistry';
-import type { GridTranslateFn } from '../definitions/gridMessages';
+import {
+  formatGridMessage,
+  type GridMessageKey,
+  type GridTranslateFn,
+} from '../definitions/gridMessages';
 import type { BaseGridColumn, BaseGridRowHeight, BaseGridTableSource } from '../definitions/gridTypes';
 import {
   shouldUseMultilineEditor,
@@ -74,6 +80,7 @@ const emit = defineEmits<{
   resolveConflictUseLatest: [];
   blurOutside: [event: FocusEvent];
   openConflictRecord: [];
+  openRowDetail: [rowIndex: number, rowId: string];
   fillHandleMouseDown: [event: MouseEvent];
   retryGeneration: [columnId: string, rowId: string];
   regenerateCell: [columnId: string, rowId: string];
@@ -81,6 +88,9 @@ const emit = defineEmits<{
 }>();
 
 const reviewMarker = useAgentReviewMarker();
+function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {
+  return formatGridMessage(props.translate, key, params);
+}
 function getWrittenAt(column: BaseGridColumn) {
   const record = props.record;
   if (record && !props.isInlineEditingCell(record.rowId, column.id))
@@ -143,6 +153,7 @@ function hasRectEdge(
       :key="entry.column.id"
       class="base-grid__cell base-grid__cell--virtual"
       :class="{
+        'base-grid__cell--title': entry.columnIndex === 0,
         'base-grid__cell--numeric': entry.registration.numeric,
         'base-grid__cell--pending': !props.record,
         'base-grid__cell--editing': props.isInlineEditingCell(
@@ -262,6 +273,27 @@ function hasRectEdge(
         @blur-outside="emit('blurOutside', $event)"
         @open-conflict-record="emit('openConflictRecord')"
       />
+      <span v-else-if="entry.columnIndex === 0" class="base-grid__title-content">
+        <BaseGridCellDisplay
+          v-if="props.record && props.isRichCellDisplay(entry.registration, entry.column)"
+          :column="entry.column"
+          :registration="entry.registration"
+          :value="props.record.cells[entry.column.id]"
+          :presentation="props.record.presentation?.[entry.column.id]"
+          :readonly="entry.readonly"
+          :can-choose-image="Boolean(props.table.pickImageAssets || props.table.listProjectImageAssets)"
+          :resolve-asset-url="props.table.resolveAssetUrl"
+          :open-external-url="props.table.openExternalUrl"
+          :translate="props.translate"
+        />
+        <span
+          v-else-if="props.rowHeight > 36 && !entry.registration.numeric"
+          class="base-grid__cell-clamp"
+        >{{ props.formatPlainCell(props.record, entry.column, entry.registration, '…') }}</span>
+        <template v-else>{{
+          props.formatPlainCell(props.record, entry.column, entry.registration, '…')
+        }}</template>
+      </span>
       <BaseGridCellDisplay
         v-else-if="props.record && props.isRichCellDisplay(entry.registration, entry.column)"
         :column="entry.column"
@@ -298,6 +330,28 @@ function hasRectEdge(
         :description-id="getSourceDescriptionId(entry.column)"
         :translate="props.translate"
       />
+      <span
+        v-if="
+          entry.columnIndex === 0 &&
+          props.record &&
+          !props.isInlineEditingCell(props.record.rowId, entry.column.id)
+        "
+        class="base-grid__row-expand"
+        @mousedown.stop
+        @dblclick.stop
+      >
+        <IconButton
+          size="xs"
+          variant="ghost"
+          :label="tGrid('base.grid.row.expandDetailAria')"
+          data-row-action="expand-detail"
+          :data-row-id="props.record.rowId"
+          @click.stop="emit('openRowDetail', props.rowIndex, props.record.rowId)"
+        >
+          <!-- 详情在右侧栏打开，用右侧栏图标；全屏图标只留给详情里的“放大查看”。 -->
+          <SidebarIcon class="base-grid__right-pane-icon" />
+        </IconButton>
+      </span>
       <span
         v-if="props.getCellIssue(props.rowIndex, props.record?.rowId ?? null, entry.column.id)"
         :id="getIssueDescriptionId(entry.column)"

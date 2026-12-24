@@ -4,7 +4,7 @@
  * 每行：类型图标、文件名（能直接打开的可点）、第二行状态字和说明，或者大小和修改时间。
  * 行尾“更多”只在悬停、键盘聚焦或菜单打开时出现（设计规范 9.6）；菜单由列表自己开关。
  */
-import { IconButton, MiddleTruncateText, PopoverRow } from '@linnya/renderer-ui';
+import { IconButton, LinkButton, MiddleTruncateText, PopoverRow } from '@linnya/renderer-ui';
 import { MoreIcon } from '@linnya/renderer-ui/icons';
 import { computed, shallowRef } from 'vue';
 import type { FileLinkAction, FileLinkPresentation } from '../definitions/fileLinks';
@@ -59,15 +59,15 @@ function onNameClick(item: FileLinkPresentation, event: MouseEvent): void {
     >
       <template #leading><FileLinkIcon :kind="item.icon" class="file-links-list__icon" /></template>
       <template #label>
-        <button
+        <LinkButton
           v-if="item.opensOnClick"
-          type="button"
-          class="file-links-list__name file-links-list__name--openable"
+          class="file-links-list__name"
+          underline="hover"
           :data-linnya-tooltip="item.path"
           data-file-link-action="open"
           @mousedown.stop
           @click.stop="onNameClick(item, $event)"
-        ><MiddleTruncateText :text="item.name" /></button>
+        ><MiddleTruncateText :text="item.name" /></LinkButton>
         <span v-else class="file-links-list__name" :data-linnya-tooltip="item.path"><MiddleTruncateText :text="item.name" /></span>
       </template>
       <template v-if="metaSegments(item, text, format).length > 0" #description>

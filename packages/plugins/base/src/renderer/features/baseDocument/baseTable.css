@@ -90,6 +90,31 @@
   min-width: 0;
 }
 
+/*
+ * 浮动详情打开且存在 Agent 审阅条时，把详情底边让到审阅条上方（留 --space-2 间距），
+ * 审阅条自身位置和宽度不变；并排模式与放大查看不受影响。
+ * 网格视图里审阅条停在汇总行（--control-height-md）上方 --space-2，
+ * 看板/画廊无汇总行，审阅条距底 --space-5；审阅条本体高为 --control-height-sm + 2 * --space-1（36px）。
+ */
+.base-document__table-area:has(.base-agent-review--grid) {
+  --base-detail-floating-bottom-inset: calc(
+    var(--control-height-md) + var(--space-2) + var(--control-height-sm) + 2 * var(--space-1) +
+      var(--space-2)
+  );
+}
+
+.base-document__table-area:has(> .base-agent-review) {
+  --base-detail-floating-bottom-inset: calc(
+    var(--space-5) + var(--control-height-sm) + 2 * var(--space-1) + var(--space-2)
+  );
+}
+
+.base-document__table-area:has(.base-agent-review)
+  .base-record-detail--floating:not(.base-record-detail--expanded) {
+  border-bottom: 1px solid var(--color-border-light);
+  border-bottom-left-radius: var(--radius-lg);
+}
+
 .base-document__grid-detail {
   display: flex;
   min-width: 0;
@@ -106,13 +131,4 @@
 .base-document__tabs > nav {
   min-width: 0;
   flex: 1;
-}
-.base-document__more {
-  position: relative;
-}
-.base-document__more .base-document__csv-menu {
-  top: calc(100% + var(--space-2));
-  inset-inline-start: auto;
-  inset-inline-end: 0;
-  width: max-content;
 }

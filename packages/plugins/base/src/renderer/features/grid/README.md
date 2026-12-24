@@ -9,7 +9,7 @@
 | [`definitions/`](./definitions) | 网格公开类型、本地文案键与中英文默认值表，以及按 `BaseColumnTypeId` 索引的列显示/编辑登记表接口 |
 | [`functions/rowPositionMapping.ts`](./functions/rowPositionMapping.ts) | 固定三档行高（36 / 56 / 88）下的算术行窗口计算、超长表物理高度比例映射、近处 1:1 滚轮增量与键盘步进 |
 | [`functions/rowWindowCache.ts`](./functions/rowWindowCache.ts) | 分块窗口缓存（默认每块 200 行）、同块合并请求、块数与单元预算上限淘汰、按滚动方向预取、筛选/排序条件透传与世代丢弃 |
-| [`functions/columnLayout.ts`](./functions/columnLayout.ts) | 行号固定格宽（按最大行号位数加宽）、首列标题左冻结、行尾操作列右冻结、可见列投影集合与单侧遮挡细线计算 |
+| [`functions/columnLayout.ts`](./functions/columnLayout.ts) | 行号固定格宽（按最大行号位数加宽）、按当前视口宽度收敛实际左冻结列（至少给滚动区留 200px，连标题列都放不下时只固定行号，保存的冻结设置不动）、行尾操作列、可见列投影集合与单侧遮挡细线计算 |
 | [`functions/gridSelection.ts`](./functions/gridSelection.ts) | 基于稳定 `rowId` / `columnId` 的活动格、跨窗口矩形选区、全选与键盘导航规则 |
 | [`functions/cellEditors.ts`](./functions/cellEditors.ts) 与 [`cellEditorRegistrations.ts`](./functions/cellEditorRegistrations.ts) | 按全部 `BaseColumnTypeId` 登记的显示/编辑/粘贴解析规则、多行截断与增高边界、草稿生命周期状态机、输入法组合保护与版本冲突流转 |
 | [`functions/cellValueParsing.ts`](./functions/cellValueParsing.ts) | 复用 `@app/schemas` 语义解析的数字、日期、日期时间、勾选、网址、选项色令牌与结构化值（关系、图片、交给谁、周期）格式化/解析纯函数 |
@@ -49,7 +49,7 @@
 10. **铺满 + 统一内缩的 chrome；行首行号格**：
    - 表头、格线、行底色与底部统计铺满编辑区左右，不留边。浮在表格上下的 chrome（视图页签、工具条卡片、Agent 审阅条、底部统计文字）统一离边 `--base-document-chrome-inset`（12px），这个变量只在 `baseDocument/baseTable.css` 的 `.base-document` 上定义，各 feature 只读取。
    - [表格通知](../../../../README.md#表格通知与操作反馈)统一进入宿主通知区。[表格样式](../baseDocument/baseTable.css)以求和栏和 Agent 审阅条的上沿为 CSS 锚点，两者并存时取更高的一条，审阅列表展开时一起避让。通知区水平方向仍由宿主避让对话栏。
-   - 撤销和重做后，选区移到这一步改动的格子并滚到可见处：改动是连在一起的一片就选中整片，不相连时选第一格；整行恢复时选中这些行。行被当前筛选排除、列已隐藏，或这期间用户已点到别处、开始输入，选区不动。焦点不在网格里（例如在记录详情）时只移选区，不抢焦点。
+   - 撤销和重做后，选区移到这一步改动的格子并滚到可见处：改动是连在一起的一片就选中整片，不相连时选第一格；整行恢复时选中这些行。行被当前筛选排除、列已隐藏，或这期间用户已点到别处、开始输入，选区不动。焦点不在网格里（例如在记录详情）时只移选区，不抢焦点。工具条点撤销、重做时，页面先把焦点交回表格内容区再执行，按钮随后变禁用也不会把焦点丢给页面。查找、撤销、重做的按键由 [`handleTableShortcut`](../../shared/functions/handleTableShortcut.ts) 统一判断：焦点在视图里由视图处理，停在页签、工具条上由表格页面转给当前视图。撤销拖行时回到整张表里的原位置，与当前筛选、分组无关。
    - 撤销跳过了其他人改过的记录时，工具条下方持续显示本表的冲突说明，用户可关闭，下一步操作也会更新这项状态。
    - 行号固定格最窄 52px，放得下 4 位行号；视图记录总数超过 4 位时每多一位加宽 8px（`resolveRowNumberColumnWidth`），冻结首列偏移、表头与底部统计随之后移。行号用题注字号等宽数字，与行勾选框、表头全选框在格内正中共用一条竖向中线。
    - 行勾选框与表头全选框在表格里是 14px（通过 `CustomCheckbox` 的 `classNames` 在表格作用域缩小，不改 renderer-ui 全局尺寸），整个 20px 的 label 都可点。

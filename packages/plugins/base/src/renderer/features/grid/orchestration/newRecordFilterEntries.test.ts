@@ -146,6 +146,7 @@ describe('filter-aware new record entries', () => {
         getCachedRow: () => undefined,
         getLoadedRowRange: () => ({ first: 0, last: -1 }),
         refreshWindow: () => {},
+        focusContent: () => {},
         focusRowById: async () => {},
         openRowDetail: rowId => opened.push(rowId),
         translate: ref(defaultGridMessageTranslate),

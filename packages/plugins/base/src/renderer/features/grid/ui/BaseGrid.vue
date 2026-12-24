@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { handleTableShortcut } from '../../../shared/functions/handleTableShortcut';
 import { isEditableEventTarget } from '../../../shared/functions/isEditableEventTarget';
 import type {
   BaseRecoverableGenerationBatch,
   BaseView,
   BaseViewOrder,
 } from '@plugin/base/shared';
-import { useHoverTooltipService } from '@linnya/renderer-ui';
+import { isModalOverlayOpen, useHoverTooltipService } from '@linnya/renderer-ui';
 import { computed, onDeactivated } from 'vue';
 import { defaultGridText } from '../../localization/messages';
 import type { GridCellEditorRegistration, GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
@@ -267,7 +268,8 @@ const {
 
 
 function onGridRootKeydown(event: KeyboardEvent): void {
-  if (event.defaultPrevented) return;
+  // 看大图时焦点还在缩略图上，按键先冒泡到这里。Esc 归大图用来关闭，不能顺带清掉选中的格子。
+  if (event.defaultPrevented || isModalOverlayOpen()) return;
   if (
     event.key === 'Escape' &&
     !event.metaKey &&
@@ -288,29 +290,15 @@ function onGridRootKeydown(event: KeyboardEvent): void {
     }
     return;
   }
-  const mod = event.metaKey || event.ctrlKey;
-  if (!mod || event.altKey) return;
-  const lowerKey = event.key.toLowerCase();
-
-  if (!event.shiftKey && lowerKey === 'f') {
-    event.preventDefault();
-    gridFind.openFind();
-    return;
-  }
-
-  if (isEditableEventTarget(event.target) || editController.session.value !== null) {
-    return;
-  }
-  if (lowerKey === 'z') {
-    event.preventDefault();
-    if (event.shiftKey) void undoHistory.redo();
-    else void undoHistory.undo();
-    return;
-  }
-  if (event.ctrlKey && !event.metaKey && !event.shiftKey && lowerKey === 'y') {
-    event.preventDefault();
-    void undoHistory.redo();
-  }
+  // 选项、日期等浮层编辑时焦点不一定在输入框里，这时的撤销不能动整张表。
+  const unlessEditing = (action: () => Promise<unknown>) => () => {
+    if (editController.session.value === null) void action();
+  };
+  handleTableShortcut(event, {
+    openFind: gridFind.openFind,
+    undo: unlessEditing(undoHistory.undo),
+    redo: unlessEditing(undoHistory.redo),
+  });
 }
 
 function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {
@@ -421,7 +409,7 @@ function openGenerationRolloutById(columnId: string): void {
   if (col) generation.openRunDialog(col);
 }
 
-useGridNotifications(grid, () => props.table.containerId, () => props.translate);
+useGridNotifications(grid, () => props.table.containerId, () => props.translate, generation);
 useTableUndoNotifications(undoHistory, () => props.translate);
 useTaskNotifications(tasks);
 
