@@ -378,7 +378,8 @@ export class PixiCanvasKernel implements CanvasKernel {
     return this.presentation.readSettledRaster(id);
   }
   closeRasterSource(id: CanvasCardId): void {
-    this.bitmaps.closeSources(id);
+    // 软件绘制时留着：图一到就逐张上传、关掉，浏览器会连续几秒不出帧，后面整批正文等不到绘制而超时。
+    if (!this.software) this.bitmaps.closeSources(id);
   }
   readRasterReceipt(id: CanvasCardId, key: string): ReturnType<CanvasKernel['readRasterReceipt']> {
     return this.presentation.readRasterReceipt(id, key);
