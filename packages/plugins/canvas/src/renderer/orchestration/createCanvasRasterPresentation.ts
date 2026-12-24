@@ -29,6 +29,7 @@ import type {
   CanvasRasterPending,
   CanvasRasterPresentationOptions,
 } from '../definitions/canvasRasterPresentation';
+import { createCanvasRememberedFaces } from './createCanvasRememberedFaces';
 import { createCanvasRasterCadence } from '../functions/createCanvasRasterCadence';
 import { prioritizeCanvasRasterCards } from '../functions/prioritizeCanvasRasterCards';
 import {
@@ -42,8 +43,6 @@ const NO_EXTERNAL_CONTENT = { scope: '', revision: '' };
 const IDLE_ATLAS_SHRINK_MS = 1500;
 const PREFETCH_MAX_CARDS = 6;
 const PREFETCH_PIXEL_BUDGET = 4_000_000;
-/** 记住的卡面用的位图键；正式出图的键都以出图环境开头，不会与它相同，所以总会重新出图。 */
-const REMEMBERED_KEY = 'remembered';
 /**
  * 统一几何采样阶梯：常规浏览段（0.3x–1.0x）按 0.5/1/2 倍整档跨越，近景放大段按 3/4/6/8 细分控显存，
  * 既保证 50%/100%/150%/200%/400%（含 DPR 1/2）精确命中，又大幅减少连续放大过程中的反复跨档失效，
@@ -69,6 +68,7 @@ class CanvasRasterPresentation {
   private readonly queue;
   private readonly queueCapacity;
   private readonly cadence;
+  private readonly remembered;
   private readonly atlasShrink = createTimer();
   private priority = new Map<CanvasCardId, number>();
   private pointer: CanvasPoint | null = null;
@@ -76,11 +76,6 @@ class CanvasRasterPresentation {
   private readonly preciseCards = new Map<CanvasCardId, string>();
   private readonly preparingEdits = new Map<CanvasCardId, Promise<'ready' | 'unavailable'>>();
   private readonly failed = new Map<CanvasCardId, string>();
-  // 正显示着上次记住的卡面、还没等到正式图的卡。
-  private readonly recalled = new Map<CanvasCardId, { portable: string; scale: number }>();
-  // 记住的卡面还在读盘、解码或等确认可见的卡；内核据此先不显示身份牌。
-  private readonly awaiting = new Set<CanvasCardId>();
-  private awaited = '';
   private readonly descriptors = new WeakMap<CanvasCard, string>();
   private disposed = false;
   private pump = false;
@@ -134,12 +129,7 @@ class CanvasRasterPresentation {
       },
     });
     this.queueCapacity = this.queue.readStats().capacity;
-    options.memory?.connect({
-      readSettled: id => options.kernel.readSettledRaster(id),
-      closeSource: id => options.kernel.closeRasterSource(id),
-      hasCard: id => options.kernel.readCard(id) !== null,
-      changed: () => this.schedule(),
-    });
+    this.remembered = createCanvasRememberedFaces(options, () => this.schedule());
     options.host.ownerDocument.addEventListener('visibilitychange', this.visibilityChanged);
     options.kernel.canvas.addEventListener('pointermove', this.pointerChanged, true);
     options.kernel.canvas.addEventListener('wheel', this.pointerChanged, {
@@ -332,7 +322,7 @@ class CanvasRasterPresentation {
           demand.key,
           result.value.tiles
         );
-        if (installed) this.settle(demand);
+        if (installed) this.remembered.settle(demand);
       } else for (const tile of result.value.tiles) tile.bitmap.close();
     } else if (result.status === 'failed') this.fail(demand, result.error);
     else if (result.status === 'ready' && result.value.kind === 'failed')
@@ -342,90 +332,9 @@ class CanvasRasterPresentation {
       this.atlasShrink.start(() => this.rasterizer.shrinkAtlas?.(), IDLE_ATLAS_SHRINK_MS);
     return installed;
   }
-  private isVerifiedReusableRecall(
-    identity: CanvasRasterIdentity,
-    remembered: { readonly portable: string; readonly scale: number }
-  ): boolean {
-    const { card } = identity;
-    if (card.type === 'document' || identity.precise) return false;
-    if ((this.options.readReferences?.(card).length ?? 0) > 0) return false;
-    if (this.options.readContentLoading?.(card)) return false;
-    return remembered.portable === identity.portable && remembered.scale >= identity.scale;
-  }
-  /**
-   * 先画上次记住的卡面；引用了外部文档的卡，正式内容照常重新出图。记住的画面只在引用的文档都确认仍可见后才给出，
-   * 所以已删除、移出项目或插件停用的文档不会闪出旧内容。
-   */
-  private recall(identity: CanvasRasterIdentity): void {
-    const { memory, kernel } = this.options,
-      card = identity.card;
-    this.awaiting.delete(card.id);
-    if (!memory?.remembers(card.id)) return;
-    const visible = this.options.readReferencesVisible?.(card) ?? null;
-    if (visible === false) {
-      memory.forget(card.id);
-      return;
-    }
-    const remembered = memory.recall(card.id, identity.base, visible === true);
-    if (remembered === 'pending') this.awaiting.add(card.id);
-    if (!remembered || remembered === 'pending') return;
-    // 无外部文档引用的自包含卡（文字/图片卡）：内容、环境、采样档均已核验完全一致时直接复用为正式位图，
-    // 跳过切回画布时的重复 HTML 光栅；带文档引用的卡仍保留正式预览复核与无缝替换合同。
-    const verifiedReusable = this.isVerifiedReusableRecall(identity, remembered);
-    const installed = kernel.setRasterTiles(
-      card.id,
-      card.revision,
-      verifiedReusable ? identity.key : REMEMBERED_KEY,
-      [
-        {
-          bitmap: remembered.bitmap,
-          x: 0,
-          y: 0,
-          width: card.width,
-          height: card.height,
-          scale: remembered.scale,
-        },
-      ]
-    );
-    if (!installed) return;
-    // 直接当正式图用的卡面本来就是读出来的记录，不会再读回。
-    if (verifiedReusable) kernel.closeRasterSource(card.id);
-    else this.recalled.set(card.id, remembered);
-  }
-  private publishAwaiting(visible: readonly CanvasCard[]): void {
-    if (!this.options.memory) return;
-    const ids = new Set(visible.map(card => card.id));
-    for (const id of this.awaiting)
-      if (!ids.has(id) || !this.options.memory.remembers(id)) this.awaiting.delete(id);
-    const next = [...this.awaiting].sort().join();
-    if (next === this.awaited) return;
-    this.awaited = next;
-    this.options.kernel.setRasterAwaited(new Set(this.awaiting));
-  }
-  private settle(demand: CanvasRasterDemand): void {
-    const id = demand.card.id,
-      recalled = this.recalled.get(id);
-    this.recalled.delete(id);
-    // 正式图与记住的卡面内容、采样都相同时直接替换：两张相同的画面叠化，中途会整体变淡一下。
-    // 内容或采样变了才保留淡入。
-    if (recalled?.portable === demand.portable && recalled.scale === demand.scale)
-      this.options.kernel.finishRasterFade(id);
-    const { memory } = this.options;
-    if (memory)
-      memory.settled(id, {
-        key: demand.key,
-        base: demand.base,
-        portable: demand.portable,
-        scale: demand.scale,
-        pixels: demand.card.width * demand.card.height * demand.scale ** 2,
-        references: this.options.readReferences?.(demand.card) ?? [],
-      });
-    else this.options.kernel.closeRasterSource(id);
-  }
   private fail(demand: CanvasRasterDemand, error: unknown): void {
     this.failed.set(demand.card.id, demand.key);
-    // 出图失败的卡不再等旧画面，让身份牌回来说明这是哪张卡。
-    this.options.memory?.dismiss(demand.card.id);
+    this.remembered.dismiss(demand.card.id);
     this.options.reportFailure(canvasUserMessage(error));
   }
   private reconcileInterest(
@@ -545,7 +454,7 @@ class CanvasRasterPresentation {
     for (const card of prioritized) {
       if (this.preparingEdits.has(card.id)) continue;
       const identity = this.identity(card, { count: visible.length, font });
-      this.recall(identity);
+      this.remembered.recall(identity);
       // 一批卡的DOM是串行准备的：把还在读预览的卡放进去，同批已就绪的卡都得陪它等到最慢的那张。
       // 它读完会发内容通知再走到这里；详情/编辑要的精确图不受此限，仍直接等读取。
       if (this.options.readContentLoading?.(card)) continue;
@@ -556,7 +465,7 @@ class CanvasRasterPresentation {
       void this.enqueue(demand);
     }
     this.enqueuePrefetch(prefetch, visible.length, font);
-    this.publishAwaiting(visible);
+    this.remembered.publishAwaiting(visible);
     this.refreshes++;
     this.maximumRefreshMs = Math.max(this.maximumRefreshMs, performance.now() - started);
   }
@@ -691,9 +600,7 @@ class CanvasRasterPresentation {
   }
   dispose(): void {
     this.disposed = true;
-    // 趁内核还在，把还没写盘的卡面读回来。
-    this.options.memory?.disconnect();
-    this.recalled.clear();
+    this.remembered.dispose();
     this.atlasShrink.cancel();
     this.cadence.dispose();
     this.cancelPending();
