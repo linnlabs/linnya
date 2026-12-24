@@ -116,6 +116,7 @@ export function ensureCoreSettingsContributionsRegistered(): void {
     group: 'models',
     order: 50,
     component: AiFeaturesTab,
+    headerMode: 'page',
   });
   registerSettingsContribution({
     id: 'skills',

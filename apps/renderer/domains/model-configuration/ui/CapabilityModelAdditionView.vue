@@ -35,6 +35,7 @@ import {
 } from '../features/custom-model-registration';
 import { useModelPickerReadModel } from '../features/model-picker';
 import { refreshModelCatalogAfterRegistration } from '../orchestration/refreshModelCatalogAfterRegistration';
+import './modelRegistrationForm.css';
 
 /** 图片、嵌入等模型的添加表单；与列表是同一页的两个状态，保存后回到列表。 */
 const props = defineProps<{

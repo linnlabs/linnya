@@ -1,8 +1,8 @@
 import { coverageIds } from './probeCoverage.mjs';
 
 const settingsTabs = new Set([
-  'appearance', 'conversation', 'command-permission', 'external-agents', 'storage-space', 'web-search',
-  'model', 'model-management', 'model-config', 'kit-gallery',
+  'appearance', 'storage-space', 'chat-models', 'image-generation', 'knowledge-retrieval', 'file-recognition',
+  'ai-features', 'web-search', 'command-permission', 'external-agents', 'kit-gallery',
 ]);
 
 export function entryRestriction(entry, scope) {
@@ -75,7 +75,7 @@ function identity(entry, scope, operation, owned) {
   if (scope === 'base' && context.baseCell) return JSON.stringify([operation, 'base-cell', context.baseCell, owned.slice(0, 2), role]);
   const choice = context.slidesProperty || context.tab || context.selectTrigger || (menuValue !== null ? [context.menuTrigger, coverageIds(entry, scope)[0],
     /^[\da-f-]{36}$/iu.test(menuValue) && context.selected] :
-    ['tab', 'radio', 'option'].includes(role) || entry.sourceIds.some(id => id.includes('ModelRegistrationSettingsPage.vue'))
+    ['tab', 'radio', 'option'].includes(role) || entry.sourceIds.some(id => id.includes('ChatProviderConnectionView.vue'))
       ? entry.name : undefined);
   return JSON.stringify([operation, owned.slice(0, 3), role, instance, choice, context.kind, context.layer,
     owned.length ? entry.testId : coverageIds(entry, scope)[0]]);

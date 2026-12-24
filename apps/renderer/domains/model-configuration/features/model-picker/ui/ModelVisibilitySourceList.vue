@@ -112,7 +112,7 @@ import {
   type ModelVisibilitySource,
 } from '../functions/projectModelVisibilitySources';
 
-/** 模型管理左侧的来源列表：正式 Provider、自定义分组与“未归类”，来源名后标出配置无效的条数。 */
+/** “对话模型”页左侧的来源列表：正式 Provider、自定义分组与“未归类”，来源名后标出配置无效的条数。 */
 const props = defineProps<{
   readonly sources: readonly ModelVisibilitySource[];
   readonly selectedSourceId: string | null;

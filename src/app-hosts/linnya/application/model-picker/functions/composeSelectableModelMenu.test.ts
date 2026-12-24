@@ -298,7 +298,7 @@ describe('composeSelectableModelMenu', () => {
     ]);
   });
 
-  it('OpenCode Go 已连接后把 Kimi 等完整目录留在模型管理中', () => {
+  it('OpenCode Go 已连接后把 Kimi 等完整目录留在“对话模型”页中', () => {
     const definition = providerCatalog.get('opencode-go');
     if (!definition) throw new Error('OpenCode Go 目录缺失');
     const result = composeSelectableModelMenu(

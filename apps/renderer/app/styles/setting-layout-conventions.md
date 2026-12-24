@@ -7,7 +7,7 @@
 每个 Tab 的根容器（通常是带有 `.settings-tab-content` 类的组件根元素）内部直接包含各个主要内容分区（Section）的 `div` 元素。
 
 ```html
-<!-- 例: ModelConfigurationSettingsPage.vue -->
+<!-- 例: 带两个分区的设置页 -->
 <div class="settings-tab-content">
   <!-- Section 1: 模型选择 -->
   <div class="section-divider-bottom">
@@ -16,7 +16,7 @@
   </div>
   
   <!-- Section 2: 管理已有模型 -->
-  <div class="model-management-section">
+  <div class="example-section">
     <h3>管理已有模型</h3>
     <!-- Form Rows... -->
   </div>
@@ -181,7 +181,7 @@
 .control-area > .settings-textarea { 
   width: 100%; 
 }
-/* 例：组件内部样式 (ModelConfigurationSettingsPage.vue) */
+/* 例：组件内部样式 */
 .settings-input.token-input {
   width: 80px !important;
   flex-shrink: 0;

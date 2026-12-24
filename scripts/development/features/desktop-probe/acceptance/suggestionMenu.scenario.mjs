@@ -338,7 +338,7 @@ async function checkCitationTrigger(run, evidence, trigger) {
 /** 随输入弹出的建议菜单：编辑器 @、斜杠菜单和对话 @ 的进场、键盘、焦点、关闭与锚点。 */
 export async function suggestionMenuScenario({ run }, evidence) {
   const fixture = await run('fixture', 'project-overview');
-  // 没有模型时输入框被“添加模型”盖住。端口 1 没有服务，场景也不发送消息。
+  // 没有模型时输入框被“配置你的模型”盖住。端口 1 没有服务，场景也不发送消息。
   await run('eval', customModelExpression({
     api_format: 'openai_compatible', provider_name: 'Synthetic', base_url: 'http://127.0.0.1:1/v1', api_key: 'fixture-key',
     endpoint_model_id: 'synthetic', display_name: 'Synthetic', context_window_tokens: 64000, max_output_tokens: 2048,

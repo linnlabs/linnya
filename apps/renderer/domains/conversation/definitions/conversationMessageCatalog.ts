@@ -204,7 +204,7 @@ export const CONVERSATION_MESSAGE_FALLBACKS = {
   'conversation.error.badRequest': '请求参数错误，请检查输入或重试。',
   'conversation.error.openCodeSessionRequired':
     'OpenCode Go 拒绝了请求：缺少会话标识。请更新 Linnya 后重试。',
-  'conversation.error.auth': '权限校验失败，请检查模型配置或登录状态。',
+  'conversation.error.auth': '权限校验失败，请在设置中检查该模型的密钥或登录状态。',
   'conversation.error.requestFailed': '请求失败，请稍后重试。',
   'conversation.error.quotaExceeded': '模型额度不足，请检查额度或切换模型。',
   'conversation.error.http502': '服务暂时不可用，请稍后重试。',
@@ -1075,7 +1075,7 @@ export const CONVERSATION_MESSAGE_CATALOG: MessageCatalogContribution = {
       'conversation.error.openCodeSessionRequired':
         'OpenCode Go rejected the request because its session identifier is missing. Update Linnya and try again.',
       'conversation.error.auth':
-        'Authentication failed. Check your model configuration or sign-in status.',
+        'Authentication failed. Check the API key or sign-in status of the model in Settings.',
       'conversation.error.requestFailed': 'The request failed. Please try again later.',
       'conversation.error.quotaExceeded':
         'The model quota is exhausted. Check your quota or switch models.',

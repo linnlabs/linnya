@@ -55,7 +55,7 @@ try {
   await run('eval', 'location.reload()');
   await run('wait', '--selector', '[data-linnya-tooltip="设置"]');
   await run('click', '--selector', '[data-linnya-tooltip="设置"]');
-  await run('click', 'text=模型配置');
+  await run('click', '--selector', '[data-tab-id="knowledge-retrieval"]');
   await ref('选择知识库嵌入模型: surface-embedding');
   await click('关闭设置');
   let projectId;

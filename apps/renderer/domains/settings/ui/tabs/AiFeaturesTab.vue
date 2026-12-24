@@ -1,5 +1,5 @@
 <template>
-  <SettingsPage>
+  <SettingsPage :title="settingsMessage('settings.tabs.aiFeatures')">
     <SettingsSection>
       <SettingsSwitchRow
         v-model="automaticTitleEnabled"

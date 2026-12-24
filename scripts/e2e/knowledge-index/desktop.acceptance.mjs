@@ -111,8 +111,7 @@ try {
   await run('reload');
   await run('wait', '--selector', '[data-linnya-tooltip="设置"]');
   await run('click', '--selector', '[data-linnya-tooltip="设置"]');
-  await run('click', 'text=模型配置');
-  await run('scroll', '--selector', '.settings-modal-panel-body', '--dy', '800');
+  await run('click', '--selector', '[data-tab-id="knowledge-retrieval"]');
   await run('click', '--selector', '#embeddingModelSelect');
   const options = await evaluate(`return [...document.querySelectorAll('.select-option')]
     .filter(node => node.textContent.trim() === 'Knowledge embedding fixture' && node.getClientRects().length)
@@ -124,7 +123,7 @@ try {
   assert.equal(
     readFileSync(up.logs.desktop, 'utf8').includes('[QdrantManager] Starting'),
     false,
-    '列表/模型配置启动了向量进程'
+    '列表与模型设置启动了向量进程'
   );
   await evidence.check('真实摄入完成并由Qdrant召回，原文与向量身份持久化', async () => {
     // 独立段落确保重建有多个批次，覆盖首次成功后的失败与取消。

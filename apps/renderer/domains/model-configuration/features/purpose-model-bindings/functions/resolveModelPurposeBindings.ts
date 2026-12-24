@@ -20,7 +20,7 @@ import {
 export interface ModelPurposeResolutionContext {
   readonly models: readonly ModelCatalogItem[];
   readonly selections: ModelPurposeSelections;
-  /** 用户在模型管理里关掉的模型；只影响没有显式选择时的主模型默认值。 */
+  /** 用户在“对话模型”页关掉的模型；只影响没有显式选择时的主模型默认值。 */
   readonly pickerHiddenModelIds: ReadonlySet<string>;
 }
 
@@ -53,7 +53,7 @@ function defaultPrimaryModelId(models: readonly ModelCatalogItem[]): string | nu
 export function resolvePrimaryModelId(context: ModelPurposeResolutionContext): string | null {
   // 默认目录只有开发用 mock，不能成为隐式主模型；用户配置过模型才有默认。
   const configured = context.models.filter(model => model.catalog_source !== 'default');
-  // 新 profile 或清过本地存储时没有显式选择，默认值不能落到用户在模型管理里关掉的模型
+  // 新 profile 或清过本地存储时没有显式选择，默认值不能落到用户在“对话模型”页关掉的模型
   // （曾因此让隔离实例用上已隐藏、服务端拒绝的模型）。用户把能对话的模型全部关掉时，
   // 仍按原顺序给一个默认，避免对话和插件生成在没有任何提示的情况下变成“未选模型”。
   const visible = configured.filter(model => !context.pickerHiddenModelIds.has(model.id));

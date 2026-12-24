@@ -20,7 +20,8 @@ const { run } = test;
 const prefix = '.add-model-provider-form[data-registration-kind="custom-capability"]';
 const models = [
   {
-    kind: '嵌入',
+    page: 'knowledge-retrieval',
+    add: '添加嵌入模型',
     format: 'openai_embeddings',
     path: '/v1',
     name: 'Embedding fixture',
@@ -28,7 +29,8 @@ const models = [
     purpose: 'embedding',
   },
   {
-    kind: '重排',
+    page: 'knowledge-retrieval',
+    add: '添加重排模型',
     format: 'cohere_rerank',
     path: '/v2',
     name: 'Rerank fixture',
@@ -36,16 +38,24 @@ const models = [
     purpose: 'rerank',
   },
   {
-    kind: '文档识别（OCR）',
+    page: 'file-recognition',
+    add: '添加文档识别模型',
     format: 'paddle_layout_parsing',
     path: '/layout-parsing',
     name: 'OCR fixture',
     slot: 'pdfOcrModelSelect',
     purpose: 'pdf_ocr',
   },
-  { kind: '文档识别（OCR）', format: 'paddle_ocr_jobs', path: '', name: 'OCR jobs fixture' },
   {
-    kind: '图片生成',
+    page: 'file-recognition',
+    add: '添加文档识别模型',
+    format: 'paddle_ocr_jobs',
+    path: '',
+    name: 'OCR jobs fixture',
+  },
+  {
+    page: 'image-generation',
+    add: '添加图片模型',
     format: 'openai_images_generations',
     path: '/v1',
     name: 'Image fixture',
@@ -74,17 +84,16 @@ async function selectVisibleOption(name) {
   await run('click', '--at', `${Math.round(points[0].x)},${Math.round(points[0].y)}`);
 }
 
+const openPage = page => run('click', '--selector', `[data-tab-id=${JSON.stringify(page)}]`);
 async function startForm(model) {
-  await run('click', 'text=添加模型');
-  await run('scroll', '--selector', '.settings-modal-panel-body', '--dy=-10000');
-  await run('click', 'text=自定义 API');
-  await run('click', '--selector', '.custom-api-model-registration > .settings-row button');
-  await run('click', `text=${model.kind}`);
+  // 换页再回来会离开上一次的添加表单，每次都从该类模型自己的添加按钮进入。
+  await openPage('ai-features');
+  await openPage(model.page);
+  await run('click', `text=${model.add}`);
   if (model.format === 'paddle_ocr_jobs') {
     await run('click', '--selector', `${prefix} .settings-row:first-child button`);
     await run('click', 'text=Paddle OCR Jobs');
   }
-  await fill('连接名称', model.name);
   await fill('API 地址', fixture.baseUrl + model.path);
   await fill('API Key', 'fixture-key');
   await fill('模型 ID', model.format + '-fixture');
@@ -110,21 +119,13 @@ try {
       assert.equal((await catalog()).models.length, before);
       await run('scroll', '--selector', '.settings-modal-panel-body', '--dy', '400');
       await run('click', '--selector', `${prefix} .add-model-submit button`);
-      await run('wait', '--text', '模型已添加');
+      // 保存后表单收起，回到这一类模型的列表，新模型已经在“已添加”里。
+      await run('wait', '--selector', prefix, '--state', 'detached');
       const saved = (await catalog()).models.find(item => item.display_name === model.name);
       assert.ok(saved);
       model.id = saved.id;
-      assert.equal(
-        (
-          await run(
-            'eval',
-            `document.querySelector(${JSON.stringify(prefix + ' input[aria-label="API Key"]')}).value`
-          )
-        ).value,
-        ''
-      );
-      await run('shot', '--selector', '.model-registration-settings-page');
-      await run('click', 'text=模型管理');
+      await run('wait', '--selector', `.added-capability-models [data-model-id=${JSON.stringify(saved.id)}]`);
+      await run('shot', '--selector', '.settings-modal-panel-body');
     }
     assert.deepEqual(
       fixture.requests.filter(request => request.method === 'POST').map(request => request.path),
@@ -137,22 +138,19 @@ try {
       ]
     );
   });
-  await evidence.check('手填模型不会刷新丢失，详情可重新编辑并保留能力和身份', async () => {
+  await evidence.check('各类模型只出现在自己的页里，详情可重新编辑并保留能力和身份', async () => {
     const model = models[0];
-    const picker = (
-      await run(
-        'eval',
-        `(async()=> (await import('/apps/renderer/domains/model-configuration/features/model-picker/infrastructure/httpModelPickerGateway.ts')).httpModelPickerGateway.load())()`
-      )
-    ).value;
-    const group = picker.custom_providers.find(item => item.provider_name === model.name);
-    assert.ok(group);
-    await run('click', '--selector', `[data-model-source-id=${JSON.stringify(group.provider_id)}]`);
-    assert.equal(
-      (await run('eval', `document.querySelector('.model-visibility-refresh-btn').disabled`)).value,
-      true
-    );
-    await run('click', '--selector', `[data-model-id=${JSON.stringify(model.id)}]`);
+    const row = `.added-capability-models [data-model-id=${JSON.stringify(model.id)}]`;
+    const editModel = `${row} button[aria-label=${JSON.stringify(`编辑 ${model.name}`)}]`;
+    for (const page of ['image-generation', 'file-recognition', 'chat-models']) {
+      await openPage(page);
+      assert.equal(
+        (await run('eval', `document.querySelectorAll('.settings-modal-panel-body [data-model-id=${JSON.stringify(model.id)}]').length`)).value,
+        0
+      );
+    }
+    await openPage(model.page);
+    await run('click', '--selector', editModel);
     await run('wait', '--selector', '.model-details-content');
     assert.equal(
       (await run('eval', `document.querySelectorAll('.model-details-content input').length`)).value,
@@ -172,30 +170,29 @@ try {
       (await catalog()).models.find(item => item.id === model.id).embedding_route.endpoint_model_id,
       'embedding-v2'
     );
-    await run('click', '--selector', `[data-model-id=${JSON.stringify(model.id)}]`);
+    await run('click', '--selector', editModel);
     assert.equal(
       (await run('eval', `document.querySelector(${JSON.stringify(modelIdInput)}).value`)).value,
       'embedding-v2'
     );
     await run('shot', '--selector', '.model-details-content');
-    await run('click', '--selector', '.modal-close');
-    await run('click', '--selector', '.model-visibility-provider-edit');
+    await run('click', 'text=修改地址与密钥');
     await run('wait', '--selector', '.provider-connection-edit-content');
-    assert.ok(
-      (
-        await run(
-          'eval',
-          `Array.from(document.querySelectorAll('.provider-connection-edit-content input')).map(input=>input.value).join(' ')`
-        )
-      ).value.includes('OpenAI Embeddings')
-    );
+    const connectionValues = (
+      await run(
+        'eval',
+        `Array.from(document.querySelectorAll('.provider-connection-edit-content input')).map(input=>input.value)`
+      )
+    ).value;
+    assert.ok(connectionValues.includes(fixture.baseUrl + model.path), JSON.stringify(connectionValues));
+    // 已保存的密钥不会回显。
+    assert.ok(!connectionValues.includes('fixture-key'));
     await run('shot', '--selector', '.provider-connection-edit-content');
     await run('click', 'text=取消');
   });
   await evidence.check('四类用途仅选对应能力，绑定刷新后仍在', async () => {
-    await run('click', 'text=模型配置');
-    await run('scroll', '--selector', '.settings-modal-panel-body', '--dy', '800');
     for (const model of models.filter(item => item.slot)) {
+      await openPage(model.page);
       await run('click', '--selector', `#${model.slot}`);
       await selectVisibleOption(model.name);
       const selected = (
@@ -264,8 +261,7 @@ try {
       'fixture-key'
     );
     fixture.setDelay(0);
-    await run('click', 'text=模型管理');
-
+    await openPage('ai-features');
     assert.equal((await catalog()).models.length, before);
   });
   evidence.json(

@@ -21,7 +21,7 @@ function model(
 }
 
 describe('selectInitialProviderModels', () => {
-  it('首次连接只选择三个最新稳定模型，预览模型留给模型管理', () => {
+  it('首次连接只选择三个最新稳定模型，预览模型留在“对话模型”页', () => {
     expect(
       selectInitialProviderModels([
         model('stable-old', '2026-01-01'),

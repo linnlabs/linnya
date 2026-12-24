@@ -178,6 +178,7 @@ import {
 } from '../functions/buildModelRegistrationProviderOptions';
 import { refreshModelCatalogAfterRegistration } from '../orchestration/refreshModelCatalogAfterRegistration';
 import './ChatProviderConnectionView.css';
+import './modelRegistrationForm.css';
 
 /** 选择供应商并完成接入。没有任何供应商时它就是“对话模型”页本身，此时没有上一级。 */
 const props = defineProps<{ readonly standalone: boolean }>();

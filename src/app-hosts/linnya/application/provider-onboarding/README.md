@@ -6,14 +6,14 @@ Provider Catalog、Host 私有 runtime binding 与 Model Catalog，但不替任�
 
 ## 公开用例
 
-`configureDirectProvider` 是 Renderer 的首次接入口，只接收 connection ID 和 API Key，并按“稳定优先、发布日期倒序”启用最多三个近期模型。第一项失败代表连接失败；后续默认激活失败不会否定已经可用的 Provider，其余模型留在模型管理中按需调用内部
+`configureDirectProvider` 是 Renderer 的首次接入口，只接收 connection ID 和 API Key，并按“稳定优先、发布日期倒序”启用最多三个近期模型。第一项失败代表连接失败；后续默认激活失败不会否定已经可用的 Provider，其余模型留在“对话模型”页中按需调用内部
 `registerDirectProviderModel` 激活，不再次索要 Key。账号型 Provider 先由自己的授权 use case 建立
 ProviderAccount，注册 command 不携带 token。[账号模型同步](./orchestration/synchronizeConnectedProviderModels.ts)在账号授权完成或
 应用启动恢复时读取账户级模型目录，把新模型逐个交给同一注册主链，原位刷新已有 ModelConfig 的容量和能力，并通过统一 durable 删除用例退出已不在账号目录中的历史模型，不另写批量持久化或删除旁路。Renderer
 不提交 URL、auth profile、API surface、package、route capability、容量或视觉能力；这些字段分别来自
 版本化 Provider Catalog 与 Host 私有 binding。
 
-`replaceDirectProviderCredential` 供模型管理更换已连接 API-Key Provider 的 Key：只接收 connection ID 与新
+`replaceDirectProviderCredential` 供“对话模型”页更换已连接 API-Key Provider 的 Key：只接收 connection ID 与新
 Key，校验 connection 的 setup schema 确为 API Key 且已存在 ConfiguredProvider，确认其全部 endpoint 共享唯一
 `stored_secret` 后，通过 Model Catalog `replaceInferenceEndpointCredential` 在原 credential boundary 内替换凭据。
 它不新建 endpoint、不改写模型或用途绑定，也不接受 URL、协议等字段；账号型 Provider 继续走登录授权。
@@ -80,10 +80,10 @@ Provider 必须提交 API Key；账号型 Provider 必须先完成登录。同�
 runtime route，因此可以拥有多个 InferenceEndpoint，但这些 endpoint 必须引用同一份 credential；同一路由
 的模型继续复用 endpoint。`ModelConfig` 是 endpoint 引用的唯一 owner，Provider Configuration 只保存模型
 归属。同一 `provider_model_id` 只能关联一个 ModelConfig，重复添加会明确返回
-`model_already_registered`，不由 Renderer 或各 Provider 分别去重。已连接 Provider 的后续模型选择属于模型管理；添加页保留连接入口并导航到管理，不再次提交注册。
+`model_already_registered`，不由 Renderer 或各 Provider 分别去重。已连接 Provider 的后续模型选择属于“对话模型”页；供应商选择里保留连接入口并回到该页，不再次提交注册。
 Custom API 没有 ConfiguredProvider 身份，即使 URL 相同也不会被误认成正式 Provider。
 
-账号型 Provider 当前在授权后物化该账号从上游动态发现的可见模型，使 ConfiguredProvider 与模型管理立即可见；
+账号型 Provider 当前在授权后物化该账号从上游动态发现的可见模型，使 ConfiguredProvider 与“对话模型”页立即可见；
 Renderer 不再要求用户逐模型添加。批量同步逐项提交，并按 route 复用 endpoint、按 Provider 复用
 credential，重复执行只跳过已经关联的目录模型；若某一项只写入 Model Catalog、尚未提交 Provider
 归属，则停止后续同步并交给启动恢复，避免同一账号产生重复 route。已关联模型不会因为“存在”而跳过元数据：上游窗口、图片能力或展示名变化时必须更新原 ModelConfig，历史静态容量不能继续残留。账号目录是当前授权身份的模型集合真相；上游不再返回的旧静态模型复用 Configured Model Removal 的 intent、endpoint 引用计数和偏好清理流程退出，不能在同步器里复制删除顺序。
@@ -100,10 +100,10 @@ Provider 归属可能指向 Model Catalog 启动时停用（未通过准入）�
 （`functions/resolveProviderCredentialBoundary`）复用或在同一凭据边界内新建，经 Model Catalog `replaceUnadmittedUserModel`
 一次提交，原连接无人引用时同事务回收。定义里已没有该模型的成员保持停用，只能删除。只接受模型资料来自 Provider 目录的
 bundled 直连 connection（`canRepairUnadmittedProviderModels`）；账号目录型删除后由账号同步重新注册，本地运行时没有可依据的定义。
-模型管理的“刷新”在可在线刷新时先刷新，再调用修复（用户 2026-11-26 定：刷新即修复），没有在线刷新的 bundled Provider 也会修复；
+“对话模型”页的“刷新”在可在线刷新时先刷新，再调用修复（用户 2026-11-26 定：刷新即修复），没有在线刷新的 bundled Provider 也会修复；
 启动刷新不修复，修复只在用户点刷新时发生。修复需要该 Provider 的 Key 仍在本机，Key 缺失时先更新 API Key。
 
-OpenCode Go 是首个多 route API-Key 产品：用户只粘贴一次 Key，首次启用最多三个近期模型（稳定版优先）；Kimi 等完整公开目录继续显示在模型管理中。Host 私有
+OpenCode Go 是首个多 route API-Key 产品：用户只粘贴一次 Key，首次启用最多三个近期模型（稳定版优先）；Kimi 等完整公开目录继续显示在“对话模型”页中。Host 私有
 binding 将模型显式分配给 OpenAI-compatible Chat、OpenAI Responses 或 Anthropic Messages。Renderer
 不展示协议选项，也不按模型名或 URL 猜测协议。
 

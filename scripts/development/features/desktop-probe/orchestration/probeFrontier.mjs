@@ -108,7 +108,7 @@ export async function exploreFrontier(run, { pilot, seed, inventory, frontier, q
       }
       if (pilot !== 'sidebar') current = await landing();
     }
-    // 设置的起点是已装配回环夹具的模型管理页。关闭、重开设置会保留上次页签，空路径也要恢复起点。
+    // 设置的起点是已装配回环夹具的对话模型页。关闭、重开设置会保留上次页签，空路径也要恢复起点。
     if (pilot === 'settings' && job.activeTab && job.activeTab !== current.activeTab && !usable(choices(current).get(job.key))) {
       const tab = [...choices(current).values()].find(item => item.entry.context.tab === job.activeTab);
       if (replayable(tab)) current = (await perform(run, tab, current, 'tab')).after;
@@ -121,9 +121,12 @@ export async function exploreFrontier(run, { pilot, seed, inventory, frontier, q
       if (next.entry.context.tab !== current.activeTab || !current.activeTab) {
         current = (await perform(run, next, current, 'replay')).after;
       }
-      if (next.entry.context.tab === 'model' && !usable(choices(current).get(route[index + 1]))) {
-        const back = [...choices(current).values()].find(item => item.entry.name === '返回供应商选择');
-        if (usable(back)) current = (await perform(run, back, current, 'back')).after;
+      // 模型页的列表、供应商选择和表单是同一页的几层状态，路径起点可能停在表单里，逐级退回再找。
+      while (next.entry.context.tab && !usable(choices(current).get(route[index + 1]))) {
+        const back = [...choices(current).values()].find(item =>
+          item.entry.sourceIds.some(id => id.includes('SettingsPage.vue')) && item.entry.role === 'button');
+        if (!usable(back)) break;
+        current = (await perform(run, back, current, 'back')).after;
       }
       discover(current, route.slice(0, index + 1));
     }

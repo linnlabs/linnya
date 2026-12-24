@@ -52,7 +52,7 @@ Linnya 里任何会请求 AI 模型的代码都按本文接入。本文说明分
 
 1. 在 [`packages/schemas/src/one-shot-generation/`](../../packages/schemas/src/one-shot-generation/purposes.ts) 的 `purposes.ts` 增加用途键和结构化输入，在 `wire.ts` 登记对应请求。输入只含数据。
 2. 在 `agent-registry/one_shot/<用途>/` 写定义：固定说明、怎样把输入拼成用户消息、怎样整理结果。
-3. 在 [`model-configuration`](../../apps/renderer/domains/model-configuration/README.md) 的 `AUXILIARY_MODEL_PURPOSE_REGISTRY`（`apps/renderer/domains/model-configuration/features/purpose-model-bindings/definitions/modelPurposes.ts`）登记默认模型策略与思考强度策略，并在设置页的用途文案里补名称和说明。
+3. 在 [`model-configuration`](../../apps/renderer/domains/model-configuration/README.md) 的 `AUXILIARY_MODEL_PURPOSE_REGISTRY`（`apps/renderer/domains/model-configuration/features/purpose-model-bindings/definitions/modelPurposes.ts`）登记默认模型策略与思考强度策略，补用途名称，并放进设置“AI 功能”页对应的分组。
 4. 测试覆盖真实业务：正常结果、失败、取消，以及这个用途特有的整理规则。
 
 缺少任何一处登记，类型检查不会通过。
@@ -61,9 +61,11 @@ Linnya 里任何会请求 AI 模型的代码都按本文接入。本文说明分
 
 ## 4. 模型配置
 
+一次性用途默认都沿用主模型。设置“AI 功能”页的“使用推荐的配置”默认打开，全部用途使用主模型；关闭后才按用途单独选过的模型执行。
+
 每种用途的默认模型策略（未单独选模型时沿用主模型还是必须先选定）、思考强度策略（沿用主模型当前档位还是取所选模型支持的最弱档），以及用户的显式选择，均归 [`model-configuration`](../../apps/renderer/domains/model-configuration/README.md) 拥有（策略登记在 `AUXILIARY_MODEL_PURPOSE_REGISTRY`，选择持久化在 Pinia id `models` 下），不放入 `@app/schemas`。
 
-界面请求只在 Renderer 统一入口（`@app/model-inference`）通过 `model-configuration` 的公开入口解析一次，向 Host 发送已选模型和请求的思考档位。后端调用由装配方提供已解析的模型。业务代码不读模型设置，不写模型名，不写“没有就换另一个”的判断。没有可用模型时明确报错，由界面引导用户去设置。
+界面请求只在 Renderer 统一入口（`@app/model-inference`）通过 `model-configuration` 的公开入口解析一次，向 Host 发送已选模型和请求的思考档位。后端调用由装配方提供已解析的模型。业务代码不读模型设置，不写模型名，不写“没有就换另一个”的判断。没有可用模型时明确报错，由界面引导用户去设置的“对话模型”页添加。
 
 沿用主模型的档位可能超出目标模型的能力。一次性调用只在[后端请求准备阶段](../../src/app-hosts/linnya/application/one-shot-generation/functions/prepareGeneration.ts)通过 Linnkit 的 `resolveEffectiveEffort` 按目标模型裁剪，不改写用户选择。返回 `null` 时不发送思考参数，返回 `off` 时才映射为端口的 `none`。
 
