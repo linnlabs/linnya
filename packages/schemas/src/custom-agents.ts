@@ -84,10 +84,13 @@ export function defaultCustomAgentColor(usedColors: readonly CustomAgentColor[])
 }
 
 /**
- * 只记“用哪个内置图标或一两个字”，不存图形内容。
+ * 只记“用哪个内置图标、哪位手绘人物，或一两个字”，不存图形内容。
+ * 手绘人物自带颜色，只有背景可选（浅色底，null 表示无背景），所以背景存在这里，不用 CustomAgentColor；
+ * 两者分开存，在图标和人物之间来回换时，原来的配色不会丢。
  */
 export const CustomAgentIconSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('builtin'), id: IdSchema }),
+  z.strictObject({ kind: z.literal('portrait'), id: IdSchema, background: CustomAgentHueSchema.nullable() }),
   z.strictObject({
     kind: z.literal('text'),
     text: z.string().trim().min(1, { error: '图标文字不能为空' }).refine(

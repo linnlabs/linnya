@@ -37,7 +37,7 @@ async function run(
 }
 
 describe('linnya icons list', () => {
-  it('lists built-in agent icons by group with ids and names without reading internal data', async () => {
+  it('lists built-in agent icons by group and portraits with descriptions, without reading internal data', async () => {
     const { db, cli } = createCli();
     try {
       const text = await run(cli, ['list']);
@@ -49,10 +49,15 @@ describe('linnya icons list', () => {
       expect(text.stdout).toContain('公文包');
       expect(text.stdout).toContain('person-chef');
       expect(text.stdout).toContain('厨师');
+      expect(text.stdout).toMatch(/zhouyou 周游 {2}\S+/u);
 
       const json = await run(cli, ['list', '--json']);
       expect(json.exitCode).toBe(0);
-      const groups = JSON.parse(json.stdout) as Array<{ id: string; title: string; icons: Array<{ id: string; title: string }> }>;
+      const { builtin: groups, portrait: portraits } = JSON.parse(json.stdout) as {
+        builtin: Array<{ id: string; title: string; icons: Array<{ id: string; title: string }> }>;
+        portrait: Array<{ id: string; title: string; look: string }>;
+      };
+      expect(portraits.find(portrait => portrait.id === 'zhouyou')).toMatchObject({ title: '周游', look: expect.any(String) });
       expect(groups.find(group => group.id === 'work')?.icons).toContainEqual({ id: 'briefcase', title: '公文包', titleEn: 'Briefcase' });
       expect(groups.find(group => group.id === 'people')?.icons).toContainEqual({ id: 'person-chef', title: '厨师', titleEn: 'Chef' });
     } finally {

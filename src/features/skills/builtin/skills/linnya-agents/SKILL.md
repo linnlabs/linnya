@@ -58,7 +58,7 @@ linnya agents create --name 起标题 --description 给一段内容起三个标�
 
 | 选项 | 取值 | 不写时 |
 |---|---|---|
-| `--icon` | `builtin:<编号>`、`text:<一两个字>` | 名称的第一个字 |
+| `--icon` | `builtin:<编号>`、`portrait:<编号>`（手绘人物，无背景）、`portrait:<编号>:<颜色>`（加浅色背景）、`text:<一两个字>` | 名称的第一个字 |
 | `--color` | 背景颜色：gray、teal、blue、violet、rose、orange、amber、olive；加 `-solid` 是深色底，如 `teal-solid` | 自动挑一个用得少的浅色底 |
 | `--icon-color` | 图标颜色：同上八种，或 `follow` 跟随背景 | `follow` |
 | `--skills` | `all`、`none`，或用逗号分开的技能名（只能用这些） | `all` |
@@ -69,7 +69,7 @@ linnya agents create --name 起标题 --description 给一段内容起三个标�
 | `--can-delegate` | `on`、`off`：它能不能再找别的 Agent | `off` |
 
 除了名称、说明和提示词，其余用默认值就好；只在用户提到，或明显需要时才改，例如只看不改的检查用 `read_only`。
-内置图标用 `linnya icons list` 查。
+内置图标和手绘人物用 `linnya icons list` 查，人物后面写着长相。用户想要人物头像时按名称和工作内容挑一个合适的；`--color` 和 `--icon-color` 对人物不起作用，背景写在 `--icon` 里。
 用户点名某个模型时，先把说的名字填给 `--model`；对不上会列出可用模型的编号和名字，再用编号执行一次。
 
 ## 修改

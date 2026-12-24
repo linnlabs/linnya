@@ -90,6 +90,53 @@
   height: 22px;
 }
 
+/* ---------- 手绘页 ---------- */
+
+.entity-icon-picker__portrait {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.entity-icon-picker__portrait-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-1);
+}
+
+.entity-icon-picker__portrait-cell {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color var(--duration-micro) var(--ease-standard);
+}
+
+.entity-icon-picker__portrait-cell:hover {
+  background: var(--color-bg-hover-subtle);
+}
+
+.entity-icon-picker__portrait-cell.is-selected {
+  background: var(--color-bg-hover);
+}
+
+.entity-icon-picker__portrait-image {
+  display: block;
+  width: 62px;
+  height: 62px;
+}
+
+.entity-icon-picker__portrait-background-row {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  justify-items: center;
+  align-items: center;
+}
+
 /* ---------- 图标/文字颜色与背景颜色 ---------- */
 
 .entity-icon-picker__color-sections {
@@ -160,6 +207,31 @@
 }
 
 .entity-icon-picker__color.is-on-solid.is-selected {
+  box-shadow:
+    inset 0 0 0 1px var(--color-border-default),
+    0 0 0 2px var(--color-bg-surface),
+    0 0 0 3.5px var(--color-text-secondary);
+}
+
+/* “无背景”：描边方块加一条斜线，和浅灰色背景区分开。 */
+.entity-icon-picker__background.is-none {
+  position: relative;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--color-border-default);
+}
+
+.entity-icon-picker__background.is-none::after {
+  position: absolute;
+  top: 50%;
+  right: calc(-1 * var(--space-1));
+  left: calc(-1 * var(--space-1));
+  height: 1px;
+  background: var(--color-text-tertiary);
+  transform: rotate(-45deg);
+  content: '';
+}
+
+.entity-icon-picker__background.is-none.is-selected {
   box-shadow:
     inset 0 0 0 1px var(--color-border-default),
     0 0 0 2px var(--color-bg-surface),

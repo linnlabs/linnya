@@ -21,6 +21,7 @@ function projectLabel(projectId: string, projectNames: ReadonlyMap<string, strin
 export function formatAgentIcon(icon: CustomAgentIcon): string {
   switch (icon.kind) {
     case 'builtin': return `builtin:${icon.id}`;
+    case 'portrait': return `portrait:${icon.id}${icon.background === null ? '' : `:${icon.background}`}`;
     case 'text': return `text:${icon.text}`;
   }
 }
@@ -76,8 +77,11 @@ export function formatAgentShow(
     `name: ${definition.name}`,
     `description: ${definition.description}`,
     `icon: ${formatAgentIcon(definition.icon)}`,
-    `color: ${formatAgentBackgroundColor(definition.color)}`,
-    `icon color: ${formatAgentIconColor(definition.color.glyph)}`,
+    // 手绘人物不用这两个颜色，列出来会让人以为改了有效果。
+    ...(definition.icon.kind === 'portrait' ? [] : [
+      `color: ${formatAgentBackgroundColor(definition.color)}`,
+      `icon color: ${formatAgentIconColor(definition.color.glyph)}`,
+    ]),
     `skills: ${formatAgentSkills(definition.skills)}`,
     `model: ${formatAgentModel(definition.model)}`,
     `permission: ${formatAgentPermission(definition.permissionCap)}`,

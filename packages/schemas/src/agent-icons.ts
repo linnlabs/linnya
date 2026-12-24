@@ -135,3 +135,31 @@ const AGENT_ICON_IDS: ReadonlySet<string> = new Set(
 export function isAgentIconId(value: string): value is AgentIconId {
   return AGENT_ICON_IDS.has(value);
 }
+
+/**
+ * 手绘人物头像：编号、中英文名字和外形说明。图片在界面侧，按编号取。
+ * 外形说明给看不到图的 Agent 挑选时用。编号会存进用户的 Agent 设置，只能增加，不能改名或删除。
+ */
+export const AGENT_PORTRAITS = [
+  { id: 'linnya', title: 'Linnya', titleEn: 'Linnya', look: '墨绿短发，头顶两片嫩叶' },
+  { id: 'yiran', title: '弈然', titleEn: 'Yiran', look: '黑色长发，一黑一白两个圆髻，手里夹着一枚棋子' },
+  { id: 'zhen-yizhan', title: '甄一盏', titleEn: 'Zhen Yizhan', look: '白发短须的中年人，捧着一盏热茶' },
+  { id: 'gushi', title: '谷时', titleEn: 'Gu Shi', look: '金色辫子，戴小木屋形状的帽子，帽子里有一只小鸟' },
+  { id: 'lan-buyi', title: '蓝不一', titleEn: 'Lan Buyi', look: '深蓝短发，刘海像一把色卡，正拿着卡片比对颜色' },
+  { id: 'puying', title: '蒲英', titleEn: 'Pu Ying', look: '奶白色蓬松短发，别着蒲公英，正吹一颗种子' },
+  { id: 'zhouyou', title: '周游', titleEn: 'Zhou You', look: '蓝发像海浪，浪上停着小帆船，手搭在额前远望' },
+  { id: 'chengzhen', title: '程真', titleEn: 'Cheng Zhen', look: '戴姜黄色毛线帽，举着毛线团' },
+  { id: 'shujuan', title: '舒卷', titleEn: 'Shu Juan', look: '把翻开的书盖在头上，趴着睡觉' },
+  { id: 'changqing', title: '常晴', titleEn: 'Chang Qing', look: '灰白头发像一朵云，后面露出太阳，张开双臂大笑' },
+  { id: 'yinshi', title: '殷实', titleEn: 'Yin Shi', look: '栗色大马尾像松鼠尾巴，捧着橡果，看着飘落的叶子' },
+  { id: 'shenfu', title: '沈浮', titleEn: 'Shen Fu', look: '淡紫色水母头，双手托腮' },
+  { id: 'pingan', title: '平安', titleEn: 'Ping An', look: '红色双马尾，别着苹果发夹，正在啃苹果' },
+] as const;
+
+export type AgentPortraitId = (typeof AGENT_PORTRAITS)[number]['id'];
+
+const AGENT_PORTRAIT_IDS: ReadonlySet<string> = new Set(AGENT_PORTRAITS.map(portrait => portrait.id));
+
+export function isAgentPortraitId(value: string): value is AgentPortraitId {
+  return AGENT_PORTRAIT_IDS.has(value);
+}

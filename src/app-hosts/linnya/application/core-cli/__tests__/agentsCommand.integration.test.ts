@@ -267,6 +267,43 @@ describe('linnya agents create', () => {
     }
   });
 
+  it('uses a portrait with its own background, hides the unused colors and restores them when switching back', async () => {
+    await writePrompt('p.md', 'Prompt');
+    const context = { conversationId: 'conv-1', agentRunId: 'run-default', projectId: 'p1' };
+    const created = await run([
+      'create', '--name', 'Portrait Agent', '--description', 'Uses a portrait.', '--prompt-file', 'p.md',
+      '--icon', 'portrait:zhouyou',
+    ], context);
+    expect(created).toMatchObject({ exitCode: 0, stderr: '' });
+    const id = String(parseJson(created.stdout).id);
+    const read = () => {
+      const stored = createRuntimeCustomAgents(db).read(id);
+      if (stored.status !== 'ok') throw new Error('expected readable agent');
+      return stored.agent.definition;
+    };
+    const { color } = read();
+    expect(read().icon).toEqual({ kind: 'portrait', id: 'zhouyou', background: null });
+
+    const withBackground = await run(['update', id, '--icon', 'portrait:zhouyou:teal'], context);
+    expect(parseJson(withBackground.stdout)).toMatchObject({ version: 2, changed: ['icon'] });
+    const shown = await run(['show', id], context);
+    expect(shown.stdout).toContain('icon: portrait:zhouyou:teal\n');
+    expect(shown.stdout).not.toContain('color:');
+
+    const ignoredColor = await run(['update', id, '--color', 'rose'], context);
+    expect(ignoredColor).toMatchObject({ exitCode: 1, stdout: '' });
+    expect(ignoredColor.stderr).toContain('color_not_applicable');
+    expect(ignoredColor.stderr).toContain('portrait:zhouyou:<background color>');
+
+    const unknown = await run(['update', id, '--icon', 'portrait:nobody'], context);
+    expect(unknown.stderr).toContain('icon_not_found');
+    const solid = await run(['update', id, '--icon', 'portrait:zhouyou:teal-solid'], context);
+    expect(solid).toMatchObject({ exitCode: 2, stdout: '' });
+
+    expect(await run(['update', id, '--icon', 'builtin:briefcase'], context)).toMatchObject({ exitCode: 0 });
+    expect(read()).toMatchObject({ icon: { kind: 'builtin', id: 'briefcase' }, color });
+  });
+
   it('defaults projects to unrestricted without a project and rejects a missing --projects this', async () => {
     await writePrompt('p.md', 'Prompt');
     const created = await run([
