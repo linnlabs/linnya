@@ -3,7 +3,7 @@ import { planSuite } from './functions/plan.mjs';
 import { runSuite } from './orchestration/runSuite.mjs';
 
 const { values } = parseArgs({ options: {
-  suite: { type: 'string', default: 'quick' }, plugin: { type: 'string' }, case: { type: 'string' },
+  suite: { type: 'string', default: 'quick' }, plugin: { type: 'string' }, case: { type: 'string', multiple: true },
   list: { type: 'boolean' }, changed: { type: 'boolean' }, windows: { type: 'boolean' }, 'legacy-data': { type: 'string' },
   'baseline-dir': { type: 'string' }, 'update-baseline': { type: 'boolean' }, reason: { type: 'string' },
 } });

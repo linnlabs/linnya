@@ -275,6 +275,7 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 - 动效必须可以被打断：快速重复触发时从当前状态继续，而不是跳回起点。
 - 延迟不是时长：防抖延迟（引用标记悬停的 60ms）、跑马灯的起始延迟、入场动画里文字比遮罩晚出现的错峰延迟、两道循环光束的相位差不套时长 token，在声明后写 `/* scale-exempt: 原因 */`；与淡出同步的 `visibility` 延迟则写成同一个 `--duration-*`，保证两者一起被“减少动态效果”归零。
 - 循环动画（`infinite`：旋转、脉冲、微光、跑马灯）的周期由动画本身决定，不套时长刻度，也不要求使用 `--ease-*`。
+- 会长时间停在界面上的循环动画只动 `transform` 与 `opacity`。每帧重绘的动画哪怕只有 20×20 像素，也会让显卡进程一直多占约 85 MB，完全停下几秒后才归还（macOS、Electron 45.8.2 实测）。
 - 用户开启“减少动态效果”时，四个时长 token 会被置为接近 0，经由 token 的过渡自动立即完成；因此用 token 写的过渡不要再单独写 `@media (prefers-reduced-motion) { transition: none }`，那只会让结束事件不再触发。直接写在关键帧里的循环动画（如加载指示）必须自行提供 `prefers-reduced-motion` 规则：装饰性的微光、脉冲、光标闪烁在该偏好下停用；表示“正在进行”的旋转指示可以保留。一次性的进入动画使用 `--duration-*` 与 `--ease-enter`，减少动态效果时随 token 立即完成。
 - 正文宽度随过渡变化时（例如侧栏按钮收放），正文在过渡的每一帧按当时的宽度连续换行，不用“先按终态排一次、再平移过去”（2026-12-12 用户确定）。为保证满帧，过渡期间只有视口附近的块逐帧重排，屏幕外的块暂不排版，过渡结束再一次排到最终宽度并保持阅读位置，做法见编辑器的 [width-transition-layout](../../../apps/renderer/domains/editor/features/width-transition-layout/README.md)。
 - 侧栏按钮收放时，侧栏右缘与正文左缘逐帧重合：只有正文的 `margin-left` 一段过渡，侧栏用 CSS 锚点贴在正文左缘上跟着走，不淡入淡出（2026-12-12 用户确定）。不要给侧栏另配一段位移动画：Vue `<transition>` 晚两帧起步，`transform` 在合成线程上会比主线程的正文排版领先一帧，两条边都会分开。也不要加 `opacity` 过渡：合成线程上的淡入会让同一帧起跑的正文过渡等它一帧，点击后晚一帧才开始动。做法见 [layout-transitions.css](../../../apps/renderer/app/layout/styles/layout-transitions.css)，验收用 `pnpm -s probe accept sidebar-toggle`。
