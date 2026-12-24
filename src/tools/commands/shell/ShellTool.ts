@@ -95,9 +95,9 @@ another permitted location.
 
 On macOS, commands at the standard permission level can write only inside this conversation's
 work directory and the project's local folder. Anywhere else, including /tmp, fails with "Operation
-not permitted". In the project's local folder, files that other programs run on their own fail too,
-such as git hooks and editor or shell settings; git init and git clone therefore need full access
-there, while committing in an existing repository works. The permission level causes this, so
+not permitted". Even in these two directories, files that other programs run on their own cannot be
+written, such as git hooks and editor or shell settings; git init and git clone therefore need full
+access, while committing in an existing repository works. The permission level causes this, so
 rewording the command or retrying does not help: write inside an allowed directory, or tell the
 user that this needs full access for the conversation.`;
 

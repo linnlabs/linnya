@@ -165,8 +165,8 @@ environment adapter 生成 immutable snapshot：Shell semantics、version、exec
 macOS 标准档只能写对话目录和 launch snapshot 里的 `local_folder`（项目的本地文件夹），其他位置只读。
 可写范围里会被编辑器、git 或终端自动执行的文件仍然不能改，例如 `.zshrc`、`.vscode/`、`.git/hooks/`、`.git/config`，
 否则写进去的内容会在沙箱外运行；代价是标准档不能在里面 `git init` 或 `git clone`，已有仓库的提交和切换分支不受影响。
-名单来自锁定版本的 SRT。SRT 从宿主进程的启动目录算起，盖不到用户的文件夹，所以 [Seatbelt 规则](./macos/functions/createMacOsSeatbeltLaunch.ts)
-按文件夹再算一份。已知缺口与上游相同：在子文件夹里先建一个别的名字的目录，再改名成 `.git`，规则挡不住。
+名单来自锁定版本的 SRT。SRT 从宿主进程的启动目录算起：从访达打开的应用是 `/`，所有位置都受保护；开发时是仓库目录，
+盖不到对话目录和用户的文件夹。所以 [Seatbelt 规则](./macos/functions/createMacOsSeatbeltLaunch.ts) 按本地文件夹再算一份，不受启动方式影响。已知缺口与上游相同：在子文件夹里先建一个别的名字的目录，再改名成 `.git`，规则挡不住。
 
 临时文件只放在对话目录：sandbox 内的命令把 `TMPDIR`、`TMPPREFIX` 指向对话目录下的 `.linnya-tmp/`，让 zsh here document、`mktemp` 等临时写入落在已允许的根内。其他冻结变量不变，写入边界不放宽。系统自带 bash 3.2（`/bin/bash`、`/bin/sh`）的 here document 不读 `TMPDIR`，只在 cwd 位于对话目录内时可用，从其他目录启动仍会失败；只读档不提供临时目录，here document 同样失败。
 

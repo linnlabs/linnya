@@ -545,7 +545,7 @@ function generateReadRules(resolved: ResolvedReadConfig | undefined, logTag: str
 
 /**
  * 会被编辑器、git 或终端自动执行的文件，即使在可写范围里也不能改，否则 Agent 写进去的内容会在沙箱外运行。
- * 名单与 SRT 的 macGetMandatoryDenyEntries 相同；SRT 从宿主进程的启动目录算起，盖不到用户的文件夹，所以按文件夹再算一份。
+ * 名单与 SRT 的 macGetMandatoryDenyEntries 相同；SRT 从宿主进程的启动目录算起，不一定盖得到用户的文件夹，所以按文件夹再算一份。
  */
 function protectedEntriesIn(folder: string, allowGitConfig: boolean): PathEntry[] {
   const root = normalizePathForSandbox(folder, { literal: true });
