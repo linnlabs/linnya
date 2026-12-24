@@ -13,7 +13,7 @@ import {
   type MacOSSandboxParams,
 } from '@anthropic-ai/sandbox-runtime/dist/sandbox/macos-sandbox-utils.js';
 import srtPackageJson from '@anthropic-ai/sandbox-runtime/package.json';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, assert, describe, expect, it } from 'vitest';
 
 import { createMacOsCommandFilesystemPolicy } from '../functions/createMacOsCommandFilesystemPolicy';
 import {
@@ -201,12 +201,13 @@ describe.skipIf(globalThis.process.platform !== 'darwin')(
           }),
         },
       });
-      const { profile } = buildMacOsSeatbeltPlan(params, { localFolder });
+      const plan = buildMacOsSeatbeltPlan(params, { localFolder });
+      assert(plan.sandboxed, '标准权限下必须启用沙箱，才能保护本地文件夹');
       const names = macGetMandatoryDenyEntries(false)
         .filter(entry => !entry.glob)
         .map(entry => path.relative(process.cwd(), entry.path));
       expect(names).toContain('.git/hooks');
-      expect(names.filter(name => !profile.includes(JSON.stringify(denyGlobRegex(`${localFolder}/**/${name}`))))).toEqual([]);
+      expect(names.filter(name => !plan.profile.includes(JSON.stringify(denyGlobRegex(`${localFolder}/**/${name}`))))).toEqual([]);
     });
 
     it('受限读写、glob/literal 路径、分组 deny、凭据屏蔽与 gitSafeDirectories 与 SRT 0.0.81 逐字一致', async () => {

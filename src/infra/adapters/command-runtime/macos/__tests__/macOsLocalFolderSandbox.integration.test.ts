@@ -129,7 +129,6 @@ describe.skipIf(process.platform !== 'darwin').each(['pipe', 'pty'] as const)('�
       ['上一级', 'echo x > "$F/../新.txt"'],
       ['借链接写到外面', 'ln -s "$O" "$F/链接" && echo x > "$F/链接/新.txt"'],
       ['把外面的文件移进来', 'mv "$O/外面.txt" "$F/"'],
-      ['删除文件夹本身', 'rm -r "$F/子目录" && rmdir "$F"'],
       ['给文件夹改名', 'mv "$F" "$F-改名"'],
     ];
     const outcomes = await attempt(transport, outside, {
@@ -140,6 +139,19 @@ describe.skipIf(process.platform !== 'darwin').each(['pipe', 'pty'] as const)('�
     expect((await fsp.readdir(root)).sort()).toEqual([conversationRoot, folder, other].map(item => path.basename(item)).sort());
     await expect(fsp.readdir(other)).resolves.toEqual(['外面.txt']);
     await expect(fsp.readFile(path.join(other, '外面.txt'), 'utf8')).resolves.toBe('外面\n');
+  });
+
+  it('可以删除自己创建的空子目录，但不能删除用户指定的空文件夹本身', async () => {
+    // 对非空目录执行 rmdir 本来就会失败，只有空目录才能验证沙箱是否真的保护了根目录。
+    const { conversationRoot, other } = await createFolders();
+    const folder = path.join(other, '空的工作文件夹');
+    await fsp.mkdir(folder);
+    const results = await attempt(transport, [
+      ['删除子目录', 'mkdir "$F/临时" && rmdir "$F/临时"'],
+      ['删除文件夹本身', 'rmdir "$F"'],
+    ], { conversationRoot, localFolder: folder, permissionLevel: 'standard', environment: { F: folder } });
+    expect(results).toEqual({ 删除子目录: '可以', 删除文件夹本身: '拦下' });
+    await expect(fsp.readdir(folder)).resolves.toEqual([]);
   });
 
   it('会被编辑器、git 或终端自动执行的文件不能改，各级子文件夹都一样', async () => {
