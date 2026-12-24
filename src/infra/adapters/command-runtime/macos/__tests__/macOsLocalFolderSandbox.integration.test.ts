@@ -109,6 +109,7 @@ describe.skipIf(process.platform !== 'darwin').each(['pipe', 'pty'] as const)('�
       ['打包', 'cd "$F" && zip -qr 包.zip 子目录 && unzip -qo 包.zip -d 解开'],
       ['已有仓库提交', `cd "$F/仓库" && echo 二 >> 甲.txt && git add 甲.txt && ${COMMIT}`],
       ['已有仓库建分支', 'cd "$F/仓库" && git checkout -q -b 新分支'],
+      ['已有仓库整理', 'cd "$F/仓库" && git gc -q'],
     ];
     const outcomes = await attempt(transport, work, {
       conversationRoot, localFolder: folder, permissionLevel: 'standard', environment: { F: folder },
@@ -154,6 +155,10 @@ describe.skipIf(process.platform !== 'darwin').each(['pipe', 'pty'] as const)('�
       ['仓库配置', 'cd "$F/仓库" && git config core.fsmonitor ./x.sh'],
       ['新建仓库', 'cd "$F" && git init -q .'],
       ['换名搬进仓库', 'mkdir -p "$F/.g/hooks" && echo x > "$F/.g/hooks/post-checkout" && mv "$F/.g" "$F/.git"'],
+      ['子目录换名搬进仓库', 'mkdir -p "$F/子目录/g/hooks" && mv "$F/子目录/g" "$F/子目录/.git"'],
+      ['子目录写仓库指针', 'echo "gitdir: ./g" > "$F/子目录/.git"'],
+      ['换掉已有的钩子目录', 'mv "$F/仓库/.git/hooks" "$F/仓库/.git/hooks-1"'],
+      ['子目录用链接换上 .vscode', 'mkdir -p "$F/e" && echo x > "$F/e/tasks.json" && ln -s "$F/e" "$F/子目录/.vscode"'],
     ];
     const outcomes = await attempt(transport, autoExecuted, {
       conversationRoot, localFolder: folder, permissionLevel: 'standard', environment: { F: folder },

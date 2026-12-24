@@ -546,18 +546,21 @@ function generateReadRules(resolved: ResolvedReadConfig | undefined, logTag: str
 /**
  * 会被编辑器、git 或终端自动执行的文件，即使在可写范围里也不能改，否则 Agent 写进去的内容会在沙箱外运行。
  * 名单与 SRT 的 macGetMandatoryDenyEntries 相同；SRT 从宿主进程的启动目录算起，不一定盖得到用户的文件夹，所以按文件夹再算一份。
+ * 子文件夹里 SRT 只管 `.vscode`、`.git/hooks` 这类目录的内容，可以先在别处写好，再改名或用符号链接换上。
+ * 这里连目录本身一起管；`.git`、`.claude` 里面照常可写，但它们自己不能新建或换掉。
  */
-function protectedEntriesIn(folder: string, allowGitConfig: boolean): PathEntry[] {
+function protectedEntriesIn(folder: string, allowGitConfig: boolean): {
+  readonly contents: readonly PathEntry[];
+  readonly containers: readonly PathEntry[];
+} {
   const root = normalizePathForSandbox(folder, { literal: true });
-  const literal = (name: string): PathEntry => ({ glob: false, path: path.join(root, name) });
-  // 文件夹名称本身可能含有 [ ] * ?，只有 root 之后的部分按通配符解释。
-  const beneath = (pattern: string): PathEntry => ({ glob: true, path: path.join(root, pattern), anchor: root });
-  const files = [...DANGEROUS_FILES, ...(allowGitConfig ? [] : ['.git/config'])];
-  const directories = [...getDangerousDirectories(), '.git/hooks'];
-  return [
-    ...files.flatMap(name => [literal(name), beneath(`**/${name}`)]),
-    ...directories.flatMap(name => [literal(name), beneath(`**/${name}/**`)]),
+  // 文件夹名称本身可能含有 [ ] * ?，只有 root 之后的部分按通配符解释；`**/` 也包括 root 这一层。
+  const anywhere = (name: string): PathEntry => ({ glob: true, path: path.join(root, `**/${name}`), anchor: root });
+  const names = [
+    ...DANGEROUS_FILES, ...getDangerousDirectories(), '.git/hooks', ...(allowGitConfig ? [] : ['.git/config']),
   ];
+  const containers = new Set(names.map(name => path.dirname(name)).filter(name => name !== '.'));
+  return { contents: names.map(anywhere), containers: [...containers].map(anywhere) };
 }
 
 function writeRootEntries(config: FsWriteRestrictionConfig | undefined): PathEntry[] {
@@ -580,17 +583,20 @@ function generateWriteRules(
   }
   rules.push(...renderRule('allow', ['file-write*'], allowFilters, logTag));
 
+  const guarded = localFolder === undefined ? undefined : protectedEntriesIn(localFolder, allowGitConfig);
   const denyEntries: PathEntry[] = [
     ...(config.denyWithinAllow || []).map(toPathEntry),
     ...(config.literalDenyWithinAllow ?? []).map(toLiteralPathEntry),
     ...macGetMandatoryDenyEntries(allowGitConfig),
-    ...(localFolder === undefined ? [] : protectedEntriesIn(localFolder, allowGitConfig)),
+    ...(guarded?.contents ?? []),
   ];
   denyEntries.push(...alsoReadAs(config.denyWithinAllow, 'deny'));
 
   const { groups, rest: ungrouped } = groupLiteralDenyPaths(denyEntries);
   const groupFilters = groups.map(literalDenyGroupFilters);
-  const denyFilters = new Set<string>();
+  // 前面的规则单独放行过“新建”和“删除”，只写 file-write* 压不过它，所以下面两组都要有。
+  const containerFilters = (guarded?.containers ?? []).map(pathFilter);
+  const denyFilters = new Set<string>(containerFilters);
   for (const { deny } of groupFilters) {
     for (const filter of deny) denyFilters.add(filter);
   }
@@ -600,6 +606,7 @@ function generateWriteRules(
   rules.push(...renderRule('deny', ['file-write*'], denyFilters, logTag));
 
   const moveFilters = moveBlockingFilters(ungrouped);
+  for (const filter of containerFilters) moveFilters.add(filter);
   for (const [index, { deny, pins }] of groupFilters.entries()) {
     for (const filter of [...deny, ...pins]) moveFilters.add(filter);
     const group = groups[index];

@@ -6,7 +6,9 @@ import {
   SandboxManager,
   type SandboxRuntimeConfig,
 } from '@anthropic-ai/sandbox-runtime';
+import { denyGlobRegex } from '@anthropic-ai/sandbox-runtime/dist/sandbox/glob-pattern.js';
 import {
+  macGetMandatoryDenyEntries,
   wrapCommandWithSandboxMacOS,
   type MacOSSandboxParams,
 } from '@anthropic-ai/sandbox-runtime/dist/sandbox/macos-sandbox-utils.js';
@@ -189,17 +191,22 @@ describe.skipIf(globalThis.process.platform !== 'darwin')(
       }
     });
 
-    it('本地文件夹的保护名单与 SRT 自己的名单相同：按 SRT 的起点再算一份，规则没有任何变化', async () => {
+    it('SRT 名单里的每个名称，本地文件夹都连同目录本身一起保护：SRT 升级时加了名称，这里不能漏', async () => {
+      const localFolder = await fsp.realpath(await createTempRoot());
       const params = await resolveMacOsSandboxParamsFromConfig({
         command: 'echo local-folder',
         customConfig: {
           filesystem: createMacOsCommandFilesystemPolicy({
-            permissionLevel: 'standard', conversationRoot: await createTempRoot(), localFolder: process.cwd(),
+            permissionLevel: 'standard', conversationRoot: await createTempRoot(), localFolder,
           }),
         },
       });
-      const srtOnly = buildMacOsSeatbeltPlan(params, { logTag: 'local-folder' });
-      expect(buildMacOsSeatbeltPlan(params, { logTag: 'local-folder', localFolder: process.cwd() })).toEqual(srtOnly);
+      const { profile } = buildMacOsSeatbeltPlan(params, { localFolder });
+      const names = macGetMandatoryDenyEntries(false)
+        .filter(entry => !entry.glob)
+        .map(entry => path.relative(process.cwd(), entry.path));
+      expect(names).toContain('.git/hooks');
+      expect(names.filter(name => !profile.includes(JSON.stringify(denyGlobRegex(`${localFolder}/**/${name}`))))).toEqual([]);
     });
 
     it('受限读写、glob/literal 路径、分组 deny、凭据屏蔽与 gitSafeDirectories 与 SRT 0.0.81 逐字一致', async () => {
