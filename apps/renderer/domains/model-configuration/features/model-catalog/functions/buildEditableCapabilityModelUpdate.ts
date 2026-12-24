@@ -14,7 +14,8 @@ export function buildEditableCapabilityModelUpdate(
     !model.embedding_route &&
     !model.reranking_route &&
     !model.image_generation_route &&
-    !model.document_ocr_route
+    !model.document_ocr_route &&
+    !model.transcription_route
   ) {
     return { ok: false, issue: 'model_route_missing' };
   }
@@ -39,6 +40,9 @@ export function buildEditableCapabilityModelUpdate(
         : {}),
       ...(model.document_ocr_route
         ? { document_ocr_route: { ...model.document_ocr_route, endpoint_model_id: modelName } }
+        : {}),
+      ...(model.transcription_route
+        ? { transcription_route: { ...model.transcription_route, endpoint_model_id: modelName } }
         : {}),
     },
   };

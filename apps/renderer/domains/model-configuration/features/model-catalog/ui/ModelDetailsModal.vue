@@ -253,7 +253,8 @@ const modelRoute = computed(
     props.model?.embedding_route ??
     props.model?.reranking_route ??
     props.model?.image_generation_route ??
-    props.model?.document_ocr_route
+    props.model?.document_ocr_route ??
+    props.model?.transcription_route
 );
 const currentProviderProfileLabel = computed(() => {
   if (modelRoute.value && !props.model?.inference_route)

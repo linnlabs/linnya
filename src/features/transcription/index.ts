@@ -9,7 +9,7 @@
 
 export type { TranscriptionPort } from './definitions/transcriptionPort';
 export { TranscriptionProviderError } from './definitions/transcriptionErrors';
-export { TranscriptionEngine } from './orchestration/transcriptionEngine';
+export { TranscriptionEngine, type TranscriptionModelCatalog } from './orchestration/transcriptionEngine';
 export { TranscriptionService } from './transcriptionService';
 export { LongAudioTranscriptionService } from './longAudioTranscriptionService';
 export { createTranscriptionRouter } from './routes/transcriptionRouter';

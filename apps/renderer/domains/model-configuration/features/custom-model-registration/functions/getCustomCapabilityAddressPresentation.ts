@@ -35,5 +35,15 @@ export function getCustomCapabilityAddressPresentation(
         example: 'https://example.com',
         hintKey: 'settings.addModel.capability.addressHint.paddleOcrJobs',
       };
+    case 'openai_audio_transcriptions':
+      return {
+        example: 'https://api.example.com/v1',
+        hintKey: 'settings.addModel.capability.addressHint.audioTranscriptions',
+      };
+    case 'dashscope_multimodal_generation':
+      return {
+        example: 'https://dashscope.aliyuncs.com/api/v1',
+        hintKey: 'settings.addModel.capability.addressHint.dashscopeAsr',
+      };
   }
 }

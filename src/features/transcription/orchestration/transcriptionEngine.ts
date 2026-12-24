@@ -15,7 +15,7 @@
  */
 
 import { ModelCallPurposeSchema } from '@app/schemas/plugins/inference-worker';
-import { modelCatalog } from 'src/domains/model-catalog';
+import { modelCatalog as defaultCatalog } from 'src/domains/model-catalog';
 import { Logger } from 'src/shared/logger';
 import { describeUnexpectedError } from 'src/shared/logging';
 import { createTranscriptionAdapter } from '../adapters';
@@ -55,22 +55,33 @@ function resolveTranscriptionModel(
   };
 }
 
+/** 转写只需要的目录能力。测试尚未保存的模型时由 Host 传入临时目录。 */
+export interface TranscriptionModelCatalog {
+  initialize(): Promise<void>;
+  getModel(id: string): RegistryModelConfig | undefined;
+  resolveCredential(modelId: string): string | undefined;
+}
+
 /**
  * 音频转录引擎类
  */
 export class TranscriptionEngine implements TranscriptionPort {
   private readonly meter: TranscriptionCallMeter;
   private readonly resolveDefaultModelId: () => string | undefined;
+  private readonly catalog: TranscriptionModelCatalog;
 
   constructor({
     meter,
     resolveDefaultModelId,
+    catalog = defaultCatalog,
   }: {
     meter: TranscriptionCallMeter;
     resolveDefaultModelId: () => string | undefined;
+    catalog?: TranscriptionModelCatalog;
   }) {
     this.meter = meter;
     this.resolveDefaultModelId = resolveDefaultModelId;
+    this.catalog = catalog;
     logger.info('TranscriptionEngine initialized');
   }
 
@@ -92,20 +103,20 @@ export class TranscriptionEngine implements TranscriptionPort {
    * 转录音频文件
    */
   async transcribe(call: TranscriptionCall): Promise<TranscriptionResult> {
-    const { modelId, audio, filename, params = {} } = call;
+    const { modelId, audio, filename, params = {}, signal } = call;
     let selectedModelId = modelId;
     try {
       const purpose = ModelCallPurposeSchema.parse(call.purpose);
 
       // 确保模型注册表已初始化
-      await modelCatalog.initialize();
+      await this.catalog.initialize();
 
       // 确定要使用的模型ID
       const finalModelId = modelId || this.getDefaultTranscriptionModelId();
       selectedModelId = finalModelId;
       
       // 获取模型配置
-      const modelConfig = modelCatalog.getModel(finalModelId);
+      const modelConfig = this.catalog.getModel(finalModelId);
       if (!modelConfig) {
         throw new Error(`转录模型 '${finalModelId}' 未找到`);
       }
@@ -117,16 +128,19 @@ export class TranscriptionEngine implements TranscriptionPort {
 
       logger.info('开始转录音频', { modelId: finalModelId, bytes: audio.length });
 
+      // 已经取消的请求不发出，也不记用量。
+      signal?.throwIfAborted();
+
       // 使用 ASR 适配器系统
       // 根据模型配置自动选择合适的适配器（Whisper、Qwen ASR 等）
       const adapter = createTranscriptionAdapter(
-        resolveTranscriptionModel(modelConfig, modelCatalog.resolveCredential(finalModelId))
+        resolveTranscriptionModel(modelConfig, this.catalog.resolveCredential(finalModelId))
       );
       
       // 调用适配器进行转录
       const result = await this.meter(
-        { purpose, modelId: finalModelId },
-        () => adapter.transcribe(audio, filename, params)
+        { purpose, modelId: finalModelId, signal },
+        () => adapter.transcribe(audio, filename, params, signal)
       );
       
       logger.info(`转录完成: ${result.text.length} 字符, 语言: ${result.language || 'unknown'}`);
@@ -137,7 +151,7 @@ export class TranscriptionEngine implements TranscriptionPort {
       };
 
     } catch (error) {
-      logger.error('转录失败', {
+      if (!signal?.aborted) logger.error('转录失败', {
         modelId: selectedModelId,
         error: describeUnexpectedError(error),
       });

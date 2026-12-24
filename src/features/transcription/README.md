@@ -38,11 +38,12 @@ src/features/transcription/
 ## 模型与协议
 
 - 默认模型由宿主构造 `TranscriptionEngine` 时传入的 `resolveDefaultModelId` 提供；宿主实现用 `TRANSCRIPTION_MODEL_POLICY` 按 `audio_transcription` capability 选择，feature 自身不访问 `agent-registry`。
+- 用户在设置“文件识别 → 语音识别”里添加转写模型，写入由 [Custom API onboarding](../../app-hosts/linnya/application/custom-api-onboarding/README.md) 完成；`TranscriptionEngine` 可接收 `catalog`，供测试尚未保存的模型。
 - 模型必须显式声明 Transcription domain 的 `transcription_route`。当前允许 `host:openai-audio-transcriptions` 与 `host:dashscope-qwen-asr`；未知或缺失 route 直接失败。
 - `@app/schemas/transcription` 是跨端 route 的唯一 owner。Model Catalog 校验模型身份，用户端点边界校验 base identity，协议 registry 只按 `capability_id` 分派。
 - 禁止根据 `model_name`、`provider`、顶层通用地址或通用 `adapter` 猜转写协议。
 - `openai-transcription` 接受官方 JSON、verbose JSON 以及文本类响应；JSON 必须经过 schema 校验。
-- `qwen-asr` 只接受 Qwen3-ASR-Flash 官方非流式响应合同，不读取历史 `output.text` 等猜测字段。
+- `qwen-asr` 调用 DashScope 同步接口，只接受它的官方非流式响应合同（`output.choices[].message.content[].text`），不接受同一模型 OpenAI 兼容接口的结构，不读取历史 `output.text` 等猜测字段。
 - Provider 合同变化时必须同步修改 parser、受控响应测试和本 README，不允许加入多格式 fallback。
 
 Qwen 与 OpenAI 当前协议依据分别见[阿里云 Qwen-ASR API](https://help.aliyun.com/zh/model-studio/qwen-asr-api-reference)和[OpenAI Audio API](https://platform.openai.com/docs/api-reference/audio/createTranscription)。
@@ -54,7 +55,7 @@ Qwen 与 OpenAI 当前协议依据分别见[阿里云 Qwen-ASR API](https://help
 - 请求必须带用途：短音频是 `audio_transcription`，长音频是 `long_audio_transcription`。长音频的每段是一次请求，各记一次。
 - engine 完成选模和凭据检查后，才通过 `TranscriptionCallMeter` 发出请求，因此请求发出前的失败不计入。
 - 供应商拒绝请求时，adapter 抛出带 `providerStatus` 的 `TranscriptionProviderError`，宿主据此写错误码。
-- 转写端口没有取消信号，账上只有成功和失败。写账失败会结束整次转写，不再请求后面的片段。
+- 请求可带 `signal`，中止会取消实际请求并记为取消。目前只有设置里的“测试调用”会传；短音频和长音频服务不提供取消，账上只有成功和失败。写账失败会结束整次转写，不再请求后面的片段。
 
 宿主实现是 [`createMeteredTranscriptionPort`](../../app-hosts/linnya/adapters/transcription/orchestration/createMeteredTranscriptionPort.ts)，记账规则见 [AI 调用规范](../../../docs/development/ai-calls.md#5-用量与诊断)。
 

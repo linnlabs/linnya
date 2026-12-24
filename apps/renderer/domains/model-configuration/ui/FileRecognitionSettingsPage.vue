@@ -23,6 +23,11 @@
         :empty-hint="settingsMessage('settings.models.empty.imageVision')"
       />
     </SettingsSection>
+    <CapabilityModelSection
+      kind="audio_transcription"
+      select-id="transcriptionModelSelect"
+      @add="addition.start('audio_transcription')"
+    />
   </SettingsPage>
 </template>
 
@@ -40,5 +45,5 @@ const props = defineProps<{
 }>();
 
 const { settingsMessage } = useSettingsLocalization();
-const addition = useModelAddition(['document_ocr'], () => props.entry);
+const addition = useModelAddition(['document_ocr', 'audio_transcription'], () => props.entry);
 </script>

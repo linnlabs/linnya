@@ -66,7 +66,7 @@ export async function startCustomCapabilityProtocolServer() {
       return;
     }
     if (failure === 'wrong_format') {
-      response.end(JSON.stringify({ text: 'not the requested protocol' }));
+      response.end(JSON.stringify({ unexpected: 'not the requested protocol' }));
       return;
     }
     try {
@@ -145,6 +145,30 @@ export async function startCustomCapabilityProtocolServer() {
             JSON.stringify({
               created: 1_700_000_000,
               data: [{ b64_json: MODEL_CONNECTION_TEST_PNG }],
+            })
+          );
+          return;
+        case 'POST /v1/audio/transcriptions':
+          // 提示音里没有说话声，真实服务可以返回空文字。
+          response.end(JSON.stringify({ text: '' }));
+          return;
+        case 'POST /api/v1/services/aigc/multimodal-generation/generation':
+          response.end(
+            JSON.stringify({
+              output: {
+                choices: [
+                  {
+                    finish_reason: 'stop',
+                    message: {
+                      role: 'assistant',
+                      content: [{ text: '' }],
+                      annotations: [{ type: 'audio_info', language: 'zh', emotion: 'neutral' }],
+                    },
+                  },
+                ],
+              },
+              usage: { seconds: 1 },
+              request_id: 'asr-fixture',
             })
           );
           return;

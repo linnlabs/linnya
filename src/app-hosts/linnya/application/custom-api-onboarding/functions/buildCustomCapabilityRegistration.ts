@@ -1,5 +1,6 @@
 import type { CustomCapabilityModelCommand } from '@app/schemas/custom-api-onboarding';
 import { DOCUMENT_OCR_CAPABILITY_IDS } from '@app/schemas/document-ocr';
+import { TRANSCRIPTION_CAPABILITY_IDS } from '@app/schemas/transcription';
 import {
   EMBEDDING_CAPABILITY_IDS,
   IMAGE_GENERATION_CAPABILITY_IDS,
@@ -91,6 +92,29 @@ export function buildCustomCapabilityRegistration(
       };
       break;
     }
+    case 'openai_audio_transcriptions':
+    case 'dashscope_multimodal_generation':
+      model.capabilities = ['audio_transcription'];
+      model.transcription_route =
+        command.api_format === 'openai_audio_transcriptions'
+          ? {
+              ...route,
+              api_surface: command.api_format,
+              capability_id: TRANSCRIPTION_CAPABILITY_IDS.OPENAI_AUDIO_TRANSCRIPTIONS,
+              auth_profile: 'bearer',
+            }
+          : {
+              ...route,
+              api_surface: command.api_format,
+              capability_id: TRANSCRIPTION_CAPABILITY_IDS.DASHSCOPE_QWEN_ASR,
+              auth_profile: 'bearer',
+            };
+      endpoint = {
+        ...endpointBase,
+        route_profile_id: command.api_format,
+        auth_profile: 'bearer',
+      };
+      break;
     case 'paddle_layout_parsing':
     case 'paddle_ocr_jobs': {
       if (!command.ocr_mode) throw new Error('OCR registration requires an input mode');

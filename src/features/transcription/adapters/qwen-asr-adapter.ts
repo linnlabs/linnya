@@ -42,14 +42,15 @@ export class QwenASRAdapter implements ASRAdapter {
   async transcribe(
     audioData: Uint8Array | Buffer,
     filename: string,
-    params: TranscriptionParams
+    params: TranscriptionParams,
+    signal?: AbortSignal
   ): Promise<TranscriptionOutput> {
     logger.info('[QwenASRAdapter] 开始转录', {
       modelId: this.config.route.endpoint_model_id,
       bytes: audioData.length,
     });
 
-    return this.callQwenAPI(audioData, filename, params);
+    return this.callQwenAPI(audioData, filename, params, signal);
   }
 
   /**
@@ -78,7 +79,8 @@ export class QwenASRAdapter implements ASRAdapter {
   private async callQwenAPI(
     audioData: Uint8Array | Buffer,
     filename: string,
-    params: TranscriptionParams
+    params: TranscriptionParams,
+    signal?: AbortSignal
   ): Promise<TranscriptionOutput> {
     const audioBuffer = Buffer.from(audioData);
     const base64Audio = audioBuffer.toString('base64');
@@ -150,6 +152,7 @@ export class QwenASRAdapter implements ASRAdapter {
         Authorization: `Bearer ${this.config.credential}`,
       },
       body: JSON.stringify(requestBody),
+      signal,
     });
 
     if (!response.ok) {

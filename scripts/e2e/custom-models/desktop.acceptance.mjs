@@ -62,6 +62,15 @@ const models = [
     slot: 'imageGenerationModelSelect',
     purpose: 'image_generation',
   },
+  {
+    page: 'file-recognition',
+    add: '添加语音识别模型',
+    format: 'openai_audio_transcriptions',
+    path: '/v1',
+    name: 'Speech fixture',
+    slot: 'transcriptionModelSelect',
+    purpose: 'transcription',
+  },
 ];
 const catalogExpression = `(await import('/apps/renderer/domains/model-configuration/features/model-catalog/infrastructure/httpModelCatalogGateway.ts')).httpModelCatalogGateway.load()`;
 async function catalog() {
@@ -110,7 +119,7 @@ try {
     protocol: 'official HTTP fixtures, no upstream provider',
   });
   await run('click', '--selector', '[data-linnya-tooltip="设置"]');
-  await evidence.check('五类协议测试与保存分离，正式UI注册并由Host目录确认', async () => {
+  await evidence.check('各类协议测试与保存分离，正式UI注册并由Host目录确认', async () => {
     for (const model of models) {
       await startForm(model);
       const before = (await catalog()).models.length;
@@ -135,6 +144,7 @@ try {
         '/layout-parsing',
         '/api/v2/ocr/jobs',
         '/v1/images/generations',
+        '/v1/audio/transcriptions',
       ]
     );
   });
@@ -190,7 +200,7 @@ try {
     await run('shot', '--selector', '.provider-connection-edit-content');
     await run('click', 'text=取消');
   });
-  await evidence.check('四类用途仅选对应能力，绑定刷新后仍在', async () => {
+  await evidence.check('各类用途仅选对应能力，绑定刷新后仍在', async () => {
     for (const model of models.filter(item => item.slot)) {
       await openPage(model.page);
       await run('click', '--selector', `#${model.slot}`);

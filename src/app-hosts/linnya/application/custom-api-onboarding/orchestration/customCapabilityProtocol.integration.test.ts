@@ -39,7 +39,9 @@ async function setup(format: CustomCapabilityApiFormat) {
         ? '/layout-parsing'
         : format === 'paddle_ocr_jobs'
           ? ''
-          : '/v1';
+          : format === 'dashscope_multimodal_generation'
+            ? '/api/v1'
+            : '/v1';
   const command = CustomCapabilityModelCommandSchema.parse({
     api_format: format,
     provider_name: format,
@@ -148,6 +150,8 @@ describe('自定义模型从配置命令到真实 Host/SDK/HTTP 的协议验收'
     'openai_images_generations',
     'paddle_layout_parsing',
     'paddle_ocr_jobs',
+    'openai_audio_transcriptions',
+    'dashscope_multimodal_generation',
   ] as const)('%s 调用正式适配器并解码合成响应，未保存配置', async format => {
     const { server, command } = await setup(format);
     const result = await testCustomCapabilityModel(command, new AbortController().signal, db);
@@ -173,6 +177,13 @@ describe('自定义模型从配置命令到真实 Host/SDK/HTTP 的协议验收'
         '/result.jsonl',
       ]);
       expect(server.requests[2].headers.authorization).toBeUndefined();
+    } else if (format === 'openai_audio_transcriptions') {
+      expect(request.path).toBe('/v1/audio/transcriptions');
+      expect(request.headers['content-type']).toContain('multipart/form-data');
+      expect(request.body).toContain('filename="connection-test.wav"');
+      expect(request.body).toContain('WAVEfmt ');
+      expect(request.body).toContain(command.endpoint_model_id);
+      expect(server.requests).toHaveLength(1);
     } else {
       const payload = JsonObject.parse(JSON.parse(request.body));
       if (format === 'paddle_layout_parsing') {
@@ -191,6 +202,10 @@ describe('自定义模型从配置命令到真实 Host/SDK/HTTP 的协议验收'
           expect(payload.documents).toHaveLength(2);
           expect(payload.top_n).toBe(2);
         }
+        if (format === 'dashscope_multimodal_generation') {
+          expect(request.path).toBe('/api/v1/services/aigc/multimodal-generation/generation');
+          expect(request.body).toContain('data:audio/wav;base64,UklGR');
+        }
         if (format === 'openai_images_generations') {
           expect(request.path).toBe('/v1/images/generations');
           expect(payload.response_format).toBe('b64_json');
@@ -207,6 +222,8 @@ describe('自定义模型从配置命令到真实 Host/SDK/HTTP 的协议验收'
     'openai_images_generations',
     'paddle_layout_parsing',
     'paddle_ocr_jobs',
+    'openai_audio_transcriptions',
+    'dashscope_multimodal_generation',
   ] as const)('%s 鉴权与协议错误明确失败，不自动切换或泄漏正文', async format => {
     const { server, command } = await setup(format);
     server.setFailure('unauthorized');
@@ -234,6 +251,22 @@ describe('自定义模型从配置命令到真实 Host/SDK/HTTP 的协议验收'
     expect(server.requests.map(request => request.path)).toEqual([
       '/api/v2/ocr/jobs',
       '/api/v2/ocr/jobs/fixture-job',
+    ]);
+  });
+
+  it('语音识别测试取消时中止实际请求，用量记为取消', async () => {
+    const { server, command } = await setup('openai_audio_transcriptions');
+    server.setDelay(1000);
+    const controller = new AbortController();
+    const rejected = expect(
+      testCustomCapabilityModel(command, controller.signal, db)
+    ).rejects.toThrow('测试已取消');
+    await vi.waitFor(() => expect(server.requests).toHaveLength(1));
+    controller.abort();
+    await rejected;
+    await vi.waitFor(() => expect(server.cancelledRequestCount).toBe(1));
+    expect(db.prepare('SELECT * FROM one_shot_usage').all()).toMatchObject([
+      { calls: 1, successes: 0, failures: 0, cancellations: 1 },
     ]);
   });
 

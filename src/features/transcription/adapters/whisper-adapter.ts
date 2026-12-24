@@ -41,7 +41,8 @@ export class WhisperAdapter implements ASRAdapter {
   async transcribe(
     audioData: Uint8Array | Buffer,
     filename: string,
-    params: TranscriptionParams
+    params: TranscriptionParams,
+    signal?: AbortSignal
   ): Promise<TranscriptionOutput> {
     logger.info('[WhisperAdapter] 开始转录', {
       modelId: this.config.route.endpoint_model_id,
@@ -83,6 +84,7 @@ export class WhisperAdapter implements ASRAdapter {
         'Authorization': `Bearer ${this.config.credential}`,
       },
       body: formData,
+      signal,
     });
 
     if (!response.ok) {

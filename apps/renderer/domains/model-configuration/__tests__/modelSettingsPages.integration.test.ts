@@ -11,6 +11,7 @@ import SettingsModal from '@/domains/settings/ui/SettingsModal.vue';
 import { useUIStore } from '@/shared/stores/ui';
 import { useModelCatalogStore, type ModelCatalogItem } from '../features/model-catalog';
 import { useModelPickerStore } from '../features/model-picker/store/modelPickerStore';
+import { readEffectiveModelPurposeBinding } from '../features/purpose-model-bindings';
 import { MODEL_SETTINGS_PAGE_IDS } from '../definitions/modelSettingsPages';
 import { openModelAddition } from '../orchestration/openModelAddition';
 import ChatModelsSettingsPage from '../ui/ChatModelsSettingsPage.vue';
@@ -248,6 +249,38 @@ describe('添加与直达', () => {
     expect(mocks.registerCapability.mock.calls[0]?.[0]).toMatchObject({ provider_name: 'relay.test' });
     expect(heading()).toBe('图片生成');
     expect(listedModels()).toEqual(['new-image']);
+  });
+
+  it('从文件识别页添加语音识别模型：缺 Key 不提交，保存后只列在语音识别里并成为转写使用的模型', async () => {
+    await mountSettings();
+    applySnapshot(picker([group('文档服务', [model('ocr-1', 'document_ocr')], { capability_api_format: 'paddle_ocr_jobs' })]));
+    await openPage(MODEL_SETTINGS_PAGE_IDS.fileRecognition);
+    expect(readEffectiveModelPurposeBinding('transcription')).toBeNull();
+    await click('添加语音识别模型');
+    await fill('API 地址', 'https://speech.test/v1');
+    await fill('模型 ID', 'whisper-1');
+    await click('添加');
+    expect(mocks.registerCapability).not.toHaveBeenCalled();
+    expect(panel()?.textContent).toContain('API Key 不能为空');
+
+    const saved = picker([
+      group('文档服务', [model('ocr-1', 'document_ocr')], { capability_api_format: 'paddle_ocr_jobs' }),
+      group('speech.test', [model('speech-1', 'audio_transcription')], {
+        capability_api_format: 'openai_audio_transcriptions',
+      }),
+    ]);
+    mocks.registerCapability.mockResolvedValue({ model_id: 'speech-1' });
+    mocks.loadPicker.mockResolvedValue(saved);
+    mocks.loadCatalog.mockResolvedValue(catalogOf(saved));
+    await fill('API Key', 'fixture-key');
+    await click('添加');
+    expect(mocks.registerCapability.mock.calls[0]?.[0]).toMatchObject({
+      api_format: 'openai_audio_transcriptions',
+      base_url: 'https://speech.test/v1',
+    });
+    expect(heading()).toBe('文件识别');
+    expect(listedModels()).toEqual(['ocr-1', 'speech-1']);
+    expect(readEffectiveModelPurposeBinding('transcription')).toBe('speech-1');
   });
 
   it('直达嵌入模型的添加表单；设置窗已打开、用户已翻走或正在添加别的种类时同样生效', async () => {

@@ -31,12 +31,14 @@ export interface ASRAdapter {
    * @param audioData 音频数据（Uint8Array 或 Buffer）
    * @param filename 文件名（用于推断格式）
    * @param params 转录参数
+   * @param signal 中止时取消请求
    * @returns 转录结果
    */
   transcribe(
     audioData: Uint8Array | Buffer,
     filename: string,
-    params: TranscriptionParams
+    params: TranscriptionParams,
+    signal?: AbortSignal
   ): Promise<TranscriptionOutput>;
 }
 

@@ -39,6 +39,8 @@ export interface TranscriptionCall {
   readonly audio: Uint8Array;
   readonly filename: string;
   readonly params?: TranscriptionParams;
+  /** 中止时取消实际请求。目前只有设置里的“测试调用”可以取消。 */
+  readonly signal?: AbortSignal;
 }
 
 export interface TranscriptionPort {
@@ -50,6 +52,6 @@ export interface TranscriptionPort {
  * 因此请求发出之前的失败不会算成调用。
  */
 export type TranscriptionCallMeter = <T>(
-  call: { readonly purpose: string; readonly modelId: string },
+  call: Pick<TranscriptionCall, 'purpose' | 'signal'> & { readonly modelId: string },
   request: () => Promise<T>,
 ) => Promise<T>;

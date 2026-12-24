@@ -47,4 +47,12 @@ export const CAPABILITY_MODEL_KINDS: Readonly<
     placeholderKey: 'settings.modelConfig.pdfOcr.placeholder',
     selectTitleKey: 'settings.modelConfig.pdfOcr.selectTitle',
   },
+  audio_transcription: {
+    bindingSlot: 'transcription',
+    labelKey: 'settings.models.kind.audioTranscription',
+    addKey: 'settings.models.add.audioTranscription',
+    emptyKey: 'settings.models.empty.audioTranscription',
+    placeholderKey: 'settings.modelConfig.transcription.placeholder',
+    selectTitleKey: 'settings.modelConfig.transcription.selectTitle',
+  },
 };

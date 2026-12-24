@@ -25,4 +25,5 @@ export const MODEL_KIND_SETTINGS_PAGE: Readonly<Record<AddableModelKind, ModelSe
   embedding: MODEL_SETTINGS_PAGE_IDS.knowledgeRetrieval,
   rerank: MODEL_SETTINGS_PAGE_IDS.knowledgeRetrieval,
   document_ocr: MODEL_SETTINGS_PAGE_IDS.fileRecognition,
+  audio_transcription: MODEL_SETTINGS_PAGE_IDS.fileRecognition,
 };
