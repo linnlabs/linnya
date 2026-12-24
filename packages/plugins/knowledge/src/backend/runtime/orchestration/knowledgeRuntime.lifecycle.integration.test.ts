@@ -324,7 +324,7 @@ describe('knowledge activation persistence and drain', () => {
     link.run('project-multi', 'second', 'read_write', Date.now(), Date.now());
 
     const cases = [
-      { failure: new EmbeddingFailure('protocol', 'model_not_found', false, 'Host 诊断原文 模型不存在'), key: 'knowledgeBase.search.error.embeddingModelUnavailable', hint: /embedding model used for this knowledge base is unavailable.*Settings › Models/u },
+      { failure: new EmbeddingFailure('protocol', 'model_not_found', false, 'Host 诊断原文 模型不存在'), key: 'knowledgeBase.search.error.embeddingModelUnavailable', hint: /embedding model used for this knowledge base is unavailable.*Settings › Knowledge Retrieval/u },
       { failure: new EmbeddingFailure('protocol', 'credential_missing', false, 'Host 诊断原文 缺少凭据'), key: 'knowledgeBase.search.error.embeddingCredential', hint: /no API key, or the provider rejected the key/u },
       { failure: new EmbeddingFailure('transport', 'provider_transport_error', true, 'Host 诊断原文 网络失败'), key: 'knowledgeBase.search.error.embeddingRequestFailed', hint: /request to the embedding model did not succeed.*Retrying later may help/u },
     ] as const;
