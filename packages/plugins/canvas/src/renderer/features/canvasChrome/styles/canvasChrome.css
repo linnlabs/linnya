@@ -75,12 +75,19 @@
   z-index: var(--linnya-ui-layer-portal-menu);
   width: max-content;
 }
+.canvas-color-palette {
+  padding: var(--popover-inset);
+}
 .canvas-color-swatch {
   display: inline-block;
   box-sizing: border-box;
   width: 14px;
   height: 14px;
   border: 1px solid;
+  border-radius: var(--radius-sm);
+}
+/* 与色板的形状一致：线是圆点，卡片底色是方块。 */
+.canvas-color-swatch--line {
   border-radius: var(--radius-full);
 }
 

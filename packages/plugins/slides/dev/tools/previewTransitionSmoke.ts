@@ -86,8 +86,8 @@ async function verifyPropertyInteraction(window: BrowserWindow): Promise<void> {
     window.webContents.sendInputEvent({ type: 'keyUp', keyCode });
     await settle();
   }
-  async function colorInput(channel: string, value: string) {
-    const selector = `[data-channel="${channel}"]`;
+  async function colorHex(value: string) {
+    const selector = '.linnya-color-editor__hex input';
     await colorClick(selector);
     await evaluate(`window.manualPropertySmoke.prepareInput(${JSON.stringify(selector)})`);
     await window.webContents.insertText(value);
@@ -99,7 +99,7 @@ async function verifyPropertyInteraction(window: BrowserWindow): Promise<void> {
   window.webContents.sendInputEvent({ type: 'mouseMove', ...customRow });
   await settle(); await settleColorMotion();
   await evaluate('window.manualPropertySmoke.assertSubmenu(true, "palette")');
-  window.webContents.sendInputEvent({ type: 'mouseMove', ...await colorPoint('button[role="tab"]:last-of-type') });
+  window.webContents.sendInputEvent({ type: 'mouseMove', ...await colorPoint('.linnya-color-editor__hex input') });
   // 必须跨过实际 200ms 悬停关闭周期，才能证明进入子菜单确实取消了关闭计时。
   await evaluate('new Promise(resolve => setTimeout(resolve, 240))');
   await evaluate('window.manualPropertySmoke.assertSubmenu(true, "palette")');
@@ -113,33 +113,27 @@ async function verifyPropertyInteraction(window: BrowserWindow): Promise<void> {
   await colorKey('Right');
   await settleColorMotion();
   await evaluate('window.manualPropertySmoke.assertSubmenu(true, "submenu")');
-  // 真实指针穿过菜单间隙进入表单，点击模式/输入框不能被外部点击处理器关闭。
-  await colorClick('button[role="tab"]:last-of-type');
-  await colorInput('red', '256');
-  await evaluate('window.manualPropertySmoke.assertColorDraft("#2563EB", false)');
-  await colorInput('red', '64');
-  await colorInput('green', '128');
-  await colorInput('blue', '192');
-  await evaluate('window.manualPropertySmoke.assertColorDraft("#4080C0", true)');
-  await colorClick('button[role="tab"]:first-of-type');
-  await colorClick('button[role="tab"]:last-of-type');
+  // 真实指针穿过菜单间隙进入表单，点击输入框不能被外部点击处理器关闭。
+  await colorHex('#40');
+  await evaluate('window.manualPropertySmoke.assertColorDraft("#40", false)');
+  await colorHex('#4080C0');
   await evaluate('window.manualPropertySmoke.assertColorDraft("#4080C0", true)');
   await colorClick('.linnya-ui-button--secondary');
   await evaluate('window.manualPropertySmoke.assertSubmenu(false, "row")');
   await colorClick('.slides-element-color__custom');
   await settleColorMotion();
   await evaluate('window.manualPropertySmoke.assertColorDraft("#2563EB", true)');
-  await colorInput('red', '64');
-  await colorInput('green', '128');
-  await colorInput('blue', '192');
-  await colorClick('.slides-element-color__rgb input[type="range"]');
+  // 色相条、取色区和色号共用一份草稿；点取色区后面板仍开着，能接着改色号。
+  await colorHex('#FF0000');
+  await colorClick('.linnya-color-editor__hue');
   await colorKey('End');
-  await evaluate('window.manualPropertySmoke.assertColorDraft("#FF80C0", true)');
-  await colorInput('red', '64');
+  await evaluate('window.manualPropertySmoke.assertColorDraft("#FF0004", true)');
+  await colorClick('.linnya-color-editor__plane');
+  await colorHex('#4080C0');
   await colorKey('Enter');
   await evaluate('window.manualPropertySmoke.assertCustomApplied("#4080C0"); window.manualPropertySmoke.resetColorChecks()');
   await settleColorMotion();
-  console.log('Slides custom color: native hover, keyboard submenu, RGB/HSV/HEX, invalid ranges and single Apply passed');
+  console.log('Slides custom color: native hover, keyboard submenu, HSV/HEX, invalid input and single Apply passed');
   async function down(handle: string) {
     const position = await point(handle);
     window.webContents.sendInputEvent({ type: 'mouseMove', ...position });
@@ -223,10 +217,6 @@ async function verifyPropertyInteraction(window: BrowserWindow): Promise<void> {
     await evaluate('Promise.allSettled(document.getAnimations().map(animation => animation.finished)).then(() => undefined)');
     const screenshot = await window.webContents.capturePage();
     await writeFile(path.resolve(__dirname, `manual-properties-${theme}.png`), screenshot.toPNG());
-    await evaluate('window.manualPropertySmoke.showMode("rgb")');
-    await settle(); await settleColorMotion();
-    await writeFile(path.resolve(__dirname, `manual-properties-rgb-${theme}.png`), (await window.webContents.capturePage()).toPNG());
-    await evaluate('window.manualPropertySmoke.showMode("hsv")');
   }
   await evaluate('window.manualPropertySmoke.prepareSliderKeyboard()');
   for (const [keyCode, expected] of [['Right', 1], ['End', 359], ['Home', 0]] as const) {
@@ -403,7 +393,7 @@ async function verifySelectionToolbar(window: BrowserWindow): Promise<void> {
   await evaluate('window.shapeTextEditingSmoke.assertPopupClosed()');
   await click(control('[data-property="fill"]'));
   await evaluate('window.shapeTextEditingSmoke.assertPanelMotion(); window.shapeTextEditingSmoke.settlePanelMotion()');
-  await click(control('[title="#16A34A"]'));
+  await click(control('[data-color-value="#16A34A"]'));
   await click(control('[data-property="size"]'));
   await number('.slides-element-property-popover input', '3');
   // 这个点击必须先提交 A 的尺寸再选中 B，并让 B 的工具条立即可用。
@@ -411,7 +401,7 @@ async function verifySelectionToolbar(window: BrowserWindow): Promise<void> {
   await click('window.shapeTextEditingSmoke.point("second", 1.5, 0.4)');
   await evaluate('window.shapeTextEditingSmoke.assertToolbar("second"); window.shapeTextEditingSmoke.assertPopupClosed()');
   await click(control('[data-property="fill"]'));
-  await click(control('[title="#DC2626"]'));
+  await click(control('[data-color-value="#DC2626"]'));
   await click('window.shapeTextEditingSmoke.point("standalone")');
   await number('.slides-element-property-toolbar input', '24');
   await key('Enter');
@@ -454,7 +444,7 @@ async function verifySelectionToolbar(window: BrowserWindow): Promise<void> {
   // 直接切换相邻颜色入口，旧字号列表的外部点击监听不能关闭新面板。
   await click(control('[data-property="text"]'));
   await evaluate('window.shapeTextEditingSmoke.settlePanelMotion()');
-  await click(control('[title="#9333EA"]'));
+  await click(control('[data-color-value="#9333EA"]'));
   await evaluate('window.shapeTextEditingSmoke.assertPropertyIntents(); window.shapeTextEditingSmoke.assertGeometryUnchanged()');
   await click('window.shapeTextEditingSmoke.point("second")');
   await click(control('[data-property="size"]'));

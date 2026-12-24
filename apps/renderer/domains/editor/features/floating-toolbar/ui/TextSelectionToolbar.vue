@@ -123,17 +123,17 @@
           :color="currentTextColorCssValue"
         />
         <template #panel="{ close }">
-          <InlineTextColorPicker
-            class="text-selection-color-panel"
-            :model-value="currentTextColor"
-            :has-color="selectionHasTextColor"
-            :title="editorMessage('editor.floatingToolbar.textColor')"
-            :clear-label="editorMessage('editor.floatingToolbar.clearColor')"
-            :text-colors="textColors"
-            @update:model-value="handleInlineColorChange"
-            @select="commitInlineColor($event, close)"
-            @clear="clearInlineColor(close)"
-          />
+          <div class="text-selection-color-panel">
+            <ColorSwatchGrid
+              shape="round"
+              autofocus
+              :label="editorMessage('editor.floatingToolbar.textColor')"
+              :options="textColors"
+              :empty-option="{ label: editorMessage('editor.floatingToolbar.defaultColor'), color: 'var(--color-text-primary)' }"
+              :model-value="selectionTextColor"
+              @select="commitInlineColor($event, close)"
+            />
+          </div>
         </template>
       </ToolbarMenuButton>
       <ToolbarMenuButton
@@ -145,17 +145,16 @@
           :color="currentHighlightCssValue"
         />
         <template #panel="{ close }">
-          <InlineTextHighlightPicker
-            class="text-selection-color-panel"
-            :model-value="currentTextHighlight"
-            :has-highlight="selectionHasTextHighlight"
-            :title="editorMessage('editor.floatingToolbar.textHighlight')"
-            :clear-label="editorMessage('editor.floatingToolbar.clearHighlight')"
-            :highlight-colors="highlightColors"
-            @update:model-value="handleInlineHighlightChange"
-            @select="commitInlineHighlight($event, close)"
-            @clear="clearInlineHighlight(close)"
-          />
+          <div class="text-selection-color-panel">
+            <ColorSwatchGrid
+              autofocus
+              :label="editorMessage('editor.floatingToolbar.textHighlight')"
+              :options="highlightColors"
+              :empty-option="{ label: editorMessage('editor.floatingToolbar.noHighlight') }"
+              :model-value="selectionTextHighlight"
+              @select="commitInlineHighlight($event, close)"
+            />
+          </div>
         </template>
       </ToolbarMenuButton>
 
@@ -179,6 +178,7 @@
 <script setup>
 import {
   BaseButton,
+  ColorSwatchGrid,
   CustomTextInput,
   IconButton,
   ToolbarButton,
@@ -200,11 +200,10 @@ import {
   StrikethroughIcon,
   TextClearFormattingIcon,
 } from '@linnya/renderer-ui/icons';
-import InlineTextColorPicker from './InlineTextColorPicker.vue';
-import InlineTextHighlightPicker from './InlineTextHighlightPicker.vue';
 import { addComposerReference } from '@plugin/renderer/composerCommandPort';
 import { useNotificationStore } from '@/app/notification';
 import { applyHeadingLevel } from '../../../orchestration/applyHeadingLevel';
+import { resolveTextHighlightColor } from '../../../marks/textHighlightColor';
 import { generateBlockId } from '../../../../../shared/utils/idUtils';
 import { useEditorLocalization } from '../../../ui/useEditorLocalization';
 import {
@@ -227,12 +226,17 @@ const notificationStore = useNotificationStore();
 const { editorMessage } = useEditorLocalization();
 
 const currentTextColor = ref(null);
-// 当前选区是否包含任意文字颜色标记，用于控制「清除颜色」按钮可用状态
+// 选区里是否有任意文字颜色：有颜色但取不出唯一一种时，色板不标当前项
 const selectionHasTextColor = ref(false);
 
 const currentTextHighlight = ref(null);
-// 当前选区是否包含任意文字高亮标记，用于控制「清除高亮」按钮可用状态
+// 选区里是否有任意高亮，用途同上
 const selectionHasTextHighlight = ref(false);
+
+const selectionTextColor = computed(() =>
+  currentTextColor.value ?? (selectionHasTextColor.value ? undefined : null));
+const selectionTextHighlight = computed(() =>
+  currentTextHighlight.value ?? (selectionHasTextHighlight.value ? undefined : null));
 
 const linkDraft = ref('');
 let savedLinkSelection = null;
@@ -540,40 +544,18 @@ const syncCurrentTextHighlight = () => {
   }
 };
 
-// 处理颜色变化（实时更新 UI 状态）
-const handleInlineColorChange = (value) => {
-  currentTextColor.value = value;
-};
-
-// 应用颜色：与链接一样先关面板，让编辑器最后拿到焦点
+// 应用颜色，null 恢复默认：与链接一样先关面板，让编辑器最后拿到焦点
 const commitInlineColor = (value, close) => {
   close();
   editor.value.chain().focus().setTextColor(value).run();
+  currentTextColor.value = value;
 };
 
-// 清除颜色
-const clearInlineColor = (close) => {
-  close();
-  editor.value.chain().focus().setTextColor(null).run();
-  currentTextColor.value = null;
-};
-
-// 处理高亮变化（实时更新 UI 状态）
-const handleInlineHighlightChange = (value) => {
-  currentTextHighlight.value = value;
-};
-
-// 应用高亮
+// 应用高亮，null 去掉高亮
 const commitInlineHighlight = (value, close) => {
   close();
   editor.value.chain().focus().setTextHighlight(value).run();
-};
-
-// 清除高亮
-const clearInlineHighlight = (close) => {
-  close();
-  editor.value.chain().focus().setTextHighlight(null).run();
-  currentTextHighlight.value = null;
+  currentTextHighlight.value = value;
 };
 
 // 计算器件小圆点颜色（如果为空则使用默认 Secondary 颜色）
@@ -588,36 +570,9 @@ const currentTextColorCssValue = computed(() => {
   return `var(${blockTextTokenPrefix}${raw})`;
 });
 
-// 计算高亮器件小圆点背景色（与 TextHighlightMark 的渲染逻辑保持一致）
-const currentHighlightCssValue = computed(() => {
-  if (!currentTextHighlight.value) {
-    return 'var(--color-text-secondary)';
-  }
-  const raw = String(currentTextHighlight.value);
-
-  let cssVarName;
-  let mixRatio = '20%'; // 默认与面板一致：20% 颜色 + 80% 透明
-
-  if (raw.startsWith('bright_')) {
-    // 高亮色：使用 --highlight-bright-* 变量
-    const colorName = raw.slice('bright_'.length);
-    cssVarName = `--highlight-bright-${colorName}`;
-    // 整体提升高亮色的混合比例，实现高饱和度荧光效果
-    // 黄色特判：为了达到 Word 荧光黄效果，给予更高的不透明度 (60%)
-    // 其他亮色：50%
-    mixRatio = colorName === 'yellow' ? '60%' : '50%';
-  } else if (raw.endsWith('_text')) {
-    // 普通文字色：去掉 '_text' 后缀，使用 --block-text-*
-    const colorKey = raw.slice(0, -'_text'.length);
-    cssVarName = `--block-text-${colorKey}`;
-    mixRatio = '20%';
-  } else {
-    // 兜底：尝试按 block-text 变量处理
-    cssVarName = `--block-text-${raw}`;
-  }
-
-  return `color-mix(in srgb, var(${cssVarName}) ${mixRatio}, transparent)`;
-});
+const currentHighlightCssValue = computed(() => currentTextHighlight.value
+  ? resolveTextHighlightColor(currentTextHighlight.value).background
+  : 'var(--color-text-secondary)');
 
 const cleanupEditorSelectionListener = () => {
   if (typeof detachSelectionUpdateListener === 'function') {

@@ -47,7 +47,7 @@ useBasePopoverPress({ type: 'pointerdown', boundaries: () => [panelRef.value], o
       data-floating-editor="true"
       data-file-open-notice="true"
     >
-      <div class="base-grid__floating-editor-inner">
+      <div class="base-grid__floating-editor-inner base-grid__floating-editor-inner--content">
         <div class="base-grid__popover-body file-open-notice" role="alert">
           <p class="file-open-notice__title">{{ notice.title }}</p>
           <p v-if="notice.body" class="file-open-notice__body">{{ notice.body }}</p>

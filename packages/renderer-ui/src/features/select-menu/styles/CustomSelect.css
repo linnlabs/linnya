@@ -565,7 +565,7 @@
 
 .custom-select__submenu.linnya-ui-is-panel {
   min-width: 240px;
-  padding: var(--space-3);
+  padding: var(--popover-inset);
 }
 
 .custom-select__submenu.linnya-ui-is-custom-component {

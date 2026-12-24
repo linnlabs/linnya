@@ -218,7 +218,7 @@ async function lineTools(canvas, options) {
   await click('查看完整连线标签', '.canvas-line-label-preview', { retains: true });
   await key('Escape');
   await button('连线颜色');
-  await click('绿色线', '.canvas-color-palette [title="绿"]');
+  await click('绿色线', '.canvas-color-palette [aria-label="绿"]');
   await traverseChoices(canvas, () => button('连线样式'), 'edge', options, async value => {
     const [field, expected] = value.split(':');
     const saved = element('map', 'e1')[field];
@@ -272,7 +272,7 @@ async function cardTools(canvas) {
   await open('map', '单卡颜色、缩放、层级、锁定');
   await pick('c1', '选择北岸站');
   await button('卡片颜色');
-  await click('橙色纸面', '.canvas-color-palette [title="橙"]');
+  await click('橙色纸面', '.canvas-color-palette [aria-label="橙"]');
   await run.action('拖动右侧改宽', 'drag', { selector: '.canvas-card-resize-zone[data-edge="e"]' }, { by: [50, 0] });
   const saved = element('map', 'c1');
   run.check('business-assertion', '单改宽仍保持自动高度', saved.color === 'orange' && saved.width > 215 && saved.data.heightMode === 'auto', { saved });
@@ -285,7 +285,7 @@ async function cardTools(canvas) {
   await button('返回原视角');
   await context(run, '卡片', await point('c1'));
   await hoverMenu(run, '颜色');
-  await click('改绿色', '.canvas-color-palette [title="绿"]');
+  await click('改绿色', '.canvas-color-palette [aria-label="绿"]');
   await pick('c1', '选中已改色卡', 'dblclick');
   await key('Escape');
   await button('创建副本');

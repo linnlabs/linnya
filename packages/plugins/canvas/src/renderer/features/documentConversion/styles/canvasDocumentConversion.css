@@ -1,7 +1,7 @@
 /* “保存为文档”面板：沿用画布浮层面板，内部是上下排列的表单。 */
 .canvas-conversion-panel {
   gap: var(--space-3);
-  padding: var(--space-3);
+  padding: var(--popover-inset);
   overflow: visible;
 }
 .canvas-conversion-header {

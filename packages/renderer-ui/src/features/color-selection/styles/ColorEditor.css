@@ -1,0 +1,84 @@
+.linnya-color-editor {
+  /* 由组件按当前草稿写在取色区与色相条上。 */
+  --linnya-color-editor-hue: transparent;
+  --linnya-color-editor-x: 0%;
+  --linnya-color-editor-y: 0%;
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 208px;
+}
+
+/* 黑白与色相属于取色内容的坐标，不随界面主题变化。 */
+.linnya-color-editor__plane {
+  position: relative;
+  height: 112px;
+  border-radius: var(--radius-md);
+  outline: none;
+  background:
+    linear-gradient(to top, #000, transparent),
+    linear-gradient(to right, #fff, transparent),
+    var(--linnya-color-editor-hue);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.linnya-color-editor__plane:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.linnya-color-editor__marker {
+  position: absolute;
+  top: var(--linnya-color-editor-y);
+  left: var(--linnya-color-editor-x);
+  width: 12px;
+  height: 12px;
+  border: 2px solid #fff;
+  border-radius: var(--radius-full);
+  box-shadow: 0 0 0 1px color-mix(in srgb, #000 40%, transparent);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.linnya-ui-slider.linnya-color-editor__hue {
+  --linnya-ui-slider-track-height: 10px;
+  --linnya-ui-slider-thumb-size: 14px;
+  --linnya-ui-slider-thumb-offset: -2px;
+  --linnya-ui-slider-thumb-background: var(--linnya-color-editor-hue);
+  --linnya-ui-slider-thumb-border: 2px solid #fff;
+  --linnya-ui-slider-track-background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); /* scale-exempt: 色相环本身就是内容 */
+  --linnya-ui-slider-track-radius: var(--radius-full);
+
+  margin: 0;
+}
+
+.linnya-color-editor__hex {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.linnya-color-editor__hex-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.linnya-color-editor__preview {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 14%, transparent);
+}
+
+.linnya-color-editor__error {
+  color: var(--color-error-text);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.linnya-color-editor__actions {
+  justify-content: flex-end;
+}

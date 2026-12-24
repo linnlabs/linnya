@@ -306,7 +306,7 @@ export {
   listChangeableColumnTypeGroups,
   listColumnTypeGroups,
   listOptionCategorySelectOptions,
-  listOptionColorSelectOptions,
+  listOptionColorSwatches,
   normalizeEditableColumnOptions,
   normalizeOptionNameKey,
   pickNextOptionColor,

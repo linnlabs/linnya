@@ -121,6 +121,8 @@
    */
   --modal-inset: 24px;
   --floating-panel-inset: 20px;
+  /* 小型浮层里放自绘内容（色板、日期、表单）时的内边距；选项菜单的内边距由菜单自己定。 */
+  --popover-inset: var(--space-3);
   --modal-transition-enter:
     opacity var(--duration-medium) var(--ease-enter),
     transform var(--duration-medium) var(--ease-enter);

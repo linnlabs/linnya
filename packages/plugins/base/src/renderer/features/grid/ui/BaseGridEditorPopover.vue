@@ -83,6 +83,10 @@ const isChoiceOrDate = computed(
     props.session.columnType === 'datetime'
 );
 
+const isContentEditor = computed(() =>
+  ['color', 'date', 'datetime', 'recurrence'].includes(props.session.columnType)
+);
+
 // 定位、翻转与入场原点都由 useAnchoredPosition 写进样式变量，表面的展开方向跟着实际落点走，不写死向下。
 const { style: anchoredStyle, update } = useAnchoredPosition({
   anchor: computed(() => props.anchor),
@@ -143,7 +147,10 @@ defineExpose({ update });
         :data-editor-column-id="session.columnId"
         @mousedown.stop
       >
-        <div class="base-grid__floating-editor-inner">
+        <div
+          class="base-grid__floating-editor-inner"
+          :class="{ 'base-grid__floating-editor-inner--content': isContentEditor }"
+        >
           <slot name="notice" />
 
           <BaseGridChoiceAndDateEditor

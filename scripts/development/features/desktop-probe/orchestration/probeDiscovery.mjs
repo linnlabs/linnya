@@ -30,7 +30,7 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, edit
     for (const id of trigger.getAttribute('aria-controls').split(/\s+/u)) triggers.set(id, trigger);
   }
   // 编辑器的命令条、浮层和 NodeView 各有自己的挂载点。编辑区不把旁边的对话输入带进队列。
-  const editorOverlay = '.modal-overlay,.draggable-panel,[role=menu],[role=listbox],[role=dialog],[role=alertdialog],.dropdown-panel,.image-resize-panel,.latex-input-panel,.editor-citation-popover,.text-selection-link-form,.text-selection-color-panel,.table-size-selector,.block-color-picker,.table-toolbar-root';
+  const editorOverlay = '.modal-overlay,.draggable-panel,[role=menu],[role=listbox],[role=dialog],[role=alertdialog],.dropdown-panel,.image-resize-panel,.latex-input-panel,.editor-citation-popover,.text-selection-link-form,.text-selection-color-panel,.table-size-selector,.shared-color-picker-panel,.table-toolbar-root';
   // 演示稿的属性浮条在舞台内，颜色面板、下拉和导出、历史弹窗移到 body，同样属于当前文稿的操作面。
   const slidesOpen = Boolean(document.querySelector('.document-pane .slides-view'));
   const slidesOverlay = '.modal-overlay,.modal-container,[role=menu],[role=listbox],[role=dialog],[role=alertdialog],.dropdown-panel,.linnya-floating-toolbar,.source-selection-prompt';

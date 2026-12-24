@@ -1,13 +1,8 @@
 import type { EditorMessageKey, EditorMessageResolver } from '../../../definitions/editorMessages';
-import type { CustomSelectOption } from '@linnya/renderer-ui';
+import type { ColorSwatchOption, CustomSelectOption } from '@linnya/renderer-ui';
+import { resolveTextHighlightColor } from '../../../marks/textHighlightColor';
 
 export type FloatingToolbarSelectOption = CustomSelectOption;
-
-export interface FloatingToolbarColorOption {
-  readonly value: string;
-  readonly label: string;
-  readonly cssVar: string;
-}
 
 export const FLOATING_TOOLBAR_HEADING_LEVELS = [1, 2, 3, 4, 5, 6] as const;
 
@@ -97,20 +92,22 @@ export function readFloatingToolbarHeadingOptions(
 
 export function readFloatingToolbarTextColors(
   editorMessage: EditorMessageResolver,
-): readonly FloatingToolbarColorOption[] {
+): readonly ColorSwatchOption[] {
   return TEXT_COLOR_DEFINITIONS.map((color) => ({
     value: color.value,
     label: editorMessage(color.labelKey),
-    cssVar: color.cssVar,
+    color: `var(${color.cssVar})`,
   }));
 }
 
 export function readFloatingToolbarHighlightColors(
   editorMessage: EditorMessageResolver,
-): readonly FloatingToolbarColorOption[] {
+): readonly ColorSwatchOption[] {
   return [...TEXT_COLOR_DEFINITIONS, ...BRIGHT_HIGHLIGHT_DEFINITIONS].map((color) => ({
     value: color.value,
     label: editorMessage(color.labelKey),
-    cssVar: color.cssVar,
+    color: resolveTextHighlightColor(color.value).background,
+    // 高亮底色很浅，用同一色相描边才分得清相邻几格。
+    edgeColor: `color-mix(in srgb, var(${color.cssVar}) 32%, transparent)`,
   }));
 }

@@ -2,6 +2,15 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.48.0 - 2026-12-24
+
+- 包根新增 `ColorSwatchGrid`（及类型 `ColorSwatchGridProps`、`ColorSwatchOption`、`ColorSwatchEmptyOption`、`ColorSwatchShape`）：一组可单选的色块。圆点用于文字、图标、线条颜色，方块用于背景与填充；10 个以内排一行，更多时每行 8 个；第一格可以是“无颜色”或默认颜色；Tab 只停一次，方向键在色块间移动。
+- 包根新增 `ColorEditor`（及类型 `ColorEditorProps`）：自定义颜色面板，取色区、色相条、HEX 输入与取消/应用。
+- `ColorPickerPanel` 改由 `ColorSwatchGrid` 组成，色块缩到 22px；只有一组颜色时不显示标题。清除由每组第一格承担，`clear` 事件带上 `'background'` 或 `'text'`，不再有底部按钮；`showClearButton` 控制要不要这一格，`clearButtonText` 是它的名称。文案键 `shared.colorPicker.clear` 换成 `shared.colorPicker.none` 与 `shared.colorPicker.defaultText`。当前值传 `null` 表示没有颜色，传 `undefined` 表示内容里颜色不一致、不标当前项。
+- 新增 token `--popover-inset`（12px）：小型内容浮层（颜色、日期、小表单、说明）四边统一的内边距。共享的日期面板、文字浮层与菜单面板已改用它，外观不变；选项菜单仍用 `--space-1`。
+- `CustomSlider` 的轨道与滑块可用 `--linnya-ui-slider-track-background`、`-track-radius`、`-thumb-background`、`-thumb-border` 换画法，默认外观不变。
+- 打开颜色子菜单后按方向键能进入色板。
+
 ## 3.47.0 - 2026-12-22
 
 - 包根新增 `LinkButton`（及类型 `LinkButtonProps`、`LinkButtonSlots`、`LinkButtonExposed`、`LinkButtonTone`、`LinkButtonUnderline`、`LinkButtonType`）：无内边距、无边框、透明底的行内文字按钮，字体、字号、行高与对齐随外层；支持 `inherit` / `secondary` / `muted` / `accent` 色调、`none` / `hover` / `always` 下划线（只划在文字下）、`icon` 与 `trailing` 图标插槽、单行截断与原生 `disabled`，并通过 `element` 暴露原生按钮。

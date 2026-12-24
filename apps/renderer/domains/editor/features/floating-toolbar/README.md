@@ -30,7 +30,7 @@ AI 引用区使用嵌套 ToolbarGroup 与后方格式控件分隔，不再手写
 
 `ui/FloatingToolbarContainer.test.ts` 使用真实 Tiptap Editor、extension、registry、容器和共享外壳，验证点击格式按钮保留选区并实际加粗；点击另一个业务的共享工具条关闭 Editor 浮条，不影响另一实例。jsdom 只替代没有布局能力的选区坐标读取。修订条接受／拒绝和选区追踪继续由 `Revision/ui/useDocumentRevisionToolbar.test.ts` 验证；共享包测试负责普通输入可聚焦和实例隔离。
 
-标题级别、链接、文字／高亮等下拉都用共享 ToolbarMenuButton：离按钮 8px、按实际落点从对应角长出、箭头随展开转动，与 Slides、画布一致。文字／高亮入口在按钮里放 ToolbarColorSymbol（A／EditIcon＋色条），色板放进 panel 插槽；其他格式动作使用 ToolbarButton。本 feature 不维护按钮、图标或面板过渡 CSS。具体色板、内容颜色解析和格式命令仍属于 Editor。Escape 统一由 ToolbarMenuButton 关闭并归还焦点。
+标题级别、链接、文字／高亮等下拉都用共享 ToolbarMenuButton：离按钮 8px、按实际落点从对应角长出、箭头随展开转动，与 Slides、画布一致。文字／高亮入口在按钮里放 ToolbarColorSymbol（A／EditIcon＋色条），panel 插槽里放共享的 ColorSwatchGrid（文字色是圆点、第一格是默认颜色；高亮是方块、第一格是无高亮），本 feature 只给颜色和名称。高亮存储值到底色的换算在 `marks/textHighlightColor.ts`，正文、色板和按钮上的颜色标识共用；其他格式动作使用 ToolbarButton。本 feature 不维护按钮、图标或面板过渡 CSS。具体色板、内容颜色解析和格式命令仍属于 Editor。Escape 统一由 ToolbarMenuButton 关闭并归还焦点。
 
 `ui/TextSelectionToolbar.test.ts` 进一步挂载生产 TextSelectionToolbar 与真实文字色／高亮 Mark，验证范围保留、颜色／高亮提交、重开和色板 Escape 焦点交接。
 

@@ -60,7 +60,7 @@
 }
 
 .project-overview-save.linnya-dropdown-surface--panel {
-  padding: var(--space-3);
+  padding: var(--popover-inset);
 }
 
 .project-overview-suggestions__item {
@@ -117,7 +117,7 @@
   min-width: 0;
   max-width: calc(100vw - 16px);
   max-height: none;
-  padding: var(--space-3);
+  padding: var(--popover-inset);
   overflow: visible;
 }
 

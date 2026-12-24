@@ -201,18 +201,26 @@ export type {
   TimePickerProps,
 } from './features/date-time';
 export {
+  ColorEditor,
   ColorPickerPanel,
+  ColorSwatchGrid,
   createColorPickerOptions,
   isColorPickerOptionCurrent,
   resolveColorPickerOptionHex,
 } from './features/color-selection';
 export type {
+  ColorEditorProps,
   ColorPickerCompareMode,
   ColorPickerCssVariableReader,
   ColorPickerLabelResolver,
   ColorPickerOption,
   ColorPickerOptionDefinition,
   ColorPickerPanelProps,
+  ColorPickerTarget,
+  ColorSwatchEmptyOption,
+  ColorSwatchGridProps,
+  ColorSwatchOption,
+  ColorSwatchShape,
 } from './features/color-selection';
 export {
   DraggablePanel,

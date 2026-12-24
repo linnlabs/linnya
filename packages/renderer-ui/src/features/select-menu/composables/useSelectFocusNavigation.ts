@@ -136,7 +136,8 @@ export function useSelectFocusNavigation({
       'button.select-option.linnya-ui-is-selected:not(.linnya-ui-is-toggle):not(:disabled)'
     );
     const firstEnabled = panel.querySelector('button.select-option:not(:disabled)');
-    const target = selected ?? firstEnabled;
+    // 子菜单放的是自绘面板（如色板）时没有菜单项，落在面板里第一个可用 Tab 到达的控件上。
+    const target = selected ?? firstEnabled ?? panel.querySelector('[tabindex="0"]:not(:disabled)');
     if (!(target instanceof HTMLElement)) return;
     // focusVisible 尚未进 TS 的 DOM 类型；鼠标打开时焦点就位但不显示，键盘操作时才显示。
     const options: FocusOptions & { focusVisible: boolean } = {

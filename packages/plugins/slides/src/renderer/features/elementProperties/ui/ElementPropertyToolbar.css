@@ -1,17 +1,3 @@
-.slides-element-property-toolbar,
-.slides-element-property-popover {
-  --slides-property-black: #111827;
-  --slides-property-slate: #64748b;
-  --slides-property-blue: #2563eb;
-  --slides-property-cyan: #0891b2;
-  --slides-property-green: #16a34a;
-  --slides-property-yellow: #eab308;
-  --slides-property-orange: #ea580c;
-  --slides-property-red: #dc2626;
-  --slides-property-purple: #9333ea;
-  --slides-property-white: #ffffff;
-}
-
 .slides-element-property-toolbar__font {
   position: relative;
   display: flex;
@@ -64,9 +50,9 @@
 }
 .slides-element-property-popover {
   box-sizing: border-box;
-  width: 224px;
+  min-width: 224px;
   outline: none;
-  padding: var(--spacing-sm);
+  padding: var(--popover-inset);
 }
 .slides-element-property-popover__field {
   display: flex;
@@ -82,33 +68,31 @@
   font-size: var(--font-size-xs);
 }
 
-.slides-element-color__palette {
-  border: 0;
-  padding: 0;
-  margin: 0 0 var(--spacing-sm);
-  min-width: 0;
+.slides-element-color {
+  display: grid;
+  gap: var(--space-2);
 }
+/* 悬停底色向两侧伸出，行内的色块仍与上面的色板左对齐。 */
 .slides-element-color__custom {
   display: flex;
   align-items: center;
-  gap: var(--spacing-sm);
-  width: 100%;
+  gap: var(--space-2);
   box-sizing: border-box;
   height: 28px;
-  padding: var(--spacing-xs) var(--spacing-sm);
+  margin-inline: calc(-1 * var(--space-1-5));
+  padding: 0 var(--space-1-5);
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--color-text-primary);
   font: inherit;
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-body);
   text-align: left;
   cursor: pointer;
 }
-.slides-element-color__custom:hover:not(:disabled, .slides-element-color__custom--current) { background: var(--color-bg-hover); }
-.slides-element-color__custom--current {
-  color: var(--color-accent);
-  background: var(--color-accent-bg);
+.slides-element-color__custom:hover:not(:disabled),
+.slides-element-color__custom--open {
+  background: var(--color-bg-hover);
 }
 .slides-element-color__custom:focus-visible {
   outline: 2px solid var(--color-accent);
@@ -121,82 +105,30 @@
 .slides-element-color__caption {
   flex: 1;
 }
-.slides-element-color__chevron,
-.slides-element-color__check {
+.slides-element-color__chevron {
   width: 14px;
   height: 14px;
+  color: var(--color-text-tertiary);
 }
 .slides-element-color__swatch {
-  width: 24px;
-  height: 24px;
-  flex-shrink: 0;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-sm);
-  background: var(--slides-custom-color);
-}
-.slides-element-color__swatch--small {
+  flex: none;
   width: 16px;
   height: 16px;
+  border-radius: var(--radius-sm);
+  background: var(--slides-custom-color);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 14%, transparent);
+}
+.slides-element-color__swatch--text {
+  border-radius: var(--radius-full);
+}
+/* 正在用自定义颜色：与色板的当前项同一种描环。 */
+.slides-element-color__swatch--current {
+  outline: 1.5px solid var(--color-text-secondary);
+  outline-offset: 2px;
 }
 .slides-element-color__submenu {
-  width: 248px;
-  padding: var(--spacing-sm);
-}
-.slides-element-color__editor {
-  display: grid;
-  gap: var(--spacing-sm);
-}
-.slides-element-color__actions { justify-content: flex-end; }
-.slides-element-color__rgb {
-  display: grid;
-  gap: var(--spacing-md);
-  padding-block: var(--spacing-sm);
-}
-.slides-element-color__rgb-channel {
-  display: grid;
-  grid-template-columns: 1.5em minmax(0, 1fr) auto;
-  gap: var(--spacing-sm);
-  align-items: center;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-xs);
-}
-/* 黑白与色相属于取色内容坐标，不随 UI 主题变化。 */
-.slides-element-color__plane {
-  position: relative;
-  height: 112px;
-  border-radius: var(--radius-md);
-  background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent), var(--slides-color-hue);
-  touch-action: none;
-  cursor: crosshair;
-}
-.slides-element-color__marker {
-  position: absolute;
-  left: var(--slides-color-saturation);
-  top: var(--slides-color-darkness);
-  width: 10px;
-  height: 10px;
-  border: 2px solid #fff;
-  box-shadow: 0 0 0 1px #000;
-  border-radius: var(--radius-full);
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-}
-.slides-element-color__slider {
-  display: grid;
-  grid-template-columns: 3.5em minmax(0, 1fr);
-  gap: var(--spacing-sm);
-  align-items: center;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-xs);
-}
-.slides-element-color__hex {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-}
-.slides-element-color__error {
-  color: var(--color-error);
-  font-size: var(--font-size-xs);
+  width: max-content;
+  padding: var(--popover-inset);
 }
 
 /* AI 入口位于浮条最前面，用品牌标志和强调色与属性按钮区分。 */

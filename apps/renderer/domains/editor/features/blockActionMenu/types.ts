@@ -74,8 +74,11 @@ export interface MenuItem {
   /** [颜色选择器专属] 当前文字色 */
   currentTextColor?: string | null;
 
-  /** [颜色选择器专属] 块内是否存在任意文字颜色（textColor mark 或块级 textColor） */
-  hasTextColor?: boolean;
+  /** [颜色选择器专属] 块内是否有单独上色的文字 */
+  hasInlineTextColor?: boolean;
+
+  /** [颜色选择器专属] 块内是否有高亮的文字 */
+  hasInlineHighlight?: boolean;
 
   /** [颜色选择器专属] 块是否为原子块 */
   isAtomic?: boolean;

@@ -397,7 +397,13 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  /* 默认按选项列表给：每一行自带内边距和悬停底色，外沿留 8px 就够。 */
   padding: var(--space-2);
+}
+
+/* 颜色、日期、周期是一块内容而不是列表，与其他小型内容浮层同一个内边距。 */
+.base-grid__floating-editor-inner--content {
+  padding: var(--popover-inset);
 }
 
 .base-grid__offscreen-bar {
@@ -775,6 +781,16 @@
   box-shadow: inset 0 0 0 1px light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.32));
 }
 
+/* 没有颜色：与共用色板的“无”同一种斜线。 */
+.base-grid__color-swatch--none {
+  background: linear-gradient(
+    to top right,
+    transparent calc(50% - 0.5px),
+    var(--color-text-tertiary) 50%,
+    transparent calc(50% + 0.5px)
+  );
+}
+
 .base-grid__color-text {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -822,80 +838,23 @@
   opacity: 1;
 }
 
-/* 颜色编辑器：色块本身就是取色器入口，原生取色控件盖在上面但不可见。 */
+/* 颜色编辑器：一种颜色一行，左边色块打开自定义颜色，中间色号框占满剩余宽度。 */
 .base-grid__color-editor-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-0-5);
+  gap: var(--space-1);
   max-height: 200px;
   overflow-y: auto;
 }
 
-.base-grid__color-editor-item {
-  display: flex;
+.base-grid__color-editor-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
   align-items: center;
   gap: var(--space-1);
 }
 
-.base-grid__color-editor-pick,
-.base-grid__color-editor-add {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  min-width: 0;
-  padding: var(--space-1) var(--space-1-5);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-.base-grid__color-editor-pick {
-  flex: 1 1 auto;
-}
-
-.base-grid__color-editor-pick:hover,
-.base-grid__color-editor-add:hover {
-  background-color: var(--color-bg-hover);
-}
-
-.base-grid__color-editor-add {
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-footnote);
-}
-
-.base-grid__color-editor-add > svg {
-  width: var(--space-3);
-  height: var(--space-3);
-}
-
-.base-grid__color-editor-native {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.base-grid__color-editor-remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--space-5);
-  height: var(--space-5);
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-text-muted);
-  cursor: pointer;
-}
-
-.base-grid__color-editor-remove:hover {
-  background-color: var(--color-bg-hover);
-  color: var(--color-text-primary);
-}
-
-.base-grid__color-editor-remove > svg {
-  width: var(--space-3);
-  height: var(--space-3);
+.base-grid__color-picker {
+  padding: var(--popover-inset);
+  outline: none;
 }

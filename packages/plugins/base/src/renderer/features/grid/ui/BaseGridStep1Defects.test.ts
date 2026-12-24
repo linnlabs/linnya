@@ -211,7 +211,7 @@ describe('Step 1 legacy defects verification', () => {
     }
   });
 
-  it('选项编辑弹窗把新增图标放入 #icon 槽位且为颜色与类别选择器提供定宽容器', async () => {
+  it('选项编辑弹窗把新增图标放入 #icon 槽位类别选择器定宽，颜色按钮报出当前颜色', async () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const app = createApp({
@@ -263,7 +263,8 @@ describe('Step 1 legacy defects verification', () => {
 
       const row = document.querySelector<HTMLElement>('[data-option-index="0"]')!;
       expect(row.querySelector('.base-grid__option-name input')).not.toBeNull();
-      expect(row.querySelectorAll('.base-grid__option-select')).toHaveLength(2);
+      expect(row.querySelectorAll('.base-grid__option-select')).toHaveLength(1);
+      expect(row.querySelector('[data-option-color-select] button')?.getAttribute('aria-label')).toBe('选项颜色：灰色');
     } finally {
       app.unmount();
       host.remove();

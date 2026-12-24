@@ -1,12 +1,19 @@
 <script setup lang="ts">
 import type { JsonValue } from '@app/schemas';
-import { BaseButton, CustomTextInput } from '@linnya/renderer-ui';
+import {
+  BaseButton,
+  ColorEditor,
+  CustomTextInput,
+  DropdownPanel,
+  IconButton,
+  rendererUiOverlayLayer,
+  useAnchoredPosition,
+  useEscapeLayer,
+} from '@linnya/renderer-ui';
 import { AddIcon, CloseIcon } from '@linnya/renderer-ui/icons';
 import { computed, nextTick, onMounted, ref } from 'vue';
-import {
-  joinColors,
-  parseColorList,
-} from '../../../../../shared/features/displayColumns/displayValues';
+import { parseColorList } from '../../../../../shared/features/displayColumns/displayValues';
+import { useBasePopoverPress } from '../../../../shared/orchestration/useBasePopoverPress';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -14,11 +21,16 @@ import {
   type GridTranslateFn,
 } from '../../definitions/gridMessages';
 import type { GridEditCommitReason, GridEditSession } from '../../functions/cellEditors';
+import {
+  readColorRowsValue,
+  readColorRowTexts,
+  splitPastedColors,
+} from '../../functions/colorEditorRows';
 
 /**
- * 颜色列的浮层编辑器：每个色块点开是系统取色器，也能在下面直接输入色值。
- * 草稿以文字为准，色块由文字解析出来；文字认不出时色块保持上一次认得的样子、提示出错，
- * 点外部提交的始终是最后一次认得的值（session.draftValue），不会把半截输入写进去。
+ * 颜色列的浮层编辑器：一种颜色一行，直接改色号，或点色块打开自定义颜色面板。
+ * 每行以文字为准；有一行认不出时提示出错，点外部提交的仍是最后一次认得的值
+ * （session.draftValue），不会把半截输入写进去。
  */
 
 const props = withDefaults(
@@ -38,58 +50,69 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
   return formatGridMessage(props.translate, key, params);
 }
 
-const text = ref(typeof props.session.draftValue === 'string' ? props.session.draftValue : '');
-const inputRef = ref<{ focus: () => void } | null>(null);
-
-const parsed = computed(() => parseColorList(text.value));
-const colors = computed<readonly string[]>(() => {
-  const value = props.session.draftValue;
-  return typeof value === 'string' ? (parseColorList(value) ?? []) : [];
-});
-const invalid = computed(() => parsed.value === undefined);
-
-function valueOf(list: readonly string[]): JsonValue {
-  return list.length === 0 ? null : joinColors(list);
+interface ColorRow {
+  readonly key: number;
+  readonly text: string;
+}
+let nextKey = 0;
+function createRow(text: string): ColorRow {
+  nextKey += 1;
+  return { key: nextKey, text };
 }
 
-/** 色块改动直接改写文字，文字与色块始终一致。 */
-function setColors(list: readonly string[]): void {
-  text.value = joinColors(list);
-  emit('update:draftValue', valueOf(list));
+const rows = ref<readonly ColorRow[]>(readColorRowTexts(props.session.draftValue).map(createRow));
+const value = computed(() => readColorRowsValue(rows.value.map(row => row.text)));
+
+function rowColor(text: string): string | undefined {
+  return parseColorList(text)?.[0];
 }
 
-function onText(next: string): void {
-  text.value = next;
-  const list = parseColorList(next);
-  if (list) emit('update:draftValue', valueOf(list));
+function isInvalid(text: string): boolean {
+  return parseColorList(text) === undefined;
 }
 
-// 系统取色器给的是小写 #rrggbb，过一遍解析统一成存储写法。
-function pickedColor(event: Event): string | undefined {
-  if (!(event.target instanceof HTMLInputElement)) return undefined;
-  return parseColorList(event.target.value)?.[0];
+function setRows(next: readonly ColorRow[]): void {
+  rows.value = next;
+  if (value.value !== undefined) emit('update:draftValue', value.value);
 }
 
-function replaceColor(index: number, event: Event): void {
-  const color = pickedColor(event);
-  if (!color) return;
-  setColors(colors.value.map((current, i) => (i === index ? color : current)));
+const list = ref<HTMLElement | null>(null);
+/** 行内的色号框。焦点始终回到某一行，回车才能接着完成。 */
+function focusRow(index: number): void {
+  void nextTick(() => {
+    const input = list.value?.children[index]?.querySelector('input');
+    input?.focus();
+  });
 }
 
-function addColor(event: Event): void {
-  const color = pickedColor(event);
-  if (color) setColors([...colors.value, color]);
+function setText(key: number, text: string): void {
+  setRows(rows.value.map(row => (row.key === key ? { key, text } : row)));
 }
 
-function removeColor(index: number): void {
-  setColors(colors.value.filter((_, i) => i !== index));
+function addRow(): void {
+  setRows([...rows.value, createRow('')]);
+  focusRow(rows.value.length - 1);
+}
+
+function removeRow(index: number): void {
+  const rest = rows.value.filter((_, i) => i !== index);
+  setRows(rest.length > 0 ? rest : [createRow('')]);
+  focusRow(Math.min(index, rows.value.length - 1));
+}
+
+function onPaste(index: number, event: ClipboardEvent): void {
+  const colors = splitPastedColors(event.clipboardData?.getData('text/plain') ?? '');
+  if (!colors) return;
+  event.preventDefault();
+  setRows([...rows.value.slice(0, index), ...colors.map(createRow), ...rows.value.slice(index + 1)]);
+  focusRow(index + colors.length - 1);
 }
 
 function commit(reason: GridEditCommitReason): void {
-  if (parsed.value) emit('commitValue', valueOf(parsed.value), reason);
+  if (value.value !== undefined) emit('commitValue', value.value, reason);
 }
 
-function onKeydown(event: KeyboardEvent): void {
+function onKeydown(index: number, event: KeyboardEvent): void {
   if (event.isComposing) return;
   if (event.key === 'Enter') {
     event.preventDefault();
@@ -97,82 +120,174 @@ function onKeydown(event: KeyboardEvent): void {
   } else if (event.key === 'Tab') {
     event.preventDefault();
     commit(event.shiftKey ? 'shiftTab' : 'tab');
+  } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+    // Tab 用来完成并去下一格，行与行之间就用上下键走。
+    event.preventDefault();
+    focusRow(index + (event.key === 'ArrowUp' ? -1 : 1));
   }
 }
 
-onMounted(() => {
-  void nextTick(() => inputRef.value?.focus());
+const picking = ref<{ readonly key: number; readonly trigger: HTMLElement } | null>(null);
+const pickingRow = computed(() => rows.value.find(row => row.key === picking.value?.key));
+const picker = ref<InstanceType<typeof DropdownPanel> | null>(null);
+const pickerElement = computed(() => picker.value?.element ?? null);
+const editor = ref<HTMLElement | null>(null);
+// 横向取整个编辑器、纵向取当前这一行：面板贴在编辑器旁边，不盖住其他颜色和“完成”。
+const pickerAnchor = computed(() => {
+  const surface = editor.value;
+  const row = picking.value?.trigger;
+  if (!surface || !row) return null;
+  return {
+    contextElement: row,
+    getBoundingClientRect: () => {
+      const outer = surface.getBoundingClientRect();
+      const line = row.getBoundingClientRect();
+      return new DOMRect(outer.left, line.top, outer.width, line.height);
+    },
+  };
 });
+const { style: pickerPosition } = useAnchoredPosition({
+  anchor: pickerAnchor,
+  floating: pickerElement,
+  open: computed(() => picking.value !== null),
+  // 编辑器自身有 12px 内边距，加 4px 间隙。
+  placement: { side: 'right', align: 'start', gap: 16 },
+});
+const pickerStyle = computed(() => ({
+  ...pickerPosition.value,
+  zIndex: rendererUiOverlayLayer('portalMenu'),
+}));
+
+function openPicker(key: number, event: MouseEvent): void {
+  if (!(event.currentTarget instanceof HTMLElement)) return;
+  if (picking.value?.key === key) {
+    closePicker();
+    return;
+  }
+  picking.value = { key, trigger: event.currentTarget };
+  void nextTick(() => pickerElement.value?.focus({ preventScroll: true }));
+}
+
+function closePicker(): void {
+  const index = rows.value.findIndex(row => row.key === picking.value?.key);
+  picking.value = null;
+  focusRow(index);
+}
+
+function applyPicked(color: string): void {
+  if (picking.value) setText(picking.value.key, color);
+  closePicker();
+}
+
+// Esc 先收起自定义颜色，再按一次才放弃整格的修改。
+useEscapeLayer({
+  active: computed(() => picking.value !== null),
+  onEscape: event => {
+    event.preventDefault();
+    event.stopPropagation();
+    closePicker();
+  },
+});
+useBasePopoverPress({
+  type: 'pointerdown',
+  active: () => picking.value !== null,
+  boundaries: () => [pickerElement.value, picking.value?.trigger],
+  onOutside: () => {
+    picking.value = null;
+  },
+});
+
+onMounted(() => focusRow(rows.value.length - 1));
 </script>
 
 <template>
-  <div class="base-grid__popover-body" data-editor-type="color">
-    <div v-if="colors.length" class="base-grid__color-editor-list">
-      <span
-        v-for="(color, index) in colors"
-        :key="`${index}-${color}`"
-        class="base-grid__color-editor-item"
-      >
-        <label class="base-grid__color-editor-pick" :title="tGrid('base.grid.color.pick', { color })">
-          <span class="base-grid__color-swatch" :style="{ backgroundColor: color }" />
-          <input
-            type="color"
-            class="base-grid__color-editor-native"
-            :value="color.toLowerCase()"
-            :aria-label="tGrid('base.grid.color.pick', { color })"
-            @change="replaceColor(index, $event)"
+  <div ref="editor" class="base-grid__popover-body" data-editor-type="color">
+    <div ref="list" class="base-grid__color-editor-list">
+      <div v-for="(row, index) in rows" :key="row.key" class="base-grid__color-editor-row">
+        <IconButton
+          :label="tGrid('base.grid.color.pick')"
+          :disabled="session.submitting"
+          aria-haspopup="dialog"
+          :aria-expanded="picking?.key === row.key"
+          data-color-pick="true"
+          @click="openPicker(row.key, $event)"
+        >
+          <span
+            class="base-grid__color-swatch"
+            :class="{ 'base-grid__color-swatch--none': !rowColor(row.text) }"
+            :style="{ backgroundColor: rowColor(row.text) }"
           />
-          <span class="base-grid__color-text">{{ color }}</span>
-        </label>
-        <button
-          type="button"
-          class="base-grid__color-editor-remove"
-          :aria-label="tGrid('base.grid.color.remove', { color })"
-          @click="removeColor(index)"
+        </IconButton>
+        <CustomTextInput
+          control-class="base-table-text-control"
+          size="compact"
+          :model-value="row.text"
+          :aria-label="tGrid('base.grid.color.inputLabel')"
+          :aria-invalid="isInvalid(row.text)"
+          placeholder="#1F6FEB"
+          :disabled="session.submitting"
+          data-color-input="true"
+          @update:model-value="setText(row.key, $event)"
+          @paste="onPaste(index, $event)"
+          @keydown="onKeydown(index, $event)"
+        />
+        <IconButton
+          :label="tGrid('base.grid.color.remove', { color: row.text })"
+          :disabled="session.submitting || (rows.length === 1 && !row.text)"
+          data-color-remove="true"
+          @click="removeRow(index)"
         >
           <CloseIcon />
-        </button>
-      </span>
+        </IconButton>
+      </div>
     </div>
-    <p v-else class="base-grid__popover-empty">{{ tGrid('base.grid.color.empty') }}</p>
-
-    <CustomTextInput
-      ref="inputRef"
-      control-class="base-table-text-control"
-      size="compact"
-      :model-value="text"
-      :aria-label="tGrid('base.grid.color.inputLabel')"
-      placeholder="#1F6FEB, #F2C94C"
-      :disabled="session.submitting"
-      data-color-input="true"
-      @update:model-value="onText"
-      @keydown="onKeydown"
-    />
-    <p v-if="invalid" class="base-grid__popover-error" role="alert">
+    <p v-if="value === undefined" class="base-grid__popover-error" role="alert">
       {{ tGrid('base.grid.validation.invalidColor') }}
     </p>
 
     <div class="base-grid__popover-footer">
-      <label class="base-grid__color-editor-add">
-        <AddIcon />
-        <span>{{ tGrid('base.grid.color.add') }}</span>
-        <input
-          type="color"
-          class="base-grid__color-editor-native"
-          :aria-label="tGrid('base.grid.color.add')"
-          @change="addColor"
-        />
-      </label>
+      <BaseButton
+        variant="plain"
+        size="sm"
+        :disabled="session.submitting"
+        data-color-add="true"
+        @click="addRow"
+      >
+        <template #icon><AddIcon /></template>
+        {{ tGrid('base.grid.color.add') }}
+      </BaseButton>
       <BaseButton
         variant="plain"
         tone="accent"
         size="sm"
-        :disabled="session.submitting || invalid"
+        :disabled="session.submitting || value === undefined"
         data-popover-confirm="true"
         @click="commit('enter')"
       >
         {{ tGrid('base.grid.action.done') }}
       </BaseButton>
     </div>
+
+    <Teleport to="body">
+      <DropdownPanel
+        ref="picker"
+        :show="picking !== null"
+        class="base-grid__color-picker"
+        :style="pickerStyle"
+        role="dialog"
+        tabindex="-1"
+        :aria-label="tGrid('base.grid.color.pick')"
+        data-color-picker="true"
+        @mousedown.stop
+      >
+        <ColorEditor
+          :key="picking?.key"
+          :initial-color="pickingRow ? (rowColor(pickingRow.text) ?? null) : null"
+          :disabled="session.submitting"
+          @apply="applyPicked"
+          @cancel="closePicker"
+        />
+      </DropdownPanel>
+    </Teleport>
   </div>
 </template>

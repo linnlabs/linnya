@@ -2,7 +2,9 @@
 import { ref } from 'vue';
 import {
   BaseDropdown,
+  ColorEditor,
   ColorPickerPanel,
+  ColorSwatchGrid,
   CustomSelect,
   DropdownPanel,
   ToolbarButton,
@@ -88,6 +90,9 @@ const isWeekday = (value: Date) => value.getDay() % 6 !== 0;
 const textColor = ref<string | null>('blue_text');
 const backgroundColor = ref<string | null>(null);
 const dropdownTextColor = ref<string | null>('red_text');
+const swatchColor = ref<string | null>('#2563EB');
+const SWATCHES = ['#111827', '#64748B', '#2563EB', '#16A34A', '#EAB308', '#DC2626', '#FFFFFF']
+  .map(color => ({ value: color, label: color, color }));
 
 function blockTextColor(value: string | null): string {
   const option = EDITOR_BLOCK_TEXT_COLOR_OPTIONS.find(candidate => candidate.value === value);
@@ -208,8 +213,16 @@ function blockTextColor(value: string | null): string {
             :current-background-value="backgroundColor"
             @select-text="color => (textColor = color.value)"
             @select-background="color => (backgroundColor = color.value)"
-            @clear="textColor = null; backgroundColor = null"
+            @clear="target => (target === 'text' ? (textColor = null) : (backgroundColor = null))"
           />
+        </div>
+      </GalleryRow>
+      <GalleryRow label="ColorSwatchGrid · 圆点与方块" align="start">
+        <ColorSwatchGrid v-for="shape in (['round', 'square'] as const)" :key="shape" :shape="shape" label="颜色" :options="SWATCHES" :model-value="swatchColor" :empty-option="{ label: '无颜色' }" @select="swatchColor = $event" />
+      </GalleryRow>
+      <GalleryRow label="ColorEditor" align="start">
+        <div class="menus__panel menus__panel--inset">
+          <ColorEditor :key="swatchColor ?? ''" :initial-color="swatchColor" @apply="swatchColor = $event" />
         </div>
       </GalleryRow>
     </GalleryBlock>
@@ -287,5 +300,9 @@ function blockTextColor(value: string | null): string {
   border-radius: var(--radius-lg);
   background-color: var(--color-bg-elevated);
   box-shadow: var(--shadow-floating-panel);
+}
+
+.menus__panel--inset {
+  padding: var(--popover-inset);
 }
 </style>

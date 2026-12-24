@@ -1221,6 +1221,9 @@ importers:
       '@floating-ui/dom':
         specifier: 1.7.4
         version: 1.7.4
+      '@linnya/color-core':
+        specifier: workspace:*
+        version: link:../color-core
       '@linnya/foundation':
         specifier: workspace:*
         version: link:../foundation

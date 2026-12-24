@@ -14,5 +14,6 @@ export function createColorPickerOptions<LabelKey extends string>(
     label: resolveLabel?.(definition.labelKey) ?? definition.fallbackLabel,
     cssVar: definition.cssVar,
     fallbackHex: definition.fallbackHex,
+    edgeCssVar: definition.edgeCssVar,
   }));
 }

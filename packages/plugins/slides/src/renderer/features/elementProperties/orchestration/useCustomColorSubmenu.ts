@@ -8,7 +8,6 @@ export function useCustomColorSubmenu(options: {
   /** 色板外框：子菜单贴着它的左右外沿展开。 */
   readonly surface: Readonly<Ref<HTMLElement | null>>;
   readonly disabled: Readonly<Ref<boolean>>;
-  readonly reset: () => void;
 }) {
   const open = ref(false);
   let pinned = false;
@@ -49,10 +48,7 @@ export function useCustomColorSubmenu(options: {
   async function show(focus = false): Promise<void> {
     if (options.disabled.value) return;
     keepOpen();
-    if (!open.value) {
-      options.reset();
-      open.value = true;
-    }
+    open.value = true;
     if (!focus) return;
     pinned = true;
     await nextTick();
@@ -60,11 +56,16 @@ export function useCustomColorSubmenu(options: {
     await update();
     options.panel.value?.focus({ preventScroll: true });
   }
+  /** 开始在子菜单里操作（拖取色区、点输入框）后不再因鼠标移开而关闭。 */
+  function pin(): void {
+    keepOpen();
+    pinned = true;
+  }
   function handleRowKeydown(event: KeyboardEvent): void {
     if (event.key === 'ArrowRight') { event.preventDefault(); void show(true); }
     if (event.key === 'Escape' && open.value) {
       event.preventDefault(); event.stopPropagation(); close(true);
     }
   }
-  return { open, style, show, close, keepOpen, scheduleClose, handleRowKeydown };
+  return { open, style, show, pin, close, keepOpen, scheduleClose, handleRowKeydown };
 }
