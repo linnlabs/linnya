@@ -1,14 +1,14 @@
 import { z } from 'zod';
+import { PositiveIntegerSchema, TrimmedStringSchema } from '../scalar-schemas';
 import { CustomApiFormatSchema, normalizeCustomApiBaseUrl } from '../custom-api-onboarding';
 
-const NonEmptyStringSchema = z.string().trim().min(1);
-const PositiveSafeIntegerSchema = z.number().int().positive().safe();
+const PositiveSafeIntegerSchema = PositiveIntegerSchema.safe();
 
 export const ModelDiscoveryRequestSchema = z
   .object({
     api_format: CustomApiFormatSchema,
-    base_url: NonEmptyStringSchema,
-    api_key: NonEmptyStringSchema.optional(),
+    base_url: TrimmedStringSchema,
+    api_key: TrimmedStringSchema.optional(),
   })
   .strict()
   .transform((data, context) => {
@@ -28,8 +28,8 @@ export type ModelDiscoveryRequest = z.infer<typeof ModelDiscoveryRequestSchema>;
 
 export const DiscoveredModelSchema = z
   .object({
-    id: NonEmptyStringSchema,
-    name: NonEmptyStringSchema,
+    id: TrimmedStringSchema,
+    name: TrimmedStringSchema,
     context_window_tokens: PositiveSafeIntegerSchema,
     max_output_tokens: PositiveSafeIntegerSchema,
     supports_image_input: z.boolean(),
@@ -61,7 +61,7 @@ export type ModelDiscoveryErrorCode = (typeof MODEL_DISCOVERY_ERROR_CODES)[numbe
 export const ModelDiscoveryErrorResponseSchema = z
   .object({
     code: z.enum(MODEL_DISCOVERY_ERROR_CODES),
-    message: NonEmptyStringSchema,
+    message: TrimmedStringSchema,
   })
   .strict();
 

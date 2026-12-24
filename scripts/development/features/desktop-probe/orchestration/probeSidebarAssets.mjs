@@ -70,7 +70,7 @@ export async function exerciseSidebarAssets(run, projectId) {
   try {
     await run.action('悬停合成项目', 'hover', { entry: project });
     await click('打开合成项目文件树', css(`${project.selector} .project-row-actions button:first-child`));
-    await click('进入合成项目文件页', css('.project-nav-tab[aria-label="文件"]'));
+    await click('进入合成项目文件页', css('.project-nav-tabs [data-option-value="files"]'));
     // 项目导航可能复用已加载的树。用公开加载动作重新读取本分叉的合成资源投影。
     await run.evaluate(`(async () => {
       const { useWorkspaceTree } = await import('/apps/renderer/domains/workspace/tree.ts');
@@ -121,7 +121,7 @@ export async function exerciseSidebarAssets(run, projectId) {
       entry.sourceIds.some(id => id.includes('SidebarChatList.vue')));
     await click(label, { entry: row });
   };
-  await click('切回项目的对话页', css('.project-nav-tab[aria-label="对话"]'));
+  await click('切回项目的对话页', css('.project-nav-tabs [data-option-value="chat"]'));
   await run.evaluate(`(async () => {
     const { useHistoryList } = await import('/apps/renderer/domains/conversation/history/list.ts');
     await useHistoryList().loadScopeList({ kind: 'project', projectId: ${JSON.stringify(projectId)} }, { refresh: true });

@@ -17,7 +17,10 @@ it('插件筛选保留跨插件场景，单插件分支只跑所选版本，筛�
   expect(slides.filter(item => item.file.endsWith('/version-transition.acceptance.mjs')).map(item => item.args))
     .toEqual([['slides']]);
   expect(() => planSuite({ suite: 'quick', plugin: 'missing' })).toThrow('没有匹配场景');
-  expect(() => planSuite({ suite: 'quick', case: 'knowledge-cleanup-crash' })).toThrow('没有匹配场景');
+  expect(() => planSuite({ suite: 'quick', case: ['knowledge-cleanup-crash'] })).toThrow('没有匹配场景');
+  expect(planSuite({ suite: 'full', case: ['canvas-lifecycle', 'slides-read-disable'] }).map(item => item.id).sort())
+    .toEqual(['canvas-lifecycle', 'slides-read-disable']);
+  expect(() => planSuite({ suite: 'full', case: ['canvas-lifecycle', 'canvas-lifecyle'] })).toThrow('canvas-lifecyle');
 });
 
 const changedIds = (...files) => selectChangedQuick(files).selected.map(item => item.id);
@@ -59,7 +62,7 @@ it('新插件、新场景和新增验收脚本漏登记会明确指出缺项', (
 });
 
 it('按改动触发不能缩小覆盖范围、改跑完整套件或写入基线', () => {
-  for (const extra of [{ plugin: 'canvas' }, { case: 'benchmark' }, { suite: 'full' }, { 'update-baseline': true }]) {
+  for (const extra of [{ plugin: 'canvas' }, { case: ['benchmark'] }, { suite: 'full' }, { 'update-baseline': true }]) {
     expect(() => planSuite({ suite: 'quick', changed: true, ...extra })).toThrow('--changed');
   }
 });

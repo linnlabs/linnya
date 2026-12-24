@@ -1,16 +1,16 @@
 import { z } from 'zod';
+import { TrimmedStringSchema } from '../scalar-schemas';
 
 export const TRANSCRIPTION_CAPABILITY_IDS = {
   OPENAI_AUDIO_TRANSCRIPTIONS: 'host:openai-audio-transcriptions',
   DASHSCOPE_QWEN_ASR: 'host:dashscope-qwen-asr',
 } as const;
 
-const NonEmptyStringSchema = z.string().trim().min(1);
-const CanonicalBaseUrlSchema = NonEmptyStringSchema.transform(value => value.replace(/\/+$/, ''));
+const CanonicalBaseUrlSchema = TrimmedStringSchema.transform(value => value.replace(/\/+$/, ''));
 
 const TranscriptionRouteBaseSchema = z.object({
-  endpoint_id: NonEmptyStringSchema,
-  endpoint_model_id: NonEmptyStringSchema,
+  endpoint_id: TrimmedStringSchema,
+  endpoint_model_id: TrimmedStringSchema,
   base_url: CanonicalBaseUrlSchema,
 });
 

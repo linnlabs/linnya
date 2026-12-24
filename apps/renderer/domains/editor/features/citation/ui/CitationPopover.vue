@@ -16,103 +16,102 @@
 
 <template>
   <Teleport to="body">
-    <DropdownTransition>
-      <div
-        v-if="visible"
-        ref="popoverRef"
-        class="editor-citation-popover"
-        :style="popoverStyle"
-        @mouseenter="handleMouseEnter"
-        @mouseleave="handleMouseLeave"
-      >
-        <!-- 头部：标题 + 年份 -->
-        <div class="popover-header">
-          <span class="popover-title">{{ title }}</span>
-          <span v-if="date" class="popover-date">{{ formatDate(date) }}</span>
-        </div>
+    <DropdownPanel
+      ref="popoverRef"
+      :show="visible"
+      inset="content"
+      class="editor-citation-popover"
+      :style="popoverStyle"
+      @mouseenter="handleMouseEnter"
+      @mouseleave="handleMouseLeave"
+    >
+      <!-- 头部：标题 + 年份 -->
+      <div class="popover-header">
+        <PopoverText kind="title" as="span" class="popover-title">{{ title }}</PopoverText>
+        <span v-if="date" class="popover-date">{{ formatDate(date) }}</span>
+      </div>
 
-        <!-- 作者（如果有） -->
-        <div v-if="authors && authors.length > 0" class="popover-authors">
-          {{ formatAuthors(authors) }}
-        </div>
+      <!-- 作者（如果有） -->
+      <div v-if="authors && authors.length > 0" class="popover-authors">
+        {{ formatAuthors(authors) }}
+      </div>
 
-        <!-- 内容：snippet（支持多段） -->
-        <div v-if="snippetBlocks.length > 0" class="popover-body">
-          <div
-            v-for="(block, idx) in snippetBlocks"
-            :key="idx"
-            class="popover-snippet-block"
-          >
-            <!--
-              中文说明：
-              - 段与段之间使用“非满宽横线”分隔（左右留空隙），而不是直接用 margin-top 拉开
-              - 横线只负责分隔；文本块本身保持原有排版
-            -->
-            <div v-if="idx > 0" class="popover-snippet-divider" aria-hidden="true"></div>
-            <div class="popover-snippet">{{ block }}</div>
-          </div>
-        </div>
-
-        <!-- 来源标识 -->
-        <div class="popover-source">
-          <span class="source-badge" :class="sourceType">
-            {{ sourceTypeLabel }}
-          </span>
-        </div>
-
-        <!-- 底部操作栏 -->
-        <div class="popover-footer">
-          <!-- 插件停用仍展示历史快照；原件入口保留禁用原因，避免变成无响应按钮。 -->
-          <BaseButton
-            variant="plain"
-            v-if="sourceType === 'knowledge_base'"
-            :disabled="!sourceAvailable"
-            :title="sourceAvailable ? editorMessage('editor.citation.popover.jumpToSourceTitle') : sourceUnavailableReason"
-            @click="handleJumpToSource"
-          >
-            <template #icon><ExternalLinkIcon /></template>
-            <!--
-              中文说明：
-              - "查看来源"按钮统一使用 Renderer UI 包的 ExternalLinkIcon
-              - 避免每个地方各自内联一份 SVG，后续主题/尺寸统一更容易维护
-            -->
-            <span>{{ editorMessage('editor.citation.popover.viewSource') }}</span>
-          </BaseButton>
-
-          <!-- 打开链接（仅 web 来源） -->
-          <BaseButton
-            variant="plain"
-            v-if="sourceType === 'web' && url"
-            :title="editorMessage('editor.citation.popover.openUrlTitle')"
-            @click="handleOpenUrl"
-          >
-            <template #icon><ExternalLinkIcon /></template>
-            <span>{{ editorMessage('editor.citation.popover.openLink') }}</span>
-          </BaseButton>
-
-          <!-- 编辑引用 -->
-          <BaseButton
-            variant="plain"
-            tone="info"
-            :title="editorMessage('editor.citation.popover.editTitle')"
-            @click="handleEdit"
-          >
-            <template #icon><EditIcon /></template>
-            <!--
-              中文说明：
-              - “编辑引用”按钮统一使用 Renderer UI 包的 EditIcon
-              - 避免每个地方各自内联一份 SVG，后续主题/尺寸统一更容易维护
-            -->
-            <span>{{ editorMessage('editor.citation.popover.edit') }}</span>
-          </BaseButton>
+      <!-- 内容：snippet（支持多段） -->
+      <div v-if="snippetBlocks.length > 0" class="popover-body">
+        <div
+          v-for="(block, idx) in snippetBlocks"
+          :key="idx"
+          class="popover-snippet-block"
+        >
+          <!--
+            中文说明：
+            - 段与段之间使用“非满宽横线”分隔（左右留空隙），而不是直接用 margin-top 拉开
+            - 横线只负责分隔；文本块本身保持原有排版
+          -->
+          <div v-if="idx > 0" class="popover-snippet-divider" aria-hidden="true"></div>
+          <div class="popover-snippet">{{ block }}</div>
         </div>
       </div>
-    </DropdownTransition>
+
+      <!-- 来源标识 -->
+      <div class="popover-source">
+        <span class="source-badge" :class="sourceType">
+          {{ sourceTypeLabel }}
+        </span>
+      </div>
+
+      <!-- 底部操作栏 -->
+      <PopoverFooter align="end">
+        <!-- 插件停用仍展示历史快照；原件入口保留禁用原因，避免变成无响应按钮。 -->
+        <BaseButton
+          variant="plain"
+          v-if="sourceType === 'knowledge_base'"
+          :disabled="!sourceAvailable"
+          :title="sourceAvailable ? editorMessage('editor.citation.popover.jumpToSourceTitle') : sourceUnavailableReason"
+          @click="handleJumpToSource"
+        >
+          <template #icon><ExternalLinkIcon /></template>
+          <!--
+            中文说明：
+            - "查看来源"按钮统一使用 Renderer UI 包的 ExternalLinkIcon
+            - 避免每个地方各自内联一份 SVG，后续主题/尺寸统一更容易维护
+          -->
+          <span>{{ editorMessage('editor.citation.popover.viewSource') }}</span>
+        </BaseButton>
+
+        <!-- 打开链接（仅 web 来源） -->
+        <BaseButton
+          variant="plain"
+          v-if="sourceType === 'web' && url"
+          :title="editorMessage('editor.citation.popover.openUrlTitle')"
+          @click="handleOpenUrl"
+        >
+          <template #icon><ExternalLinkIcon /></template>
+          <span>{{ editorMessage('editor.citation.popover.openLink') }}</span>
+        </BaseButton>
+
+        <!-- 编辑引用 -->
+        <BaseButton
+          variant="plain"
+          tone="info"
+          :title="editorMessage('editor.citation.popover.editTitle')"
+          @click="handleEdit"
+        >
+          <template #icon><EditIcon /></template>
+          <!--
+            中文说明：
+            - “编辑引用”按钮统一使用 Renderer UI 包的 EditIcon
+            - 避免每个地方各自内联一份 SVG，后续主题/尺寸统一更容易维护
+          -->
+          <span>{{ editorMessage('editor.citation.popover.edit') }}</span>
+        </BaseButton>
+      </PopoverFooter>
+    </DropdownPanel>
   </Teleport>
 </template>
 
 <script setup lang="ts">
-import { BaseButton, DropdownTransition, useAnchoredPosition, useTimer } from '@linnya/renderer-ui';
+import { BaseButton, DropdownPanel, PopoverFooter, PopoverText, useAnchoredPosition, useTimer } from '@linnya/renderer-ui';
 import { computed, ref, onMounted, onUnmounted } from 'vue'
 import type { CitationSourceType } from '../types'
 import { EditIcon } from '@linnya/renderer-ui/icons';
@@ -181,7 +180,7 @@ const emit = defineEmits<{
 
 // ============ State ============
 
-const popoverRef = ref<HTMLElement | null>(null)
+const popoverRef = ref<InstanceType<typeof DropdownPanel> | null>(null)
 /** 鼠标是否在 popover 内 */
 const closeTimer = useTimer()
 
@@ -194,7 +193,7 @@ const sourceTypeLabel = computed(() => {
 
 const anchored = useAnchoredPosition({
   anchor: () => props.anchor,
-  floating: popoverRef,
+  floating: () => popoverRef.value?.element,
   open: () => props.visible,
   placement: { side: 'bottom', align: 'start', gap: 8 },
 })
@@ -271,7 +270,7 @@ function handleOpenUrl() {
  * 中文说明：用于避免点击/键入发生在 popover 内部时误触发关闭
  */
 function isEventFromPopover(event: Event): boolean {
-  const el = popoverRef.value
+  const el = popoverRef.value?.element
   if (!el) return false
   const target = event.target
   if (!(target instanceof Node)) return false
@@ -279,7 +278,7 @@ function isEventFromPopover(event: Event): boolean {
 }
 
 function handleClickOutside(event: MouseEvent) {
-  if (popoverRef.value && !isEventFromPopover(event)) {
+  if (popoverRef.value?.element && !isEventFromPopover(event)) {
     emit('close')
   }
 }

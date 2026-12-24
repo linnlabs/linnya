@@ -1,17 +1,15 @@
 import { z } from 'zod';
+import { PositiveIntegerSchema, TrimmedStringSchema } from '../scalar-schemas';
 
 export const DOCUMENT_OCR_CAPABILITY_IDS = {
   PADDLE_LAYOUT_PARSING: 'host:paddle-ocr-layout-parsing',
   PADDLE_OCR_JOBS: 'host:paddle-ocr-jobs',
 } as const;
 
-const NonEmptyStringSchema = z.string().trim().min(1);
-const PositiveIntegerSchema = z.number().int().positive();
-
 const DocumentOcrRouteBaseSchema = z.object({
-  endpoint_id: NonEmptyStringSchema,
-  endpoint_model_id: NonEmptyStringSchema,
-  base_url: NonEmptyStringSchema.transform(value => value.replace(/\/+$/, '')),
+  endpoint_id: TrimmedStringSchema,
+  endpoint_model_id: TrimmedStringSchema,
+  base_url: TrimmedStringSchema.transform(value => value.replace(/\/+$/, '')),
   mode: z.enum(['document_upload', 'page_image']),
   supports_abort_signal: z.boolean(),
   attempt_timeout_ms: PositiveIntegerSchema,

@@ -2,7 +2,7 @@ import {
   DocumentVersionListSchema, DocumentVersionSummarySchema,
   type DocumentHistoryEntry, type DocumentVersionAuthor, type DocumentVersionSummary,
   type DocumentVersionRestoreRequest, type DocumentHistoryListResponse, type DocumentHistoryRestoreResponse,
-} from '@app/schemas';
+} from '@app/schemas/document-history';
 import type { BackendPluginDocumentChangeRecorder } from '@linnya/plugin-host-contract/backend/documentChange';
 import type { DocumentHistoryCapability } from '@linnya/plugin-host-contract/backend/documentHistory';
 import { DocumentHistoryError } from '../definitions/documentHistoryError';

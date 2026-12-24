@@ -5,6 +5,11 @@ import {
   CustomCheckbox,
   CustomTextInput,
   MonthCalendar,
+  PopoverFooter,
+  PopoverList,
+  PopoverRow,
+  PopoverSeparator,
+  PopoverText,
   TimePicker,
 } from '@linnya/renderer-ui';
 import {
@@ -365,11 +370,11 @@ onMounted(() => {
       <template #icon><SearchIcon /></template>
     </CustomTextInput>
 
-    <div v-if="flatOrderedOptions.length === 0 && !creatableOptionName" class="base-grid__popover-empty">
+    <PopoverText v-if="flatOrderedOptions.length === 0 && !creatableOptionName" kind="empty">
       {{ tGrid('base.grid.choice.empty') }}
-    </div>
+    </PopoverText>
 
-    <div
+    <PopoverList
       v-else
       ref="optionListRef"
       class="base-grid__choice-scroll"
@@ -378,105 +383,81 @@ onMounted(() => {
       data-linnya-scrollbar="small"
     >
       <template v-for="group in statusGroupedOptions" :key="group.key">
-        <div v-if="group.heading" class="base-grid__picker-group-title" role="presentation">
+        <PopoverText v-if="group.heading" kind="label" role="presentation">
           {{ group.heading }}
-        </div>
-        <div v-if="group.items.length > 0" class="base-grid__picker-list">
-          <button
-            v-for="entry in group.items"
-            :key="entry.option.id"
-            type="button"
-            role="option"
-            class="base-grid__picker-option"
-            :class="{
-              'base-grid__picker-option--highlighted': entry.flatIndex === highlightedIndex,
-              'base-grid__picker-option--selected': isOptionSelected(entry.option.id),
-            }"
-            :aria-selected="isOptionSelected(entry.option.id) ? 'true' : 'false'"
-            :data-option-id="entry.option.id"
-            @mousemove="highlightedIndex = entry.flatIndex"
-            @mousedown.prevent
-            @click="selectOption(entry.option)"
-          >
-            <span class="base-grid__picker-option-icon" aria-hidden="true">
-              <span
-                v-if="session.columnType === 'status'"
-                class="base-grid__status-graphic"
-                :style="{ color: resolveOptionColorTokens(entry.option.color).dot }"
-              >
-                <BaseStatusIcon :kind="statusIconKind(entry.option.category)" />
-              </span>
-              <span
-                v-else-if="session.columnType === 'multi_select'"
-                class="base-grid__choice-check"
-              >
-                <CustomCheckbox :model-value="isOptionSelected(entry.option.id)" />
-              </span>
-              <span
-                v-else
-                class="base-grid__option-dot"
-                :style="{ backgroundColor: resolveOptionColorTokens(entry.option.color).dot }"
-              />
-            </span>
-            <span class="base-grid__picker-option-label">{{ entry.option.name }}</span>
+        </PopoverText>
+        <PopoverRow
+          v-for="entry in group.items"
+          :key="entry.option.id"
+          role="option"
+          :label="entry.option.name"
+          :highlighted="entry.flatIndex === highlightedIndex"
+          :selected="isOptionSelected(entry.option.id)"
+          :aria-selected="isOptionSelected(entry.option.id) ? 'true' : 'false'"
+          :data-highlighted="entry.flatIndex === highlightedIndex"
+          :data-option-id="entry.option.id"
+          @mousemove="highlightedIndex = entry.flatIndex"
+          @mousedown.prevent
+          @click="selectOption(entry.option)"
+        >
+          <template #leading>
             <span
-              v-if="session.columnType !== 'multi_select'"
-              class="base-grid__picker-option-check"
-              aria-hidden="true"
+              v-if="session.columnType === 'status'"
+              class="base-grid__status-graphic"
+              :style="{ color: resolveOptionColorTokens(entry.option.color).dot }"
             >
-              <CheckmarkIcon v-if="isOptionSelected(entry.option.id)" />
+              <BaseStatusIcon :kind="statusIconKind(entry.option.category)" />
             </span>
-          </button>
-        </div>
+            <span v-else-if="session.columnType === 'multi_select'" class="base-grid__choice-check">
+              <CustomCheckbox :model-value="isOptionSelected(entry.option.id)" />
+            </span>
+            <span
+              v-else
+              class="base-grid__option-dot"
+              :style="{ backgroundColor: resolveOptionColorTokens(entry.option.color).dot }"
+            />
+          </template>
+          <template
+            v-if="session.columnType !== 'multi_select' && isOptionSelected(entry.option.id)"
+            #trailing
+          >
+            <CheckmarkIcon aria-hidden="true" />
+          </template>
+        </PopoverRow>
       </template>
 
-      <div
-        v-if="creatableOptionName"
-        class="base-grid__choice-create-section"
-        :class="{ 'base-grid__choice-create-section--solo': flatOrderedOptions.length === 0 }"
-      >
-        <div class="base-grid__picker-list">
-          <button
-            type="button"
-            role="option"
-            class="base-grid__picker-option"
-            :class="{
-              'base-grid__picker-option--highlighted':
-                highlightedIndex === flatOrderedOptions.length,
-            }"
-            :disabled="isBusy"
-            aria-selected="false"
-            data-choice-create-option="true"
-            @mousemove="highlightedIndex = flatOrderedOptions.length"
-            @mousedown.prevent
-            @click="triggerCreateOption"
-          >
-            <span class="base-grid__picker-option-icon" aria-hidden="true">
-              <AddIcon />
-            </span>
-            <span class="base-grid__choice-create-label">
-              <span
-                class="base-grid__option-dot"
-                :style="{ backgroundColor: nextCreatedColorTokens.dot }"
-                aria-hidden="true"
-              />
-              <span class="base-grid__picker-option-label">
-                {{
-                  tGrid(
-                    creatingOption
-                      ? 'base.grid.choice.creatingOption'
-                      : 'base.grid.choice.createOption',
-                    { name: creatableOptionName }
-                  )
-                }}
-              </span>
-            </span>
-          </button>
-        </div>
-      </div>
-    </div>
+      <template v-if="creatableOptionName">
+        <PopoverSeparator v-if="flatOrderedOptions.length > 0" />
+        <PopoverRow
+          role="option"
+          :highlighted="highlightedIndex === flatOrderedOptions.length"
+          :disabled="isBusy"
+          aria-selected="false"
+          :data-highlighted="highlightedIndex === flatOrderedOptions.length"
+          data-choice-create-option="true"
+          @mousemove="highlightedIndex = flatOrderedOptions.length"
+          @mousedown.prevent
+          @click="triggerCreateOption"
+        >
+          <template #leading><AddIcon /></template>
+          <template #label>
+            <span
+              class="base-grid__option-dot base-grid__option-dot--inline"
+              :style="{ backgroundColor: nextCreatedColorTokens.dot }"
+              aria-hidden="true"
+            />
+            {{
+              tGrid(
+                creatingOption ? 'base.grid.choice.creatingOption' : 'base.grid.choice.createOption',
+                { name: creatableOptionName }
+              )
+            }}
+          </template>
+        </PopoverRow>
+      </template>
+    </PopoverList>
 
-    <div class="base-grid__popover-footer">
+    <PopoverFooter align="between" divided>
       <BaseButton variant="plain" size="sm" :disabled="isBusy" @click="clearSelectionValue">
         {{ tGrid('base.grid.choice.clear') }}
       </BaseButton>
@@ -491,13 +472,13 @@ onMounted(() => {
       >
         {{ tGrid('base.grid.action.done') }}
       </BaseButton>
-    </div>
+    </PopoverFooter>
   </div>
 
   <!-- 日期与日期时间编辑器（复用共享 MonthCalendar 与 TimePicker） -->
   <div
     v-else-if="isDateMode"
-    class="base-grid__popover-body"
+    class="base-grid__popover-body base-grid__popover-body--content"
     :data-editor-type="session.columnType"
   >
     <CustomTextInput
@@ -527,7 +508,7 @@ onMounted(() => {
       />
     </div>
 
-    <div class="base-grid__popover-footer">
+    <PopoverFooter align="between" divided>
       <div class="base-grid__popover-footer-left">
         <BaseButton variant="plain" size="sm" :disabled="session.submitting" @click="pickToday">
           {{ tGrid('base.grid.date.today') }}
@@ -546,6 +527,6 @@ onMounted(() => {
       >
         {{ tGrid('base.grid.action.done') }}
       </BaseButton>
-    </div>
+    </PopoverFooter>
   </div>
 </template>

@@ -1,6 +1,5 @@
 import { displayImageCacheKey } from './workspaceDisplayImageCache';
 import fs from 'node:fs/promises';
-import sharp from 'sharp';
 import type { PluginSqliteDatabaseLike } from '@linnya/plugin-host-contract/backend/workspaceRuntime';
 import type { DocumentPreviewImageResult, DocumentPreviewImageRequest } from '@app/schemas';
 import { createSqliteDocumentAssetOwnership } from 'src/app-hosts/linnya/application/document-assets';
@@ -75,6 +74,7 @@ export function createDocumentPreviewImageResources(
       const { filePath } = await mediaFile(documentId, image.src);
       signal?.throwIfAborted();
       // 只读文件头。清单给的是用户看到的朝向（EXIF 转正后），缩图时同样会转正。
+      const { default: sharp } = await import('sharp');
       const { autoOrient } = await sharp(filePath, {
         limitInputPixels: limits.maxImagePixels,
       }).metadata();
@@ -107,6 +107,7 @@ export function createDocumentPreviewImageResources(
       if (running) return running;
       const task = (async (): Promise<DocumentPreviewImageResult> => {
         const original = await input();
+        const { default: sharp } = await import('sharp');
         const options = { failOn: 'error', limitInputPixels: limits.maxImagePixels } as const;
         const metadata = await sharp(original, options).metadata();
         const format =

@@ -117,22 +117,7 @@
 
       <!-- 同源引用提示 -->
       <div v-if="sameSourceCount > 1" class="same-source-notice">
-        <!-- 注意：这里直接使用 SVG，避免 runtime template compilation 警告 -->
-        <svg
-          class="notice-icon"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <circle cx="12" cy="12" r="10"></circle>
-          <line x1="12" y1="16" x2="12" y2="12"></line>
-          <line x1="12" y1="8" x2="12.01" y2="8"></line>
-        </svg>
+        <InfoIcon class="notice-icon" />
         <span>{{ formatCitationSameSourceNotice(sameSourceCount, editorMessage) }}</span>
       </div>
 
@@ -159,6 +144,7 @@ import {
   SimpleDatePicker,
   applyTextareaAutoResize,
 } from '@linnya/renderer-ui'
+import { InfoIcon } from '@linnya/renderer-ui/icons'
 import { useUIStore } from '@/shared/stores/ui'
 import { useEditorLocalization } from '../../../ui/useEditorLocalization'
 import {

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { PluginPermissionSchema } from '@app/schemas';
+import { PluginPermissionSchema } from '@app/schemas/plugins/manifest';
 import { isRecord, errorToString as readErrorMessage } from '@linnya/foundation';
 
 export interface PluginLayoutDiagnostic {

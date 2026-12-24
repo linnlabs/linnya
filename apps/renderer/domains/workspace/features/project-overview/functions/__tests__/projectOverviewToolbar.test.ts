@@ -10,7 +10,6 @@ import { defaultProjectOverviewSortDirection } from '../projectOverviewPresentat
 import {
   applyProjectSortMenuChoice,
   clearProjectOverviewFilterConditions,
-  clearProjectOverviewFilterField,
   countProjectOverviewFilterConditions,
   isDefaultProjectOverviewSort,
   isProjectOverviewFilterFieldSet,
@@ -18,12 +17,13 @@ import {
   projectOverviewHeaderMenuActions,
   removeProjectOverviewFieldCondition,
 } from '../projectOverviewToolbar';
+import { applyProjectOverviewFilterValue, PROJECT_OVERVIEW_FILTER_ALL } from '../projectOverviewFilterFields';
 
 const stageWriting: ProjectFieldCondition = { field: 'stage', op: 'eq', value: 'writing' };
 const yearAfter: ProjectFieldCondition = { field: 'year', op: 'gte', value: 2017 };
 
 describe('文件页“筛选”弹层', () => {
-  it('按行设条件、逐行清除，个数跟着变；搜索不算条件', () => {
+  it('按行设条件，选回“全部”就清除这一行，个数跟着变；搜索不算条件', () => {
     let filters: ProjectOverviewFilters = { ...EMPTY_PROJECT_OVERVIEW_FILTERS, query: '夜班' };
     expect(countProjectOverviewFilterConditions(filters)).toBe(0);
 
@@ -33,10 +33,11 @@ describe('文件页“筛选”弹层', () => {
     expect(isProjectOverviewFilterFieldSet(filters, 'tags')).toBe(true);
     expect(isProjectOverviewFilterFieldSet(filters, 'nodeType')).toBe(false);
 
-    filters = clearProjectOverviewFilterField(filters, 'tags');
-    expect(filters.tags).toEqual([]);
-    expect(filters.modified).toBe('week');
-    expect(countProjectOverviewFilterConditions(filters)).toBe(1);
+    const cleared = applyProjectOverviewFilterValue(filters, 'tags', PROJECT_OVERVIEW_FILTER_ALL, []);
+    if (cleared === null || cleared === 'manage-tags') throw new Error('选回“全部”应当得到新的筛选条件');
+    expect(cleared.tags).toEqual([]);
+    expect(cleared.modified).toBe('week');
+    expect(countProjectOverviewFilterConditions(cleared)).toBe(1);
   });
 
   it('Agent 建的字段条件只能逐条清除，不影响其他条件', () => {

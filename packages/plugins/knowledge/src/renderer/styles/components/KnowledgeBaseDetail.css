@@ -1,7 +1,4 @@
 .kb-detail-view {
-  --kb-detail-tab-shadow: color-mix(in srgb, var(--shadow-color-md) 80%, transparent);
-  --kb-detail-tab-glow: color-mix(in srgb, var(--color-accent) 16%, transparent);
-
   min-height: 100%;
   width: 100%;
   display: flex;
@@ -106,78 +103,6 @@
   /* 进度组件是图标模式，这里不能占据剩余宽度，否则会挤压 meta 文案。 */
   flex: 0 0 auto;
   min-width: 0;
-}
-
-.kb-detail-view .tab-navigation {
-  position: relative;
-  display: inline-flex;
-  gap: 0;
-  padding: 3px;
-  border-radius: var(--radius-full);
-  background-color: var(--color-bg-subtle);
-  --indicator-x: 3px;
-  --indicator-width: 0px;
-
-  isolation: isolate;
-}
-
-.kb-detail-view .tab-navigation::before {
-  content: '';
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 0;
-  width: var(--indicator-width);
-  transform: translateX(var(--indicator-x));
-  border-radius: var(--radius-full);
-  background: var(--color-bg-surface);
-  box-shadow: 0 6px 18px var(--kb-detail-tab-shadow);
-  z-index: 0;
-  transition:
-    transform var(--duration-long) var(--ease-enter),
-    width var(--duration-long) var(--ease-enter);
-}
-
-.kb-detail-view .tab-navigation::after {
-  content: '';
-  position: absolute;
-  inset: 6px;
-  border-radius: var(--radius-full);
-  background: radial-gradient(
-    circle at center,
-    var(--kb-detail-tab-glow),
-    transparent 70%
-  );
-  mix-blend-mode: soft-light;
-  opacity: 0.9;
-  pointer-events: none;
-}
-
-.kb-detail-view .tab-button {
-  position: relative;
-  z-index: 1;
-  text-align: center;
-  padding: 5px var(--space-3);
-  border: none;
-  background-color: transparent;
-  cursor: pointer;
-  font-size: var(--font-size-body);
-  color: var(--color-text-secondary);
-  border-radius: var(--radius-full);
-  transition: background-color var(--duration-short) var(--ease-standard), color var(--duration-short) var(--ease-standard),
-    box-shadow var(--duration-short) var(--ease-standard);
-  white-space: nowrap;
-}
-
-.kb-detail-view .tab-button:hover {
-  background-color: var(--color-bg-hover);
-  color: var(--color-text-primary);
-}
-
-.kb-detail-view .tab-button.active {
-  color: var(--color-accent);
-  background-color: transparent;
-  font-weight: var(--font-weight-medium);
 }
 
 .kb-detail-view .detail-content {

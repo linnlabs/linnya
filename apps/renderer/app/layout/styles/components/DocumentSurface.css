@@ -5,7 +5,6 @@
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  background: var(--color-bg-default);
 }
 
 .document-surface__editor-viewport {
@@ -24,6 +23,8 @@
   overflow: auto;
   position: relative;
   background: var(--color-bg-default);
+  /* 用了自定义滚动条，不裁到内边距盒时底色会在滚动内容之外再画一遍，窗口底层要多占一整屏图块。 */
+  background-clip: padding-box;
 }
 
 .document-surface__unavailable {
@@ -33,7 +34,6 @@
   display: grid;
   place-items: center;
   padding: var(--space-8);
-  background: var(--color-bg-default);
 }
 
 .document-surface__unavailable-panel {

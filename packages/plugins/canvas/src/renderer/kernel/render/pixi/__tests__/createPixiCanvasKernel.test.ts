@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { Application } from 'pixi.js';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createPixiCanvasKernel } from '../createPixiCanvasKernel';
 import { parkCanvasApplication, takeParkedCanvasApplication } from '../parkedCanvasApplication';
 import { readCanvasGpuMode } from '../readCanvasGpuMode';
@@ -42,6 +42,7 @@ vi.mock('pixi.js', () => {
     },
   };
 });
+vi.mock('../CanvasMultisampleBuffer', () => ({ CanvasMultisampleBuffer: { attach: vi.fn() } }));
 vi.mock('../warmCanvasGraphicsPipeline', () => ({ warmCanvasGraphicsPipeline: vi.fn() }));
 vi.mock('../readCanvasGpuMode', () => ({
   readCanvasGpuMode: vi.fn(() => ({ software: false, renderer: 'test-gpu' })),
@@ -60,6 +61,14 @@ vi.mock('../PixiCanvasKernel', () => ({
   },
 }));
 
+// jsdom 没有 WebGL；上下文只被转交给上面替换掉的 Application，这里给一个占位对象。
+const prototype: { getContext(type: string): RenderingContext | null } =
+  HTMLCanvasElement.prototype;
+const getContext = vi.spyOn(prototype, 'getContext');
+beforeEach(() => {
+  vi.mocked(getContext, { partial: true }).mockReturnValue({});
+});
+afterAll(() => getContext.mockRestore());
 afterEach(() => {
   // 停放槽是模块级状态，每个用例后清空，避免上一个用例的 app 被下一个复用。
   state.contextLost = false;
@@ -139,6 +148,14 @@ it('切文档复用已用过的应用；离开项目清槽，回到项目能预�
   history.destroy();
   expect(state.destroy).toHaveBeenCalledTimes(3);
   expect(parked()).toBe(false);
+});
+
+it('系统给不出绘图上下文时报可对应到提示的错误；恢复后再打开照常', async () => {
+  getContext.mockReturnValueOnce(null);
+  await expect(createPixiCanvasKernel(options())).rejects.toThrow('canvas_webgl_required');
+  expect(state.created).toBe(0);
+  await createPixiCanvasKernel(options());
+  expect(state.received).toHaveLength(1);
 });
 
 it('kernel 构造抛错时销毁已初始化的 Pixi app 并保留原异常', async () => {

@@ -4,7 +4,7 @@ import {
   BaseButton,
   DropdownPanel,
   Modal,
-
+  PopoverFooter,
   rendererUiOverlayLayer,
   useAnchoredPosition,
   useEscapeLayer,
@@ -181,6 +181,7 @@ useEscapeLayer({
     <DropdownPanel
       ref="panelRef"
       :show="isAnchoredVisible"
+      inset="content"
       class="base-grid__new-col-popover"
       :style="panelStyle"
       role="dialog"
@@ -209,7 +210,7 @@ useEscapeLayer({
           @layout-change="updatePosition"
         />
 
-        <div class="base-grid__new-col-actions" data-new-col-actions="true">
+        <PopoverFooter align="end" data-new-col-actions="true">
           <BaseButton
             variant="plain"
             size="sm"
@@ -236,7 +237,7 @@ useEscapeLayer({
               )
             }}
           </BaseButton>
-        </div>
+        </PopoverFooter>
       </div>
     </DropdownPanel>
   </Teleport>

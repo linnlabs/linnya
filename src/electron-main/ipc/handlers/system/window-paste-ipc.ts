@@ -3,7 +3,7 @@ import {
   WINDOW_PASTE_CHANNEL,
   WindowPasteResultSchema,
   type WindowPasteResult,
-} from '@app/schemas';
+} from '@app/schemas/window-paste';
 
 export interface WindowPasteRequestEvent {
   readonly sender: unknown;

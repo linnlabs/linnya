@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonNegativeIntegerSchema } from '../scalar-schemas';
 
 import { CommandAgentRunIdSchema } from './commandIdentity';
 import { COMMAND_RUNTIME_PROTOCOL_VERSION } from './commandExecution';
@@ -37,7 +38,7 @@ export type CommandExternalApproval = z.infer<typeof CommandExternalApprovalSche
 export const CommandPermissionSettingsV1Schema = z.object({
   schema_version: z.literal(COMMAND_PERMISSION_SETTINGS_SCHEMA_VERSION),
   kind: z.literal('command_permission_settings'),
-  revision: z.number().int().nonnegative().safe(),
+  revision: NonNegativeIntegerSchema.safe(),
   permission_level: CommandPermissionLevelSchema,
   internal_data_access: CommandInternalDataAccessSchema,
   // 0.4 之前写下的文档没有这一项。缺省按最严的 user_only 读入，下一次保存时落盘；
@@ -55,7 +56,7 @@ export type CommandPermissionSettingsV1 = z.infer<
 export const CommandPermissionSettingsUpdateV1Schema = z.object({
   schema_version: z.literal(COMMAND_PERMISSION_SETTINGS_SCHEMA_VERSION),
   kind: z.literal('command_permission_settings_update'),
-  expected_revision: z.number().int().nonnegative().safe(),
+  expected_revision: NonNegativeIntegerSchema.safe(),
   permission_level: CommandPermissionLevelSchema,
   internal_data_access: CommandInternalDataAccessSchema,
   external_command_approval: CommandExternalApprovalSchema,
@@ -129,10 +130,10 @@ export const CommandRunPermissionSnapshotV1Schema = z.object({
   protocol_version: z.literal(COMMAND_RUNTIME_PROTOCOL_VERSION),
   kind: z.literal('command_run_permission_snapshot'),
   root_agent_run_id: CommandAgentRunIdSchema,
-  settings_revision: z.number().int().nonnegative().safe(),
-  conversation_revision: z.number().int().nonnegative().safe(),
+  settings_revision: NonNegativeIntegerSchema.safe(),
+  conversation_revision: NonNegativeIntegerSchema.safe(),
   source: CommandBasePermissionSourceSchema,
-  captured_at_ms: z.number().int().nonnegative().safe(),
+  captured_at_ms: NonNegativeIntegerSchema.safe(),
   permission_level: CommandPermissionLevelSchema,
   internal_data_access: CommandInternalDataAccessSchema,
   gui_control: CommandGuiControlPolicySchema,

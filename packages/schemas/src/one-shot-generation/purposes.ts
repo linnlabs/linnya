@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { NonEmptyStringSchema, TrimmedStringSchema } from '../scalar-schemas';
 import { PromptKeys } from '../agent-config/index';
 
 /**
@@ -26,7 +27,7 @@ export const ONE_SHOT_INPUT_SCHEMAS = {
   [PromptKeys.AUTOCOMPLETE]: z.strictObject({
     contextBefore: z.string(),
     contextAfter: z.string(),
-    completionLengthHint: z.string().min(1),
+    completionLengthHint: NonEmptyStringSchema,
     recentRejections: z.array(z.strictObject({
       suggestionText: z.string(),
       userContinuedWith: z.string().optional(),
@@ -52,22 +53,22 @@ export const ONE_SHOT_INPUT_SCHEMAS = {
     }).optional(),
   }),
   [PromptKeys.WRITING]: z.strictObject({
-    instruction: z.string().trim().min(1),
+    instruction: TrimmedStringSchema,
     contextBefore: z.string(),
     contextAfter: z.string(),
   }),
   [PromptKeys.TRANSLATION]: z.strictObject({
-    text: z.string().trim().min(1),
-    targetLanguage: z.string().trim().min(1),
+    text: TrimmedStringSchema,
+    targetLanguage: TrimmedStringSchema,
     /** 专有词表：原文 → 指定译法。 */
     glossary: z.record(z.string(), z.string()).optional(),
   }),
   [PromptKeys.AUDIO_SUMMARY]: z.strictObject({
-    transcript: z.string().trim().min(1),
+    transcript: TrimmedStringSchema,
     userNotes: z.string().optional(),
   }),
   [PromptKeys.CONVERSATION_TITLE]: z.strictObject({
-    userText: z.string().trim().min(1),
+    userText: TrimmedStringSchema,
   }),
 } as const satisfies Record<OneShotPurpose, z.ZodType>;
 

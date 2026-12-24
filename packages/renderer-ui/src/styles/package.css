@@ -14,6 +14,7 @@
 @import '../features/selection/styles/CustomCheckbox.css';
 @import '../features/selection/styles/CustomRadio.css';
 @import '../features/selection/styles/SegmentedTabs.css';
+@import '../features/selection/styles/OptionGroup.css';
 @import '../features/selection/styles/Switch.css';
 @import '../features/selection/styles/TagChip.css';
 @import '../features/feedback/styles/CharacterCount.css';
@@ -30,6 +31,7 @@
 @import '../features/number-entry/styles/CustomSlider.css';
 @import '../features/number-entry/styles/NumberSpinButtons.css';
 @import '../features/select-menu/styles/index.css';
+@import '../features/popover/styles/Popover.css';
 @import '../features/overlays/styles/index.css';
 @import '../features/data-grid/styles/DataGrid.css';
 @import '../features/navigation-list/styles/NavList.css';

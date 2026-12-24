@@ -24,6 +24,8 @@ export const RENDERER_HOST_INTEGRATION_TESTS = [
   'apps/renderer/domains/conversation/ui/tools/knowledge/clipboard/richClipboardActions.spec.ts',
   // 文件树改名：从行内编辑走到真实 WorkspaceService 与失败合同，按数据库回读确认。
   'apps/renderer/domains/workspace/ui/sidebar/file-tree/TreeItem.rename.integration.test.ts',
+  // 文件树只挂载可视行：键盘、改名、拖放和定位都走真实 WorkspaceService。
+  'apps/renderer/domains/workspace/ui/sidebar/file-tree/FileTreeView.window.integration.test.ts',
 
   'apps/renderer/shared/utils/markdownSerializer.test.ts',
   'apps/renderer/app/plugins/builtin/platform.renderer.test.ts',

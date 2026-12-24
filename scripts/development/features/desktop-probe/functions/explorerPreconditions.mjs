@@ -40,6 +40,36 @@ function editorPrecondition(row) {
   return undefined;
 }
 
+function basePrecondition(row) {
+  const { id = '', file = '', conditions = [] } = row;
+  if (file.includes('/base/src/renderer/dev/')) {
+    return ['development', '独立网格开发页与合成夹具，正式桌面不挂载', true];
+  }
+  if (file.endsWith('/BaseGridBatchActionBar.vue')) {
+    return ['unmounted', '文档页启用 externalBatchBar 由工具条承接批量操作，网格内置批量条仅独立开发页挂载', true];
+  }
+  if (/BaseGridGeneration(?:Bar|CellBadge|RolloutPanel|ImageFields|ImageShapeField)\.vue$/u.test(file) ||
+      /^menu:base-column:gen:(?:run|retry|stop|configure)$/u.test(id)) {
+    return ['requires-model', '需要已配置文本或图片生成模型并实际发起 AI 列生成', true];
+  }
+  if (/FileLink(?:RepairDialog|OpenNotice)\.vue$/u.test(file) ||
+      id === 'menu:base-column:special:file-confirm' ||
+      /^menu:base-file-link:(?:open|reveal|replace|repick|confirm)$/u.test(id)) {
+    return ['native-file', '需要宿主本机文件链接授权、访达定位或系统文件选择', true];
+  }
+  if (file.endsWith('/BaseGridConflictPanel.vue') || file.endsWith('/BaseGridOpenConflictButton.vue')) {
+    return ['content', '需要并发编辑版本冲突或唯一约束冲突状态'];
+  }
+  if (file.endsWith('/BaseGridNoColumnsEmpty.vue')) {
+    return ['content', '需要表内全部列被删除后的零列空态'];
+  }
+  if (file.endsWith('/BaseGridStatusBanners.vue')) {
+    return ['content', '需要失效引用、跨窗口复制进度或可恢复生成批次横幅'];
+  }
+  if (conditions.length) return ['context', `界面条件：${conditions.join('、')}`];
+  return undefined;
+}
+
 function slidesPrecondition(row) {
   const { file, conditions = [] } = row;
   if (file.includes('/slides/src/renderer/tool-cards/')) {
@@ -89,6 +119,11 @@ function precondition(row, limits) {
       return ['unmounted', '折叠错误中的动作要求保留错误展示且同时有修复操作，当前唯一的生图修复操作使用单层卡', true];
     }
     if (file.includes('/subrun-')) return ['content', '需要带有展开式历史搜索过程的记录，单任务进度标题固定展开'];
+  }
+  if (file.startsWith('packages/plugins/base/src/renderer/') || row.id?.startsWith('menu:base-')) {
+    const base = basePrecondition(row);
+    if (base?.[2]) return base;
+    if (base && !reason && !limits.exhausted && !row.visible) return base;
   }
   if (/^packages\/plugins\/slides\/|^apps\/renderer\/domains\/(?:document-history|document-references)\//u.test(file)) {
     const slides = slidesPrecondition(row);

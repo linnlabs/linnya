@@ -6,14 +6,14 @@ import {
 } from '../../../../font-resolution/index.js';
 import { createFontFileLocator } from '../createFontFileLocator.js';
 
-const LATIN = [0x20, 0x7e] as const;
+const LATIN = new Uint32Array([0x20, 0x7e]);
 const CJK_BIT_59 = [3, 1 << 27, 0, 0] as const;
 
 const FONTS: readonly FontMetadata[] = [
   font({ family: 'Fixture Sans', postscriptName: 'FixtureSans', filePath: '/fonts/sans.ttf' }),
   font({
     family: 'Fixture CJK', postscriptName: 'FixtureCJK', filePath: '/fonts/cjk.ttf',
-    unicodeRanges: CJK_BIT_59, glyphCodePointRanges: [LATIN, [0x4e2d, 0x4e2d]],
+    unicodeRanges: CJK_BIT_59, glyphCoverage: new Uint32Array([...LATIN, 0x4e2d, 0x4e2d]),
   }),
   // 字体集合：同一个文件里两个字面，只能靠 faceIndex 区分。
   font({ family: 'Fixture Collection', postscriptName: 'FixtureCollection-Regular', filePath: '/fonts/all.ttc' }),
@@ -66,7 +66,7 @@ function installCatalog(ready: boolean): void {
 function font(overrides: Partial<FontMetadata>): FontMetadata {
   return {
     family: 'Fixture', subfamily: 'Regular', postscriptName: 'Fixture', filePath: '/fonts/fixture.ttf', faceIndex: 0,
-    panose: [2, 11, 5, 3, 2, 2, 3, 2, 2, 4], unicodeRanges: [3, 0, 0, 0], glyphCodePointRanges: [LATIN],
+    panose: [2, 11, 5, 3, 2, 2, 3, 2, 2, 4], unicodeRanges: [3, 0, 0, 0], glyphCoverage: LATIN,
     isFixedPitch: false, avgCharWidth: 0.5, winAscent: 0.8, winDescent: 0.2,
     typoAscent: 0.75, typoDescent: -0.25, typoLineGap: 0, useTypoMetrics: true, bold: false, italic: false,
     ...overrides,

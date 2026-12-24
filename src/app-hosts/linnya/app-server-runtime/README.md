@@ -31,6 +31,8 @@ bootstrap 的 `host_kind` 只在 composition root 选择投影 presenter：Deskt
 
 单次构建把业务入口和分块放在同一目录。语言推理、向量、重排和图片生成在发起请求时加载实现。模型准入同步查询 Anthropic 的思考档位。工具参数说明同步读取 Google、OpenAI、OpenAI-compatible 和 xAI 的参考图能力，因此这些 SDK 和共享协议仍会随入口加载。网页解码按需加载字符集库，命令输出和 HTTP 服务仍有独立的同步依赖。
 
+图片检查、像素处理、转码与文档预览在需要原生编解码时才加载外部包 `sharp`。`linnya image` 在参数解析和授权通过后才加载[命令执行模块](../application/core-cli/orchestration/executeImageCommand.ts)。启动边界门禁在独立进程加载业务入口后核对模块缓存，防止图片库重新进入启动链。
+
 [后端构建](../../../../docs/development/build-and-test.md#4-构建)对业务入口和每个分块分别转义宽字符正则，避免 V8 为整份源码保留双字节字符串。正则的 source、flags 和独立匹配状态必须保持。监听构建保留单文件并跳过转义，带 source map 的调试构建也跳过转义。
 
 `resolveAppServerProcessLaunch` 同时返回纯进程启动计划与冻结的平台 runtime DTO。Windows App 签名只异步检测一次，Desktop 的首次隔离设置与 child bootstrap 共用该结果；不能在 Electron Main 上同步阻塞或为同一 App 重复检测。

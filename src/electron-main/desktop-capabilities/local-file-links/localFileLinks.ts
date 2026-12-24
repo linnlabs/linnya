@@ -1,10 +1,11 @@
+import { formatHostFileLocator, hostFileLocatorPath, type HostFileLocator } from '@app/schemas/file-locator';
 import {
-  formatHostFileLocator, hostFileLocatorPath, LOCAL_FILE_LINK_LIMIT, LocalFileLinksRequestSchema,
-  LocalFileLocatorSchema, type HostFileLocator, type LocalFileAcquireReply, type LocalFileAuthorizationReply,
+  LOCAL_FILE_LINK_LIMIT, LocalFileLinksRequestSchema, LocalFileLocatorSchema,
+  type LocalFileAcquireReply, type LocalFileAuthorizationReply,
   type LocalFileFailure, type LocalFileLinksAdmission, type LocalFileLinksDialogLocale, type LocalFileLinksRequest,
   type LocalFileOpenReply, type LocalFilePick, type LocalFileQueryReply,
   type LocalFileRejection, type LocalFileRevealReply, type LocalFileStatus,
-} from '@app/schemas';
+} from '@app/schemas/local-file-links';
 import { canGrant, unreachable, type Unavailable } from './pathPolicy';
 import { createProbeQueue } from './probeQueue';
 import { createTargetInspector, type LinkDisk, type Target } from './inspectTarget';

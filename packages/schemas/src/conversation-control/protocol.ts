@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PositiveIntegerSchema, TrimmedStringSchema } from '../scalar-schemas';
 import { ConversationControlInstanceSchema } from './auditControl';
 
 export const CONVERSATION_CONTROL_SCHEMA_VERSION = 1 as const;
@@ -34,8 +35,8 @@ export type ConversationControlCapability = z.infer<
 export const ConversationControlConnectionDescriptorSchema = z
   .object({
     protocol_version: z.literal(CONVERSATION_CONTROL_PROTOCOL_VERSION),
-    app_instance_id: z.string().trim().min(1),
-    pid: z.number().int().positive(),
+    app_instance_id: TrimmedStringSchema,
+    pid: PositiveIntegerSchema,
     host: z.literal('127.0.0.1'),
     port: z.number().int().min(1).max(65_535),
     session_token: z.string().regex(/^[a-f0-9]{64}$/),
@@ -52,7 +53,7 @@ export const ConversationControlHandshakeRequestSchema = z
   .object({
     protocol_version: z.literal(CONVERSATION_CONTROL_PROTOCOL_VERSION),
     client_name: z.literal('linnya-cli'),
-    client_version: z.string().trim().min(1),
+    client_version: TrimmedStringSchema,
   })
   .strict();
 
@@ -64,19 +65,19 @@ export const ConversationControlHandshakeResponseSchema = z
   .object({
     schema_version: z.literal(CONVERSATION_CONTROL_SCHEMA_VERSION),
     protocol_version: z.literal(CONVERSATION_CONTROL_PROTOCOL_VERSION),
-    app_instance_id: z.string().trim().min(1),
-    app_version: z.string().trim().min(1),
+    app_instance_id: TrimmedStringSchema,
+    app_version: TrimmedStringSchema,
     instance: ConversationControlInstanceSchema,
     // 能力公告是可扩展名称集合。未知名称不授予执行权限；旧客户端仍能使用认识的命令。
     // command DTO 继续使用封闭联合，破坏性 wire 变化必须提升 protocol_version。
     capabilities: z.array(z.string().regex(/^[a-z][a-z0-9_]*$/)).max(128),
     limits: z
       .object({
-        max_request_bytes: z.number().int().positive(),
-        max_message_chars: z.number().int().positive(),
-        max_page_size: z.number().int().positive(),
-        min_watch_interval_ms: z.number().int().positive(),
-        max_watch_timeout_ms: z.number().int().positive(),
+        max_request_bytes: PositiveIntegerSchema,
+        max_message_chars: PositiveIntegerSchema,
+        max_page_size: PositiveIntegerSchema,
+        min_watch_interval_ms: PositiveIntegerSchema,
+        max_watch_timeout_ms: PositiveIntegerSchema,
       })
       .strict(),
   })

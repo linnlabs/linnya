@@ -181,13 +181,14 @@
       <ToolbarMenuButton
         v-if="canEditSize"
         data-property="size"
+        panel-inset="content"
         :label="message('slides.elementProperties.size')"
         :arrow="false"
         :disabled="busy"
       >
         <ResizeIcon class="slides-element-property-toolbar__icon" />
         <template #panel="{ close }">
-          <div class="slides-element-property-popover">
+          <div class="slides-element-property-popover slides-element-property-popover--fields">
             <label class="slides-element-property-popover__field">
               <span>{{ message('slides.elementProperties.width') }}</span>
               <CustomNumberInput

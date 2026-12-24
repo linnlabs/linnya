@@ -4,7 +4,8 @@ import {
   type IpcMainInvokeEvent,
   type WebContents,
 } from 'electron';
-import { GENERATION_DECIDE_CHANNEL, LOCAL_FILE_LINKS_ADMISSION } from '@app/schemas';
+import { GENERATION_DECIDE_CHANNEL } from '@app/schemas/plugin-generation-confirmation';
+import { LOCAL_FILE_LINKS_ADMISSION } from '@app/schemas/local-file-links';
 import { randomUUID } from 'node:crypto';
 import { Logger } from '../../../shared/logger';
 

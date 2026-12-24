@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonNegativeIntegerSchema } from '../scalar-schemas';
 
 export const CommandPipeOutputChannelSchema = z.enum(['stdout', 'stderr']);
 export type CommandPipeOutputChannel = z.infer<typeof CommandPipeOutputChannelSchema>;
@@ -22,7 +23,7 @@ export const CommandPtyOutputChannelSchema = z.literal('terminal');
 export type CommandPtyOutputChannel = z.infer<typeof CommandPtyOutputChannelSchema>;
 
 /** 每条输出流独立从 0 严格递增；不同 channel 不共享序号。 */
-export const CommandOutputSequenceSchema = z.number().int().nonnegative().safe()
+export const CommandOutputSequenceSchema = NonNegativeIntegerSchema.safe()
   .brand<'CommandOutputSequence'>();
 export type CommandOutputSequence = z.infer<typeof CommandOutputSequenceSchema>;
 

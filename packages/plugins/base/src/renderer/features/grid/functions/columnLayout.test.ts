@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import {
   BASE_GRID_ACTION_COLUMN_WIDTH,
+  BASE_GRID_MIN_SCROLLABLE_VIEWPORT_WIDTH,
   BASE_GRID_ROW_NUMBER_COLUMN_WIDTH,
   collectProjectedColumnIds,
   collectVisibleColumnIds,
   computeHorizontalScrollMetrics,
   computeScrollLeftToRevealColumn,
+  resolveEffectiveFrozenColumnCount,
   resolveRowNumberColumnWidth,
   splitGridColumns,
 } from './columnLayout';
@@ -294,5 +296,137 @@ describe('columnLayout', () => {
         maxScrollLeft: metrics.maxScrollLeft,
       })
     ).toBe(0);
+  });
+
+  it('caps effective frozen columns to viewport width while keeping at least 200px scrollable area and restores when widened', () => {
+    const columns = makeColumns(8); // c0=180, c1..c7=140
+    // 视口宽 600，行号 52，至少留 200 给滚动区 -> 冻结数据列预算 = 600 - 52 - 200 = 348
+    // c0(180) + c1(140) = 320 <= 348；再加 c2(140) = 460 > 348 -> 实际只固定前 2 列
+    expect(
+      resolveEffectiveFrozenColumnCount({
+        columns,
+        requestedFrozenCount: 6,
+        rowNumberColumnWidth: BASE_GRID_ROW_NUMBER_COLUMN_WIDTH,
+        viewportWidth: 600,
+      })
+    ).toBe(2);
+
+    const narrowSplit = splitGridColumns(
+      columns,
+      BASE_GRID_ACTION_COLUMN_WIDTH,
+      0,
+      false,
+      BASE_GRID_ROW_NUMBER_COLUMN_WIDTH,
+      6,
+      600
+    );
+    expect(narrowSplit.frozenLeftColumns.map(c => c.id)).toEqual(['c0', 'c1']);
+    // 放不下的列按原顺序进入可滚动区
+    expect(narrowSplit.scrollableColumns.map(c => c.id)).toEqual([
+      'c2',
+      'c3',
+      'c4',
+      'c5',
+      'c6',
+      'c7',
+    ]);
+    expect(600 - narrowSplit.pinnedLeftWidth).toBeGreaterThanOrEqual(
+      BASE_GRID_MIN_SCROLLABLE_VIEWPORT_WIDTH
+    );
+
+    // 键盘移动到被收进滚动区的 c2（原在保存的 6 列冻结内）时，能滚回可见左沿
+    const narrowMetrics = computeHorizontalScrollMetrics({
+      frozenLeftWidth: narrowSplit.pinnedLeftWidth,
+      scrollableTotalWidth: narrowSplit.scrollableTotalWidth,
+      actionColumnWidth: narrowSplit.actionColumnWidth,
+      viewportWidth: 600,
+      scrollLeft: 0,
+    });
+    expect(
+      computeScrollLeftToRevealColumn({
+        columnIndex: 2,
+        columns,
+        frozenLeftWidth: narrowSplit.pinnedLeftWidth,
+        frozenColumnCount: narrowSplit.frozenLeftColumns.length,
+        actionColumnWidth: 0,
+        viewportWidth: 600,
+        currentScrollLeft: 260,
+        maxScrollLeft: narrowMetrics.maxScrollLeft,
+      })
+    ).toBe(0);
+
+    // 视口拉宽到 1200（预算 = 1200 - 52 - 200 = 948 >= 180 + 5*140 = 880），保存的 6 列自动全部恢复冻结
+    const wideSplit = splitGridColumns(
+      columns,
+      BASE_GRID_ACTION_COLUMN_WIDTH,
+      0,
+      false,
+      BASE_GRID_ROW_NUMBER_COLUMN_WIDTH,
+      6,
+      1200
+    );
+    expect(wideSplit.frozenLeftColumns.map(c => c.id)).toEqual([
+      'c0',
+      'c1',
+      'c2',
+      'c3',
+      'c4',
+      'c5',
+    ]);
+    expect(wideSplit.scrollableColumns.map(c => c.id)).toEqual(['c6', 'c7']);
+  });
+
+  it('keeps only the row-number column pinned when viewport cannot fit even the title column plus 200px scrollable room', () => {
+    const columns = makeColumns(5); // c0=180, c1..c4=140
+    // 视口宽 400，行号 52，至少留 200 -> 冻结数据列预算 = 148 < 180 -> 实际固定 0 数据列
+    const ultraNarrowSplit = splitGridColumns(
+      columns,
+      BASE_GRID_ACTION_COLUMN_WIDTH,
+      0,
+      false,
+      BASE_GRID_ROW_NUMBER_COLUMN_WIDTH,
+      3,
+      400
+    );
+    expect(ultraNarrowSplit.frozenLeftColumns).toEqual([]);
+    expect(ultraNarrowSplit.frozenLeftColumn).toBeNull();
+    expect(ultraNarrowSplit.frozenLeftOffsets).toEqual([]);
+    expect(ultraNarrowSplit.frozenLeftWidth).toBe(0);
+    expect(ultraNarrowSplit.pinnedLeftWidth).toBe(BASE_GRID_ROW_NUMBER_COLUMN_WIDTH);
+    expect(ultraNarrowSplit.scrollableColumns.map(c => c.id)).toEqual(['c0', 'c1', 'c2', 'c3', 'c4']);
+
+    const metrics = computeHorizontalScrollMetrics({
+      frozenLeftWidth: ultraNarrowSplit.pinnedLeftWidth,
+      scrollableTotalWidth: ultraNarrowSplit.scrollableTotalWidth,
+      actionColumnWidth: ultraNarrowSplit.actionColumnWidth,
+      viewportWidth: 400,
+      scrollLeft: 0,
+    });
+    // 标题列 c0 进入滚动区后，键盘回到第 0 列应滚回 0，不能当作冻结列跳过
+    expect(
+      computeScrollLeftToRevealColumn({
+        columnIndex: 0,
+        columns,
+        frozenLeftWidth: ultraNarrowSplit.pinnedLeftWidth,
+        frozenColumnCount: 0,
+        actionColumnWidth: 0,
+        viewportWidth: 400,
+        currentScrollLeft: 240,
+        maxScrollLeft: metrics.maxScrollLeft,
+      })
+    ).toBe(0);
+    // c1 位于 c0(180) 之后，左沿为 pinnedLeftWidth + 180；从 scrollLeft=260 回到 c1 应滚到 180
+    expect(
+      computeScrollLeftToRevealColumn({
+        columnIndex: 1,
+        columns,
+        frozenLeftWidth: ultraNarrowSplit.pinnedLeftWidth,
+        frozenColumnCount: 0,
+        actionColumnWidth: 0,
+        viewportWidth: 400,
+        currentScrollLeft: 260,
+        maxScrollLeft: metrics.maxScrollLeft,
+      })
+    ).toBe(180);
   });
 });

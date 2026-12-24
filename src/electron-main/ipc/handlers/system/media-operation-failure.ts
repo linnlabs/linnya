@@ -2,7 +2,7 @@ import {
   createOperationFailure,
   createUserFacingMessage,
   type OperationFailure,
-} from '@app/schemas';
+} from '@app/schemas/user-facing-message';
 import {
   MediaAudioDataEmptyError,
   MediaFileExtensionNotAllowedError,

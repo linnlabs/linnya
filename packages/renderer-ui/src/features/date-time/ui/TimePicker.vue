@@ -26,27 +26,32 @@
       <DropdownPanel
         ref="panelRef"
         class="linnya-time-picker__panel"
+        inset="list"
         :show="isOpen"
         :direction="direction"
         :style="panelStyle"
         @mousedown.prevent
       >
-        <div
+        <PopoverList
           :id="listId"
+          ref="listRef"
           role="listbox"
           :aria-label="ariaLabel || placeholderText"
         >
-          <div
+          <PopoverRow
             v-for="(option, index) in TIME_PICKER_OPTIONS"
             :id="optionId(index)"
             :key="index"
+            as="div"
             class="linnya-time-picker__option"
-            :class="{ 'linnya-ui-is-selected': index === selectedIndex, 'linnya-ui-is-active': index === activeIndex }"
+            :label="formatTimeOfDay(option)"
+            :selected="index === selectedIndex"
+            :highlighted="index === activeIndex || undefined"
             role="option"
             :aria-selected="index === selectedIndex"
             @click="selectOption(option)"
-          >{{ formatTimeOfDay(option) }}</div>
-        </div>
+          />
+        </PopoverList>
       </DropdownPanel>
     </Teleport>
   </div>
@@ -55,6 +60,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from 'vue';
 import { useSharedComponentLocalization } from '../../../localization';
+import { PopoverList, PopoverRow } from '../../popover';
 import { DropdownPanel } from '../../select-menu';
 import { CustomTextInput } from '../../text-entry';
 import { usePickerPanel } from '../composables/usePickerPanel';
@@ -75,6 +81,7 @@ const emit = defineEmits<{
 const { sharedComponentMessage } = useSharedComponentLocalization();
 const rootRef = ref<HTMLElement | null>(null);
 const panelRef = ref<InstanceType<typeof DropdownPanel> | null>(null);
+const listRef = ref<InstanceType<typeof PopoverList> | null>(null);
 const inputRef = ref<InstanceType<typeof CustomTextInput> | null>(null);
 const listId = useId();
 const text = ref(currentText());
@@ -131,9 +138,9 @@ async function openList(): Promise<void> {
 
 /** 只滚动列表自己，不带动外层的弹窗或页面。 */
 function revealOption(index: number): void {
-  const panel = panelRef.value?.element;
-  const option = panel?.querySelectorAll<HTMLElement>('[role="option"]')[index];
-  if (panel && option) panel.scrollTop = option.offsetTop - (panel.clientHeight - option.offsetHeight) / 2;
+  const list = listRef.value?.element;
+  const option = list?.querySelectorAll<HTMLElement>('[role="option"]')[index];
+  if (list && option) list.scrollTop = option.offsetTop - (list.clientHeight - option.offsetHeight) / 2;
 }
 
 function commitTime(time: TimeOfDay): void {

@@ -6,7 +6,6 @@ import type { ProjectConversationRow } from '@app/schemas';
 import { DEFAULT_PROJECT_CONVERSATION_SORT, EMPTY_PROJECT_CONVERSATION_FILTERS } from '../definitions/projectConversations';
 import {
   clearProjectConversationFilterConditions,
-  clearProjectConversationFilterField,
   countProjectConversationFilterConditions,
   isDefaultProjectConversationSort,
   projectConversationPosition,
@@ -126,10 +125,9 @@ describe('K / J 快捷键', () => {
 });
 
 describe('对话页“筛选”弹层与排序按钮', () => {
-  it('条件逐行清除、清除全部保留搜索词；默认排序（最近活动倒序）不点亮', () => {
+  it('条件按行计数，清除全部保留搜索词；默认排序（最近活动倒序）不点亮', () => {
     const filters = { ...EMPTY_PROJECT_CONVERSATION_FILTERS, query: '采访', agent: 'writer', documents: 'changed' as const };
     expect(countProjectConversationFilterConditions(filters)).toBe(2);
-    expect(clearProjectConversationFilterField(filters, 'agent').agent).toBeNull();
     expect(clearProjectConversationFilterConditions(filters)).toEqual({ ...EMPTY_PROJECT_CONVERSATION_FILTERS, query: '采访' });
 
     expect(isDefaultProjectConversationSort(DEFAULT_PROJECT_CONVERSATION_SORT)).toBe(true);

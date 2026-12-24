@@ -1,72 +1,70 @@
 <template>
-  <!-- 进出场用共享的下拉过渡：从贴着图片的那个角长出来，翻到上方时原点跟着换。 -->
-  <DropdownTransition>
-    <div
-      v-if="isVisible"
-      ref="panelRef"
-      class="image-resize-panel"
-      :style="panelStyle"
-      @keydown.esc.prevent="handleCancel"
-      @mousedown.stop
-    >
-      <div class="resize-panel-main-content">
-        <div class="resize-input-group">
-          <label for="img-width-input">{{ editorMessage('editor.imageBlock.resize.width') }}</label>
-          <CustomNumberInput
-            id="img-width-input"
-            ref="widthInputRef"
-            :model-value="widthInput"
-            :input-width="72"
-            align="left"
-            :full-width="true"
-            :show-spin-buttons="true"
-            :min="36"
-            :max="740"
-            :step="1"
-            @update:model-value="handleWidthInput"
-            @keydown.enter.prevent="handleSubmit"
-            @step-up="adjustWidth(1)"
-            @step-down="adjustWidth(-1)"
-          />
-          <BaseButton
-            variant="plain"
-            tone="accent"
-            :disabled="!isInputValid"
-            @click="handleSubmit"
-          >
-            {{ editorMessage('editor.imageBlock.resize.confirm') }}
-          </BaseButton>
-          
-          <label for="img-height-input">{{ editorMessage('editor.imageBlock.resize.height') }}</label>
-          <CustomNumberInput
-            id="img-height-input"
-            :model-value="heightInput"
-            :input-width="72"
-            align="left"
-            :full-width="true"
-            :show-spin-buttons="true"
-            :min="36"
-            :step="1"
-            @update:model-value="handleHeightInput"
-            @keydown.enter.prevent="handleSubmit"
-            @step-up="adjustHeight(1)"
-            @step-down="adjustHeight(-1)"
-          />
-          <BaseButton
-            variant="plain"
-            @click="handleCancel"
-          >
-            {{ editorMessage('editor.imageBlock.resize.cancel') }}
-          </BaseButton>
-        </div>
+  <DropdownPanel
+    ref="panelRef"
+    :show="isVisible"
+    inset="content"
+    class="image-resize-panel"
+    :style="panelStyle"
+    @keydown.esc.prevent="handleCancel"
+    @mousedown.stop
+  >
+    <div class="resize-panel-main-content">
+      <div class="resize-input-group">
+        <label for="img-width-input">{{ editorMessage('editor.imageBlock.resize.width') }}</label>
+        <CustomNumberInput
+          id="img-width-input"
+          ref="widthInputRef"
+          :model-value="widthInput"
+          :input-width="72"
+          align="left"
+          :full-width="true"
+          :show-spin-buttons="true"
+          :min="36"
+          :max="740"
+          :step="1"
+          @update:model-value="handleWidthInput"
+          @keydown.enter.prevent="handleSubmit"
+          @step-up="adjustWidth(1)"
+          @step-down="adjustWidth(-1)"
+        />
+        <BaseButton
+          variant="plain"
+          tone="accent"
+          :disabled="!isInputValid"
+          @click="handleSubmit"
+        >
+          {{ editorMessage('editor.imageBlock.resize.confirm') }}
+        </BaseButton>
+        
+        <label for="img-height-input">{{ editorMessage('editor.imageBlock.resize.height') }}</label>
+        <CustomNumberInput
+          id="img-height-input"
+          :model-value="heightInput"
+          :input-width="72"
+          align="left"
+          :full-width="true"
+          :show-spin-buttons="true"
+          :min="36"
+          :step="1"
+          @update:model-value="handleHeightInput"
+          @keydown.enter.prevent="handleSubmit"
+          @step-up="adjustHeight(1)"
+          @step-down="adjustHeight(-1)"
+        />
+        <BaseButton
+          variant="plain"
+          @click="handleCancel"
+        >
+          {{ editorMessage('editor.imageBlock.resize.cancel') }}
+        </BaseButton>
       </div>
     </div>
-  </DropdownTransition>
+  </DropdownPanel>
 </template>
 
 <script setup>
 import { ref, computed, watch } from 'vue';
-import { BaseButton, CustomNumberInput, DropdownTransition, useAnchoredPosition } from '@linnya/renderer-ui';
+import { BaseButton, CustomNumberInput, DropdownPanel, useAnchoredPosition } from '@linnya/renderer-ui';
 import { useEditorLocalization } from '../../../ui/useEditorLocalization';
 
 // Props
@@ -114,7 +112,7 @@ const MAX_WIDTH = 740;
 // Computed
 const anchored = useAnchoredPosition({
   anchor: () => props.anchor,
-  floating: panelRef,
+  floating: () => panelRef.value?.element,
   open: () => props.isVisible,
   placement: { side: 'bottom', align: 'start', gap: 8 },
 });

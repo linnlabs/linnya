@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { isRecord } from '@linnya/foundation';
 import { FontCatalogUnavailableError } from '../../definitions/fontCatalogQuery.js';
 import type { FontMetadata } from '../../definitions/types.js';
+import { hasRequiredGlyphCoverage } from '../../functions/glyphCoverage.js';
 import { FontCatalog } from '../FontCatalog.js';
 
 const LATIN_RANGES = rangesWithBits([0, 1]);
@@ -71,7 +72,7 @@ describe('FontCatalog', () => {
     expect(secondCatalog.findByFamily('Cached Sans')).toHaveLength(1);
   });
 
-  it('冷扫描、重开和增量更新只共享完全相同的覆盖区间，不合并字面身份', async () => {
+  it('冷扫描、重开和增量更新只共享完全相同的覆盖表，不合并字面身份', async () => {
     const root = createTempDir();
     const a = join(root, 'A.ttc');
     const b = join(root, 'B.ttf');
@@ -84,9 +85,9 @@ describe('FontCatalog', () => {
         cacheFilePath: join(root, 'catalog.json'),
         parseFontFileMetadata: filePath => {
           parsed.push(filePath);
-          const regular = makeMeta({ filePath, glyphCodePointRanges: [[65, 90], [0x20000, 0x2FFFF]] });
+          const regular = makeMeta({ filePath, glyphCoverage: new Uint32Array([65, 90, 0x20000, 0x2FFFF]) });
           return filePath === a ? [regular, makeMeta({
-            filePath, faceIndex: 1, bold: true, glyphCodePointRanges: [[65, 91], [0x20000, 0x2FFFF]],
+            filePath, faceIndex: 1, bold: true, glyphCoverage: new Uint32Array([65, 91, 0x20000, 0x2FFFF]),
           })] : [regular];
         },
       });
@@ -94,10 +95,10 @@ describe('FontCatalog', () => {
       const [first, bold, other] = catalog.allFonts();
       expect(first.filePath).toBe(a);
       expect(other.filePath).toBe(b);
-      expect(first.glyphCodePointRanges).toBe(other.glyphCodePointRanges);
-      expect(first.glyphCodePointRanges[1]).toBe(bold.glyphCodePointRanges[1]);
-      expect(bold.glyphCodePointRanges).toEqual([[65, 91], [0x20000, 0x2FFFF]]);
-      expect(first.glyphCodePointRanges).toEqual([[65, 90], [0x20000, 0x2FFFF]]);
+      expect(first.glyphCoverage).toBe(other.glyphCoverage);
+      expect(hasRequiredGlyphCoverage(first, [91])).toBe(false);
+      expect(hasRequiredGlyphCoverage(bold, [91, 0x20000, 0x2FFFF])).toBe(true);
+      expect(hasRequiredGlyphCoverage(first, [65, 90, 0x20000, 0x2FFFF])).toBe(true);
     };
     await openCatalog();
     await openCatalog();
@@ -120,8 +121,10 @@ describe('FontCatalog', () => {
         cacheFilePath,
         parseFontFileMetadata(filePath) {
           reads.push(filePath);
-          return [makeMeta({ filePath, glyphCodePointRanges: filePath === a
-            ? [[0, 0], [0x10FFFF, 0x10FFFF]] : [[65, 90]] })];
+          return [makeMeta({
+            filePath,
+            glyphCoverage: new Uint32Array(filePath === a ? [0, 0, 0x10FFFF, 0x10FFFF] : [65, 90]),
+          })];
         },
       });
       await catalog.scan();
@@ -139,13 +142,13 @@ describe('FontCatalog', () => {
       reads.length = 0;
       const fonts = await scan();
       expect(reads).toEqual([a]);
-      expect(fonts[0]?.glyphCodePointRanges).toEqual([[0, 0], [0x10FFFF, 0x10FFFF]]);
-      expect(fonts[1]?.glyphCodePointRanges).toEqual([[65, 90]]);
+      expect(fonts[0]?.glyphCoverage).toEqual(new Uint32Array([0, 0, 0x10FFFF, 0x10FFFF]));
+      expect(fonts[1]?.glyphCoverage).toEqual(new Uint32Array([65, 90]));
     }
     reads.length = 0;
     const fonts = await scan();
     expect(reads).toEqual([]);
-    expect(fonts[0]?.glyphCodePointRanges).toEqual([[0, 0], [0x10FFFF, 0x10FFFF]]);
+    expect(fonts[0]?.glyphCoverage).toEqual(new Uint32Array([0, 0, 0x10FFFF, 0x10FFFF]));
   });
 
   it('缓存命中且字体清单未变化时不重写紧凑缓存文件，删除字体时自动刷新缓存', async () => {
@@ -387,7 +390,7 @@ function makeMeta(overrides: Partial<FontMetadata> = {}): FontMetadata {
     faceIndex: 0,
     panose: [2, 11, 5, 3, 2, 2, 4, 2, 2, 4],
     unicodeRanges: LATIN_RANGES,
-    glyphCodePointRanges: [[0, 0x10FFFF]],
+    glyphCoverage: new Uint32Array([0, 0x10FFFF]),
     isFixedPitch: false,
     avgCharWidth: 0.5,
     winAscent: 0.9,

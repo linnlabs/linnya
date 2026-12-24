@@ -158,13 +158,13 @@ diff。正式构建不会重新解析依赖，而是把经过合同校验的 loc
 生产树，glob 7 没有修复版。rimraf 3 删除普通路径不调用 glob；glob 14 不再提供回调式调用，所以用 rimraf 3 按
 通配符删除、且该字面路径不存在时会直接报错，node-pre-gyp 没有这种用法。`@discordjs/node-pre-gyp` 换掉
 rimraf 3 之后去掉这条覆盖。
-`css-what` 固定到 8.1.0，只写在 `pnpm.overrides`：cheerio 与 linkedom 打进 bundle，不在发行 npm lock 里。
-cheerio（含 1.2）仍经 cheerio-select 2 和 css-select 5 依赖 css-what 6，6 系没有修复版；css-what 8 只发 ESM，
-导出与类型和 6 一致，CommonJS 的 cheerio-select 靠 Node 的 `require(esm)` 和打包器加载它。我们的选择器都是代码常量，
-这几条漏洞本身触发不到，固定版本是为了让生产审计通过。cheerio-select 支持 css-what 8 之后去掉这条覆盖。
-`parse5` 固定到 8.1.1，同样只写在 `pnpm.overrides`：cheerio（含 1.2）和它的两个 parse5 适配包仍依赖 parse5 7，7 系没有
-修复版。漏洞是网页内容可以触发的解析卡死，读网页时会遇到，不能只当成审计问题。parse5 8 只发 ESM，cheerio 用到的
-`parse`、`parseFragment`、`serializeOuter` 接口不变。cheerio 改依赖 parse5 8 之后去掉这条覆盖。
+网页解析随 Backend 内联，不进入发行 npm lock。根应用直接使用 `parse5@8.1.1`，其余消费者也支持 8 系。
+`css-what` 只由 `css-select@7` 引入，其声明范围已覆盖 8.1.0。两者均无需全局覆盖。
+`pnpm.overrides` 只对 `htmlparser2@10>domutils` 固定 4.1.2。3 系没有修复版，直接换解析器主版本又会改变
+HTML 和 XML 的解析路径。linkedom 只取 htmlparser2 的 `Parser`，后者引用 domutils 的地方限于
+`getFeed`、`parseFeed` 和 `DomUtils` 再导出，4.1.2 仍提供这些导出所需的接口。
+当 linkedom 采用的 htmlparser2 在声明范围内支持已修复的 domutils 后，删除这条覆盖并复核网页与 XLSX 解析。
+开发依赖 `postcss-html` 仍经 htmlparser2 8 使用 domutils 3，不在生产树，也不套用这条跨主版本覆盖。
 `release:lock:production:audit` 先复核受跟踪的冻结 npm lock，再只读审计实际生产依赖；公共 CI 必须通过这道门禁，不能只凭 pnpm 审计结果放行安装包。
 正式打包通过当前 Node 直接启动已安装的 electron-builder CLI，两端平台 CI 验证该真实入口，
 避免 Windows 的命令脚本启动失败被推迟到构建末尾。

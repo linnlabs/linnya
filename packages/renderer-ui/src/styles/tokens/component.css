@@ -19,6 +19,9 @@
   /* 骨架占位：底色比所在表面高一层（浅色取 hover-strong，与暗色的可辨度相当），微光是半透明白的扫过。 */
   --linnya-ui-skeleton-bg: var(--color-bg-hover-strong);
   --linnya-ui-skeleton-highlight: color-mix(in srgb, var(--color-white) 60%, transparent);
+  /* OptionGroup：轨道比所在表面深一层，当前项下面那一块浮起、比轨道亮。 */
+  --linnya-option-group-track: var(--color-bg-field);
+  --linnya-option-group-thumb: var(--color-bg-surface);
   --code-block-bg: var(--color-gray-100);
   --drag-handle-color: var(--color-gray-350);
   --drag-handle-hover-color: var(--color-gray-400);
@@ -39,6 +42,9 @@
   );
   --linnya-ui-skeleton-bg: var(--color-bg-hover);
   --linnya-ui-skeleton-highlight: color-mix(in srgb, var(--color-white) 6%, transparent);
+  /* 深色浮层本身就是 gray-800，当前项要再提亮才看得出浮起。 */
+  --linnya-option-group-track: var(--color-bg-field);
+  --linnya-option-group-thumb: var(--color-gray-700);
   --code-block-bg: var(--color-gray-825);
   --drag-handle-color: var(--color-gray-500);
   --drag-handle-hover-color: var(--color-gray-400);
@@ -54,6 +60,8 @@
   --linnya-ui-nav-item-selected-bg: var(--color-moon-130);
   --linnya-ui-skeleton-bg: var(--color-bg-hover-strong);
   --linnya-ui-skeleton-highlight: color-mix(in srgb, var(--color-white) 60%, transparent);
+  --linnya-option-group-track: var(--color-bg-field);
+  --linnya-option-group-thumb: var(--color-bg-surface);
   --code-block-bg: var(--color-moon-90);
   --drag-handle-color: var(--color-text-tertiary);
   --drag-handle-hover-color: var(--color-text-secondary);

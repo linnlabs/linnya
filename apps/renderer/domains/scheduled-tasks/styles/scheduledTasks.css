@@ -3,7 +3,6 @@
 .scheduled-tasks-view {
   height: 100%;
   min-height: 0;
-  background: var(--color-bg-default);
   color: var(--color-text-primary);
 }
 

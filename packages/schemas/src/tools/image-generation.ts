@@ -1,8 +1,6 @@
 import { z } from 'zod';
+import { NonBlankStringSchema, TrimmedStringSchema } from '../scalar-schemas';
 import { ConversationFileLocatorSchema } from '../file-locator';
-
-const NonEmptyStringSchema = z.string()
-  .refine(value => value.trim().length > 0, 'String must contain non-whitespace content');
 
 /** generate_image 跨执行层与 Renderer 共享的稳定业务错误码。 */
 export const IMAGE_GENERATION_TOOL_ERROR_CODES = Object.freeze({
@@ -16,16 +14,16 @@ export const IMAGE_GENERATION_TOOL_ERROR_CODES = Object.freeze({
 export const IMAGE_GENERATION_MAX_REFERENCE_IMAGES = 4;
 
 export const ImageGenerationArgsSchema = z.object({
-  prompt: NonEmptyStringSchema,
+  prompt: NonBlankStringSchema,
   /**
    * `2K/4K` 与 `WxH` 都是正式 provider 尺寸；具体枚举由当前模型配置约束。
    * 只接宽高比的模型不暴露它，所以这里不给默认值，缺省由工具按模型补。
    */
-  size: z.string().trim().min(1).optional(),
+  size: TrimmedStringSchema.optional(),
   /** 形如 `16:9`；只有只接宽高比的模型（Gemini、xAI）才出现在工具 schema 里。 */
-  aspect_ratio: z.string().trim().min(1).optional(),
+  aspect_ratio: TrimmedStringSchema.optional(),
   /** 对话工作目录里的参考图 locator；只有模型声明支持参考图时才出现在工具 schema 里。 */
-  images: z.array(NonEmptyStringSchema).min(1).max(IMAGE_GENERATION_MAX_REFERENCE_IMAGES).optional(),
+  images: z.array(NonBlankStringSchema).min(1).max(IMAGE_GENERATION_MAX_REFERENCE_IMAGES).optional(),
   n: z.number().int().min(1).max(4).default(1),
 }).strict().refine(
   args => args.size === undefined || args.aspect_ratio === undefined,
@@ -36,7 +34,7 @@ export const ImageGenerationArgsSchema = z.object({
 export const ImageGenerationPlaceholderArgsSchema = z.object({}).strict();
 
 export const ImageGenerationMediaSchema = z.object({
-  path: NonEmptyStringSchema,
+  path: NonBlankStringSchema,
   media_type: z.enum(['image/jpeg', 'image/png', 'image/webp']).optional(),
   width: z.number().finite().positive(),
   height: z.number().finite().positive(),
@@ -44,8 +42,8 @@ export const ImageGenerationMediaSchema = z.object({
 
 const ImageGenerationModelInputSchema = z.object({
   attachments: z.array(z.object({
-    id: NonEmptyStringSchema,
-    uri: NonEmptyStringSchema,
+    id: NonBlankStringSchema,
+    uri: NonBlankStringSchema,
   }).strict()).min(1),
 }).strict();
 
@@ -86,17 +84,17 @@ export const ImageGenerationResultSchema = z.object({
   ]),
   media: z.array(ImageGenerationMediaSchema).optional(),
   modelInput: ImageGenerationModelInputSchema.optional(),
-  observation: NonEmptyStringSchema,
+  observation: NonBlankStringSchema,
 }).strict().superRefine(requireUniqueImageGenerationIdentities);
 
 /** locator 上线前的图片生成事件，仅供 Renderer 历史回放。 */
 export const HistoricalImageGenerationResultSchema = z.object({
   data: z.union([
-    NonEmptyStringSchema,
-    z.array(NonEmptyStringSchema).min(1),
+    NonBlankStringSchema,
+    z.array(NonBlankStringSchema).min(1),
   ]),
   media: z.array(ImageGenerationMediaSchema).optional(),
-  observation: NonEmptyStringSchema,
+  observation: NonBlankStringSchema,
 }).strict().superRefine(requireUniqueImageGenerationIdentities);
 
 export type ImageGenerationArgs = z.infer<typeof ImageGenerationArgsSchema>;

@@ -8,6 +8,7 @@ import {
   createFileLinkText,
   useFileLinks,
 } from '../fileLinks';
+import { handleTableShortcut } from '../../shared/functions/handleTableShortcut';
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
 import { BaseBoardView, resolveBoardGroupColumn } from '../board';
 import { BaseGalleryView } from '../gallery';
@@ -307,7 +308,44 @@ function dismissCellSelection() {
   grid.value?.dismissCellSelection();
 }
 
-defineExpose({ dismissCellSelection });
+function handleToolbarUndo(): void {
+  const view = activeView.value;
+  if (!view) return;
+  view.focusContent();
+  void view.undo();
+}
+
+function handleToolbarRedo(): void {
+  const view = activeView.value;
+  if (!view) return;
+  view.focusContent();
+  void view.redo();
+}
+
+function handleBatchCopy(): void {
+  if (!grid.value) return;
+  grid.value.focusContent();
+  void grid.value.batchCopyCheckedRows();
+}
+
+function handleBatchDelete(): void {
+  if (!grid.value) return;
+  grid.value.focusContent();
+  void grid.value.batchDeleteCheckedRows();
+}
+
+/**
+ * 接住焦点停在页签、工具条等视图以外位置时的查找、撤销和重做，否则切换视图或拖动后要先点一下内容才有反应。
+ * 视图里面的按键由视图自己处理：只有它知道是否正在编辑单元格。
+ */
+function handleShortcut(event: KeyboardEvent): void {
+  const view = activeView.value;
+  if (!view) return;
+  if (event.target instanceof Element && event.target.closest('.base-grid, .base-board, .base-gallery')) return;
+  handleTableShortcut(event, { openFind: view.openFind, undo: view.undo, redo: view.redo });
+}
+
+defineExpose({ dismissCellSelection, handleShortcut });
 </script>
 <template>
   <TableStructureActions
@@ -373,11 +411,11 @@ defineExpose({ dismissCellSelection });
       :find-state="activeView?.getFindState()"
       :undo-state="activeView?.getUndoState()"
       :batch-selection="gridBatchSelection"
-      @undo="activeView?.undo()"
-      @redo="activeView?.redo()"
+      @undo="handleToolbarUndo"
+      @redo="handleToolbarRedo"
       @batch:edit="grid?.openBatchEditDialog()"
-      @batch:copy="void grid?.batchCopyCheckedRows()"
-      @batch:delete="void grid?.batchDeleteCheckedRows()"
+      @batch:copy="handleBatchCopy"
+      @batch:delete="handleBatchDelete"
       @batch:clear="grid?.clearCheckedRows()"
       :translate="translate"
       @update:filter="

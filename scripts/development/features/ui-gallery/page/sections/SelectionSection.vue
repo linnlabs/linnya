@@ -5,12 +5,13 @@ import {
   CustomRadio,
   NavList,
   NavListItem,
+  OptionGroup,
   SegmentedTabs,
   Switch,
   TagChip,
   type SegmentedTabItem,
 } from '@linnya/renderer-ui';
-import { AddIcon, AppsIcon, ClockIcon, FolderIcon, TagIcon } from '@linnya/renderer-ui/icons';
+import { AddIcon, AppsIcon, ClockIcon, FolderIcon, GridIcon, GroupListIcon, TagIcon } from '@linnya/renderer-ui/icons';
 import GalleryBlock from '../ui/GalleryBlock.vue';
 import GalleryRow from '../ui/GalleryRow.vue';
 
@@ -22,6 +23,8 @@ const switchOn = ref(true);
 const switchOff = ref(false);
 const filter = ref('all');
 const view = ref('files');
+const fontScale = ref<'small' | 'standard' | 'large'>('standard');
+const layout = ref<'list' | 'grid'>('list');
 const tags = ref(['路线图', '季度复盘', '投资人']);
 const navEntry = ref('plugins');
 const navTag = ref('research');
@@ -44,6 +47,17 @@ const VIEW_TABS: SegmentedTabItem[] = [
   { id: 'conversations', label: '对话' },
   { id: 'knowledge', label: '知识库' },
 ];
+
+const FONT_SCALES = [
+  { value: 'small', label: '小' },
+  { value: 'standard', label: '标准' },
+  { value: 'large', label: '大' },
+] as const;
+
+const LAYOUTS = [
+  { value: 'list', label: '列表', icon: GroupListIcon },
+  { value: 'grid', label: '网格', icon: GridIcon },
+] as const;
 
 function removeTag(tag: string) {
   tags.value = tags.value.filter(item => item !== tag);
@@ -126,9 +140,18 @@ function removeTag(tag: string) {
       </GalleryRow>
     </GalleryBlock>
 
-    <GalleryBlock title="分段页签" note="下划线只有一根，在页签之间滑动。">
+    <GalleryBlock title="页签" note="切换下面显示哪一页内容。下划线只有一根，在页签之间滑动。">
       <GalleryRow label="带数量"><SegmentedTabs v-model="filter" :tabs="FILTER_TABS" aria-label="类型筛选" /></GalleryRow>
       <GalleryRow label="普通"><SegmentedTabs v-model="view" :tabs="VIEW_TABS" aria-label="视图" /></GalleryRow>
+    </GalleryBlock>
+
+    <GalleryBlock title="几选一的选项" note="选一个设置或一种显示方式，当场生效；切换页面内容用页签。">
+      <GalleryRow label="文字"><OptionGroup v-model="fontScale" :options="FONT_SCALES" label="字号" /></GalleryRow>
+      <GalleryRow label="图标"><OptionGroup v-model="layout" :options="LAYOUTS" icon-only label="布局" /></GalleryRow>
+      <GalleryRow label="占满一行 · 禁用">
+        <OptionGroup v-model="fontScale" class="gallery-field" :options="FONT_SCALES" stretch label="字号（占满一行）" />
+        <OptionGroup v-model="fontScale" :options="FONT_SCALES" disabled label="字号（不可用）" />
+      </GalleryRow>
     </GalleryBlock>
 
     <GalleryBlock title="标签">

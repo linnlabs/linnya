@@ -14,3 +14,6 @@ export function showWorkspaceNotification(): never {
 export function throwIfFileSessionOpenCancelled(): never {
   throw new Error('Preview smoke unexpectedly entered a Host file session');
 }
+export function documentSaveNotificationKey(): never {
+  throw new Error('Preview smoke unexpectedly addressed a Host save notification');
+}

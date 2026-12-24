@@ -1,8 +1,9 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema } from '../../scalar-schemas';
 import { HostFileLocatorSchema } from '../../file-locator';
 import { ScheduledTaskScheduleSchema } from '../../scheduled-tasks';
 
-const id = z.string().min(1);
+const id = NonEmptyStringSchema;
 export const SemanticTargetSchema = z.object({ kind: z.enum(['document', 'record']), id }).strict();
 export const StructuredSemanticValueSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('files'), locators: z.array(HostFileLocatorSchema).readonly() }).strict(),

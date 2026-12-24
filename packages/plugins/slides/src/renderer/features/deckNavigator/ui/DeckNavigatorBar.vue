@@ -32,34 +32,14 @@
             aria-hidden="true"
           />
         </template>
-        <div
+        <OptionGroup
+          icon-only
           class="deck-navigator__views"
-          role="group"
-          :aria-label="deckNavigatorMessage('slides.navigator.view.label')"
-        >
-          <button
-            type="button"
-            class="deck-navigator__view"
-            :class="{ 'deck-navigator__view--active': deckViewMode === 'slide' }"
-            :aria-pressed="deckViewMode === 'slide'"
-            :aria-label="deckNavigatorMessage('slides.navigator.view.slide')"
-            :title="deckNavigatorMessage('slides.navigator.view.slide')"
-            @click="uiStore.setDeckViewMode('slide')"
-          >
-            <SlideIcon class="deck-navigator__icon" />
-          </button>
-          <button
-            type="button"
-            class="deck-navigator__view"
-            :class="{ 'deck-navigator__view--active': deckViewMode === 'grid' }"
-            :aria-pressed="deckViewMode === 'grid'"
-            :aria-label="deckNavigatorMessage('slides.navigator.view.grid')"
-            :title="deckNavigatorMessage('slides.navigator.view.grid')"
-            @click="uiStore.setDeckViewMode('grid')"
-          >
-            <SlideGridIcon class="deck-navigator__icon" />
-          </button>
-        </div>
+          :model-value="deckViewMode"
+          :options="viewOptions"
+          :label="deckNavigatorMessage('slides.navigator.view.label')"
+          @update:model-value="mode => uiStore.setDeckViewMode(mode)"
+        />
 
         <IconButton
           v-if="deckViewMode === 'slide'"
@@ -99,9 +79,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
-import { HoverTooltip, IconButton } from '@linnya/renderer-ui';
+import { HoverTooltip, IconButton, OptionGroup, type OptionGroupItem } from '@linnya/renderer-ui';
 import { AddIcon, ChevronIcon } from '@linnya/renderer-ui/icons';
-import { useSlidesUiStore } from '../../../store/slidesUiStore';
+import { useSlidesUiStore, type DeckViewMode } from '../../../store/slidesUiStore';
 import { useManualEditSubmission } from '../../manualEditing/submission';
 import { useSlideStructureActions } from '../orchestration/useSlideStructureActions';
 import { useDeckNavigatorLocalization } from './useDeckNavigatorLocalization';
@@ -146,6 +126,11 @@ const insertTitle = computed(() => {
     ? deckNavigatorMessage('slides.navigator.insertBlankSlide')
     : deckNavigatorMessage('slides.navigator.insertBlankSlide.unavailable');
 });
+
+const viewOptions = computed<readonly OptionGroupItem<DeckViewMode>[]>(() => [
+  { value: 'slide', label: deckNavigatorMessage('slides.navigator.view.slide'), icon: SlideIcon },
+  { value: 'grid', label: deckNavigatorMessage('slides.navigator.view.grid'), icon: SlideGridIcon },
+]);
 
 const collapseLabel = computed(() => deckNavigatorMessage(
   filmstripCollapsed.value ? 'slides.navigator.filmstrip.expand' : 'slides.navigator.filmstrip.collapse',

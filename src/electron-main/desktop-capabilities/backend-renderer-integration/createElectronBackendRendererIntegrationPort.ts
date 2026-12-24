@@ -1,7 +1,7 @@
 import { SCHEDULED_TASKS_CHANGED_CHANNEL } from '@app/schemas/scheduled-tasks';
 import { CUSTOM_AGENTS_CHANGED_CHANNEL } from '@app/schemas/custom-agent-requests';
 import { BrowserWindow } from 'electron';
-import { WORKSPACE_MUTATION_CHANNEL } from '@app/schemas';
+import { WORKSPACE_MUTATION_CHANNEL } from '@app/schemas/workspace-mutation-events';
 import type {
   BackendRendererIntegrationPort,
 } from '../../../app-hosts/linnya/desktop-capabilities';

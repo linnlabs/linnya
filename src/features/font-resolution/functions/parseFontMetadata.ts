@@ -73,7 +73,7 @@ export async function readFontFileMetadata(
     const fileFingerprint = hash.digest('hex');
     const faces = fontFaces(create(bytes));
     const metadataList: FontMetadata[] = [];
-    const collectionCoverage = faces.length > 1 ? new Map<string, FontMetadata['glyphCodePointRanges']>() : undefined;
+    const collectionCoverage = faces.length > 1 ? new Map<string, FontMetadata['glyphCoverage']>() : undefined;
     for (const [faceIndex, font] of faces.entries()) {
       // fontkit 首次读取 characterSet 会同步解码 cmap。从首个字面起就分轮执行，
       // 否则文件 I/O 回调和紧随其后的 immediate 会在下次轮询 RPC 前连解两个字面。
@@ -101,7 +101,7 @@ function buildMetadata(
   font: FontKitFont,
   faceIndex: number,
   fileFingerprint: string,
-  collectionCoverage?: Map<string, FontMetadata['glyphCodePointRanges']>,
+  collectionCoverage?: Map<string, FontMetadata['glyphCoverage']>,
 ): FontMetadata | null {
   // fontkit 遇到无法解码的 name 记录可能返回字节视图，不能把借用的缓冲区带出扫描。
   const { familyName, subfamilyName, postscriptName } = font;
@@ -121,10 +121,10 @@ function buildMetadata(
   // TTC 字面可共用文件中同一张 cmap，fontkit 会为每个字面独立展开。偏移仅在本文件内有效。
   const cmap = collectionCoverage && font.directory.tables.cmap;
   const key = cmap && `${cmap.offset}:${cmap.length}`;
-  let glyphCodePointRanges = key && collectionCoverage?.get(key);
-  if (!glyphCodePointRanges) {
-    glyphCodePointRanges = compressGlyphCodePointRanges(font.characterSet);
-    if (key) collectionCoverage?.set(key, glyphCodePointRanges);
+  let glyphCoverage = key && collectionCoverage?.get(key);
+  if (!glyphCoverage) {
+    glyphCoverage = compressGlyphCodePointRanges(font.characterSet);
+    if (key) collectionCoverage?.set(key, glyphCoverage);
   }
 
   return {
@@ -136,7 +136,7 @@ function buildMetadata(
     faceFingerprint: createFaceFingerprint(fileFingerprint, faceIndex, postscriptName),
     panose: [...os2.panose],
     unicodeRanges,
-    glyphCodePointRanges,
+    glyphCoverage,
     codePageRanges: toOptionalNumberTuple2(os2.codePageRange),
     isFixedPitch: font.post?.isFixedPitch === 1,
     avgCharWidth: normalizeMetric(os2.xAvgCharWidth, font.unitsPerEm),

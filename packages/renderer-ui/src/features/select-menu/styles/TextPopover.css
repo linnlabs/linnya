@@ -23,7 +23,7 @@
 .text-popover .popover-panel {
   position: fixed;
   z-index: var(--linnya-ui-layer-popover);
-  padding: var(--space-3);
+  padding: var(--popover-inset);
   background-color: var(--color-bg-surface);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-floating-panel);

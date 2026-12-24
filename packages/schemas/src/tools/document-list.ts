@@ -1,13 +1,10 @@
 import { z } from 'zod';
-
-const NonEmptyStringSchema = z.string().trim().min(1);
-const NonNegativeIntegerSchema = z.number().int().nonnegative();
-const PositiveIntegerSchema = z.number().int().positive();
+import { NonNegativeIntegerSchema, PositiveIntegerSchema, TrimmedStringSchema } from '../scalar-schemas';
 
 /** 旧版 resource_list 参数，只允许 Renderer 回放已落盘事件。 */
 export const HistoricalResourceListArgsSchema = z.object({
   source: z.enum(['knowledge_base', 'shared_memory']),
-  parent_id: NonEmptyStringSchema.optional(),
+  parent_id: TrimmedStringSchema.optional(),
   mode: z.enum(['children', 'recent']).optional(),
   limit: PositiveIntegerSchema.optional(),
   offset: NonNegativeIntegerSchema.optional(),
@@ -15,33 +12,33 @@ export const HistoricalResourceListArgsSchema = z.object({
 export type HistoricalResourceListArgs = z.infer<typeof HistoricalResourceListArgsSchema>;
 
 export const ListKnowledgeBaseArgsSchema = z.object({
-  kb_id: NonEmptyStringSchema.optional(),
+  kb_id: TrimmedStringSchema.optional(),
 }).strict();
 
 export const KnowledgeBaseListSummarySchema = z.object({
-  id: NonEmptyStringSchema,
-  name: NonEmptyStringSchema,
+  id: TrimmedStringSchema,
+  name: TrimmedStringSchema,
   description: z.string().nullable().optional(),
   tags: z.array(z.string()).optional(),
 }).strict();
 
 export const KnowledgeBaseListDocumentSchema = z.object({
-  id: NonEmptyStringSchema,
-  title: NonEmptyStringSchema,
-  kb_id: NonEmptyStringSchema,
-  kb_name: NonEmptyStringSchema.optional(),
+  id: TrimmedStringSchema,
+  title: TrimmedStringSchema,
+  kb_id: TrimmedStringSchema,
+  kb_name: TrimmedStringSchema.optional(),
 }).strict();
 
 const KnowledgeBaseListDataShape = {
-  project_id: NonEmptyStringSchema,
+  project_id: TrimmedStringSchema,
   knowledge_bases: z.array(KnowledgeBaseListSummarySchema),
   documents: z.array(KnowledgeBaseListDocumentSchema),
-  requested_kb_id: NonEmptyStringSchema.optional(),
+  requested_kb_id: TrimmedStringSchema.optional(),
 };
 
 export const ListKnowledgeBaseResultSchema = z.object({
   data: z.object(KnowledgeBaseListDataShape).strict(),
-  observation: NonEmptyStringSchema,
+  observation: TrimmedStringSchema,
 }).strict();
 
 /** 旧版 Resource Knowledge 列表结果，只允许 Renderer 回放已落盘事件。 */
@@ -53,7 +50,7 @@ export const HistoricalResourceKnowledgeBaseListResultSchema = z.object({
     has_more: z.boolean(),
     offset: NonNegativeIntegerSchema,
   }).strict(),
-  observation: NonEmptyStringSchema,
+  observation: TrimmedStringSchema,
 }).strict();
 
 export type KnowledgeBaseListDocument = z.infer<typeof KnowledgeBaseListDocumentSchema>;

@@ -3,15 +3,16 @@
     <DropdownPanel
       ref="panel"
       :show="open"
+      inset="content"
       class="reading-typography-panel"
       role="dialog"
       :aria-label="editorMessage('editor.readingTypography.title')"
       :style="style"
     >
       <header class="reading-typography-panel__header">
-        <h5 class="reading-typography-panel__title">
+        <PopoverText kind="title" as="h5">
           {{ editorMessage('editor.readingTypography.title') }}
-        </h5>
+        </PopoverText>
         <BaseButton
           variant="plain"
           size="sm"
@@ -26,13 +27,14 @@
       </p>
 
       <fieldset class="reading-typography-panel__group">
-        <legend class="reading-typography-panel__legend">
+        <PopoverText kind="label" as="legend" class="reading-typography-panel__legend">
           {{ editorMessage('editor.readingTypography.size') }}
-        </legend>
-        <SegmentedTabs
+        </PopoverText>
+        <OptionGroup
+          stretch
           :model-value="String(store.fontSize)"
-          :tabs="sizeTabs"
-          :aria-label="editorMessage('editor.readingTypography.size')"
+          :options="sizeOptions"
+          :label="editorMessage('editor.readingTypography.size')"
           @update:model-value="selectSize"
         />
         <p class="reading-typography-panel__shortcut">
@@ -41,9 +43,9 @@
       </fieldset>
 
       <fieldset class="reading-typography-panel__group">
-        <legend class="reading-typography-panel__legend">
+        <PopoverText kind="label" as="legend" class="reading-typography-panel__legend">
           {{ editorMessage('editor.readingTypography.font') }}
-        </legend>
+        </PopoverText>
         <div class="reading-typography-panel__fonts">
           <CustomRadio
             v-for="font in fontOptions"
@@ -67,7 +69,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { BaseButton, CustomRadio, DropdownPanel, SegmentedTabs, useAnchoredPosition } from '@linnya/renderer-ui';
+import { BaseButton, CustomRadio, DropdownPanel, OptionGroup, PopoverText, useAnchoredPosition } from '@linnya/renderer-ui';
 import { useEditorLocalization } from '../../../ui/useEditorLocalization';
 import { READING_FONT_SIZES, READING_FONTS } from '../definitions/readingTypography';
 import { isDefaultReadingTypography, readReadingFontStack, readReadingShortcutLabels } from '../functions/readingTypography';
@@ -90,8 +92,8 @@ const { style } = useAnchoredPosition({
 });
 
 const isDefault = computed(() => isDefaultReadingTypography({ fontSize: store.fontSize, font: store.font }));
-const sizeTabs = computed(() => READING_FONT_SIZES.map(size => ({
-  id: String(size),
+const sizeOptions = computed(() => READING_FONT_SIZES.map(size => ({
+  value: String(size),
   label: editorMessage(`editor.readingTypography.size.${size}`),
 })));
 const shortcutLabels = readReadingShortcutLabels(isMacPlatform());
@@ -103,8 +105,8 @@ const fontOptions = computed(() => READING_FONTS.map(font => ({
   stack: readReadingFontStack(font),
 })));
 
-function selectSize(id: string): void {
-  const size = READING_FONT_SIZES.find(candidate => String(candidate) === id);
+function selectSize(value: string): void {
+  const size = READING_FONT_SIZES.find(candidate => String(candidate) === value);
   if (size) store.setFontSize(size);
 }
 
