@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { load } from 'cheerio';
+import { parseHtmlDocument } from 'src/shared/text/parseHtmlDocument';
 import { describe, expect, it } from 'vitest';
 import { extractArticle } from '../webread/extraction/extractArticle';
 
@@ -90,8 +90,8 @@ describe('extractArticle 确定性正文抽取', () => {
       '<tr><td>2027</td><td></td><td>120</td></tr></table></main></body></html>');
     expect(result.text).toContain('Base case\n');
     expect(result.text).toContain('Updated case');
-    const table = load(result.text);
-    expect(table('tr').map((_, row) => [table(row).children().map((_, cell) => table(cell).text()).get()]).get())
+    const table = parseHtmlDocument(result.text);
+    expect(Array.from(table.querySelectorAll('tr'), row => Array.from(row.children, cell => cell.textContent)))
       .toEqual([['Year', 'Input GW', 'Output GW'], ['2026', '83', '113'], ['2027', '', '120']]);
     expect(result.text).not.toContain('202683113');
   });

@@ -24,7 +24,7 @@ export function createBackendModuleInputs() {
           for (const [input, { bytesInOutput }] of Object.entries(output.inputs)) {
             if (bytesInOutput === 0) continue;
             const source = input.split('node_modules/').at(-1);
-            if (source && /^(?:ai|ai-sdk-ollama|@ai-sdk|@openrouter)\//u.test(source)) {
+            if (source && /^(?:ai|ai-sdk-ollama|@ai-sdk|@openrouter|parse5|linkedom)\//u.test(source)) {
               modules.add(source);
             }
           }

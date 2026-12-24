@@ -1,4 +1,4 @@
-import { JsonValueSchema } from '@app/schemas';
+import { JsonValueSchema } from '@app/schemas/json-value';
 import { CredentialStorageError, type CredentialStoragePort } from 'src/shared/credential-storage';
 import type {
   ProviderAccount,

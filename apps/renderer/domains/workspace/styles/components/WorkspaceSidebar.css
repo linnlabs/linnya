@@ -3,6 +3,7 @@
  * 布局定位相关的样式在 app/layout/sidebar/Sidebar.vue 中。
  */
 .workspace-sidebar {
+  /* 文件树和项目列表按这个高度推算行的位置，改它要同步 fileTreeRows.ts 与 projectListVirtualWindow.ts。 */
   --workspace-sidebar-row-height: 32px;
   --workspace-sidebar-section-header-height: 30px;
   --workspace-sidebar-row-margin-x: 10px;

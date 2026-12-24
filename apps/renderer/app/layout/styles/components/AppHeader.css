@@ -3,7 +3,13 @@
   z-index: 110;
   height: var(--app-header-height, 40px);
   padding: 0;
+  /*
+   * 正文里的固定浮层（如表格把手，inline-menu 层）会滚到标题栏下面，要靠这层底色盖住，不能去掉。
+   * 单独成层后，这条底色不再让窗口底层多占一条图块。只能用 opacity：transform、filter 会成为 fixed 后代的包含块，
+   * 侧栏在标题栏里的延伸就贴不住正文左缘。
+   */
   background-color: var(--color-bg-default);
+  will-change: opacity;
   -webkit-app-region: drag;
 }
 

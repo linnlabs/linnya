@@ -139,13 +139,13 @@ describe('FontResolutionService', () => {
       family: 'Requested Sans',
       postscriptName: 'RequestedSans-Regular',
       unicodeRanges: LATIN_RANGES,
-      glyphCodePointRanges: [[0, 0x024F]],
+      glyphCoverage: new Uint32Array([0, 0x024F]),
     });
     const cjkCandidate = makeMeta({
       family: 'CJK Sans',
       postscriptName: 'CJKSans-Regular',
       unicodeRanges: rangesWithBits([0, 59]),
-      glyphCodePointRanges: [[0, 0x10FFFF]],
+      glyphCoverage: new Uint32Array([0, 0x10FFFF]),
     });
     const service = new FontResolutionService({
       catalog: new FakeCatalog([requestedLatinOnly, cjkCandidate]),
@@ -170,7 +170,7 @@ describe('FontResolutionService', () => {
       postscriptName: 'STHeitiSC-Medium',
       bold: true,
       avgCharWidth: 1,
-      glyphCodePointRanges: [[0, 0x007F]],
+      glyphCoverage: new Uint32Array([0, 0x007F]),
     });
     const genericLatin = makeMeta({
       family: 'Gujarati MT',
@@ -206,13 +206,13 @@ describe('FontResolutionService', () => {
       family: 'Punctuation Sans',
       postscriptName: 'PunctuationSans-Regular',
       unicodeRanges: rangesWithBits([0, 48]),
-      glyphCodePointRanges: [[0, 0x007F], [0x3000, 0x303F]],
+      glyphCoverage: new Uint32Array([0, 0x007F, 0x3000, 0x303F]),
     });
     const ideograph = makeMeta({
       family: 'Ideograph Sans',
       postscriptName: 'IdeographSans-Regular',
       unicodeRanges: rangesWithBits([0, 59]),
-      glyphCodePointRanges: [[0, 0x10FFFF]],
+      glyphCoverage: new Uint32Array([0, 0x10FFFF]),
     });
     const service = new FontResolutionService({
       catalog: new FakeCatalog([punctuationOnly, ideograph]),
@@ -235,7 +235,7 @@ describe('FontResolutionService', () => {
       family: 'Heiti SC',
       postscriptName: 'STHeitiSC-Medium',
       unicodeRanges: rangesWithBits([0, 59]),
-      glyphCodePointRanges: [[0, 0x10FFFF]],
+      glyphCoverage: new Uint32Array([0, 0x10FFFF]),
       bold: true,
     });
     const service = new FontResolutionService({ catalog: new FakeCatalog([heiti]) });
@@ -260,14 +260,14 @@ describe('FontResolutionService', () => {
       postscriptName: 'HiraginoSans-W4',
       unicodeRanges: rangesWithBits([0, 48, 59]),
       avgCharWidth: 0.563,
-      glyphCodePointRanges: [[0, 0x10FFFF]],
+      glyphCoverage: new Uint32Array([0, 0x10FFFF]),
     });
     const bold = makeMeta({
       family: 'Hiragino Sans W9',
       postscriptName: 'HiraginoSans-W9',
       unicodeRanges: rangesWithBits([0, 48, 59]),
       avgCharWidth: 0.699,
-      glyphCodePointRanges: [[0, 0x10FFFF]],
+      glyphCoverage: new Uint32Array([0, 0x10FFFF]),
       bold: true,
     });
     const service = new FontResolutionService({ catalog: new FakeCatalog([regular, bold]) });
@@ -370,7 +370,7 @@ function makeMeta(overrides: Partial<FontMetadata> = {}): FontMetadata {
     faceIndex: 0,
     panose: [2, 11, 5, 3, 2, 2, 4, 2, 2, 4],
     unicodeRanges: LATIN_RANGES,
-    glyphCodePointRanges: [[0, 0x10FFFF]],
+    glyphCoverage: new Uint32Array([0, 0x10FFFF]),
     isFixedPitch: false,
     avgCharWidth: 0.5,
     winAscent: 0.9,

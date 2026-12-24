@@ -94,10 +94,6 @@ const RENDERER_VENDOR_CHUNKS = [
       '/node_modules/marked/',
     ],
   },
-  {
-    name: 'vendor-network',
-    moduleFragments: ['/node_modules/axios/'],
-  },
 ]
 
 /**

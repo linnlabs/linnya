@@ -57,6 +57,26 @@ const openverse = (id: string, license: string, extra: Partial<OpenverseImageIte
 });
 
 describe('runImageSearch', () => {
+  it('作者和许可只按 HTML 规则解码一次，署名沿用同一份文字', async () => {
+    const output = await runImageSearch({ query: 'art', source: 'wikimedia_commons' }, {}, {
+      searchCommons: async () => ({
+        tookMs: 1,
+        items: [commons('Art', { metadata: {
+          Artist: '<textarea>甲 &amp; 乙</textarea>',
+          LicenseShortName: '<a>CC BY&nbsp;4.0</a>',
+          ImageDescription: '<noscript><b>原文</b></noscript>',
+        } })],
+      }),
+    });
+    const result = ImageSearchResultSchema.parse(JSON.parse(output));
+    expect(result.data.candidates[0]).toMatchObject({
+      creator: '甲 & 乙',
+      license: { code: 'by', name: 'CC BY 4.0' },
+      description: '<b>原文</b>',
+      attribution: '"Art" by 甲 & 乙, via Wikimedia Commons is licensed under CC BY 4.0. Source: https://commons.wikimedia.org/wiki/File:Art.jpg',
+    });
+  });
+
   it('两个来源交替排入候选，去掉跟踪参数，跳过不能下载的格式，并记下来源', async () => {
     const registry = new ImageSourceRegistry();
     let excluded: readonly string[] | undefined;

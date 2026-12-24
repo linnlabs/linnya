@@ -1,5 +1,6 @@
 import path from 'node:path';
-import { hostFileLocatorPath, type HostFileLocator, type LocalFileStatus } from '@app/schemas';
+import { hostFileLocatorPath, type HostFileLocator } from '@app/schemas/file-locator';
+import type { LocalFileStatus } from '@app/schemas/local-file-links';
 
 export type Unavailable = Exclude<LocalFileStatus, { state: 'ready' }>;
 export type Reason = Extract<Unavailable, { state: 'unreachable' }>['reason'];

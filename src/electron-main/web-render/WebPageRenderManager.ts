@@ -7,7 +7,6 @@ import {
 import type { WebPageRenderRuntime } from './definitions/webPageRenderRuntime';
 import { electronWebPageRenderRuntime } from './electronWebPageRenderRuntime';
 import { createSlotRenderSession, type SlotRenderSession } from './functions/createSlotRenderSession';
-import { WebPageRenderWorker } from './WebPageRenderWorker';
 
 const DEFAULT_MAX_CONCURRENCY = 1;
 const DEFAULT_IDLE_TIMEOUT_MS = 2 * 60 * 1000;
@@ -54,9 +53,7 @@ export class WebPageRenderManager implements WebPageRenderer {
   private readonly maxConcurrency: number;
   private readonly idleTimeoutMs: number;
   private readonly runtime: WebPageRenderRuntime;
-  private readonly createWorkerFactory:
-    | ((context: WebPageRenderManagerWorkerContext) => WebPageRenderWorkerLike)
-    | undefined;
+  private createWorker?: (slot: WorkerSlot) => WebPageRenderWorkerLike;
   private readonly slots: WorkerSlot[];
   private readonly waiters: PendingAcquire[] = [];
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -66,7 +63,8 @@ export class WebPageRenderManager implements WebPageRenderer {
     this.maxConcurrency = Math.min(2, Math.max(1, options.maxConcurrency ?? DEFAULT_MAX_CONCURRENCY));
     this.idleTimeoutMs = options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
     this.runtime = options.runtime ?? electronWebPageRenderRuntime;
-    this.createWorkerFactory = options.createWorker;
+    const { createWorker } = options;
+    if (createWorker) this.createWorker = ({ slotIndex, partition }) => createWorker({ slotIndex, partition });
     const partitionPrefix = options.partitionPrefix ?? DEFAULT_PARTITION_PREFIX;
     this.slots = Array.from({ length: this.maxConcurrency }, (_, slotIndex) => ({
       slotIndex,
@@ -89,9 +87,21 @@ export class WebPageRenderManager implements WebPageRenderer {
   async render(params: WebPageRenderParams): Promise<WebPageRenderResult> {
     const slot = await this.acquire(params.signal);
     try {
-      if (this.disposed) throw new WebPageRenderError('unavailable', '本地网页渲染 manager 已退出。');
-      // 获取槽位后才创建 worker，创建失败也通过 finally 归还槽位并唤醒队首。
-      slot.worker ??= this.spawnWorker(slot);
+      // 只有取得槽位的请求才加载实现。加载或创建失败都由 finally 归还槽位并唤醒队首。
+      if (!this.createWorker) {
+        const { WebPageRenderWorker } = await import('./WebPageRenderWorker');
+        this.createWorker = target => {
+          target.slotSession ??= createSlotRenderSession(this.runtime, target.partition);
+          return new WebPageRenderWorker({
+            runtime: this.runtime,
+            partition: target.partition,
+            session: target.slotSession.borrow(),
+          });
+        };
+      }
+      // 排队或加载期间可能退出或取消。复核后同步登记 worker，避免 dispose 漏掉它。
+      this.assertCanRender(params.signal);
+      slot.worker ??= this.createWorker(slot);
       return await slot.worker.render(params);
     } finally {
       this.release(slot);
@@ -124,30 +134,17 @@ export class WebPageRenderManager implements WebPageRenderer {
     if (WebPageRenderManager.singleton === this) WebPageRenderManager.singleton = null;
   }
 
-  private spawnWorker(slot: WorkerSlot): WebPageRenderWorkerLike {
-    if (this.createWorkerFactory) {
-      return this.createWorkerFactory({
-        slotIndex: slot.slotIndex,
-        partition: slot.partition,
-      });
+  private assertCanRender(signal?: AbortSignal): void {
+    if (this.disposed) {
+      throw new WebPageRenderError('unavailable', '本地网页渲染 manager 已退出。');
     }
-    if (!slot.slotSession) {
-      slot.slotSession = createSlotRenderSession(this.runtime, slot.partition);
+    if (signal?.aborted) {
+      throw new WebPageRenderError('aborted', '网页渲染已由调用方取消。');
     }
-    return new WebPageRenderWorker({
-      runtime: this.runtime,
-      partition: slot.partition,
-      session: slot.slotSession.borrow(),
-    });
   }
 
   private acquire(signal?: AbortSignal): Promise<WorkerSlot> {
-    if (this.disposed) {
-      return Promise.reject(new WebPageRenderError('unavailable', '本地网页渲染 manager 已退出。'));
-    }
-    if (signal?.aborted) {
-      return Promise.reject(new WebPageRenderError('aborted', '网页渲染已由调用方取消。'));
-    }
+    this.assertCanRender(signal);
     const available = this.slots.find(slot => !slot.busy && slot.worker !== null)
       ?? this.slots.find(slot => !slot.busy && !slot.pendingDispose);
     if (available) {

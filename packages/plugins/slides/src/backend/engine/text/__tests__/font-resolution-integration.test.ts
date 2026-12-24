@@ -25,8 +25,8 @@ describe('Slides font resolution integration', () => {
 
   it('一个汉字只替换自己的 grapheme，拉丁数字保留作者字体', () => {
     configureDefaultFontResolutionService({ catalog: new FakeFontCatalog([
-      makeMeta({ family: 'Latin Display', glyphCodePointRanges: [[0x20, 0x7f]] }),
-      makeMeta({ family: 'CJK Sans', unicodeRanges: rangesWithBits([59]), glyphCodePointRanges: [[0x4e00, 0x9fff]] }),
+      makeMeta({ family: 'Latin Display', glyphCoverage: new Uint32Array([0x20, 0x7f]) }),
+      makeMeta({ family: 'CJK Sans', unicodeRanges: rangesWithBits([59]), glyphCoverage: new Uint32Array([0x4e00, 0x9fff]) }),
     ]) });
     const runs = textStyleToRuns('1,000万', { fontFamily: 'Latin Display', fontSize: 40 }, 'Arial');
     expect(runs.map(run => [run.text, run.fontFamily, run.resolvedFontFamily])).toEqual([
@@ -188,13 +188,13 @@ describe('Slides font resolution integration', () => {
           family: 'Punctuation Sans',
           postscriptName: 'PunctuationSans-Regular',
           unicodeRanges: rangesWithBits([0, 48]),
-          glyphCodePointRanges: [[0, 0x007F], [0x3000, 0x303F]],
+          glyphCoverage: new Uint32Array([0, 0x007F, 0x3000, 0x303F]),
         }),
         makeMeta({
           family: 'Ideograph Sans',
           postscriptName: 'IdeographSans-Regular',
           unicodeRanges: rangesWithBits([0, 59]),
-          glyphCodePointRanges: [[0, 0x10FFFF]],
+          glyphCoverage: new Uint32Array([0, 0x10FFFF]),
         }),
       ]),
     });
@@ -319,7 +319,7 @@ function makeMeta(overrides: Partial<FontMetadata> = {}): FontMetadata {
     faceFingerprint: FACE_FINGERPRINT,
     panose: [2, 11, 5, 3, 2, 2, 4, 2, 2, 4],
     unicodeRanges: LATIN_RANGES,
-    glyphCodePointRanges: [[0, 0x10FFFF]],
+    glyphCoverage: new Uint32Array([0, 0x10FFFF]),
     isFixedPitch: false,
     avgCharWidth: 0.5,
     winAscent: 0.9,
