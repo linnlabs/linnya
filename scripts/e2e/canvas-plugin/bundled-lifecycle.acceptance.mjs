@@ -113,6 +113,7 @@ try {
     await run('wait', '--selector', '.modal-overlay--alert', '--timeout', '10000');
     const dialog = await evaluate("return [...document.querySelectorAll('.modal-overlay')].map(node => node.innerText.trim()).join('\\n')");
     evidence.json('uninstall-confirmation', { dialog });
+    assert.equal(await evaluate("return Boolean(document.querySelector('.plugin-store-uninstall-dialog'))"), false, dialog);
     await run('shot');
     await clickNamed('button', '卸载', '.modal-overlay--alert');
     const deadline = Date.now() + 30_000;
@@ -166,9 +167,9 @@ try {
     await clickNamed('button', '文件', 'aside');
     await run('click', 'text=未命名画布');
     // 卡片画在位图上，页面里没有这段文字；全选后由读屏说明念出来，以此证明卡片真的回来了。
-    const stage = '.canvas-stage canvas[role="application"]';
-    await run('wait', '--selector', stage, '--timeout', '30000');
-    await run('eval', `document.querySelector(${json(stage)}).focus()`);
+    // 画布元素先于文档出现，命令条出来才说明文档已经载入、能接按键。
+    await run('wait', '--selector', '[role="toolbar"][aria-label="画布命令"]', '--timeout', '30000');
+    await run('eval', `document.querySelector('.canvas-stage canvas[role="application"]').focus()`);
     await run('press', 'Meta+A');
     await run('wait', '--expr', `document.querySelector('.canvas-accessible-summary')?.textContent.includes(${json(CARD_TEXT)})`, '--timeout', '30000');
     await run('shot');
