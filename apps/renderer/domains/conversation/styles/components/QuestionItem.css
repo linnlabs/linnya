@@ -172,8 +172,13 @@
   content: '⚠';
 }
 
-/* 内部原生 input 默认隐藏由共享控件自身控制；这里只修正行内容顶部对齐。 */
+/* 选项可能带说明，控件对齐第一行文字而不是整块居中；文字行高 20px、控件高 16px，顶部补 2px。 */
 .ask-question-item .question-radio-control,
 .ask-question-item .question-checkbox-control {
   align-items: flex-start;
+}
+
+.ask-question-item .question-radio-indicator,
+.ask-question-item .question-checkbox-indicator {
+  margin-top: var(--space-0-5);
 }
