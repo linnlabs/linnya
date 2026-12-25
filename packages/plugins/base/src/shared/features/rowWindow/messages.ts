@@ -80,6 +80,7 @@ const cellWrite = z.strictObject({
   columnId: id,
   expectedVersion: index,
   value: JsonValueSchema,
+  expectedValue: JsonValueSchema.optional(),
 });
 export const backlinksResult = z.array(
   z.object({

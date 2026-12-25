@@ -34,6 +34,7 @@ export interface GridCommittedCellEdit {
   readonly columnId: string;
   readonly beforeValue: JsonValue;
   readonly afterValue: JsonValue;
+  /** 写入前的实际行版本。期间别人改过这一行时，它比开始编辑时的版本新，撤销历史据此识别。 */
   readonly baseVersion: number;
   readonly version: number;
 }
@@ -48,6 +49,7 @@ export interface GridEditControllerOptions {
   readonly containerId: Ref<string>;
   readonly registry: Ref<GridCellEditorRegistry>;
   readonly getRow: (rowIndex: number) => BaseWindowRow | undefined;
+  /** version 是手里这一行可以记的版本；同一行其他格也被别人改过时仍是旧版本，等变更通知重读。 */
   readonly applyConfirmedWrite: (
     rowId: string,
     columnId: string,
@@ -61,6 +63,15 @@ export interface GridEditControllerOptions {
   readonly refreshAfterStructuredWrite?: () => void;
   readonly commitTimeoutMs?: number;
   readonly translate?: Ref<GridTranslateFn>;
+}
+
+/**
+ * 写入确认后，手里这一行该记哪个版本。
+ * 回执只大一，说明中间没有别的写入，可以推进；大于一说明同一行的其他格也被改过，
+ * 而手里还是旧值。这时保留原来的版本，让变更通知照常触发重读，不把旧值当成最新。
+ */
+function rowVersionAfterWrite(known: number, written: number): number {
+  return written > known + 1 ? known : written;
 }
 
 type TimedResult<T> =
@@ -121,7 +132,8 @@ export function useGridEditController(options: GridEditControllerOptions) {
 
   function latestQueuedRow(row: BaseWindowRow): BaseWindowRow {
     const written = rowsWrittenWhileQueued.get(row.rowId);
-    if (!written || written.version <= row.version) return row;
+    // 版本相同也要并入：同一行其他格被别人改过时版本不推进，但前一次点按写入的值已经生效。
+    if (!written || written.version < row.version) return row;
     return { ...row, version: written.version, cells: { ...row.cells, ...written.cells } };
   }
 
@@ -324,6 +336,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
       columnId: current.columnId,
       expectedVersion: current.expectedVersion,
       value: prepared.value,
+      expectedValue: current.initialValue,
     };
     const confirm = options.source.value.confirmCellWrite;
     if (confirm) {
@@ -375,19 +388,16 @@ export function useGridEditController(options: GridEditControllerOptions) {
       if (current.columnType === 'rating' || current.columnType === 'image' || current.columnType === 'file') {
         options.onDirectWriteResult?.(request.containerId, current.rowId, current.columnId, null);
       }
-      rememberConfirmedWrite(current.rowId, current.columnId, prepared.value, outcome.version);
-      options.applyConfirmedWrite(
-        current.rowId,
-        current.columnId,
-        prepared.value,
-        outcome.version
-      );
+      const rowVersion = rowVersionAfterWrite(current.expectedVersion, outcome.version);
+      rememberConfirmedWrite(current.rowId, current.columnId, prepared.value, rowVersion);
+      options.applyConfirmedWrite(current.rowId, current.columnId, prepared.value, rowVersion);
       options.onCellWriteCommitted?.({
         rowId: current.rowId,
         columnId: current.columnId,
         beforeValue: cloneUndoJsonValue(current.initialValue),
         afterValue: cloneUndoJsonValue(prepared.value),
-        baseVersion: current.expectedVersion,
+        // 单格写入恰好加一版。
+        baseVersion: outcome.version - 1,
         version: outcome.version,
       });
       if (isStructuredColumnType(current.columnType)) {
@@ -570,6 +580,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
             columnId,
             expectedVersion: row.version,
             value: nextValue,
+            expectedValue: beforeValue,
           }),
         directWriteTimer
       );
@@ -583,14 +594,15 @@ export function useGridEditController(options: GridEditControllerOptions) {
         return false;
       }
       report(null);
-      rememberConfirmedWrite(row.rowId, columnId, nextValue, receipt.result.version);
-      options.applyConfirmedWrite(row.rowId, columnId, nextValue, receipt.result.version);
+      const rowVersion = rowVersionAfterWrite(row.version, receipt.result.version);
+      rememberConfirmedWrite(row.rowId, columnId, nextValue, rowVersion);
+      options.applyConfirmedWrite(row.rowId, columnId, nextValue, rowVersion);
       options.onCellWriteCommitted?.({
         rowId: row.rowId,
         columnId,
         beforeValue,
         afterValue: cloneUndoJsonValue(nextValue),
-        baseVersion: row.version,
+        baseVersion: receipt.result.version - 1,
         version: receipt.result.version,
       });
       return true;
@@ -626,7 +638,9 @@ export function useGridEditController(options: GridEditControllerOptions) {
     if (sync.rowMissing) {
       options.refreshAfterMissingRow?.();
     } else {
-      options.applyConfirmedWrite(sync.rowId, sync.columnId, sync.value, sync.version);
+      // 对方那次写入可能同时改了这一行的其他格，手里只重读了这一格：版本仍记开始编辑时的，
+      // 编辑结束后放行的变更通知会重读整行。
+      options.applyConfirmedWrite(sync.rowId, sync.columnId, sync.value, current.expectedVersion);
       // 冲突重读只带回原值，写入缓存会去掉这一格的展示；结构化列要重取，否则关联格只剩目标 ID。
       if (isStructuredColumnType(current.columnType)) options.refreshAfterStructuredWrite?.();
     }

@@ -14,6 +14,7 @@ import type { SemanticRecordChange } from '@plugin/backend/semanticRecords';
 import type { BaseRowsFor } from './runtime';
 import { titleField } from './relationTitles';
 import { acceptsRelationTable } from './relationCandidates';
+import { resolveExpectedRevision } from '../gridOperations/resolveExpectedRevision';
 
 export function createLinkedRow(
   runtime: ReturnType<BaseRowsFor>,
@@ -21,7 +22,8 @@ export function createLinkedRow(
   caller?: { readonly conversationId?: string }
 ): BaseLinkedRowReceipt {
   const { records } = runtime.access;
-  const { containerId, rowId, columnId, expectedVersion, targetTableId, title } = request;
+  const { containerId, rowId, columnId, expectedVersion, expectedValue, targetTableId, title } =
+    request;
   try {
     return createWorkspaceWriteTransaction(runtime.db, (): BaseLinkedRowReceipt => {
       const layout = runtime.layoutFor(containerId);
@@ -71,7 +73,9 @@ export function createLinkedRow(
       const link: SemanticRecordChange = {
         kind: 'set',
         id: rowId,
-        expectedRevision: expectedVersion,
+        expectedRevision: resolveExpectedRevision(records, rowId, expectedVersion, [
+          { columnId, expectedValue },
+        ]),
         cells: {
           [columnId]: {
             value: { kind: 'relation', targets: [...targets, { kind: 'record', id: targetRowId }] },

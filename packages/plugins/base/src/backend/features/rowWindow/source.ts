@@ -31,6 +31,7 @@ import { baseColumnTypes } from '../columnTypes';
 import { compileRecordQuery } from '../recordQuery';
 import { subscribeTable } from './events';
 import { findSourceLockedColumns, sourceColumnLockFailure } from '../ingest/locks';
+import { resolveExpectedRevision } from '../gridOperations/resolveExpectedRevision';
 
 const natural = z.int().nonnegative();
 const cursorSchema = z.strictObject({
@@ -283,7 +284,7 @@ export function createRecordWindowSource(
       return subscribeTable(records, id, event => event.rows?.forEach(listener));
     },
     async writeCell(request, claimEnd) {
-      const { containerId, rowId, columnId, value, expectedVersion } = request;
+      const { containerId, rowId, columnId, value, expectedVersion, expectedValue } = request;
       return createWorkspaceWriteTransaction(db, (): BaseCellWriteReceipt => {
         const layout = layoutFor(containerId);
         const row = records.read(rowId),
@@ -299,11 +300,7 @@ export function createRecordWindowSource(
         if (!parsed.ok) return { ok: false as const, code: 'invalid_value', message: parsed.message };
         const problem =
           projectTasks && statusEditProblem(layout, row, { [columnId]: parsed.value });
-        const change = {
-          id: rowId,
-          expectedRevision: expectedVersion,
-          cells: { [columnId]: { value: parsed.value } },
-        };
+        const cells = { [columnId]: { value: parsed.value } };
         const result = problem
           ? endClaimByStatusEdit(
               db,
@@ -312,14 +309,22 @@ export function createRecordWindowSource(
               {
                 containerId,
                 rowId,
+                // 授权绑定用户确认时看到的行版本，这一行之后有任何改动都要重新确认。
                 expectedRevision: expectedVersion,
-                cells: change.cells,
+                cells,
                 title: recordTitle(row, titleField(layout.columns)),
                 label: col.options?.find(option => option.id === parsed.value)?.name,
               },
               claimEnd
             )
-          : records.write({ kind: 'set', ...change });
+          : records.write({
+              kind: 'set',
+              id: rowId,
+              expectedRevision: resolveExpectedRevision(records, rowId, expectedVersion, [
+                { columnId, expectedValue },
+              ]),
+              cells,
+            });
         if (result.kind === 'written') {
           const version = result.receipt.revision;
           return { ok: true as const, result: { rowId, columnId, version } };

@@ -368,6 +368,7 @@ describe('BaseGrid relation createLinkedRow', () => {
       rowId: 'r0',
       columnId: 'c1',
       expectedVersion: 1,
+      expectedValue: { kind: 'relation', targets: [{ kind: 'record', id: 'target_existing' }] },
       targetTableId: 'tbl_customers',
       title: '新建客户甲',
     });

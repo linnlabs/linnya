@@ -84,6 +84,12 @@ export interface BaseCellWrite {
   readonly columnId: string;
   readonly expectedVersion: number;
   readonly value: JsonValue;
+  /**
+   * 写入方依据的这一格的值：改格传开始编辑时的值，撤销传写入后的值，重做传写入前的值。
+   * 行版本变了但这一格仍是这个值，说明别人改的是同一行的其他格，后端按当前版本写入；
+   * 不给时只认行版本。
+   */
+  readonly expectedValue?: JsonValue;
 }
 export type BaseCellWriteReceipt =
   | {
@@ -130,14 +136,7 @@ export type BaseRowEditReceipt = BaseCommandReceipt<{
   readonly version: number;
 }>;
 export const MAX_BULK_EDIT_ROWS = 5000;
-export type BaseGridCellInput = Omit<BaseCellWrite, 'containerId'> & {
-  /**
-   * 撤销/重做写回时给出这一格的值：撤销传写入后的值，重做传写入前的值。
-   * 行版本变了但这一格仍是这个值时，说明这一格没被别人动过，后端按当前版本写回；
-   * 只有撤销和重做会给。
-   */
-  readonly expectedValue?: JsonValue;
-};
+export type BaseGridCellInput = Omit<BaseCellWrite, 'containerId'>;
 /** writeCellChunks 不接受期望值，批量粘贴不会按格判断是否被改过。 */
 export type BaseGridCellChunkInput = Omit<BaseGridCellInput, 'expectedValue'>;
 export type BaseGridCellAddress = Pick<BaseGridCellInput, 'rowId' | 'columnId'>;
@@ -197,6 +196,8 @@ export interface BaseCreateLinkedRow extends BaseGridRowTarget {
   readonly columnId: string;
   readonly targetTableId: string;
   readonly title: string;
+  /** 开始编辑时这一格的关联，含义同 BaseCellWrite.expectedValue。 */
+  readonly expectedValue?: JsonValue;
 }
 export type BaseLinkedRowReceipt = BaseCommandReceipt<{ readonly targetRowId: string; readonly version: number }>;
 export interface BaseGridOperations {
@@ -210,11 +211,7 @@ export interface BaseGridOperations {
   setColumnValues?(request: BaseSetColumnRequest): Promise<BaseSetColumnReceipt>;
   /** 手动排序下跨泳道落到指定卡位，分列值和位置须同时提交。 */
   moveBoardCard?(
-    request: BaseCellWrite & {
-      readonly afterRowId: string | null;
-      /** 撤销/重做看板拖动时传当前列值的期望值，含义同 writeCells 的 expectedValue。 */
-      readonly expectedValue?: JsonValue;
-    }
+    request: BaseCellWrite & { readonly afterRowId: string | null }
   ): Promise<BaseRowEditReceipt>;
   /** 同表一至五百行全成或全退；移动后的块内顺序与请求一致。 */
   deleteRows?(request: BaseGridRowBatch): Promise<BaseRowBatchReceipt>;
