@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema } from '../../scalar-schemas';
 
 // 调用方只能附带生成依据或自动化批次，用户、运行身份和写入时刻由宿主提供。
 export const SemanticRecordGeneratedSourceSchema = z.strictObject({
@@ -7,10 +8,10 @@ export const SemanticRecordGeneratedSourceSchema = z.strictObject({
 });
 export const SemanticRecordAutomationSourceSchema = z.strictObject({
   kind: z.literal('automation'),
-  sourceId: z.string().min(1),
-  sourceLabel: z.string().min(1).optional(),
-  ruleId: z.string().min(1),
-  batchId: z.string().min(1),
+  sourceId: NonEmptyStringSchema,
+  sourceLabel: NonEmptyStringSchema.optional(),
+  ruleId: NonEmptyStringSchema,
+  batchId: NonEmptyStringSchema,
 });
 export const SemanticRecordSuppliedSourceSchema = z.discriminatedUnion('kind', [
   SemanticRecordGeneratedSourceSchema,
