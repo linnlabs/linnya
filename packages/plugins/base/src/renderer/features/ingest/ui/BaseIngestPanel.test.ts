@@ -379,6 +379,13 @@ describe('BaseIngestPanel 数据接入面板', () => {
       '无数据批次'
     );
 
+    // 第一次切换的查询还没完成就点回原来源，最终应展示最后一次点击的批次。
+    host.querySelector<HTMLButtonElement>('[data-ingest-source-tab="src_wms"]')?.click();
+    host.querySelector<HTMLButtonElement>('[data-ingest-source-tab="src_price"]')?.click();
+    await flushUi();
+    expect(host.querySelector('[data-ingest-selected-source="src_price"]')).not.toBeNull();
+    expect(host.querySelector('[data-ingest-batch-id="batch-price-empty"]')).not.toBeNull();
+
     // 恢复已暂停规则。
     host.querySelector<HTMLButtonElement>('[data-ingest-rule-enable="rule_price"]')?.click();
     await flushUi();

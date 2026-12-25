@@ -133,6 +133,8 @@ export function useBaseIngestPanel(options: UseBaseIngestPanelOptions) {
 
   function selectSource(sourceId: string): void {
     if (busy.value || sourceId === selectedSourceId.value) return;
+    // 先更新选中项，查询返回前点回原来源也算一次新的切换。
+    selectedSourceId.value = sourceId;
     void refresh(sourceId);
   }
 
