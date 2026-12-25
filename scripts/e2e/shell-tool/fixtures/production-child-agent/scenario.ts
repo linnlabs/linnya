@@ -269,6 +269,7 @@ export async function runProductionChildAgentScenario(input: {
     }),
     new FlowIncomingEventPreparer({ kind: 'disabled' }),
     agentRuntime,
+    async () => undefined,
   );
   const deletion = lifecycle.bindCleanup({
     commands: commandScope.conversationCleanupCommands,

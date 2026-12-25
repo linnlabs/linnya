@@ -129,6 +129,8 @@ const WORKSPACE_CHANNELS = [
   'workspace:list-projects',
   'workspace:update-project',
   'workspace:delete-project',
+  'workspace:read-project-local-folder',
+  'workspace:check-project-local-folder',
   'workspace:list-nodes',
   'workspace:list-vfs-nodes',
   'workspace:read-vfs-node',

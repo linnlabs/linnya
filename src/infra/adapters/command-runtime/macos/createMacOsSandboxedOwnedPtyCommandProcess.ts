@@ -60,6 +60,7 @@ export interface MacOsSandboxedOwnedPtyCommandProcessLaunch
   extends OwnedPtyCommandProcessLaunch {
   readonly permissionLevel: CommandPermissionLevel;
   readonly conversationRoot: string;
+  readonly localFolder?: string;
 }
 
 export class MacOsOwnedPtyCommandProcessLaunchError extends Error {
@@ -276,6 +277,7 @@ async function prepareInvocation(
     environment: launch.environment,
     permissionLevel: launch.permissionLevel,
     conversationRoot: launch.conversationRoot,
+    localFolder: launch.localFolder,
     // PTY 在 sandbox-exec 外创建并不够：交互 CLI 仍要对 slave TTY 执行
     // termios ioctl。没有这项时 isTTY 为真，但 readline/raw mode 会报 EPERM。
     allowPty: true,

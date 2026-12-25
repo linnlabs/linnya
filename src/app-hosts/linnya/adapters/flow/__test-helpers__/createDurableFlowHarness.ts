@@ -9,6 +9,7 @@ import {
 import { DatabaseService } from 'src/electron-main/services/database';
 import { bootstrapAgentRuntimeSingletons } from 'src/electron-main/services/agentRuntimeSingletons';
 import { modelCatalog, type ModelConfig } from 'src/domains/model-catalog';
+import { createProjectLifecycle } from 'src/domains/projects';
 import { SQLiteEventStore } from '../../persistence/event-store';
 import { SqliteCheckpointer } from '../../persistence/checkpointer';
 import { createDefaultLlmNode } from '../../runtime-assembly/graphRuntimeFactory';
@@ -29,6 +30,8 @@ import { createDirectFlowConversationAdmissionPort } from './createDirectFlowCon
 import { FlowIncomingEventPreparer } from '../incoming-events/orchestration/prepareFlowIncomingEventBatch';
 import { AgentRunnerService } from '../flow.agent-runner.service';
 import { FlowOrchestrator } from '../flow.orchestrator';
+import { createProjectMetadataReader } from '../orchestration/createProjectMetadataReader';
+import { createHostProjectLocalFolders } from '../../project-local-folder';
 import { PendingUserInputRegistry } from '../pending-user-inputs/pendingUserInputRegistry';
 import { createConversationDeliveryStore } from '../../persistence/conversation-delivery';
 import { createClaimRevocationNoticeStore } from '../../persistence/claim-revocation-notices';
@@ -190,6 +193,7 @@ export async function createDurableFlowHarness(
     persistence,
     new FlowIncomingEventPreparer({ kind: 'disabled' }),
     runtime,
+    createProjectMetadataReader(createProjectLifecycle(db), createHostProjectLocalFolders(db)),
     pendingUserInputs,
   );
   return {

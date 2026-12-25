@@ -188,7 +188,7 @@ it('uses real Flow admission to freeze the scheduled identity, model and permiss
     expect(descriptor).toMatchObject({
       agentSpec: { id: 'scheduled_research' },
       options: { scheduled_run: { task_id: created.task.id, task_run_id: run.id, planned_at: now } },
-      request: { model_id: modelId, researchScope: { task_type: 'open' }, frozenSystemPrompt: expect.stringContaining('Actual start: 2026-11-23T12:00:00.000Z') },
+      request: { model_id: modelId, project_metadata: { id: projectId, name: 'Scheduled work' }, researchScope: { task_type: 'open' }, frozenSystemPrompt: expect.stringContaining('Actual start: 2026-11-23T12:00:00.000Z') },
       executorLocal: { lockRequestedModelId: true },
       commandPermission: { status: 'available', snapshot: { permission_level: 'read_only', source: 'conversation_setting' } },
     });

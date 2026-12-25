@@ -17,7 +17,6 @@ import {
   loadProjectTemplates,
   projectTemplateInitializationNotice,
   type ProjectTemplateEntry,
-  type ProjectTemplateRef,
 } from '../../../features/project-templates';
 
 export function useProjectOperations(
@@ -92,9 +91,7 @@ export function useProjectOperations(
    * 返回项目身份之后项目就已经存在：后续的关联、刷新、打开或规划失败，只能说明那一步没完成，不能再报“创建失败”。
    */
   const createProjectRecord = async (
-    name: string,
-    description: string,
-    template: ProjectTemplateRef | undefined,
+    { name, description, template, localFolder }: ProjectFormValues,
   ): Promise<{ projectId: string; projectName: string; templateNotice: WorkspaceMessageKey | null } | null> => {
     // 在调用后端之前，先在前端做一次项目名唯一性校验，避免触发数据库 UNIQUE 约束错误
     const projectName = name.trim();
@@ -103,7 +100,13 @@ export function useProjectOperations(
       return null;
     }
     try {
-      const result = await projectGateway.create({ name: projectName, description: description || undefined, template });
+      const result = await projectGateway.create({
+        name: projectName,
+        description: description || undefined,
+        template,
+        // 新建时清空等于没选。
+        localFolder: localFolder ?? undefined,
+      });
       if (result.success) {
         notificationStore.hide(createKey);
         const { projectId, initialization } = result.data;
@@ -127,8 +130,8 @@ export function useProjectOperations(
   /**
    * 处理项目创建
    */
-  const handleCreateProject = async ({ name, description, kbIds, template }: ProjectFormValues) => {
-    const created = await createProjectRecord(name, description, template);
+  const handleCreateProject = async (form: ProjectFormValues) => {
+    const created = await createProjectRecord(form);
     if (!created) return;
     const { projectId, projectName, templateNotice } = created;
     if (templateNotice) {
@@ -137,7 +140,7 @@ export function useProjectOperations(
     closeProjectDialog();
 
     // 先写入“创建弹窗里选择的关联知识库”，保证后续进入项目时能立刻读到；失败由它自己提示。
-    await applyProjectKnowledgeBaseLinks(projectId, kbIds);
+    await applyProjectKnowledgeBaseLinks(projectId, form.kbIds);
 
     try {
       // 已加载的列表保持挂载，正式目录刷新会按创建时间把新项目插在顶部。
@@ -153,12 +156,12 @@ export function useProjectOperations(
   /**
    * 处理项目更新
    */
-  const handleUpdateProject = async ({ name, description }: ProjectFormValues) => {
+  const handleUpdateProject = async ({ name, description, localFolder }: ProjectFormValues) => {
     if (!editProjectData.value) return;
     const { id } = editProjectData.value;
     const recoveryKey = `project.update:${id}`;
     try {
-      await updateProjectCatalog(id, { name, description });
+      await updateProjectCatalog(id, { name, description, localFolder });
       notificationStore.hide(recoveryKey);
       closeProjectDialog();
     } catch (error) {
@@ -220,16 +223,16 @@ export function useProjectOperations(
    * 2. 切换到项目上下文
    * 3. 在统一项目对话中开启项目初始化 Agent
    */
-  const handleAiCreateProject = async ({ name, description, kbIds, template }: ProjectFormValues) => {
+  const handleAiCreateProject = async (form: ProjectFormValues) => {
     // 1. 立即创建真实项目；选了模板时同样先建好模板内容，AI 规划在其基础上继续。
-    const created = await createProjectRecord(name, description, template);
+    const created = await createProjectRecord(form);
     if (!created) return;
     const { projectId, projectName, templateNotice } = created;
     closeProjectDialog();
     if (templateNotice) notificationStore.show(workspaceMessage(templateNotice, { projectName }), 'warning');
 
     // 先写入“关联知识库”，再进入项目/创建对话，确保后续上下文读取到最新关联
-    await applyProjectKnowledgeBaseLinks(projectId, kbIds);
+    await applyProjectKnowledgeBaseLinks(projectId, form.kbIds);
 
     // 2. 由 app 组合层统一导航并开启项目初始化 Agent。
     // 这里不能提前切 scope，否则导航会把跨项目切换误判成同项目。
@@ -237,7 +240,7 @@ export function useProjectOperations(
     let planningStarted = false;
     try {
       await refreshProjectCatalog();
-      planningStarted = await startProjectPlanning({ id: projectId, name: projectName, description: description || '' });
+      planningStarted = await startProjectPlanning({ id: projectId, name: projectName, description: form.description || '' });
     } catch (error) {
       console.error('[useProjectOperations] 项目已创建，但 AI 辅助规划没有开始:', error);
     }

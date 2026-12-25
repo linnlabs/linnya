@@ -365,7 +365,8 @@ describe('Flow image attachment durable lifecycle', () => {
       agentRunner,
       persistenceCoordinator,
       preparer,
-      agentRuntime
+      agentRuntime,
+      async () => undefined,
     );
     const committedEvents: unknown[] = [];
 

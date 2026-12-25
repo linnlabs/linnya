@@ -6,7 +6,7 @@ import type { ManagedSkill, SkillManagementRequest, SkillManagementResult } from
 
 const mocks = vi.hoisted(() => ({ execute: vi.fn(), confirm: vi.fn(), pick: vi.fn() }));
 vi.mock('../infrastructure/skillManagementGateway', () => ({ executeSkillManagement: mocks.execute }));
-vi.mock('../infrastructure/skillFolderPicker', () => ({ pickSkillFolder: mocks.pick }));
+vi.mock('@shared/ipc/localFolderPicker', () => ({ pickLocalFolder: mocks.pick }));
 vi.mock('@shared/composables/confirmDialog', () => ({ confirm: mocks.confirm }));
 import SkillManagementSettingsPage from '../ui/SkillManagementSettingsPage.vue';
 

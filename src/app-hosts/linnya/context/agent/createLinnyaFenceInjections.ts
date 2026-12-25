@@ -62,12 +62,36 @@ function createProjectContextFences(request: AgentInvokeRequest): FenceInjection
   const lines: string[] = [];
   if (projectName) lines.push(`project name: ${projectName}`);
   if (projectDescription) lines.push(`project description: ${projectDescription}`);
+  lines.push(...describeProjectLocalFolder(request.project_metadata?.localFolder));
   if (documentList) {
     lines.push('project files:');
     lines.push(documentList);
   }
 
   return [{ kind: 'project-context', content: lines.join('\n') }];
+}
+
+/**
+ * 用法跟着位置一起给，不写进各 Agent 的系统提示：没有文件夹的项目不多出一个字，
+ * 子 Agent 和插件的 Agent 继承项目信息时也能读到同一份规则。
+ */
+function describeProjectLocalFolder(
+  folder: { readonly path: string; readonly available: boolean } | undefined
+): string[] {
+  if (!folder) return [];
+  if (!folder.available) {
+    return [
+      `project local folder: ${folder.path} (not available)`,
+      'The user chose this folder for the project, but it cannot be found or read right now. It may have been moved or renamed, or its disk may be disconnected. If the task needs it, tell the user. Do not put its files anywhere else instead.',
+    ];
+  }
+  return [
+    `project local folder: ${folder.path}`,
+    'The user chose this folder on their computer for the project. Its files are outside Linnya: read them with read_file and file:/// locators; list, create and change them with shell.',
+    '- Results to keep still belong in the Workspace. Write to this folder only when the user wants a file, or when what needs changing is already there.',
+    '- Temporary scripts and intermediate files still belong in the conversation work directory.',
+    '- Linnya keeps no copy of these files, so changes and deletions here cannot be undone. Read a file before changing it, and do not delete or overwrite files the user did not ask about.',
+  ];
 }
 
 function createDocumentContextFences(request: AgentInvokeRequest): FenceInjection[] {

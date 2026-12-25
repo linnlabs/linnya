@@ -155,7 +155,15 @@ describe('createPresentationSvgGraphicOwner', () => {
       { documentId: 'presentation-1', conversationId: 'conversation-1' }
     );
 
-    expect(documentSvgAssets.adoptCanonicalSvg).toHaveBeenCalledTimes(2);
+    // Agent 照文件名原样写的地址，中文、空格和 # 都没有转义。
+    const named = path.join(tempDir, '示意 图#1.svg');
+    fs.writeFileSync(named, SVG_SOURCE, 'utf8');
+    await owner.ownSource(
+      { kind: 'conversation_file', locator: `file://${named}` },
+      { documentId: 'presentation-1' }
+    );
+
+    expect(documentSvgAssets.adoptCanonicalSvg).toHaveBeenCalledTimes(3);
     expect(conversationResolver.resolveRelativePath).toHaveBeenCalledWith({
       conversationId: 'conversation-1',
       relativePath: 'generated/diagram.svg',

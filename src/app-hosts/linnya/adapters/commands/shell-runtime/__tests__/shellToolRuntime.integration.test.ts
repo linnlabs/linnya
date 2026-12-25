@@ -318,6 +318,7 @@ function fixture(input: {
   readonly audit?: CommandExecutionAuditPort;
   readonly onAuditRecord?: (event: CommandExecutionAuditEvent) => void;
   readonly ownerNow?: () => number;
+  readonly readLocalFolder?: () => Promise<string | undefined>;
 } = {}) {
   const conversationRoot = input.windows ? 'C:\\linnya\\conversation-a' : '/tmp/linnya/conversation-a';
   const lifecycle: string[] = [];
@@ -435,6 +436,7 @@ function fixture(input: {
         return { status: 'resolved', canonicalPath: absolutePath };
       },
     },
+    readLocalFolder: input.readLocalFolder ?? (async () => undefined),
     approvals,
     approval: input.approval ?? approvalPort({
       choice: input.approvalChoice ?? 'allow_once',
@@ -554,6 +556,37 @@ describe('ShellToolRuntime production orchestration', () => {
       command: 'rm -rf build', permissionLevel: 'standard',
     }))).resolves.toMatchObject({ status: 'completed' });
     expect(recursive.lifecycle).toContain('approval:requested');
+  });
+
+  it('项目的本地文件夹以命令启动前读到的为准，等待审批时换掉或清空都算数', async () => {
+    let folder: string | undefined = '/Users/me/旧合同';
+    let next: string | undefined = '/Users/me/新合同';
+    const f = fixture({
+      immediate: true,
+      onApprovalRequest: () => { folder = next; },
+      readLocalFolder: async () => folder,
+    });
+    const run = (command: string) => f.runtime.executeShell(shellRequest({ command }));
+    await run('ls');
+    await run('rm -r 旧稿');
+    next = undefined;
+    await run('rm -r 旧稿');
+
+    expect(f.launches.map(launch => launch.local_folder)).toEqual(['/Users/me/旧合同', '/Users/me/新合同', undefined]);
+  });
+
+  it('在本地文件夹里删除或移动文件仍要审批，免审批只限本会话目录', async () => {
+    const f = fixture({ immediate: true, approvalChoice: 'allow_once', readLocalFolder: async () => '/Users/me/合同' });
+    await f.runtime.executeShell(shellRequest({ command: 'rm -f /Users/me/合同/旧稿.txt' }));
+    expect(f.lifecycle).toContain('approval:requested');
+  });
+
+  it('读不到项目的本地文件夹时不启动命令，并释放占用的名额', async () => {
+    const f = fixture({ immediate: true, readLocalFolder: async () => { throw new Error('database closed'); } });
+    await expect(f.runtime.executeShell(shellRequest({ command: 'ls' })))
+      .resolves.toMatchObject({ status: 'rejected', code: 'runtime_unavailable' });
+    expect(f.lifecycle).not.toContain('prepare:pipe');
+    expect(f.owner.readActivitySnapshot().reservedCount).toBe(0);
   });
 
   it('只读档的显式写入申请只提升本条到 standard，并在审批前不启动', async () => {

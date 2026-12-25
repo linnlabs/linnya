@@ -223,6 +223,7 @@ async function createHostToolFlow(tool: BaseTool, aiHarness: ScriptedInferenceHa
       persistenceCoordinator,
       new FlowIncomingEventPreparer({ kind: 'disabled' }),
       runtimePersistence,
+      async () => undefined,
     ),
     toolHarness,
   };

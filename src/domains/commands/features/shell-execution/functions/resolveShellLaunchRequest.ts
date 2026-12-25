@@ -37,6 +37,7 @@ export function resolveShellLaunchRequest(params: {
   readonly runtime: ShellLaunchRuntimeContext;
   readonly mode?: ShellLaunchModeContext;
   readonly conversationRoot: string;
+  readonly localFolder?: string;
 }): ShellLaunchResolution {
   const { proposal, permission } = params.authorized;
   const mode = params.mode ?? { mode: 'pipe' as const };
@@ -79,6 +80,7 @@ export function resolveShellLaunchRequest(params: {
       : 'pty_command_launch_snapshot',
     proposal,
     conversation_root: params.conversationRoot,
+    ...(params.localFolder === undefined ? {} : { local_folder: params.localFolder }),
     permission,
     mode: mode.mode,
     shell: params.runtime.shell,

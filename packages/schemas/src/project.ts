@@ -44,7 +44,15 @@ export const ProjectTemplateMetadataSchema = z.object({
 }).strict();
 export type ProjectTemplateMetadata = z.infer<typeof ProjectTemplateMetadataSchema>;
 export const ProjectTemplateEntrySchema = ProjectTemplateMetadataSchema.extend({ pluginId: templateKey });
-export const ProjectCreationRequestSchema = ProjectCreateInputSchema.extend({ template: ProjectTemplateRefSchema.optional() });
+/**
+ * 项目的本地文件夹只出现在桌面界面的请求里。它决定 Agent 在标准权限下能写哪里，
+ * 所以不加进 ProjectRecord 和命令行共用的 ProjectCreateInput / ProjectUpdateInput。
+ */
+const LocalFolderPathSchema = NonEmptyStringSchema;
+export const ProjectCreationRequestSchema = ProjectCreateInputSchema.extend({
+  template: ProjectTemplateRefSchema.optional(),
+  localFolder: LocalFolderPathSchema.optional(),
+});
 export type ProjectCreationRequest = z.infer<typeof ProjectCreationRequestSchema>;
 
 export const ProjectUpdateInputSchema = z
@@ -68,9 +76,17 @@ export const ProjectUpdateRequestSchema = z
     projectId: TrimmedStringSchema,
     name: TrimmedStringSchema.optional(),
     description: z.string().optional(),
+    /** 不传表示不改，null 表示不再使用文件夹。 */
+    localFolder: LocalFolderPathSchema.nullable().optional(),
   })
   .strict();
 export type ProjectUpdateRequest = z.infer<typeof ProjectUpdateRequestSchema>;
+
+export const ProjectLocalFolderCheckInputSchema = z.object({ path: LocalFolderPathSchema }).strict();
+export const ProjectLocalFolderSchema = z
+  .object({ path: LocalFolderPathSchema, displayPath: NonEmptyStringSchema, available: z.boolean() })
+  .strict();
+export type ProjectLocalFolderView = z.infer<typeof ProjectLocalFolderSchema>;
 
 const ProjectOperationFailureSchema = z
   .object({
@@ -102,6 +118,11 @@ export const ProjectListResponseSchema = z.union([
       data: z.object({ projects: z.array(ProjectRecordSchema) }).strict(),
     })
     .strict(),
+  ProjectOperationFailureSchema,
+]);
+/** 读取时没有登记文件夹返回 null；核对用户选的文件夹时总有值，不能用则返回失败和原因。 */
+export const ProjectLocalFolderResponseSchema = z.union([
+  z.object({ success: z.literal(true), data: ProjectLocalFolderSchema.nullable() }).strict(),
   ProjectOperationFailureSchema,
 ]);
 export const ProjectMutationResponseSchema = z.union([

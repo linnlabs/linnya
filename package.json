@@ -531,6 +531,12 @@
       "icon": "public/icons/icon.icns",
       "extendInfo": {
         "NSMicrophoneUsageDescription": "我们需要访问您的麦克风来进行录音",
+        "NSDesktopFolderUsageDescription": "Agent 需要读写您指定的文件",
+        "NSDocumentsFolderUsageDescription": "Agent 需要读写您指定的文件",
+        "NSDownloadsFolderUsageDescription": "Agent 需要读写您指定的文件",
+        "NSRemovableVolumesUsageDescription": "Agent 需要读写您指定的文件",
+        "NSNetworkVolumesUsageDescription": "Agent 需要读写您指定的文件",
+        "NSFileProviderDomainUsageDescription": "Agent 需要读写您指定的文件",
         "NSCameraUseContinuityCameraDeviceType": true
       },
       "signIgnore": [

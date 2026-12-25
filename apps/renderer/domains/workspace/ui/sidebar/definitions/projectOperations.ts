@@ -7,6 +7,8 @@ export interface ProjectFormValues {
   kbIds: string[];
   /** 选了插件模板才有；空白项目与编辑项目都不带。 */
   template?: ProjectTemplateRef;
+  /** 用户在弹窗里选了或清空后才有；null 表示不再使用文件夹。 */
+  localFolder?: string | null;
 }
 
 export interface ProjectEditData {

@@ -57,7 +57,8 @@ Sources 附录不计入；物理文本行窗口统一换行成 LF，全文计量
 
 `read_file` 是工具族里唯一跨地址空间的动作：`workspace:/...` 进入当前项目 VFS，
 `conversation:/...` 进入当前对话工作目录，`file:///...` 进入宿主绝对路径。裸相对/绝对路径均拒绝，
-也不会通过“哪个文件存在”猜来源。物理 reader 按 magic bytes 识别 JPEG、PNG、WebP 并附加模型输入；
+也不会通过“哪个文件存在”猜来源。`file:///` 后面可以照文件名原样写（中文、空格、`#`），入口补上转义，
+结果里返回规范地址。物理 reader 按 magic bytes 识别 JPEG、PNG、WebP 并附加模型输入；
 AI 不声明媒体类型。图片不接纳任何行/字符窗口字段。inode 只属于 Workspace；每次调用与 locator 二选一。
 
 图片能否附带由 Host 的 `toolResultImagePolicy` 判断，工具不声明模型要求：结果交给 Agent 时按本 run 模型在模型目录中

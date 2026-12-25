@@ -205,6 +205,7 @@ export async function runProductionAgentProcessScenario(input: {
     }),
     new FlowIncomingEventPreparer({ kind: 'disabled' }),
     agentRuntime,
+    async () => undefined,
   );
 
   try {

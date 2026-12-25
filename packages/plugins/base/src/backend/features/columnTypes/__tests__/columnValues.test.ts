@@ -247,6 +247,10 @@ it('accepts absolute paths for file columns, keeps the order once per file and r
     ok: true,
     value: { kind: 'files', locators: ['file:///Volumes/example/%E7%89%87%E5%AD%90.mov'] },
   });
+  // Agent 照文件名写的 file: 地址，和路径写法得到同一个链接。
+  expect(baseColumnTypes.file.parse('file:///Users/me/合同/报价单 #2.pdf', file)).toEqual(
+    baseColumnTypes.file.parse('/Users/me/合同/报价单 #2.pdf', file)
+  );
   // 存储形状里写路径也认；任何一项认不出就整格拒绝，不悄悄丢掉。
   expect(baseColumnTypes.file.parse({ kind: 'files', locators: ['/tmp/a', 'file:///tmp/b'] }, file)).toEqual({
     ok: true,

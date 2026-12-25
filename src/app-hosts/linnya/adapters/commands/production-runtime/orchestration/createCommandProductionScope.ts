@@ -7,6 +7,7 @@ import type { UserCustomizations } from '../../../../application/user-customizat
 import { createCoreCli } from '../../../../application/core-cli';
 import { createNodePhysicalFileReader } from '../../../file-read';
 import { createConversationFileInputSession } from '../../../plugin-file-input';
+import { createHostProjectLocalFolders } from '../../../project-local-folder';
 import { pathManager } from 'src/shared/utils/pathManager';
 import path from 'node:path';
 import { createPluginCliInferenceSession, createPluginInferencePort } from '../../../inference';
@@ -133,12 +134,14 @@ export async function createCommandProductionScope(input: {
     storageRoot: input.artifactStorageRoot,
   });
   const conversationFacts = new SQLiteEventStore(input.db);
+  const readConversationProjectId = async (conversationId: string) => (
+    (await conversationFacts.getConversationMetadata(conversationId))?.project_id
+  );
+  const localFolders = createHostProjectLocalFolders(input.db);
   // Shell 桥与外部命令行的 plugin_cli 工具共用同一组插件命令依赖，权限规则只在执行核心里判断一次。
   const pluginCliInvocationDependencies = Object.freeze({
     resolveCli: input.resolvePluginCli,
-    readConversationProjectId: async (conversationId: string) => (
-      (await conversationFacts.getConversationMetadata(conversationId))?.project_id
-    ),
+    readConversationProjectId,
     internalDataContext: Object.freeze({
       databaseService: Object.freeze({
         getDb: () => input.db,
@@ -313,6 +316,11 @@ export async function createCommandProductionScope(input: {
     backend,
     conversationAdmission: input.conversationAdmission,
     workingDirectoryFileSystem: createNodeShellWorkingDirectoryFileSystemPort(),
+    async readLocalFolder(conversationId) {
+      const projectId = await readConversationProjectId(conversationId);
+      const folder = projectId ? await localFolders.read(projectId) : undefined;
+      return folder?.available ? folder.path : undefined;
+    },
     approvals,
     approval: input.approvalHost,
     audit: commandExecutionAudit,

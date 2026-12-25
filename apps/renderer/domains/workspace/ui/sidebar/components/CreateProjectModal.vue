@@ -42,6 +42,18 @@
         </div>
       </div>
 
+      <!-- 本地文件夹：弹窗关闭时整行卸载，重新打开会按当前项目重读。 -->
+      <div class="form-row input-row">
+        <label class="form-label">{{ workspaceMessage('workspace.project.modal.localFolderLabel') }}</label>
+        <div class="control-area">
+          <ProjectLocalFolderField
+            :project-id="isEditMode ? initialData?.id : undefined"
+            :disabled="isProcessing"
+            @change="localFolder = $event"
+          />
+        </div>
+      </div>
+
       <!-- 项目模板：只在新建且有启用插件贡献模板时出现，没有模板时弹窗与原来完全一样。 -->
       <div v-if="!isEditMode && templates.length > 0" class="form-row input-row">
         <label class="form-label">{{ workspaceMessage('workspace.project.modal.templateLabel') }}</label>
@@ -119,6 +131,7 @@ import {
   resolveProjectTemplateSelection,
   type ProjectTemplateEntry,
 } from '../../../features/project-templates';
+import { ProjectLocalFolderField } from '../../../features/project-local-folder';
 import type { ProjectFormValues } from '../definitions/projectOperations';
 
 // 组件接口定义
@@ -149,6 +162,9 @@ const formData = reactive({
   name: '',
   description: ''
 });
+
+/** undefined 表示用户没有改过。 */
+const localFolder = ref<string | null>();
 
 const isProcessing = ref(false);
 const errorMessage = ref('');
@@ -193,6 +209,7 @@ watch(() => props.show, async (newShow) => {
     
     errorMessage.value = '';
     isProcessing.value = false;
+    localFolder.value = undefined;
     linkedKnowledgeBaseIds.value = [];
     selectedTemplateKey.value = BLANK_PROJECT_TEMPLATE_KEY;
 
@@ -251,6 +268,7 @@ const handleConfirm = () => {
     description: formData.description.trim(),
     kbIds: getNormalizedKbIdsForSubmit(),
     template: getTemplateForSubmit(),
+    localFolder: localFolder.value,
   });
 };
 
@@ -277,6 +295,7 @@ const handleAiCreate = () => {
     description: formData.description.trim(),
     kbIds: getNormalizedKbIdsForSubmit(),
     template: getTemplateForSubmit(),
+    localFolder: localFolder.value,
   });
 };
 </script>

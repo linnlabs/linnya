@@ -13,6 +13,8 @@ import {
   CommandResolvedShellV1Schema,
   parseCommandExecutionTerminal,
   parseCommandRunnerEvent,
+  type CommandConversationId,
+  type CommandLaunchSnapshotV1,
   type CommandRunnerRequestV1,
 } from '@app/schemas/commands';
 import {
@@ -26,6 +28,8 @@ import {
   ConversationWorkDirectoryDigestSchema,
   ConversationWorkDirectoryKeySchema,
 } from 'src/domains/conversation-files';
+import { createProjectLifecycle, PROJECT_SCHEMAS } from 'src/domains/projects';
+import { createHostProjectLocalFolders } from 'src/app-hosts/linnya/adapters/project-local-folder';
 import type { ConversationWorkDirectoryAdmissionPort } from 'src/app-hosts/linnya/application/conversation-lifecycle';
 import { COMMAND_APPROVAL_SCHEMAS } from 'src/app-hosts/linnya/adapters/persistence/command-approvals';
 import { COMMAND_CARD_SETTLEMENT_SCHEMAS } from 'src/app-hosts/linnya/adapters/persistence/command-card-settlements';
@@ -33,6 +37,7 @@ import { CONVERSATION_SCHEMAS } from 'src/app-hosts/linnya/adapters/persistence/
 import { COMMAND_RUNNER_READY_FRAME } from 'src/infra/adapters/command-runtime/runner';
 import { createCommandApprovalHost } from '../../approval-host';
 import { createCommandCardControlHost } from '../../command-card-control-host';
+import type { ExecuteShellToolRequest } from '../../shell-runtime';
 import { resolveLinnyaCommandConstructionPolicy } from '../functions/resolveLinnyaCommandConstructionPolicy';
 import { createCommandProductionScope } from './createCommandProductionScope';
 
@@ -56,7 +61,8 @@ function createDatabase(conversationId: string): Database.Database {
   const db = new Database(':memory:');
   databases.push(db);
   db.pragma('foreign_keys = ON');
-  db.exec('CREATE TABLE projects (id TEXT PRIMARY KEY); CREATE TABLE assets (id TEXT PRIMARY KEY)');
+  db.exec('CREATE TABLE assets (id TEXT PRIMARY KEY)');
+  for (const schema of PROJECT_SCHEMAS) db.exec(schema);
   for (const schema of CONVERSATION_SCHEMAS) db.exec(schema);
   for (const schema of COMMAND_APPROVAL_SCHEMAS) db.exec(schema);
   for (const schema of COMMAND_CARD_SETTLEMENT_SCHEMAS) db.exec(schema);
@@ -94,9 +100,11 @@ function createAdmission(input: {
 function createReadyAwareFakeRunner(): {
   readonly port: CommandRunnerProcessPort;
   readonly forkCalls: Array<{ readonly emitReady?: boolean }>;
+  readonly launches: CommandLaunchSnapshotV1[];
   readonly disconnectCount: () => number;
 } {
   const forkCalls: Array<{ readonly emitReady?: boolean }> = [];
+  const launches: CommandLaunchSnapshotV1[] = [];
   let disconnects = 0;
 
   const port: CommandRunnerProcessPort = {
@@ -108,6 +116,7 @@ function createReadyAwareFakeRunner(): {
       return {
         async send(request: CommandRunnerRequestV1) {
           if (request.kind !== 'command_runner_start') return;
+          launches.push(request.launch);
           const identity = request.launch.proposal.identity;
           const output = Buffer.from(`ok:${request.launch.proposal.command}\n`, 'utf8');
           queueMicrotask(() => {
@@ -168,7 +177,78 @@ function createReadyAwareFakeRunner(): {
     },
   };
 
-  return { port, forkCalls, disconnectCount: () => disconnects };
+  return { port, forkCalls, launches, disconnectCount: () => disconnects };
+}
+
+function openScope(input: {
+  readonly root: string;
+  readonly conversationRoot: string;
+  readonly conversationId: string;
+  readonly runner: ReturnType<typeof createReadyAwareFakeRunner>;
+  readonly db: Database.Database;
+  readonly runnerPrewarm?: false;
+}) {
+  return createCommandProductionScope({
+    credentialFilePath: path.join(input.root, '.credential-fixture', 'config', 'credentials.json'),
+    db: input.db,
+    readUserCustomizations: () => { throw new Error('unused'); },
+    conversationAdmission: createAdmission(input),
+    approvalHost: createCommandApprovalHost(),
+    commandExecutionAudit: { async record() {} },
+    presentationHost: createCommandCardControlHost({}),
+    constructionPolicy: resolveLinnyaCommandConstructionPolicy(8 * 1_024 ** 3),
+    runtimeFacts: {
+      shell: CommandResolvedShellV1Schema.parse({
+        platform: 'macos',
+        shell_semantics_id: 'zsh',
+        shell_version: '5.9',
+        snapshot_revision: 'rev-scope',
+        output_text_encoding: 'utf-8',
+        command_invocation_profile_id: 'plain-v1',
+        executable_path: '/bin/zsh',
+        argv_prefix: ['-f', '-c'],
+      }),
+      environment: CommandLaunchEnvironmentV1Schema.parse({
+        revision: 'rev-scope',
+        entries: { PATH: '/usr/bin:/bin' },
+      }),
+      platformRuntime: { schema_version: 1, platform: 'darwin' },
+    },
+    runnerProcess: input.runner.port,
+    ...(input.runnerPrewarm === undefined ? {} : { runnerPrewarm: input.runnerPrewarm }),
+    artifactStorageRoot: path.join(input.root, 'artifacts'),
+    resolveToolOutputBlobsDirectory: () => path.join(input.root, 'blobs'),
+    resolvePluginCli: () => undefined,
+  });
+}
+
+function standardRequest(conversationId: CommandConversationId, index: number): ExecuteShellToolRequest {
+  const agentRunId = CommandAgentRunIdSchema.parse(`run-${index}`);
+  return {
+    arguments: { command: `printf cmd-${index}`, initial_wait_ms: 1_000 },
+    conversationId,
+    agentRunId,
+    originToolCallId: CommandOriginToolCallIdSchema.parse(`call-${index}`),
+    toolOutputInstanceId: 'default',
+    commandRunPermission: {
+      status: 'available',
+      snapshot: createCommandRunPermissionSnapshot({
+        settings: {
+          schema_version: 1,
+          kind: 'command_permission_settings',
+          revision: 1,
+          permission_level: 'standard',
+          internal_data_access: 'denied',
+          external_command_approval: 'user_only',
+          gui_control: 'denied',
+          local_ipc_control: 'denied',
+          process_lifecycle: 'terminate_with_run',
+        },
+        rootAgentRunId: agentRunId,
+        capturedAtMs: 100 + index,
+      }),
+    },
+  };
 }
 
 describe('createCommandProductionScope prewarm wiring', () => {
@@ -179,37 +259,7 @@ describe('createCommandProductionScope prewarm wiring', () => {
     const conversationId = CommandConversationIdSchema.parse(`conv-${randomUUID()}`);
     const runner = createReadyAwareFakeRunner();
 
-    const scope = await createCommandProductionScope({
-      credentialFilePath: path.join(root, '.credential-fixture', 'config', 'credentials.json'),
-      db: createDatabase(conversationId),
-      readUserCustomizations: () => { throw new Error('unused'); },
-      conversationAdmission: createAdmission({ conversationId, conversationRoot }),
-      approvalHost: createCommandApprovalHost(),
-      commandExecutionAudit: { async record() {} },
-      presentationHost: createCommandCardControlHost({}),
-      constructionPolicy: resolveLinnyaCommandConstructionPolicy(8 * 1_024 ** 3),
-      runtimeFacts: {
-        shell: CommandResolvedShellV1Schema.parse({
-          platform: 'macos',
-          shell_semantics_id: 'zsh',
-          shell_version: '5.9',
-          snapshot_revision: 'rev-prewarm-scope',
-          output_text_encoding: 'utf-8',
-          command_invocation_profile_id: 'plain-v1',
-          executable_path: '/bin/zsh',
-          argv_prefix: ['-f', '-c'],
-        }),
-        environment: CommandLaunchEnvironmentV1Schema.parse({
-          revision: 'rev-prewarm-scope',
-          entries: { PATH: '/usr/bin:/bin' },
-        }),
-        platformRuntime: { schema_version: 1, platform: 'darwin' },
-      },
-      runnerProcess: runner.port,
-      artifactStorageRoot: path.join(root, 'artifacts'),
-      resolveToolOutputBlobsDirectory: () => path.join(root, 'blobs'),
-      resolvePluginCli: () => undefined,
-    });
+    const scope = await openScope({ root, conversationRoot, conversationId, runner, db: createDatabase(conversationId) });
 
     // 模拟模型开始流式输出 shell 工具调用时触发预热。
     scope.warmUpRunner?.();
@@ -221,35 +271,8 @@ describe('createCommandProductionScope prewarm wiring', () => {
       slotState: 'ready',
     });
 
-    const permissionSettings = {
-      schema_version: 1 as const,
-      kind: 'command_permission_settings' as const,
-      revision: 1,
-      permission_level: 'standard' as const,
-      internal_data_access: 'denied' as const,
-      external_command_approval: 'user_only' as const,
-      gui_control: 'denied' as const,
-      local_ipc_control: 'denied' as const,
-      process_lifecycle: 'terminate_with_run' as const,
-    };
-
     for (let index = 0; index < 2; index += 1) {
-      const agentRunId = CommandAgentRunIdSchema.parse(`run-${index}`);
-      const result = await scope.shellToolRuntime.executeShell({
-        arguments: { command: `printf cmd-${index}`, initial_wait_ms: 1_000 },
-        conversationId,
-        agentRunId,
-        originToolCallId: CommandOriginToolCallIdSchema.parse(`call-${index}`),
-        toolOutputInstanceId: 'default',
-        commandRunPermission: {
-          status: 'available',
-          snapshot: createCommandRunPermissionSnapshot({
-            settings: permissionSettings,
-            rootAgentRunId: agentRunId,
-            capturedAtMs: 100 + index,
-          }),
-        },
-      });
+      const result = await scope.shellToolRuntime.executeShell(standardRequest(conversationId, index));
       expect(result).toMatchObject({ status: 'completed' });
     }
 
@@ -276,43 +299,48 @@ describe('createCommandProductionScope prewarm wiring', () => {
     const conversationId = CommandConversationIdSchema.parse(`conv-${randomUUID()}`);
     const runner = createReadyAwareFakeRunner();
 
-    const scope = await createCommandProductionScope({
-      credentialFilePath: path.join(root, '.credential-fixture', 'config', 'credentials.json'),
-      db: createDatabase(conversationId),
-      readUserCustomizations: () => { throw new Error('unused'); },
-      conversationAdmission: createAdmission({ conversationId, conversationRoot }),
-      approvalHost: createCommandApprovalHost(),
-      commandExecutionAudit: { async record() {} },
-      presentationHost: createCommandCardControlHost({}),
-      constructionPolicy: resolveLinnyaCommandConstructionPolicy(8 * 1_024 ** 3),
-      runtimeFacts: {
-        shell: CommandResolvedShellV1Schema.parse({
-          platform: 'macos',
-          shell_semantics_id: 'zsh',
-          shell_version: '5.9',
-          snapshot_revision: 'rev-no-prewarm',
-          output_text_encoding: 'utf-8',
-          command_invocation_profile_id: 'plain-v1',
-          executable_path: '/bin/zsh',
-          argv_prefix: ['-f', '-c'],
-        }),
-        environment: CommandLaunchEnvironmentV1Schema.parse({
-          revision: 'rev-no-prewarm',
-          entries: { PATH: '/usr/bin:/bin' },
-        }),
-        platformRuntime: { schema_version: 1, platform: 'darwin' },
-      },
-      runnerProcess: runner.port,
-      runnerPrewarm: false,
-      artifactStorageRoot: path.join(root, 'artifacts'),
-      resolveToolOutputBlobsDirectory: () => path.join(root, 'blobs'),
-      resolvePluginCli: () => undefined,
+    const scope = await openScope({
+      root, conversationRoot, conversationId, runner, db: createDatabase(conversationId), runnerPrewarm: false,
     });
 
     scope.warmUpRunner?.();
     expect(runner.forkCalls).toEqual([]);
     expect(scope.readRunnerPrewarmMetrics?.().slotState).toBe('disposed');
 
+    await scope.endOwnerAndWait();
+  });
+});
+
+describe('createCommandProductionScope 与项目的本地文件夹', () => {
+  it('命令带上对话所属项目当前能用的文件夹；移走、清空或对话不属于项目时不带', async () => {
+    const root = await createRoot();
+    const conversationRoot = path.join(root, 'conversation');
+    const folder = path.join(root, '合同');
+    await Promise.all([conversationRoot, folder].map(directory => fsp.mkdir(directory)));
+    const conversationId = CommandConversationIdSchema.parse(`conv-${randomUUID()}`);
+    const runner = createReadyAwareFakeRunner();
+    const db = createDatabase(conversationId);
+    const localFolders = createHostProjectLocalFolders(db);
+    const projectId = createProjectLifecycle(db).create({ name: '合同' });
+    const admitted = await localFolders.admit(folder);
+    localFolders.save(projectId, admitted.path);
+    const scope = await openScope({ root, conversationRoot, conversationId, runner, db });
+
+    const steps: Array<() => unknown> = [
+      () => undefined,
+      () => db.prepare('UPDATE conversations SET project_id = ? WHERE conversation_id = ?').run(projectId, conversationId),
+      () => fsp.rename(folder, path.join(root, '改名了')),
+      () => fsp.rename(path.join(root, '改名了'), folder),
+      () => localFolders.save(projectId, null),
+    ];
+    for (const [index, step] of steps.entries()) {
+      await step();
+      await expect(scope.shellToolRuntime.executeShell(standardRequest(conversationId, index)))
+        .resolves.toMatchObject({ status: 'completed' });
+    }
+
+    expect(runner.launches.map(launch => launch.local_folder))
+      .toEqual([undefined, admitted.path, undefined, admitted.path, undefined]);
     await scope.endOwnerAndWait();
   });
 });

@@ -14,4 +14,6 @@ export interface Project {
 export interface ProjectUpdate {
   readonly name?: string;
   readonly description?: string;
+  /** 不传表示不改，null 表示不再使用；项目列表不保存它，用到时再读。 */
+  readonly localFolder?: string | null;
 }

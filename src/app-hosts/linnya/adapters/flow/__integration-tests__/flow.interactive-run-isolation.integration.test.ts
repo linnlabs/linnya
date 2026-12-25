@@ -215,7 +215,8 @@ describe('Flow interactive run isolation', () => {
       runner,
       persistence,
       new FlowIncomingEventPreparer({ kind: 'disabled' }),
-      configureAgentRuntimeSingletons({ db, eventStore })
+      configureAgentRuntimeSingletons({ db, eventStore }),
+      async () => undefined,
     );
 
     const foregroundSse: Parameters<SSESink>[0][] = [];
@@ -498,7 +499,8 @@ describe('Flow interactive run isolation', () => {
       runner,
       persistence,
       new FlowIncomingEventPreparer({ kind: 'disabled' }),
-      createFlowIntegrationRuntimePersistence(eventStore)
+      createFlowIntegrationRuntimePersistence(eventStore),
+      async () => undefined,
     );
 
     await orchestrator.next(
