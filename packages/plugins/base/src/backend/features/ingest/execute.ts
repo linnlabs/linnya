@@ -32,6 +32,7 @@ import { resolveRuleForTable, validateRuleColumns } from './rules';
 type Runtime = ReturnType<BaseRowsFor>;
 
 export interface IngestCallerContext {
+  readonly scheduled?: BaseIngestBatchProvenance['scheduled'];
   readonly conversationId?: string;
   readonly agentRunId?: string;
   readonly externalSender?: ConversationExternalSender;
@@ -121,6 +122,7 @@ function buildProvenance(
     ruleName: rule.name,
     ruleRevision: rule.revision,
     callerKind: caller.kind,
+    ...(callerContext.scheduled && { scheduled: callerContext.scheduled }),
     conversationId: callerContext.conversationId ?? caller.conversationId ?? null,
     agentRunId: callerContext.agentRunId ?? caller.runId ?? null,
     agentId: caller.agentId ?? null,

@@ -60,7 +60,8 @@ export interface BaseIngestBatchProvenance {
   readonly ruleId: string;
   readonly ruleName: string;
   readonly ruleRevision: number;
-  readonly callerKind: 'user' | 'run' | 'subrun' | 'plugin' | 'external' | 'unknown';
+  readonly callerKind: 'user' | 'run' | 'subrun' | 'plugin' | 'external' | 'automation' | 'unknown';
+  readonly scheduled?: { readonly taskId: string; readonly runId: string };
   readonly conversationId: string | null;
   readonly agentRunId: string | null;
   readonly agentId: string | null;

@@ -10,6 +10,7 @@ import { LayoutRevisionConflict } from '../backend/features/baseDocument/editLay
 import type { BaseRowsFor } from '../backend/features/rowWindow/runtime';
 import type { BaseCommandReceipt } from '../shared/definitions/view';
 import { basePluginMeta } from '../shared/manifest/basePlugin';
+import { createBatchReceiver } from './features/ingest/receiveBatch';
 import { parseBaseCommand } from './features/tableCommands/parse';
 import { executeBaseCommand } from './features/tableCommands/execute';
 import { baseCliHelp, commandUsage } from './features/usage/baseCliUsage';
@@ -27,6 +28,7 @@ function withUsage(message: string, argv: readonly string[]) {
 }
 export function createBaseCli(rowsFor: BaseRowsFor): BackendPluginCliContribution {
   return {
+    receiveBatch: createBatchReceiver(rowsFor),
     prepare({ argv, conversationRoot }) {
       const help = baseCliHelp(argv);
       if (help) return { status: 'completed', result: help };
@@ -47,6 +49,7 @@ export function createBaseCli(rowsFor: BaseRowsFor): BackendPluginCliContributio
         return {
           status: 'ready',
           plan: {
+            ...(command.kind === 'ingestCommit' && { operation: 'data_entry' }),
             access: {
               internalDataAccess:
                 argv[0] === 'read' ||

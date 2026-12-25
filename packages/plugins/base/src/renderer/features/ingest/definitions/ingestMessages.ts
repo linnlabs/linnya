@@ -71,6 +71,7 @@ export const INGEST_MESSAGES_ZH = {
   'base.ingest.caller.subrun': '子 Agent',
   'base.ingest.caller.plugin': '插件',
   'base.ingest.caller.external': '外部发送方',
+  'base.ingest.caller.automation': '自动化',
   'base.ingest.caller.unknown': '未知来源',
   'base.ingest.caller.externalDetail': '{kind}：{sender}',
   'base.ingest.source.unboundNotice': '此来源在本表已解绑，仅保留历史规则与批次记录。',
@@ -151,6 +152,7 @@ export const INGEST_MESSAGES_EN: Readonly<Record<IngestMessageKey, string>> = {
   'base.ingest.caller.subrun': 'Subagent',
   'base.ingest.caller.plugin': 'Plugin',
   'base.ingest.caller.external': 'External sender',
+  'base.ingest.caller.automation': 'Automation',
   'base.ingest.caller.unknown': 'Unknown',
   'base.ingest.caller.externalDetail': '{kind}: {sender}',
   'base.ingest.source.unboundNotice':

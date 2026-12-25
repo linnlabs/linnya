@@ -1,4 +1,6 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { createDataEntryReceiver, startPluginCliShellBridgeRuntime } from 'src/app-hosts/linnya/application/plugin-cli-shell-bridge';
+import { createScheduledDeliveryRecorder } from 'src/app-hosts/linnya/adapters/persistence/scheduled-tasks/recordScheduledDelivery';
 import { z } from 'zod';
 import { attachProjectCli } from './fixtures/baseCli';
 import { taskTable } from './fixtures/baseTaskTable';
@@ -66,4 +68,77 @@ it('录入的实际值、来源及回执同事务提交，已接收批次重放�
     kind: 'automation',
     batchId: 'first',
   });
+});
+
+it('无会话进程、外部调用和会话内命令共享正式回执及自动化身份', async ({ onTestFinished }) => {
+  const p = await attachProjectCli(await taskTable());
+  onTestFinished(p.close);
+  const { table, command, locator, projectId, records, roles } = p;
+  const rule = '日程更新';
+  const { ruleId } = z.object({ ruleId: z.string() }).parse(await command(
+    ['ingest', 'rule-save', table, '--file', locator],
+    { name: rule, sourceId: 'orders', mode: 'upsert', matchField: '提纲', writableFields: ['提纲', '交期'] },
+  ));
+  const cli = p.plugin.pluginCli;
+  if (!cli) throw new Error('未注册表格命令');
+  const dependencies = {
+    resolveCli: (id: string) => id === 'base' ? { pluginId: id, cli } : undefined,
+    internalDataContext: p.context,
+  };
+  const report = vi.fn();
+  const submit = createDataEntryReceiver(dependencies, createScheduledDeliveryRecorder(p.db), report);
+  const bridge = await startPluginCliShellBridgeRuntime({
+    ...dependencies, diagnostics: { recordUnexpectedFailure: report },
+  });
+  onTestFinished(() => bridge.closeAndWait());
+  const scope = { projectId, signal: new AbortController().signal };
+  const scheduled = { taskId: 'daily', runId: 'invocation' };
+  const connection = bridge.openDataEntry(body => submit(body, { ...scope, scheduled }));
+  const request = async (body: unknown) => {
+    const res = await fetch(connection.environment.LINNYA_DATA_ENTRY_URL, {
+      method: 'POST', headers: { authorization: 'Bearer ' + connection.environment.LINNYA_DATA_ENTRY_TOKEN },
+      body: JSON.stringify(body),
+    });
+    return res.json();
+  };
+  const target = { pluginId: 'base', targetId: table, ruleId, batchId: 'snapshot-1' };
+  const rows = [{ 提纲: '包装', 交期: '2027-01-07' }];
+  const commit = { ...target, rows, action: 'commit' };
+  const query = { ...target, action: 'receipt' };
+  expect(await request(query)).toEqual({ status: 'unconfirmed' });
+  expect(await request({ ...commit, action: 'preview' })).toMatchObject({ status: 'preview', canCommit: false });
+  expect(await request(commit)).toMatchObject({ status: 'rejected' });
+  await command(['ingest', 'rule-enable', table, ruleId]);
+  expect(submit(commit, { ...scope, projectId: 'other' })).toMatchObject({ code: 'table_unavailable' });
+  expect(await request({ ...commit, rows: [...rows, { 提纲: '出货', 未授权: 3 }] })).toMatchObject({ status: 'rejected' });
+  expect(await request(query)).toEqual({ status: 'unconfirmed' });
+  expect(await request(commit)).toMatchObject({ status: 'committed', createdCount: 1, replayed: false });
+  connection.close();
+  const receipt = await command(['ingest', 'batch-get', table, ruleId, target.batchId]);
+  expect(receipt).toMatchObject({ provenance: { callerKind: 'automation', scheduled, conversationId: null } });
+  const { id } = z.object({ receipts: z.tuple([z.object({ id: z.string() })]) }).parse(receipt).receipts[0];
+  expect(records.readHistory(id, { limit: 10 }).entries[0].actor.kind).toBe('automation');
+  expect(records.readCellSource(id, roles.due)).toMatchObject({ kind: 'automation', batchId: target.batchId, ruleId });
+  expect(submit(query, scope)).toMatchObject({ status: 'committed', createdCount: 1 });
+  // 在首次自动写入后加系统列，回填和后续更新必须保留同一种执行身份。
+  const { columnId } = z.object({ columnId: z.string() }).parse(await command(
+    ['structure', 'column-add', table, String(p.layout().revision), '--file', locator],
+    { name: '修改人', type: 'modified_by' },
+  ));
+  const readEditor = async () => {
+    const row = await command(['read', 'row', table, id]);
+    expect(row).toMatchObject({
+      cells: { [columnId]: { kind: 'actor', actor: { kind: 'automation' } } },
+      presentation: { [columnId]: { text: '自动化' } },
+    });
+  };
+  await readEditor();
+  const correction = [{ 提纲: '包装', 交期: '2027-01-09' }];
+  expect(submit({ ...commit, rows: correction }, scope)).toMatchObject({ code: 'idempotency_conflict' });
+  expect(submit({ ...commit, rows: correction, batchId: 'snapshot-2' }, scope)).toMatchObject({ status: 'committed', changedCount: 1 });
+  await readEditor();
+  expect(submit(commit, scope)).toMatchObject({ replayed: true });
+  expect(records.readCellSource(id, roles.due)).toMatchObject({ batchId: 'snapshot-2' });
+  expect(records.readHistory(id, { limit: 10 }).entries).toHaveLength(2);
+  expect(report).not.toHaveBeenCalled();
 });

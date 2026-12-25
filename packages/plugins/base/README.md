@@ -320,7 +320,7 @@ CLI 在其 Host 调用范围内为语义记录端口登记实际写入。批量�
 
 - **输入与语义区分**：预览与提交的文件接受 JSON 行数组（`[...]`）或 `{ "rows": [...] }`。完整区分四类输入：省略键（更新时保留原值与来源，新增时不填）、显式清空（`null` 或文本空串等，更新时清空原值）、真实零值与布尔假（`0`、`false` 按有效值写入和比较）、显式无数据批次（`[]` 或 `{ "rows": [] }`，标记 `noData: true`、不写记录但校验启用状态并持久化回执）。空对象 `{}` 拒绝为 `invalid_input`。
 - **原子提交与跨对话去重**：`ingest commit` 复用核心 `preflightRows` 与 `matchByIndex`，整批在同一个工作区写事务中完成记录写入与批次回执落盘，任一行预检或写入失败整批回滚且不占用批次号。回执按 `(table_id, source_id, rule_id, batch_id)` 去重：不同对话或会话原样重发同一批次号返回原回执（`replayed: true`），修改内容复用同一批次号返回 `idempotency_conflict`，更换新批次号正常提交新批次。
-- **批次回执与 Host 合同边界**：`ingest batch-get` 与 `ingest batch-list` 查询已持久化的批次回执，回执的 `provenance` 关联规则所属的 `sourceId`、`sourceLabel`、`ruleId`、`ruleName`、`ruleRevision`，并如实记录宿主当前交付的 `callerKind`、`conversationId`、`agentRunId`、`agentId` 与 `externalSender`。实际变更的单元格以 `automation` 保存来源、规则、批次编号和来源名，触发方仍由 Host 识别。普通用户与 Agent 修改不使用录入身份。当前 CLI 的输入文件属于对话，无对话进程不能直接使用这一文件定位符。
+- **批次回执与 Host 合同边界**：`ingest batch-get` 与 `ingest batch-list` 查询已持久化的批次回执，回执的 `provenance` 关联规则所属的 `sourceId`、`sourceLabel`、`ruleId`、`ruleName`、`ruleRevision`，并如实记录宿主当前交付的 `callerKind`、`conversationId`、`agentRunId`、`agentId` 与 `externalSender`。实际变更的单元格以 `automation` 保存来源、规则、批次编号和来源名，触发方仍由 Host 识别。普通用户与 Agent 修改不使用录入身份。会话文件只用于对话内的 CLI。无对话进程使用宿主独立批次入口，接收方按项目与表核对归属，使用同样的预检和回执。定时提交另存任务与运行编号。见 [脚本编写约定](./resources/skills/base-tables/SKILL.md#编写一次运行的录入脚本)。
 
 ### 命令行入口
 
@@ -552,6 +552,8 @@ CSV 的耗时主要在解析和校验，大量短格也会让内存峰值明显�
 概览页可调用 Renderer 导出的 `createProjectTable(projectId,name)` 在项目根目录创建普通表。成功从 `data.documentId` 打开；同名时宿主返回错误，新表按文档生命周期建立标题列和默认视图。
 
 ### 数据接入与列修改锁定
+
+面板按当前来源读取最近 30 个已提交批次。切换表格会关闭面板并清除上张表的选择，迟到的查询不会改写新表。批次回执保留触发者，记录历史、单元格来源和「修改人」按实际写入者显示。自动录入显示为「自动化」，普通外部命令仍标作「外部 Agent」，插件写入保留插件身份。添加「修改人」列时也从已有历史按相同规则回填。
 
 活动表格通过 `base:rows` 的 `op: 'layout'` 调用 [`readLayoutWithSources`](./src/backend/features/ingest/locks.ts)，将插件自有录入表中的真实来源锁定状态投影到列的只读 `ingestSource`（`{ sourceId, sourceLabel?, locked, active }`），不写回文档布局，也不与 `agentEditable` / `agentLock` 或列只读属性混用。
 
