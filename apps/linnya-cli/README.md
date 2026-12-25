@@ -772,6 +772,18 @@ Workspace 五件套的参数、locator 与 pending revision 语义见
 表示当前草稿源码，而版本 ID/编号仍对应最后成功 revision。这不代表成功构建；请结合 error
 diagnostics 与 build failure 判断，并在修复后重新写入。
 
+### 按 Agent 好用、好懂来设计
+
+这套命令主要由 Agent 使用，目标是只看帮助和技能就能一次用对。新增或修改命令时对照：
+
+- **写法**：同一条命令在对话 Shell 和外部终端里相同，终端只多 `--project` 这类自己的选项。
+- **结果**：stdout 就是命令的结果，解析一次就能用。
+- **帮助**：`<命令> --help` 只讲这条命令，写全选项和规则，带能照抄的例子。
+- **报错**：写错时给出正确写法；只有用户能做的事，写明用户去哪里做。
+- **验证**：让没有背景的 Agent 只靠帮助和技能完成一次真实任务，记下用错几次、错在哪里。
+
+`history`、`diff`、`restore` 和 `schedules` 的写法与结果已经符合。外部调用插件命令还要经 [`plugin_cli`](#调用插件命令plugin_cli) 传 JSON 参数。
+
 ### 项目管理
 
 先运行 `pnpm --silent linnya:cli projects`，从响应的 `projects[].project_id`
