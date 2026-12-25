@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseFileLocator } from '@app/schemas/file-locator';
+import { normalizeHostFileLocatorInput, parseFileLocator } from '@app/schemas/file-locator';
 import type {
   PluginDocumentImageAsset,
   PluginDocumentImageAssetRuntimePort,
@@ -180,7 +180,7 @@ function resolveGeneratedCandidate(
   if (assetId.includes(':')) {
     let locator: ReturnType<typeof parseFileLocator>;
     try {
-      locator = parseFileLocator(assetId);
+      locator = parseFileLocator(normalizeHostFileLocatorInput(assetId));
     } catch {
       failImageResolution(
         'slides.asset.local_source_unavailable',

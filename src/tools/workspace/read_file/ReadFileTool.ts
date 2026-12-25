@@ -4,7 +4,7 @@
  */
 
 import {
-  FileLocatorSchema,
+  FileLocatorInputSchema,
   WORKSPACE_READ_FILE_DEFAULT_LIMIT,
   WORKSPACE_READ_FILE_DOCUMENT_DEFAULT_MAX_CHARS,
   WORKSPACE_READ_FILE_DOCUMENT_MAX_CHARS,
@@ -98,11 +98,11 @@ export class ReadFileTool extends BaseTool {
     success: boolean;
     error?: string;
   } {
-    if ('locator' in args && !FileLocatorSchema.safeParse(args.locator).success) {
+    if ('locator' in args && !FileLocatorInputSchema.safeParse(args.locator).success) {
       return {
         success: false,
         error:
-          '[READ_FILE_LOCATOR_INVALID] locator 必须使用 workspace:、conversation: 或 canonical file: 地址。\n修正地址后再调用。最小结构示例：{"locator":"workspace:/report.md"}',
+          '[READ_FILE_LOCATOR_INVALID] locator 必须使用 workspace:/、conversation:/ 或 file:/// 开头的完整地址，路径里不能有 .. 或空的一段。\n修正地址后再调用。最小结构示例：{"locator":"workspace:/report.md"}',
       };
     }
     return validateWorkspaceFileToolArguments({

@@ -1,5 +1,5 @@
 import {
-  FileLocatorSchema,
+  FileLocatorInputSchema,
   TaskStateSchema,
   type TaskState,
   type TaskStatePhase,
@@ -60,7 +60,8 @@ function parseTaskStateReferences(value: unknown): string[] {
 }
 
 function isActiveTaskStateReference(value: string): boolean {
-  if (FileLocatorSchema.safeParse(value).success) return true;
+  // 引用按原样保存，之后由读取它的工具再补转义。
+  if (FileLocatorInputSchema.safeParse(value).success) return true;
   if (/^[0-9a-f]{16}$/i.test(value)) return true;
   if (/^tool_output:\/\/blobs\/[0-9a-f]{16}$/i.test(value)) return true;
   if (/^workspace:[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value)) return true;

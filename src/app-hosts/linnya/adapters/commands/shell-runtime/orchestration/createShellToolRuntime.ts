@@ -153,6 +153,8 @@ export interface ShellToolRuntimeDependencies {
   readonly backend: ShellCommandRuntimeBackend;
   readonly conversationAdmission: ConversationWorkDirectoryAdmissionPort;
   readonly workingDirectoryFileSystem: ShellWorkingDirectoryFileSystemPort;
+  /** 对话所属项目的本地文件夹；没有指定或当前找不到时返回 undefined。 */
+  readonly readLocalFolder: (conversationId: string) => Promise<string | undefined>;
   readonly approvals: ConversationCommandApprovalPort;
   readonly approval: CommandApprovalPort;
   readonly audit: CommandExecutionAuditPort;
@@ -443,6 +445,24 @@ export function createShellToolRuntime(
       return rejectAuthorizedExecution(input);
     };
 
+    const rejectLaunchContext = (): Promise<ShellToolRuntimeResult> => {
+      releaseReservation();
+      return rejectAuthorizedExecution({
+        reason: 'launch_context_unavailable',
+        resourceState: 'not_acquired',
+        code: 'runtime_unavailable',
+        observation: 'The command launch context is unavailable.',
+      });
+    };
+
+    let localFolder: string | undefined;
+    try {
+      // 等待审批期间用户可能换掉或清空文件夹，以真正启动前这一刻为准。
+      localFolder = await dependencies.readLocalFolder(request.conversationId);
+    } catch {
+      return rejectLaunchContext();
+    }
+
     if (request.abortSignal?.aborted) {
       return rejectWithdrawnApproval({
         reason: 'request_cancelled',
@@ -467,16 +487,9 @@ export function createShellToolRuntime(
         ? { mode }
         : { mode, terminalSize: dependencies.backend.initialPtySize },
       conversationRoot: admitted.conversationRoot,
+      localFolder,
     });
-    if (launch.status === 'rejected') {
-      releaseReservation();
-      return rejectAuthorizedExecution({
-        reason: 'launch_context_unavailable',
-        resourceState: 'not_acquired',
-        code: 'runtime_unavailable',
-        observation: 'The command launch context is unavailable.',
-      });
-    }
+    if (launch.status === 'rejected') return rejectLaunchContext();
 
     let prepared: ReturnType<ShellCommandRuntimeBackend['preparePipe']> | undefined;
     let started;

@@ -1,0 +1,62 @@
+/* 外观沿用同一弹窗的输入框，不另起边框或底色。 */
+.project-local-folder {
+  position: relative;
+}
+
+.create-project-content .project-local-folder__pick {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* 鼠标点开系统窗口再回来，不留下输入框那样的聚焦描边；键盘操作照常显示。 */
+.create-project-content .project-local-folder__pick:focus:not(:focus-visible) {
+  border-color: transparent;
+}
+
+/* 给右侧的清除按钮留出位置，长路径不会钻到按钮下面。 */
+.create-project-content .project-local-folder__pick:not(:last-child) {
+  padding-right: calc(var(--space-6) + var(--space-3));
+}
+
+.project-local-folder__icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--color-text-tertiary);
+}
+
+.project-local-folder__path,
+.project-local-folder__placeholder {
+  flex: 1;
+  min-width: 0;
+}
+
+.project-local-folder__placeholder {
+  color: var(--color-text-placeholder);
+}
+
+.project-local-folder--missing .project-local-folder__path {
+  color: var(--color-text-tertiary);
+}
+
+.project-local-folder__note {
+  flex: none;
+  color: var(--color-warning-text);
+  font-size: var(--font-size-footnote);
+}
+
+.project-local-folder__rejection {
+  color: var(--color-error-text);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.project-local-folder__clear {
+  position: absolute;
+  top: 50%;
+  right: var(--space-2);
+  transform: translateY(-50%);
+}

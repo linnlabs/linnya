@@ -47,6 +47,8 @@ Shell 路径与产品 locator 是不同地址空间，禁止按字符串或文�
 
 Workspace VFS 与 Conversation 物理目录之间没有自动 materialize/commit：`write_file` 写入的 Workspace 文档不会自动出现在 Shell 的 `ls` 中，Shell 创建的文件也不会自动进入 Workspace。Agent 需要真实 Shell cwd 时应执行 `pwd`；内部绝对路径不自动写入普通工具结果或审计正文。
 
+项目可以登记一个[本地文件夹](../projects/README.md#本地文件夹)。它不改变命令默认从哪里启动，只在标准权限下多开放一处可写位置：Host 在每条命令启动前读取，写进 launch snapshot 的 `local_folder`，所以换掉、清空或移走文件夹从下一条命令起生效。
+
 显式 `cwd` 可以指向对话目录外的物理路径。是否可访问由权限档、平台边界和操作系统权限共同决定，不能把产品描述成“Shell 永远只能在对话目录运行”。删除对话时必须先建立持久 cleanup job 和准入屏障，再停止进程和 Flow，最后清理目录、审批、卡片、对话事实与 identity metadata。
 
 ## 3. 代码树

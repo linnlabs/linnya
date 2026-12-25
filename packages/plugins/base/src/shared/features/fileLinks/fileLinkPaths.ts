@@ -3,12 +3,13 @@ import {
   formatHostFileLocator,
   hostFileLocatorName,
   hostFileLocatorPath,
+  normalizeHostFileLocatorInput,
   type HostFileLocator,
 } from '@app/schemas';
 
 /**
  * 文件列的路径规则，命令写入、粘贴文字、CSV 导入和改型共用这一份。
- * 只认本机绝对路径（POSIX、Windows 盘符、UNC）和规范的 file: 地址：
+ * 只认本机绝对路径（POSIX、Windows 盘符、UNC）和 file: 地址（中文、空格原样写也可以）：
  * 相对路径和 `~` 开头的路径不知道相对谁，一律不收，不替用户猜。
  */
 export type FileLinkPathRejection = 'relative' | 'home' | 'invalid';
@@ -33,7 +34,7 @@ export function parseFileLinkPath(
 ): { readonly ok: true; readonly locator: HostFileLocator } | { readonly ok: false; readonly reason: FileLinkPathRejection } {
   const value = unquote(text);
   if (value.startsWith('file:')) {
-    const parsed = HostFileLocatorSchema.safeParse(value);
+    const parsed = HostFileLocatorSchema.safeParse(normalizeHostFileLocatorInput(value));
     return parsed.success ? { ok: true, locator: parsed.data } : { ok: false, reason: 'invalid' };
   }
   if (value.startsWith('~')) return { ok: false, reason: 'home' };

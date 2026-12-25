@@ -226,6 +226,7 @@ export async function runProductionAgentPtyScenario(input: {
     }),
     new FlowIncomingEventPreparer({ kind: 'disabled' }),
     agentRuntime,
+    async () => undefined,
   );
 
   try {

@@ -17,6 +17,39 @@ import { createNodePhysicalFileReader } from 'src/app-hosts/linnya/adapters/file
 import { createToolRuntimeHarness } from 'src/app-hosts/linnya/testkit/agent-harness/toolRegistryHarness';
 import { ReadFileTool } from './ReadFileTool';
 
+/** 读对话目录外文件所需的上下文；图片入口一被调用就报错，文本读取不应碰它。 */
+function createHostReadContext(id: string, permissionLevel: CommandPermissionLevel = 'standard') {
+  const ingestImage = vi.fn(() => Promise.reject(new Error('文本读取不应进入图片 ingress。')));
+  const issueClaims = vi.fn(() => []);
+  const context = createToolContextFixture({
+    conversationId: 'conv-host-read',
+    turnId: `turn-${id}`,
+    patch: {
+      runId: RunIdSchema.parse(`agent-run-${id}`),
+      parentToolCallId: ToolCallIdSchema.parse(`tool-call-${id}`),
+      physicalFileReader: createNodePhysicalFileReader(),
+      managedImageIngress: { ingestLocalImage: ingestImage, ingestImageBytes: ingestImage },
+      toolResultAssetClaims: { issueClaims, consumeClaims: vi.fn(() => []), releaseClaims: vi.fn() },
+      commandRunPermission: {
+        status: 'available' as const,
+        snapshot: CommandRunPermissionSnapshotV1Schema.parse({
+          protocol_version: 1,
+          kind: 'command_run_permission_snapshot',
+          root_agent_run_id: `agent-run-${id}`,
+          settings_revision: 1, conversation_revision: 0, source: 'global_setting',
+          captured_at_ms: 1,
+          permission_level: permissionLevel,
+          internal_data_access: 'allowed',
+          gui_control: 'denied',
+          local_ipc_control: 'denied',
+          process_lifecycle: 'terminate_with_run',
+        }),
+      },
+    },
+  });
+  return { context, ingestImage, issueClaims };
+}
+
 describe('read_file host locator 与命令权限边界', () => {
   const temporaryRoots: string[] = [];
 
@@ -40,39 +73,8 @@ describe('read_file host locator 与命令权限边界', () => {
     ];
 
     const observations: string[] = [];
-    const ingestLocalImage = vi.fn(() => Promise.reject(new Error('文本读取不应进入图片 ingress。')));
-    const issueClaims = vi.fn(() => []);
     for (const permissionLevel of permissionLevels) {
-      const context = createToolContextFixture({
-        conversationId: 'conv-host-read',
-        turnId: `turn-${permissionLevel}`,
-        patch: {
-          runId: RunIdSchema.parse(`agent-run-${permissionLevel}`),
-          parentToolCallId: ToolCallIdSchema.parse(`tool-call-${permissionLevel}`),
-          physicalFileReader: createNodePhysicalFileReader(),
-          managedImageIngress: { ingestLocalImage, ingestImageBytes: ingestLocalImage },
-          toolResultAssetClaims: {
-            issueClaims,
-            consumeClaims: vi.fn(() => []),
-            releaseClaims: vi.fn(),
-          },
-          commandRunPermission: {
-            status: 'available' as const,
-            snapshot: CommandRunPermissionSnapshotV1Schema.parse({
-              protocol_version: 1,
-              kind: 'command_run_permission_snapshot',
-              root_agent_run_id: `agent-run-${permissionLevel}`,
-              settings_revision: 1, conversation_revision: 0, source: 'global_setting',
-              captured_at_ms: 1,
-              permission_level: permissionLevel,
-              internal_data_access: 'allowed',
-              gui_control: 'denied',
-              local_ipc_control: 'denied',
-              process_lifecycle: 'terminate_with_run',
-            }),
-          },
-        },
-      });
+      const { context, ingestImage, issueClaims } = createHostReadContext(permissionLevel, permissionLevel);
 
       const result = WorkspaceReadFileResultSchema.parse(JSON.parse(
         await new ReadFileTool().run({ locator }, context),
@@ -89,13 +91,36 @@ describe('read_file host locator 与命令权限边界', () => {
         },
       });
       observations.push(result.observation);
+      expect(ingestImage).not.toHaveBeenCalled();
+      expect(issueClaims).not.toHaveBeenCalled();
     }
 
     expect(new Set(observations).size).toBe(1);
     expect(observations[0]).toContain('本次正文窗口');
     expect(observations[0]).toContain('1 | # 外部报告\n2 | 同一只读合同𠀀🙂。\n3 | ');
-    expect(ingestLocalImage).not.toHaveBeenCalled();
-    expect(issueClaims).not.toHaveBeenCalled();
+  });
+
+  it('照文件名原样写的地址也能读到文件，返回规范地址', async () => {
+    const root = await fsp.mkdtemp(path.join(os.tmpdir(), 'linnya-read-file-raw-'));
+    temporaryRoots.push(root);
+    const filePath = path.join(root, '云服务 [2026] 续签#2 95%.txt');
+    await fsp.writeFile(filePath, '合同期：2026-01-15 至 2027-01-14', 'utf8');
+    const { context } = createHostReadContext('raw-locator');
+
+    const harness = createToolRuntimeHarness([new ReadFileTool()]);
+
+    try {
+      const args = { locator: `file://${filePath}` };
+      // 正式运行先过这道参数检查，再执行工具。
+      expect(harness.toolRuntime.getToolDefinition('read_file')?.validateArguments?.(args)).toEqual({ success: true });
+      const execution = await harness.toolRuntime.executeTool('read_file', args, context);
+      if (!execution.success || typeof execution.result !== 'string') throw new Error('Expected file text');
+      const result = WorkspaceReadFileResultSchema.parse(JSON.parse(execution.result));
+      expect(result.data).toMatchObject({ source_kind: 'host_file', locator: formatHostFileLocator(filePath) });
+      expect(result.observation).toContain('2027-01-14');
+    } finally {
+      harness.restore();
+    }
   });
 
   it('稳定格式错误码跨过 ToolRuntimePort 后仍对 Agent 可见', async () => {
@@ -104,33 +129,7 @@ describe('read_file host locator 与命令权限边界', () => {
     const filePath = path.join(root, '伪装文本.txt');
     await fsp.writeFile(filePath, Buffer.from([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0]));
     const locator = formatHostFileLocator(filePath);
-    const context = createToolContextFixture({
-      conversationId: 'conv-host-read-error',
-      turnId: 'turn-host-read-error',
-      patch: {
-        runId: RunIdSchema.parse('agent-run-format'),
-        parentToolCallId: ToolCallIdSchema.parse('tool-call-host-read-error'),
-        physicalFileReader: createNodePhysicalFileReader(),
-        commandRunPermission: {
-          status: 'available',
-          snapshot: CommandRunPermissionSnapshotV1Schema.parse({
-            protocol_version: 1, kind: 'command_run_permission_snapshot',
-            root_agent_run_id: 'agent-run-format', settings_revision: 1, conversation_revision: 0, source: 'global_setting', captured_at_ms: 1,
-            permission_level: 'standard', internal_data_access: 'allowed',
-            gui_control: 'denied', local_ipc_control: 'denied', process_lifecycle: 'terminate_with_run',
-          }),
-        },
-        managedImageIngress: {
-          ingestImageBytes: vi.fn(() => Promise.reject(new Error('非图片不应进入图片 ingress。'))),
-          ingestLocalImage: vi.fn(() => Promise.reject(new Error('非图片不应进入图片 ingress。'))),
-        },
-        toolResultAssetClaims: {
-          issueClaims: vi.fn(() => []),
-          consumeClaims: vi.fn(() => []),
-          releaseClaims: vi.fn(),
-        },
-      },
-    });
+    const { context } = createHostReadContext('format-error');
     const harness = createToolRuntimeHarness([new ReadFileTool()]);
 
     try {

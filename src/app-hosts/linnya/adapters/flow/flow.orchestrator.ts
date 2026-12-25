@@ -56,6 +56,7 @@ import {
 } from './functions/admitConversationAgentChoice';
 import { RetiredAgentRunTerminatedError } from '../../agent-registry/assertAgentNewRunAvailable';
 import type { FlowCommand } from './definitions/flowCommand';
+import type { ProjectMetadataReader } from './definitions/projectMetadataReader';
 import { createFlowRunExecutor } from './orchestration/createFlowRunExecutor';
 
 const logger = new Logger('FlowOrchestrator');
@@ -80,9 +81,12 @@ export class FlowOrchestrator {
     private readonly persistenceCoordinator: EventPersistenceCoordinator,
     incomingEventPreparer: FlowIncomingEventPreparer,
     private readonly runtime: FlowRuntimePort,
+    readProjectMetadata: ProjectMetadataReader,
     private readonly pendingUserInputs: PendingUserInputRegistry = new PendingUserInputRegistry(),
   ) {
-    const runPreparationService = new FlowRunPreparationService(historyHandler, incomingEventPreparer);
+    const runPreparationService = new FlowRunPreparationService(
+      historyHandler, incomingEventPreparer, readProjectMetadata,
+    );
     this.executionCompletions = createFlowExecutionCompletionRegistry();
     this.execute = createFlowRunExecutor({
       agentRunner,
