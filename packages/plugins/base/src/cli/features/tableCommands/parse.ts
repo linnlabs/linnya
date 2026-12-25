@@ -305,7 +305,11 @@ export function parseBaseCommand(argv: readonly string[]) {
       return { kind: 'batch', table, file: readOption('file', file, values.file), mode } as const;
     }
     default:
-      throw new Error('未知命令，请运行 linnya-base --help。');
+      // 从 Linnya 外调用时参数是一个数组，容易把两个词的子命令写进同一项。
+      if (group?.includes(' ')) {
+        throw new Error(`“${group}”要分开写，每个词是一个参数：${JSON.stringify(group.split(' '))}。`);
+      }
+      throw new Error(`没有 ${argv.slice(0, 2).join(' ')} 这条命令。`);
   }
 }
 export type BaseCommand = ReturnType<typeof parseBaseCommand>;

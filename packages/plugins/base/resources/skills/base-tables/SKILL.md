@@ -1,6 +1,6 @@
 ---
 name: base-tables
-description: 在 Linnya 项目中创建或编辑 .base 多维表格、选题库和台账，定义状态与多选标签，批量填行、修改单元格、建立看板或画廊并核对结果。
+description: 在 Linnya 项目中创建或编辑 .base 多维表格、选题库和台账，定义状态与多选标签，批量填行、修改单元格、建立看板或画廊并核对结果，或用脚本定时录入和更新表里的数据。
 metadata:
   author: linnya
   pluginId: base
@@ -10,7 +10,7 @@ metadata:
 # 创建和编辑多维表格
 
 1. **建空表。** 先用 `list_files` 确认项目中没有同名文件，再用 `write_file` 传 `{"locator":"workspace:/选题库.base","content":""}`。已有表直接读。在受管 Shell 运行 `linnya-base read structure 'workspace:/选题库.base'`，取 `result.tableId`、`revision`、`columns` 和 `views`。在同一次 Shell 调用里可以顺序运行多条命令；每次解析 JSON 回执，只有 `ok: true` 才能用它的 revision 执行下一步。所有表数据都用 `linnya-base` 写入。写操作的 Shell 需要 `requires_write_access: true`。
-2. **建列。** 新表自带“标题”文本列和“表格”视图，从结构取其 ID。只有早期创建的零列表才需先建一个 `text` 列。把 `{"type":"status","name":"状态","options":[{"name":"待写","category":"todo","color":"gray"},{"name":"写作中","category":"doing","color":"blue"},{"name":"已发布","category":"done","color":"green"}]}` 写入当前会话目录的 `column.json`。运行 `linnya-base structure column-add TABLE REV --file conversation:/column.json`，再建下一列时用成功回执的新 `revision`。要建好几列时，把规格写成数组放进同一个文件，一次调用全部建好，回执的 `columns` 按顺序给出各列 ID；任一列失败整批不建，按说明改那一列后用原 `revision` 重送。多选列可用 `{"type":"multi_select","name":"标签","options":[{"name":"科技"},{"name":"财经"}]}`，日期用 `date`，备注用 `text`。不同普通表可各建“状态”和“标签”，分别使用各自结构里的字段和选项 ID。遇到 `name_conflict`，先读本表结构，复用符合需求的列或另选本表内的名称。遇到 `similar_name`，确认要保留两个近名列后再加 `--allow-similar`。完整规格可查 `linnya-base structure column-add --help`。
+2. **建列。** 新表自带“标题”文本列和“表格”视图，从结构取其 ID。只有早期创建的零列表才需先建一个 `text` 列。把 `{"type":"status","name":"状态","options":[{"name":"待写","category":"todo","color":"gray"},{"name":"写作中","category":"doing","color":"blue"},{"name":"已发布","category":"done","color":"green"}]}` 写入当前会话目录的 `column.json`。运行 `linnya-base structure column-add TABLE REV --file conversation:/column.json`，再建下一列时用成功回执的新 `revision`。要建好几列时，把规格写成数组放进同一个文件，一次调用全部建好，回执的 `columns` 按顺序给出各列 ID；任一列失败整批不建，按说明改那一列后用原 `revision` 重送。多选列可用 `{"type":"multi_select","name":"标签","options":[{"name":"科技"},{"name":"财经"}]}`，日期用 `date`，备注用 `text`。列名不能含“.”。不同普通表可各建“状态”和“标签”，分别使用各自结构里的字段和选项 ID。遇到 `name_conflict`，先读本表结构，复用符合需求的列或另选本表内的名称。遇到 `similar_name`，确认要保留两个近名列后再加 `--allow-similar`。完整规格可查 `linnya-base structure column-add --help`。
 3. **填行。** 单元格的键直接用本表列名，单选、状态的值用选项名，多选用选项名数组，不必先换成 ID。把 `[{"op":"add","cells":{"标题":"候鸟观察","标签":["科技","生活"]}}]` 写入 `rows.json`，运行 `linnya-base write batch TABLE --mode atomic --file conversation:/rows.json`。从 `result.receipts` 取各行的 `id` 和 `revision`。列名或选项名对不上时，回执会列出现有的列或选项，照着改正后重送。
 4. **改值。** `read row TABLE ROW` 返回当前 `version`。单行和分页读取默认都不返回逐格来源，需要核对谁写入时加 `--sources`；`read rows` 和 `read row` 的 `columnLabels` 给出字段 ID 对应的列名，选项格的选项名在 `presentation`。单格用 `write set TABLE ROW VERSION 列名 JSON值`。一次改多个单元格，用上述批量命令，操作改为 `{"op":"set","rowId":"行ID","revision":1,"cells":{"状态":"写作中","标签":["科技"]}}`，把 `1` 换成读到的版本。遇 `revision_conflict` 先重读评估。返回 `agent_edit_disabled` 时这一列被人设为不允许 Agent 编辑（`read structure` 的 `agentLockedColumns` 事先列出），去掉这一列重试并告诉用户哪一列要他来填，不要改名、删列或换一列绕过。
 5. **视图与验收。** 只要求建表填行时，默认表格就能打开和读写，核对后即可交付。需要看板时，用 `structure view-add TABLE REV --file conversation:/view.json`，规格为 `{"id":"board","name":"进度","type":"kanban","filter":{"kind":"all","terms":[]},"group":{"columnId":"状态字段ID"},"order":{"hasSort":false,"sorts":[]},"rowHeight":36}`。`read rows TABLE [--view VIEW]` 核对实际值、`read groups` 核对分列数量。按当前视图汇总用 `read statistics TABLE --view VIEW`。
@@ -25,17 +25,56 @@ metadata:
 
 ### 编写一次运行的录入脚本
 
-- 先确认项目工作目录、表 ID、稳定的规则 ID 和可写字段。优先使用随应用提供的 node 和标准库，脚本放在项目实际工作目录里。用相对入口、独立参数和时限配置命令任务。一次启动只取数、转换、提交并退出，不建循环，不存凭据，不打印环境变量。
-- 从环境读取 LINNYA_DATA_ENTRY_URL、LINNYA_DATA_ENTRY_TOKEN。向该地址发送 JSON POST，Authorization 使用 Bearer 令牌。外部程序从当前 Linnya 控制连接读取地址和令牌，向 /api/v1/conversation-control/data-entry/{projectId} 发送同样请求，使用 x-linnya-cli-token 请求头。单批上限 10 MiB。
-- 必填 action、pluginId（base）、targetId（表 ID）、ruleId、batchId（最多 180 字符）。preview、commit 另带 rows 对象数组，receipt 不带 rows。只发匹配键和可写字段。保留 0、false、清空值与省略的差别。取数失败不得提交空数组。没有新数据时才提交空数组。
-- 首次先用 preview，核对目标、增改数量和 issuesTotal。issuesTotal 不为 0 时按 message 改数据。草稿规则的 canCommit 始终为 false，issuesTotal 为 0 就表示数据可用，只差启用。启用规则后再用 commit。用来源的稳定快照编号和分片号组成 batchId，提交前保留编号。相同编号只重送相同内容。返回 committed 才确认，replayed 表示原回执，不重复累计。rejected 时输出具体原因并非零退出。未收到回复或 unconfirmed 时先用 receipt 查原编号，仍无结果就说明未确认，保留编号退出。不得自行换号重试或解锁。
-- 给用户核对实际提交、空数据、同号重送和错误退出。不要把终端文字或退出码当成表格回执，不要把真实执行当作只读预览。
+脚本放在 `linnya schedules folder` 给出的文件夹里，只用随应用提供的 node 和标准库。启动一次就取一批数、提交、退出，不建循环，不存凭据，不打印环境变量。下面的骨架可以直接用，填两个 ID 和 `readRows`：
 
-例如只更新已登记商品的库存，按文本编号匹配，选择 `update_only`。两页数据都核对完整后，用 `[{"编号":"001","库存":0},{"编号":"002","库存":12}]` 预览。保留前导零和零库存，省略采购备注。缺页或缺少库存值时报告失败，不用零填补。来源明确没有更新才提交空批次。结果不明先查原批次，只有接收方的回执能证明实际写入。
+```js
+const TARGET = { pluginId: 'base', targetId: '表ID', ruleId: '规则ID' };
+// 由 Linnya 启动时才有。地址是完整的，原样使用。
+const { LINNYA_DATA_ENTRY_URL: url, LINNYA_DATA_ENTRY_TOKEN: token } = process.env;
+
+// 取完所有页再返回行数组，键用列名，例如 [{ 编号: '001', 库存: 0 }]。
+// 请求失败、缺一页、缺必填字段都要 throw，不能返回一部分或空数组。
+async function readRows() {}
+
+async function send(body) {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify({ ...TARGET, ...body }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  return response.ok ? response.json() : { status: 'rejected', message: `Linnya 返回 HTTP ${response.status}` };
+}
+
+try {
+  const rows = await readRows();
+  if (url) {
+    const batchId = new Date().toISOString();
+    let result = await send({ action: 'commit', batchId, rows }).catch(() => ({ status: 'unconfirmed' }));
+    // 没收到答复不等于没写入：用原批次号查回执，不换号重发。
+    if (result.status === 'unconfirmed') result = await send({ action: 'receipt', batchId });
+    if (result.status !== 'committed') throw new Error(result.message ?? `批次 ${batchId} 没有得到确认`);
+    console.log(`新增 ${result.createdCount} 行，更新 ${result.changedCount} 行，未变 ${result.unchangedCount} 行`);
+  } else {
+    console.log(JSON.stringify(rows)); // 自己运行时只输出整理好的行
+  }
+} catch (error) {
+  console.error([error.message, error.cause?.message].filter(Boolean).join('：'));
+  process.exitCode = 1;
+}
+```
+
+- **先预览。** 自己运行 `node 脚本名.mjs`，把输出的行存成 `rows.json`，按下面第 2 步预览。核对目标和增改数量，`issuesTotal` 不为 0 时按说明改数据。草稿规则的 `canCommit` 始终为 false，`issuesTotal` 为 0 就只差启用规则。电脑上没有 `node` 时，直接启用规则再用 `run-now` 试跑，有一行不合格就整批不写，原因在 `runs` 里。
+- **再定时。** 启用规则后运行 `linnya schedules create --name 名称 --cron "*/30 * * * *" --entry 脚本名.mjs`，时间、参数和时限见 `linnya schedules --help`。在对话里用 `run-now` 试跑一次，从 `runs` 的退出码和 `deliveries` 回执核对写进了哪一批、增改各几行。在 Linnya 外的终端里建的任务，用户启用后才能试跑。
+- **行。** 只发匹配键和可写字段，值的写法和 `write add` 相同，日期写 `YYYY-MM-DD`，时刻带时区。省略的字段保留原值，`null` 清空，`0` 和 `false` 照写。来源明确说没有新数据时才提交空数组。例如更新已登记商品的库存，缺页或缺少库存值时报告失败，不用零填补。单批上限 10 MiB。
+- **批次号。** 最多 180 字符，相同编号只能重送相同内容，重送时 `committed` 回执带 `replayed: true`，没有再写一遍。按编号更新时每次运行用时间就够。只追加（`insert_only`）时用来源的快照编号或数据日期，重跑才不会追加两遍。
+- **不由 Linnya 启动的程序。** 从当前控制连接读取地址和令牌，向 `/api/v1/conversation-control/data-entry/{projectId}` 发送同样的请求，令牌放在 `x-linnya-cli-token` 请求头。`action` 还可以是 `preview`，返回增改数量、`issuesTotal` 和 `message`。
+
+给用户核对实际提交、空数据、同号重送和错误退出。终端文字和退出码都不是表格回执，也不要把真实执行当作只读预览。
 
 1. **保存草稿规则。** 将规则写入 `conversation:/rule.json`（含 `name`、`sourceId`、`mode`、`matchField`、`writableFields`，支持列名或字段 ID，插件持久化稳定字段 ID），运行 `linnya-base ingest rule-save TABLE --file conversation:/rule.json`。`mode` 可选 `insert_only`、`update_only`、`upsert`；`update_only` 可把 `matchField` 留在 `writableFields` 之外作为只读匹配列供多来源复用。首版同一列至多一个未解绑写入来源，写入列默认开启修改锁定。
 2. **只读预览。** 草稿、已启用和已暂停规则都可用 `linnya-base ingest preview TABLE RULE --file conversation:/rows.json` 预检。文件支持行数组 `[...]` 或 `{"rows":[...]}`；省略键保留原值、`null` 清空、`0`/`false` 按真实值写入、`[]` 或 `{"rows":[]}` 表示显式无数据批次。预检不写入记录和回执。
-3. **启用与原子提交。** 向用户说明匹配方式、写入范围和锁定的列，用户确认预览后运行 `linnya-base ingest rule-enable TABLE RULE`。启用后运行 `linnya-base ingest commit TABLE RULE --batch 批次号 --file conversation:/rows.json` 原子提交，数据与回执同事务落库，任一行失败整批回滚且不占用批次号。跨对话按原批次号原样重发返回原回执（`replayed: true`），改内容复用返回 `idempotency_conflict`。
+3. **启用与原子提交。** 表里已有用户的数据时，先说明匹配方式、写入范围和会锁定的列，用户确认预览后再运行 `linnya-base ingest rule-enable TABLE RULE`，命令自己不会再问。用户已经要求自动更新、表又是你刚为这件事新建的，可以直接启用，做完告诉用户锁定了哪些列。启用后运行 `linnya-base ingest commit TABLE RULE --batch 批次号 --file conversation:/rows.json` 原子提交，数据与回执同事务落库，任一行失败整批回滚且不占用批次号。跨对话按原批次号原样重发返回原回执（`replayed: true`），改内容复用返回 `idempotency_conflict`。
 4. **查询回执、暂停与解绑。** 用 `ingest rule-list` 查看规则与列锁定，用 `ingest batch-get` / `ingest batch-list` 查询已提交回执与来源信息。已启用规则锁定的列会拒绝普通直接写入（`source_column_locked`），不自动修改原有 `agentEditable` 或验收/任务权限。删除、改类型、删去选项、撤回这些列，或对锁定的任务状态列领取和交付，同样会被拒绝。暂停某来源用 `ingest source-pause TABLE SOURCE`（或 `ingest rule-pause TABLE RULE`），暂停不解除列上的修改锁定。解除锁定只能由用户做：单列在列设置中解锁，整个来源在“数据接入”中解绑。遇到 `source_column_locked` 或 `user_interface_required` 时保留原值，告诉用户是哪一列、哪个来源，请用户决定。`ingest source-unbind TABLE SOURCE` 只能清理从未启用的来源。
 5. **修改已有规则。** 在 `rule.json` 里带上 `ruleId` 再运行 `rule-save`。只改名称不影响运行。改变 `mode`、匹配列或可写列后，已启用的规则会转为已暂停，回执的 `status` 为 `paused`，正在运行的定时脚本也会随之被拒。重新预览，经用户确认后再启用。
 
@@ -63,6 +102,7 @@ metadata:
 - **读回执。** 先看外层 `ok`。成功时 `linnya-base` 的 JSON 回执是 `tool.payload.data.stdout` 这个字符串，要再解析一次，再看它的 `ok`；插件命令失败时外层 `ok: false`，退出码不为 0，插件回执在 `tool.payload.error`。
 - **文件。** 受管 Shell 里写进会话目录的 `column.json`、`rows.json`、CSV，外部 Agent 写成本机文件，用 `--input-file 绝对路径` 带上：Linnya 先把它放到会话目录的 `conversation:/inputs/<文件名>`，`argv` 里的 `--file` 就写这个地址。一次调用带一个文件。相对路径按 `linnya` 进程的工作目录解析，不一定是你的 Shell 目录；读不到时报错会写出解析后的完整路径，改用绝对路径即可。
 - **会话续用。** 只给 `--project` 时，同一调用方 30 分钟内用过、此刻空闲的工具会话会被续用，回执里 `conversation_reused` 为 `true`，之前放进 `conversation:/inputs/` 的文件还在。隔了 30 分钟以上、那段会话正忙或加了 `--new-session` 时会开新会话，新会话里找不到之前的文件（`READ_FILE_NOT_FOUND`）。要接着用同一批文件，传 `--conversation` 加上回执里的 `conversation_id`，或者重新用 `--input-file` 带上。
+- **定时脚本。** `linnya schedules 子命令 … --project 项目ID` 在终端直接运行，不用套 `tools call`，结果在 stdout。你新建的任务，以及改过运行内容的任务，都要等用户在“定时任务”里启用，启用后才能 `run-now`。所以启用前先预览脚本整理出的行，`rows.json` 用 `--input-file` 带上。设好后告诉用户任务名、运行什么和时间，不要反复重试。
 - **一次建多列。** 数据来自表格文件时，不要逐列 `column-add`：把数据存成 CSV（第一行是列名），先 `csv preview TABLE --file conversation:/inputs/文件名.csv --create-types '{"篇幅":"number","标签":"multi_select","截稿":"date","优先":"select"}'`，核对 `columns[].type` 和 `issues`（最多 20 个问题，`issuesTotal` 是总数，`issuesTruncated` 为真时还有未列出的问题）；再 `csv import TABLE --file 同一地址 --revision 预检revision --key 幂等键 --create 篇幅 --create 标签 --create 截稿 --create 优先 --create-types 同一份JSON`，一次调用就建好这些列并写入全部行。多选格写 JSON 名称数组，如 `["科技","生活"]`；选项从文件值收集。
 
 按需查看 `linnya-base <命令> --help`：

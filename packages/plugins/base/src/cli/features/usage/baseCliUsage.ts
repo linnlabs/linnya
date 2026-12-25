@@ -17,7 +17,7 @@ const statusSync =
   '状态列允许 Agent 编辑时，新增和更新均可指定状态。其他对话已领取的任务不可修改状态（already_claimed）。本表有验收列时，仅用户可将任务改为已完成（approval_required）。' +
   '进行中无人领取或待审核没有交付时，成功回执的 result.strandedTasks 分别给出 doing、review 行数和 message，退出码为 0。';
 
-const field = `FIELD 可用字段 ID 或本表唯一列名。文件内的字段引用使用 ID。`;
+const field = `FIELD 可用字段 ID 或列名，有同名列时用字段 ID。文件内的字段引用使用 ID。`;
 const locked = `read structure 的 agentLockedColumns 列出禁止 Agent 编辑的列。setting 表示用户关闭权限，acceptance 表示验收列。写值、改名、改类型、改选项、改格式、删除、撤回均返回 agent_edit_disabled（带 fieldId）。sourceLockedColumns 列出当前由已启用自动录入规则锁定的列，普通直接写入、删除、改类型、删去选项、撤回和任务命令均返回 source_column_locked（带列名及解锁提示）。请由用户在列设置中解锁，不要改名、另建列或解绑来源绕过。新增和复制时请留空。`;
 const taskDefaults = `新增时省略任务状态优先取首个待分诊选项，没有时取首个待办选项。如需立即执行，请明确写入“待办”。进行中类别内换选项保留领取，离开该类别时结束领取。
 其他对话已领取的记录仅可修改任务说明和普通列（否则返回 already_claimed）。同一对话也须由领取的执行线操作。`;
@@ -39,7 +39,7 @@ const rowData = `read rows 与 read row 的原值见 cells（按字段 ID），c
 read rows 和 read row 默认不带每个单元格的来源，加 --sources 才带。sources 按所读字段列出当前来源：user、带 runId 的 run、带批次与模型的 generation，null 表示没有可读来源。来源可带宿主写入的 Unix 毫秒 writtenAt；旧来源可没有时刻。`;
 const dateGroup = `日期/日期时间列的 group.dateUnit 可设 day、week、month；组键分别为本地 YYYY-MM-DD、ISO 周 YYYY-Www（周一起算）、YYYY-MM，空值用 null。`;
 const groupKey = `--group-key 传返回的原始 JSON 键，例如 '"open"'、42 或 null。`;
-const names = `创建与改名遇到相似名称时返回 similar_name，说明末尾列出相近的已有列名；确认不是同一列后可用 allowSimilar:true 或 --allow-similar。
+const names = `列名不能含“.”（reserved_name）。创建与改名遇到相似名称时返回 similar_name，说明末尾列出相近的已有列名；确认不是同一列后可用 allowSimilar:true 或 --allow-similar。
 read structure 的 columns[].label 是显示名，columnId 用于读写。不同普通表可以各建“状态”和“标签”。同一专属标签内已有同名字段时返回 name_conflict，读取本表结构后复用或另取列名。allowSimilar 仅允许近似名称。普通标签和旧全局字段仍按工作区名称判重。`;
 const types = `列类型有 ${BASE_COLUMN_TYPE_IDS.join('/')}。`;
 const retype = `整列影响覆盖整个工作区。先 read column-preview，看 result.affected、cleared 和当前项目的 samples；确认后将原 result 对象保存到 preview.json，再用 result.expectedLayoutRevision、相同 FIELD 和目标类型运行 column-confirm。遇到 preview_stale 必须重新预览并确认新影响。改成 relation 时必须二选一：--target-table 写本项目目标表的节点 ID，只能关联那张表的记录；--any-target 不限目标，可关联项目文档和任意表的记录。任务依据和产出默认不限目标，已有关系保留原目标。非关系列不可指定目标。原有的文字不会自动匹配成目标表的记录，按预览的 cleared 清空。
@@ -223,7 +223,7 @@ const commands = [
   ),
   command(
     `write upsert TABLE --key 列 --file conversation:/rows.json [--idempotency-key 键]`,
-    `文件是一行格值（键用字段 ID 或唯一列名）或多行格值数组。按开启不允许重复的列查唯一键，未开启时只按普通文本列原文精确匹配，未命中就新增，命中一条就更新，命中多条返回 ambiguous_match 和 rowIds。空白值与输入中重复的值都会拒绝，整批不写。幂等键按表和对话保存，重试带原键和原内容。文件示例为 [{"编号":"001","标题":"校对"}]。`,
+    `文件是一行格值（键用字段 ID 或列名，有同名列时用字段 ID）或多行格值数组。按开启不允许重复的列查唯一键，未开启时只按普通文本列原文精确匹配，未命中就新增，命中一条就更新，命中多条返回 ambiguous_match 和 rowIds。空白值与输入中重复的值都会拒绝，整批不写。幂等键按表和对话保存，重试带原键和原内容。文件示例为 [{"编号":"001","标题":"校对"}]。`,
     issues,
     counts,
     statusSync
@@ -323,7 +323,7 @@ const commands = [
   command(
     `ingest rule-save TABLE --file conversation:/rule.json`,
     `在本表保存命名自动录入规则，默认新建为草稿（draft），持久化稳定字段 ID。rule.json 示例：{"name":"订单同步","sourceId":"erp","sourceLabel":"ERP 同步","mode":"upsert","matchField":"订单号","writableFields":["订单号","金额","备注"]}。`,
-    `mode 可选 insert_only（仅新增）、update_only（仅更新）、upsert（新增或更新）。matchField 与 writableFields 均支持字段 ID 或本表唯一列名。update_only 模式下 matchField 不必放入 writableFields，作为只读匹配列供多来源复用；upsert 与带匹配列的 insert_only 须将 matchField 放入 writableFields。`,
+    `mode 可选 insert_only（仅新增）、update_only（仅更新）、upsert（新增或更新）。matchField 与 writableFields 均支持字段 ID 或列名，有同名列时用字段 ID。update_only 模式下 matchField 不必放入 writableFields，作为只读匹配列供多来源复用；upsert 与带匹配列的 insert_only 须将 matchField 放入 writableFields。`,
     `系统列、AI 生成列与验收列不可设为可写列。首版同一列至多绑定一个未解绑写入来源，冲突返回 column_source_conflict。写入列默认开启修改锁定，columnLocks 可在草稿阶段指定初始值。启用后只有用户能在列设置中解锁，暂停不解除锁定。`,
     `传 ruleId 更新已有规则。已启用的规则改变 mode、匹配列或可写列后转为 paused，须重新预览，经用户确认后再启用。移出仍锁定的列返回 user_interface_required，请用户先解锁该列。`
   ),

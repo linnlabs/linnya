@@ -41,6 +41,14 @@ describe('多维表格自动录入规则与批次写入', () => {
     // 参数错误返回 exitCode 2 并附带命令用法。
     const badArgs = await fx.cli(['ingest', 'commit', fx.tableId], { expectedExitCode: 2 });
     expect(badArgs).toMatchObject({ ok: false, code: 'invalid_arguments' });
+    // 从 Linnya 外传参数数组时，常把两个词的子命令写进同一项。
+    expect(await fx.cli(['ingest rule-save', '--help'], { expectedExitCode: 2 })).toMatchObject({
+      code: 'invalid_arguments',
+      message: expect.stringContaining('["ingest","rule-save"]'),
+    });
+    expect(await fx.cli(['write', 'rows'], { expectedExitCode: 2 })).toMatchObject({
+      message: '没有 write rows 这条命令。\n参见 linnya-base --help。',
+    });
 
     // 校验读写权限声明。
     await fx.cli(['ingest', 'rule-list', fx.tableId], { expectedInternalAccess: 'required' });

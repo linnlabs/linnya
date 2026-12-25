@@ -297,7 +297,7 @@ CLI 在其 Host 调用范围内为语义记录端口登记实际写入。批量�
 
 ## 自动录入规则与批次写入
 
-`base` 在本表持久保存命名自动录入规则，供受管 CLI 按规则向多维表格写入结构化数据，不依赖插件内定时器。规则、列锁定与批次回执保存在插件自有表 `base_ingest_rules`、`base_ingest_column_locks` 与 `base_ingest_batches`（迁移 v16），随表文档永久删除级联清理；复制表不复制原表的自动录入规则与回执。
+`base` 在本表持久保存命名自动录入规则，供受管 CLI 按规则向多维表格写入结构化数据，不依赖插件内定时器。规则、列锁定与批次回执保存在插件自有表 `base_ingest_rules`、`base_ingest_column_locks` 与 `base_ingest_batches`（迁移 v16），随表文档永久删除级联清理；复制表不复制原表的自动录入规则与回执。Agent 写录入脚本时照抄技能 `base-tables` 里的骨架，改投递合同或骨架时，`ingestScriptGuide.integration.test.ts` 会取出原文用真实接收端运行。
 
 ### 规则定义、模式与列归属
 
