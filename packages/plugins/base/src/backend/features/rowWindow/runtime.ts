@@ -1,6 +1,7 @@
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { openBaseRecords, type OpenBaseRecords } from '../../adapters/baseHost';
-import { readLayout, requireBaseProject } from '../baseDocument/content';
+import { readLayoutWithSources } from '../ingest/locks';
+import { requireBaseProject } from '../baseDocument/content';
 import { createRecordWindowSource } from './source';
 import type { SemanticRecordPort } from '@plugin/backend/semanticRecords';
 
@@ -16,7 +17,7 @@ export function createBaseRows(open: OpenBaseRecords = openBaseRecords) {
     const access = bindRecords ? { ...opened, records: bindRecords(opened.records) } : opened;
     const layoutFor = (id: string) => {
       requireBaseProject(db, id, projectId);
-      return readLayout(db, id);
+      return readLayoutWithSources(db, id);
     };
     return {
       db,

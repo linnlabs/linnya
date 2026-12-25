@@ -239,6 +239,26 @@ export function parseColumnCommand(
         }),
       };
     }
+    case 'structure column-ingest-lock': {
+      const [table, columnId, expectedLayoutRevision, mode] = readPositionals(
+        z.tuple([id, id, revision, z.enum(['lock', 'unlock'])]),
+        args
+      );
+      return {
+        kind: 'column',
+        table,
+        message: containerId => ({
+          op: 'columnChange',
+          request: {
+            kind: 'ingestLock',
+            containerId,
+            columnId,
+            expectedLayoutRevision,
+            locked: mode === 'lock',
+          },
+        }),
+      };
+    }
     case 'structure column-rename': {
       const { positionals, values } = parseArgs({
         args,

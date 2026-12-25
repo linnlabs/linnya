@@ -11,6 +11,7 @@
 | [`src/backend/features/recordQuery`](./src/backend/features/recordQuery)、[`rowWindow`](./src/backend/features/rowWindow) | 将视图条件翻译为记录查询，执行分页、定位、单格编辑，通过插件 IPC 交付窗口与变更。 |
 | [`src/backend/features/columnManagement`](./src/backend/features/columnManagement) | 在同一个工作区事务内调用字段端口，更新布局、展示投影和可撤回凭据。 |
 | [`src/backend/features/recordWrites`](./src/backend/features/recordWrites) | 按表绑定的列类型准备记录操作，调用记录端口原子提交，交付批次回执。 |
+| [`src/backend/features/ingest`](./src/backend/features/ingest) | 本表命名自动录入规则、按列写入来源锁定、只读预览、原子批次提交与跨对话回执查询。 |
 | [`src/cli`](./src/cli) | `linnya-base` 解析视图、查询与行编辑命令，按每条命令实际需要声明项目与会话文件权限。 |
 | [`src/renderer/features/baseDocument`](./src/renderer/features/baseDocument) | 文件会话打开时读取布局。当前视图决定可见列、列宽、行高和查询条件；没有可见列时显示「暂无列」。 |
 | [`src/renderer/dev`](./src/renderer/dev) | 开发页的挂载入口、合成数据源及其合同测试。独立页面的 HTML 和 Vite 配置在 [`dev/renderer`](./dev/renderer)。 |
@@ -292,6 +293,48 @@ CLI 在其 Host 调用范围内为语义记录端口登记实际写入。批量�
 界面上的开关在编辑列对话框底部，和“不允许重复”同一区；改类型时不显示（这一次只提交类型与名称），AI 生成列不显示。不允许 Agent 编辑的列在列头列名后带一个人形小图标，悬停提示“仅用户可编辑”；验收列的开关为关且不可改，说明写“验收结果仅可由用户填写”。开关本身就是撤回方式，不进表格撤销历史。
 
 列权限仅可由用户通过界面的 `columnOperations.apply` 设置（`kind: agentAccess`）。命令行 `structure column-access` 返回 `user_interface_required`。`read structure` 的 `agentLockedColumns` 列出禁止 Agent 编辑的列和原因，`setting` 表示用户已关闭编辑权限，`acceptance` 表示验收列。复制表、撤回删除时保留这些设置。
+
+## 自动录入规则与批次写入
+
+`base` 在本表持久保存命名自动录入规则，供受管 CLI 按规则向多维表格写入结构化数据，不依赖插件内定时器。规则、列锁定与批次回执保存在插件自有表 `base_ingest_rules`、`base_ingest_column_locks` 与 `base_ingest_batches`（迁移 v16），随表文档永久删除级联清理；复制表不复制原表的自动录入规则与回执。
+
+### 规则定义、模式与列归属
+
+- **稳定字段身份**：规则保存本表的稳定字段 ID（`matchFieldId`、`writableFieldIds`）。配置与提交输入均支持传入字段 ID 或当前唯一列名；列重命名后规则继续按原稳定字段 ID 生效，错误提示与列表投影显示当前列名。
+- **三种写入模式**：
+  - `insert_only`（仅新增）：只允许新增行。可选配置 `matchFieldId`；配置时若命中已有记录则拒绝（`record_already_exists`），未配置时直接新增。
+  - `update_only`（仅更新）：必须配置 `matchFieldId`；未命中已有记录时拒绝（`record_not_found`），不会新增。
+  - `upsert`（新增或更新）：必须配置 `matchFieldId`；唯一命中时仅更新传入的可写列，未命中时新增。
+- **匹配列只读复用**：匹配列复用核心匹配规则（普通文本列或已开启“不允许重复”的列，非生成列、非系统列）。`update_only` 模式下，`matchFieldId` 不必列入 `writableFieldIds`，此时仅用于只读匹配、不占用该列的写入来源归属，多个来源可复用同一匹配列。`upsert` 与带匹配列的 `insert_only` 因新增行需写入匹配键，要求 `matchFieldId` 包含在 `writableFieldIds` 中。
+- **可写列边界与单写入来源**：`writableFieldIds` 至少包含一列，且排除系统列、AI 生成列与验收列。首版同一张表的同一列至多绑定一个未解绑的写入来源（`sourceId`），不同来源尝试将同一列加入可写列时返回 `column_source_conflict`；同一来源的不同规则可共用同一可写列。只要有一条启用或暂停的规则使用该列，其他草稿就必须沿用它的锁定状态。用户可以从列设置修改。提交或预览数据中包含既非可写列又非只读匹配列的字段时，返回 `column_not_allowed`。自动录入仅开放新增与更新，不开放删除行或修改表结构。
+
+### 生命周期与按列写保护
+
+- **规则状态**：新建规则默认处于 `draft`（草稿），支持只读预览（`ingest preview`），不允许提交（`ingest commit` 返回 `rule_not_enabled`）。经 `ingest rule-enable` 启用后进入 `enabled` 状态方可提交。支持按规则暂停（`ingest rule-pause`）、按来源暂停（`ingest source-pause`）和按来源解绑（`ingest source-unbind`）。暂停只停止写入，列归属与修改锁定保持不变，可重新启用；解绑将规则标记为 `unbound`、释放列锁定与单来源槽位，并保留历史批次回执供查询。
+- **按列锁定默认开**：写入列首次绑定来源时默认开启修改锁定（`locked: true`）。当列存在启用或暂停的规则且该列锁定为开时，所有正常直接写入（包括界面单格编辑、粘贴、填充、批量设值、看板拖动、新增带值行、关联新建、CSV 导入以及命令行 `write add/set/set-column/batch/upsert/link-new`）都会被拒绝并返回 `source_column_locked`，说明中列出当前列名、锁定来源与解锁途径；复制行会跳过已锁定列。只有显式经对应已启用规则执行 `ingest commit` 的批次不受该来源列锁约束。
+- **界面锁定修改合同**：活动布局投影在绑定列上附带只读 `ingestSource`（`sourceId`、`sourceLabel`、`locked`、`active`），`read structure` 另列出当前生效的 `sourceLockedColumns`。现有界面列操作通道 `columnOperations.apply` 支持 `{ kind: 'ingestLock', containerId, columnId, expectedLayoutRevision, locked }`，供正式 UI 用户动作开关单列锁定；命令行 `structure column-ingest-lock` 返回 `user_interface_required`。
+- **保留原有权限边界**：自动录入不自动修改任何列的 `agentEditable` 或任务设置。经 CLI 预览与提交时，仍完整执行 `agentEditable: false`（`agent_edit_disabled`）、验收列完成限制（`approval_required`）、其他对话领取保护（`already_claimed`）、唯一约束与列类型校验。
+
+### 预览、原子提交、去重与回执来源
+
+- **输入与语义区分**：预览与提交的文件接受 JSON 行数组（`[...]`）或 `{ "rows": [...] }`。完整区分四类输入：省略键（更新时保留原值与来源，新增时不填）、显式清空（`null` 或文本空串等，更新时清空原值）、真实零值与布尔假（`0`、`false` 按有效值写入和比较）、显式无数据批次（`[]` 或 `{ "rows": [] }`，标记 `noData: true`、不写记录但校验启用状态并持久化回执）。空对象 `{}` 拒绝为 `invalid_input`。
+- **原子提交与跨对话去重**：`ingest commit` 复用核心 `preflightRows` 与 `matchByIndex`，整批在同一个工作区写事务中完成记录写入与批次回执落盘，任一行预检或写入失败整批回滚且不占用批次号。回执按 `(table_id, source_id, rule_id, batch_id)` 去重：不同对话或会话原样重发同一批次号返回原回执（`replayed: true`），修改内容复用同一批次号返回 `idempotency_conflict`，更换新批次号正常提交新批次。
+- **批次回执与 Host 合同边界**：`ingest batch-get` 与 `ingest batch-list` 查询已持久化的批次回执，回执的 `provenance` 关联规则所属的 `sourceId`、`sourceLabel`、`ruleId`、`ruleName`、`ruleRevision`，并如实记录宿主当前交付的 `callerKind`、`conversationId`、`agentRunId`、`agentId` 与 `externalSender`。实际变更的单元格以 `automation` 保存来源、规则、批次编号和来源名，触发方仍由 Host 识别。普通用户与 Agent 修改不使用录入身份。当前 CLI 的输入文件属于对话，无对话进程不能直接使用这一文件定位符。
+
+### 命令行入口
+
+| 命令 | 权限 | 说明 |
+| --- | --- | --- |
+| `ingest rule-save TABLE --file conversation:/rule.json` | 写入 | 新建草稿规则或更新已有未解绑规则，持久化稳定字段 ID |
+| `ingest rule-list TABLE [--source SOURCE] [--include-unbound]` | 只读 | 列出本表录入规则、当前列名、状态与列锁定状态 |
+| `ingest rule-enable TABLE RULE` | 写入 | 启用草稿或已暂停规则（`RULE` 支持规则 ID 或唯一名称） |
+| `ingest rule-pause TABLE RULE` | 写入 | 暂停单条已启用规则 |
+| `ingest source-pause TABLE SOURCE` | 写入 | 暂停该来源在本表的全部已启用规则，保留列锁定 |
+| `ingest source-unbind TABLE SOURCE` | 写入 | 解绑指定来源在本表的全部规则，释放列归属与锁定并保留历史回执 |
+| `ingest preview TABLE RULE --file conversation:/rows.json` | 只读 | 对草稿、已启用或已暂停规则做只读预检，不写入记录和回执 |
+| `ingest commit TABLE RULE --batch BATCH_ID --file conversation:/rows.json` | 写入 | 通过已启用规则原子提交数据批次并保存可重放回执 |
+| `ingest batch-get TABLE RULE BATCH_ID` | 只读 | 查询单次已提交批次的完整回执与来源信息 |
+| `ingest batch-list TABLE [--rule RULE] [--source SOURCE] [--limit 20]` | 只读 | 按时间倒序列出本表已提交批次回执 |
 
 ## 任务行与审核
 

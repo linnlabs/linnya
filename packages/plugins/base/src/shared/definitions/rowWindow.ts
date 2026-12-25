@@ -91,7 +91,12 @@ export type BaseCellWriteReceipt =
     }
   | {
       readonly ok: false;
-      readonly code: 'not_found' | 'version_conflict' | 'invalid_value' | 'unique_conflict';
+      readonly code:
+        | 'not_found'
+        | 'version_conflict'
+        | 'invalid_value'
+        | 'unique_conflict'
+        | 'source_column_locked';
       readonly message: string;
       /** unique_conflict 时占用这个值的记录，界面据此说明并打开它；无标题时 title 为 null。 */
       readonly conflict?: BaseUniqueConflict;

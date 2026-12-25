@@ -1,4 +1,5 @@
 import { csvFields, csvCreateTypes, csvPercentPlain } from '../../../shared/features/csv/messages';
+import { parseIngestCommand } from '../ingest/parse';
 import { parseTaskCommand } from '../tasks/parse';
 import { groupKey } from '../../../shared/features/rowWindow/messages';
 import { parseColumnCommand } from '../columns/parse';
@@ -17,6 +18,7 @@ function readGroupKey(value?: string) {
 export function parseBaseCommand(argv: readonly string[]) {
   const [group, action, ...args] = argv;
   if (group === 'task') return parseTaskCommand(action ?? '', args);
+  if (group === 'ingest') return parseIngestCommand(action ?? '', args);
   if (action?.startsWith('column-')) return parseColumnCommand(`${group} ${action}`, args);
   switch (`${group} ${action}`) {
     case 'csv export': {

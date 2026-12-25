@@ -1,9 +1,16 @@
 import type {
   SemanticRecordCellWrite,
   SemanticRecordChange,
+  SemanticRecordValue,
 } from '@plugin/backend/semanticRecords';
 import type { BaseCsvPreview } from '../../../shared/definitions/csv';
+import type { BaseIngestMode } from '../../../shared/definitions/ingest';
 import type { BaseLayout } from '../baseDocument/layout';
+import {
+  collectSourceColumnLockIssues,
+  findSourceLockedColumns,
+  type SourceLockExemption,
+} from '../ingest/locks';
 import type { BaseRowsFor } from '../rowWindow/runtime';
 import { taskBindings, TaskFailure } from '../tasks/functions/resolveTaskBindings';
 import { withoutUnchangedCells, type AgentWritePlan } from '../tasks/functions/taskRules';
@@ -20,6 +27,8 @@ export interface SyncInput {
   row: number;
   cells: Record<string, SemanticRecordCellWrite>;
   matchValue?: string | number;
+  /** 只读匹配列不进入 cells，单独传递解析后的匹配键供 matchByIndex 使用。 */
+  matchKey?: SemanticRecordValue | null;
   errors: InputFailure[];
   /** CSV 新建列未取得正式 ID，首轮预检只能判断是否有值。 */
   hasNewValue?: boolean;
@@ -84,6 +93,9 @@ export function preflightRows(
   inputs: SyncInput[],
   options: {
     field?: string;
+    mode?: BaseIngestMode;
+    readOnlyMatchField?: boolean;
+    exemptSourceLock?: SourceLockExemption;
     agent?: { conversationId?: string };
     skipInvalidRows?: boolean;
     columnNames: ReadonlyMap<string, string>;
@@ -91,14 +103,18 @@ export function preflightRows(
     valueAt?: (index: number, fieldId: string) => string | undefined;
   }
 ) {
-  const { field, agent, columnNames } = options;
+  const { field, agent, columnNames, exemptSourceLock, readOnlyMatchField } = options;
+  const mode = options.mode ?? 'upsert';
+  const sourceLocks = findSourceLockedColumns(runtime.db, table);
   const find = field
     ? matchByIndex(
         runtime,
         table,
         layout,
         field,
-        inputs.map(input => input.cells[field]?.value)
+        inputs.map(input =>
+          input.matchKey !== undefined ? input.matchKey : input.cells[field]?.value
+        )
       )
     : undefined;
   const bindings = taskBindings(layout);
@@ -125,6 +141,21 @@ export function preflightRows(
     try {
       const current = match?.current ?? null;
       if (current) matchedIds.set(index, current.id);
+      if (mode === 'insert_only' && current) {
+        throw new MatchFailure(
+          'record_already_exists',
+          `匹配值「${String(input.matchValue ?? '')}」已存在记录，仅新增模式不可更新。`,
+          field ?? '',
+          [current.id]
+        );
+      }
+      if (mode === 'update_only' && !current) {
+        throw new MatchFailure(
+          'record_not_found',
+          `未找到匹配值「${String(input.matchValue ?? '')}」对应的记录，仅更新模式不可新增。`,
+          field ?? ''
+        );
+      }
       // CSV 无法取得结束领取的一次性授权。界面匹配更新也要和直接改格一样拒绝这类改动。
       if (!agent && current?.claimedByConversationId) {
         const problem = statusEditProblem(
@@ -144,6 +175,14 @@ export function preflightRows(
             positionKey: nextPosition(),
             cells,
           };
+      for (const issue of collectSourceColumnLockIssues(
+        sourceLocks,
+        layout,
+        requested,
+        exemptSourceLock
+      )) {
+        problems.push({ index, error: issue });
+      }
       const protectedCells: TaskFailure[] = [];
       const plan = agent
         ? guardAgentChange(requested, layout, bindings, current, agent.conversationId, runtime, {
@@ -190,7 +229,7 @@ export function preflightRows(
     table,
     layout,
     candidates.map(item => item.plan.change),
-    field,
+    readOnlyMatchField ? undefined : field,
     occupant
   ).map(issue => ({
     ...issue,

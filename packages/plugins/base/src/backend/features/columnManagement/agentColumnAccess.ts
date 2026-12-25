@@ -22,6 +22,11 @@ export function agentColumnChangeProblem(
       code: 'user_interface_required',
       message: '仅用户可在界面中设置 Agent 编辑权限。',
     };
+  if (request.kind === 'ingestLock')
+    return {
+      code: 'user_interface_required',
+      message: '仅用户可在界面中修改自动录入列锁定设置。',
+    };
   if (request.kind === 'create' || request.kind === 'duplicate') return null;
   const table = request.containerId;
   const history = request.kind === 'undo' ? readColumnChange(db, table, request.changeId) : undefined;

@@ -201,7 +201,13 @@ export const writeReceiptSchema = z.discriminatedUnion('ok', [
   }),
   z.strictObject({
     ok: z.literal(false),
-    code: z.enum(['version_conflict', 'invalid_value', 'not_found', 'unique_conflict']),
+    code: z.enum([
+      'version_conflict',
+      'invalid_value',
+      'not_found',
+      'unique_conflict',
+      'source_column_locked',
+    ]),
     message: z.string(),
     conflict: z.strictObject({ rowId: id, title: z.string().nullable() }).optional(),
   }),

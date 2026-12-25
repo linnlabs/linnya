@@ -87,6 +87,13 @@ export interface SemanticRecordGeneratedSource {
   readonly inputRevision: number;
   readonly modelId: string;
 }
+export interface SemanticRecordAutomationSource {
+  readonly kind: 'automation';
+  readonly sourceId: string;
+  readonly sourceLabel?: string;
+  readonly ruleId: string;
+  readonly batchId: string;
+}
 /** 每次调用从 Host 的执行范围读取；agentId 是当前运行所用定义的稳定 ID。 */
 export interface SemanticRecordCaller extends Pick<SemanticCreator, 'kind' | 'conversationId' | 'agentId'> {
   readonly runId: string | null;
@@ -95,13 +102,14 @@ export interface SemanticRecordCaller extends Pick<SemanticCreator, 'kind' | 'co
 export type SemanticRecordCellSource = { readonly writtenAt?: number } & (
   | { readonly kind: 'user' }
   | { readonly kind: 'run'; readonly runId: string; readonly toolCallId?: string }
-  | SemanticRecordGeneratedSource);
+  | SemanticRecordGeneratedSource
+  | SemanticRecordAutomationSource);
 
 export interface SemanticRecordCellWrite {
   /** null 清空值。值与来源同提交；只换来源时交回原值，不占内容版本。 */
   readonly value: SemanticRecordValue | null;
   /** 省略时由宿主绑定的用户或运行身份填入。来源的 UTF-8 JSON 上限为 4 KiB。 */
-  readonly source?: SemanticRecordGeneratedSource;
+  readonly source?: SemanticRecordGeneratedSource | SemanticRecordAutomationSource;
 }
 
 type CellWrites = Readonly<Record<string, SemanticRecordCellWrite>>;

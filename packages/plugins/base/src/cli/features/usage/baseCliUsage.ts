@@ -18,7 +18,7 @@ const statusSync =
   '进行中无人领取或待审核没有交付时，成功回执的 result.strandedTasks 分别给出 doing、review 行数和 message，退出码为 0。';
 
 const field = `FIELD 可用字段 ID 或本表唯一列名。文件内的字段引用使用 ID。`;
-const locked = `read structure 的 agentLockedColumns 列出禁止 Agent 编辑的列。setting 表示用户关闭权限，acceptance 表示验收列。写值、改名、改类型、改选项、改格式、删除、撤回均返回 agent_edit_disabled（带 fieldId）。新增和复制时请留空。`;
+const locked = `read structure 的 agentLockedColumns 列出禁止 Agent 编辑的列。setting 表示用户关闭权限，acceptance 表示验收列。写值、改名、改类型、改选项、改格式、删除、撤回均返回 agent_edit_disabled（带 fieldId）。sourceLockedColumns 列出当前由已启用自动录入规则锁定的列，普通直接写入返回 source_column_locked（带列名及解锁提示）。新增和复制时请留空。`;
 const taskDefaults = `新增时省略任务状态优先取首个待分诊选项，没有时取首个待办选项。如需立即执行，请明确写入“待办”。进行中类别内换选项保留领取，离开该类别时结束领取。
 其他对话已领取的记录仅可修改任务说明和普通列（否则返回 already_claimed）。同一对话也须由领取的执行线操作。`;
 const counts = `createdCount 是新增行数。按列匹配时，matchedCount 是匹配到已有记录的行数，updatedCount 是通过检查的匹配行数，changedCount 是其中实际改动的行数。相同值保留来源。userOverwritesTotal 是覆盖用户修改的格数，userOverwrites 给出前 20 格的行号、matchValue 和列名，userOverwritesTruncated 表示是否截断。`;
@@ -187,6 +187,7 @@ const commands = [
     locked
   ),
   command(`structure column-access TABLE FIELD 布局revision allow|deny`, field, userOnly),
+  command(`structure column-ingest-lock TABLE FIELD 布局revision lock|unlock`, field, userOnly),
   command(
     `structure view-add TABLE 布局revision --file conversation:/view.json`,
     `view.json 示例：{"id":"quotes","name":"报价","type":"grid","visibleColumns":[{"columnId":"price","width":160}],"filter":{"kind":"all","terms":[{"fieldId":"vendor","kind":"equals","value":"甲"}]},"order":{"hasSort":true,"sorts":[{"columnId":"price","direction":"desc"}]},"group":null,"rowHeight":36}`,
@@ -319,6 +320,56 @@ const commands = [
   command(`task approve TABLE ROW 行version 幂等键`, userOnly),
   command(`task reclaim TABLE ROW 行version 幂等键`, userOnly),
   command(`task cancel TABLE ROW 行version 幂等键`, userOnly),
+  command(
+    `ingest rule-save TABLE --file conversation:/rule.json`,
+    `在本表保存命名自动录入规则，默认新建为草稿（draft），持久化稳定字段 ID。rule.json 示例：{"name":"订单同步","sourceId":"erp","sourceLabel":"ERP 同步","mode":"upsert","matchField":"订单号","writableFields":["订单号","金额","备注"]}。`,
+    `mode 可选 insert_only（仅新增）、update_only（仅更新）、upsert（新增或更新）。matchField 与 writableFields 均支持字段 ID 或本表唯一列名。update_only 模式下 matchField 不必放入 writableFields，作为只读匹配列供多来源复用；upsert 与带匹配列的 insert_only 须将 matchField 放入 writableFields。`,
+    `系统列、AI 生成列与验收列不可设为可写列。首版同一列至多绑定一个未解绑写入来源，冲突返回 column_source_conflict。写入列默认开启修改锁定（columnLocks 可在草稿阶段指定初始值；已启用规则的列锁定仅可由用户在界面解除或先暂停/解绑来源）。`
+  ),
+  command(
+    `ingest rule-list TABLE [--source SOURCE] [--include-unbound]`,
+    `列出本表的自动录入规则、稳定字段 ID、当前列名、规则状态（draft/enabled/paused/unbound）与各列锁定状态。`
+  ),
+  command(
+    `ingest rule-enable TABLE RULE`,
+    `启用草稿或已暂停规则。RULE 支持规则 ID 或本表唯一规则名。启用前会按当前表结构重验字段与来源占用，启用后已锁定的可写列立即对普通直接写入生效。`
+  ),
+  command(
+    `ingest rule-pause TABLE RULE`,
+    `暂停单条已启用规则，暂停后不可提交批次，仍保留修改锁定。`
+  ),
+  command(
+    `ingest source-pause TABLE SOURCE`,
+    `按来源暂停本表上该来源的全部已启用规则，暂停其写入，保留列归属与修改锁定。`
+  ),
+  command(
+    `ingest source-unbind TABLE SOURCE`,
+    `按来源解绑本表上该来源的全部规则，释放列锁定与单来源归属槽位，保留历史批次回执供查询。`
+  ),
+  command(
+    `ingest preview TABLE RULE --file conversation:/rows.json`,
+    `只读预览草稿、已启用或已暂停规则的写入计划，不写入记录和回执。文件支持 JSON 行数组（[...]）或 {"rows":[...]}，空数组与 {"rows":[]} 为显式无数据批次，空对象 {} 会拒绝。`,
+    `完整区分省略键（保留原值）、null/空串（清空原值）、0/false（有效值）与显式无数据。越界列返回 column_not_allowed，仍执行 agentEditable、验收与任务规则。`,
+    issues,
+    counts
+  ),
+  command(
+    `ingest commit TABLE RULE --batch BATCH_ID --file conversation:/rows.json`,
+    `只接受当前对话的文件。仅更新商品库存时，用文本编号匹配，保留前导零，只传编号和库存。核对所有分页后一次提交，缺页不要提交，零库存按 0 写入，不传采购备注。结果不明先用 ingest batch-get 查原批次。`,
+    `经已启用规则原子提交一批数据，草稿返回 rule_not_enabled，已暂停返回 rule_paused，已解绑返回 rule_unbound。不开放删除行或修改表结构。`,
+    `按（表、来源、规则、批次号）跨对话去重：不同对话原样重发返回原回执（replayed: true），改内容复用同一批次号返回 idempotency_conflict。数据与回执在同一工作区事务提交，任一行失败整批回滚且不占用批次号。`,
+    `显式通过已启用规则提交时不受该来源列锁限制，仍遵守原列 agentEditable、验收、任务领取与唯一约束。`,
+    issues,
+    counts
+  ),
+  command(
+    `ingest batch-get TABLE RULE BATCH_ID`,
+    `查询指定规则下某批次的已持久化回执与自动化来源信息（provenance）。RULE 支持规则 ID 或规则名（含已解绑规则的唯一名称）。`
+  ),
+  command(
+    `ingest batch-list TABLE [--rule RULE] [--source SOURCE] [--limit 20]`,
+    `按提交时间倒序列出本表的已持久化批次回执，默认最多返回 20 条（1–200）。`
+  ),
 ];
 
 export function commandUsage(argv: readonly string[]) {

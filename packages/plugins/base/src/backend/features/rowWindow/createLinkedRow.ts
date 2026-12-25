@@ -8,6 +8,7 @@ import { InputFailure, lastPositionKey, nextAppendKey } from '../recordWrites/pr
 import { taskBindings } from '../tasks/functions/resolveTaskBindings';
 import { TaskFailure } from '../tasks/functions/resolveTaskBindings';
 import { guardAgentChange } from '../recordWrites/agentGuard';
+import { assertNoSourceColumnLocks } from '../ingest/locks';
 import { claimableTodoOption } from '../tasks/functions/taskRules';
 import type { SemanticRecordChange } from '@plugin/backend/semanticRecords';
 import type { BaseRowsFor } from './runtime';
@@ -48,6 +49,7 @@ export function createLinkedRow(
         positionKey: nextAppendKey(lastPositionKey(records, targetTableId)),
         cells: { [field]: { value: title } },
       };
+      assertNoSourceColumnLocks(runtime.db, targetTableId, target, create);
       const created = records.write(
         caller
           ? guardAgentChange(create, target, targetBindings, null, caller.conversationId, runtime).change
@@ -76,6 +78,7 @@ export function createLinkedRow(
           },
         },
       };
+      assertNoSourceColumnLocks(runtime.db, containerId, layout, link);
       const linked = records.write(
         caller ? guardAgentChange(link, layout, originBindings, row, caller.conversationId, runtime).change : link
       );

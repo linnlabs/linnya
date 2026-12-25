@@ -37,6 +37,8 @@ export { BASE_DEFAULT_IMAGE_SHAPES } from './definitions/generation';
 export type * from './definitions/generation';
 export { CSV_UNDO_MAX_ROWS } from './definitions/csv';
 export type * from './definitions/csv';
+export { BASE_INGEST_MODES, BASE_INGEST_RULE_STATUSES } from './definitions/ingest';
+export type * from './definitions/ingest';
 export type * from './definitions/tasks';
 export * from './definitions/taskColumns';
 export { toTaskOptions, toStoredTaskOptions } from './features/tasks/taskOptions';

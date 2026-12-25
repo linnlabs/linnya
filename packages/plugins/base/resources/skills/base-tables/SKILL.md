@@ -19,6 +19,17 @@ metadata:
 
 镜像表选普通“状态”列（`status`），Agent 可写全部状态，记录不进入待处理任务，也没有领取和验收限制。将编号列设为不允许重复，依次执行 `csv preview --match 编号` 和 `csv import --match 编号`。预检先核对 `userOverwrites`，导入后看 `changedCount`。实测 351 行共两次调用，逐格一致，重跑无变化。需要在表中领取、交付和验收时才使用任务列。
 
+## 自动录入规则与批次提交
+
+用 `linnya-base ingest` 为固定来源设置录入规则。先读表结构和已有规则。文件输入只接受当前对话里的文件，独立进程不能直接访问 `conversation:/`。不要把临时对话路径写进定时任务，也不要直接改数据库。缺少长期提交入口时，只交付试跑和预览结果，说明尚未接通自动更新。
+
+例如只更新已登记商品的库存，按文本编号匹配，选择 `update_only`。两页数据都核对完整后，用 `[{"编号":"001","库存":0},{"编号":"002","库存":12}]` 预览。保留前导零和零库存，省略采购备注。缺页或缺少库存值时报告失败，不用零填补。来源明确没有更新才提交空批次。结果不明先查原批次，只有接收方的回执能证明实际写入。
+
+1. **保存草稿规则。** 将规则写入 `conversation:/rule.json`（含 `name`、`sourceId`、`mode`、`matchField`、`writableFields`，支持列名或字段 ID，插件持久化稳定字段 ID），运行 `linnya-base ingest rule-save TABLE --file conversation:/rule.json`。`mode` 可选 `insert_only`、`update_only`、`upsert`；`update_only` 可把 `matchField` 留在 `writableFields` 之外作为只读匹配列供多来源复用。首版同一列至多一个未解绑写入来源，写入列默认开启修改锁定。
+2. **只读预览。** 草稿、已启用和已暂停规则都可用 `linnya-base ingest preview TABLE RULE --file conversation:/rows.json` 预检。文件支持行数组 `[...]` 或 `{"rows":[...]}`；省略键保留原值、`null` 清空、`0`/`false` 按真实值写入、`[]` 或 `{"rows":[]}` 表示显式无数据批次。预检不写入记录和回执。
+3. **启用与原子提交。** 向用户说明匹配方式、写入范围和锁定的列，用户确认预览后运行 `linnya-base ingest rule-enable TABLE RULE`。启用后运行 `linnya-base ingest commit TABLE RULE --batch 批次号 --file conversation:/rows.json` 原子提交，数据与回执同事务落库，任一行失败整批回滚且不占用批次号。跨对话按原批次号原样重发返回原回执（`replayed: true`），改内容复用返回 `idempotency_conflict`。
+4. **查询回执、暂停与解绑。** 用 `ingest rule-list` 查看规则与列锁定，用 `ingest batch-get` / `ingest batch-list` 查询已提交回执与来源信息。已启用规则锁定的列会拒绝普通直接写入（`source_column_locked`），不自动修改原有 `agentEditable` 或验收/任务权限。暂停不解除列上的修改锁定。暂停某来源用 `ingest source-pause TABLE SOURCE`（或 `ingest rule-pause TABLE RULE`），彻底解绑并释放列归属用 `ingest source-unbind TABLE SOURCE`；单列解锁由用户在界面中修改。
+
 ## 一条命令添加任务列
 
 新表先用 `write_file` 创建内容为空的 `.base` 文件。用 `linnya-base read structure TABLE` 取得 `revision`（下文的 `REV`）和各列的 `taskRole`。将以下数组写入 `conversation:/columns.json`，再运行一次 `linnya-base structure column-add TABLE REV --file conversation:/columns.json`。

@@ -22,7 +22,7 @@ import { currentActionActor, readRecordValueChanges } from '../../../../action-l
 import { readRecordHistory } from './recordHistory';
 import type { SqliteSemanticLayer } from '../createSqliteSemanticLayer';
 import type { RecordContainerAccess } from '../../../features/records/definitions/recordStorage';
-import { cellSource, generatedSource } from '../../../features/records/definitions/recordReceipts';
+import { cellSource, suppliedSource } from '../../../features/records/definitions/recordReceipts';
 import { recordCaller } from '../../../features/records/functions/recordRequestIdentity';
 import { createSqliteRecordCollection } from './createSqliteRecordCollection';
 import { createRecordBatchWriter } from './recordBatchWriter';
@@ -103,7 +103,7 @@ export function createSqliteRecordPort(
       const source = cell.source ?? caller.source;
       const json = JSON.stringify(source);
       if (Buffer.byteLength(json) > 4096) return { kind: 'source_too_large', fieldId };
-      if (cell.source !== undefined && !generatedSource.safeParse(cell.source).success)
+      if (cell.source !== undefined && !suppliedSource.safeParse(cell.source).success)
         return { kind: 'invalid_cell', fieldId };
       sources.set(fieldId, source);
     }

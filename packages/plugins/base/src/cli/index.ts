@@ -53,7 +53,11 @@ export function createBaseCli(rowsFor: BaseRowsFor): BackendPluginCliContributio
                 command.kind === 'csvExport' ||
                 command.kind === 'csvPreview' ||
                 command.kind === 'taskProject' ||
-                command.kind === 'taskList'
+                command.kind === 'taskList' ||
+                command.kind === 'ingestRuleList' ||
+                command.kind === 'ingestPreview' ||
+                command.kind === 'ingestBatchGet' ||
+                command.kind === 'ingestBatchList'
                   ? 'required'
                   : 'write',
               conversationFiles:
@@ -96,6 +100,7 @@ export function createBaseCli(rowsFor: BaseRowsFor): BackendPluginCliContributio
                         : error instanceof LayoutRevisionConflict
                           ? 'version_conflict'
                           : 'command_failed',
+                    ...(error instanceof InputFailure && error.fieldId ? { fieldId: error.fieldId } : {}),
                     message: errorToString(error),
                   },
                   1

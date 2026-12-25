@@ -16,6 +16,7 @@ import { readBaseBacklinks } from './backlinks';
 import { readRowHistory } from './history';
 import { z } from 'zod';
 import type {
+  BaseCellWriteReceipt,
   BaseRowWindowSource,
   BaseRowQuery,
   BaseVisibleRowGroups,
@@ -29,6 +30,7 @@ import type { BaseLayout } from '../baseDocument/layout';
 import { baseColumnTypes } from '../columnTypes';
 import { compileRecordQuery } from '../recordQuery';
 import { subscribeTable } from './events';
+import { findSourceLockedColumns, sourceColumnLockFailure } from '../ingest/locks';
 
 const natural = z.int().nonnegative();
 const cursorSchema = z.strictObject({
@@ -282,23 +284,28 @@ export function createRecordWindowSource(
     },
     async writeCell(request, claimEnd) {
       const { containerId, rowId, columnId, value, expectedVersion } = request;
-      const layout = layoutFor(containerId);
-      const row = records.read(rowId),
-        col = layout.columns.find(c => c.columnId === columnId);
-      if (!col || !row || row.inTrash || row.containerId !== containerId)
-        return { ok: false, code: 'not_found', message: '目标单元格已不存在。' };
-      const parsed = baseColumnTypes[col.type].parse(value, columnContext(access, col));
-      if (!parsed.ok) return { ok: false, code: 'invalid_value', message: parsed.message };
-      const problem =
-        projectTasks && statusEditProblem(layout, row, { [columnId]: parsed.value });
-      const change = {
-        id: rowId,
-        expectedRevision: expectedVersion,
-        cells: { [columnId]: { value: parsed.value } },
-      };
-      const result = problem
-        ? createWorkspaceWriteTransaction(db, () =>
-            endClaimByStatusEdit(
+      return createWorkspaceWriteTransaction(db, (): BaseCellWriteReceipt => {
+        const layout = layoutFor(containerId);
+        const row = records.read(rowId),
+          col = layout.columns.find(c => c.columnId === columnId);
+        if (!col || !row || row.inTrash || row.containerId !== containerId)
+          return { ok: false as const, code: 'not_found', message: '目标单元格已不存在。' };
+        const lock = findSourceLockedColumns(db, containerId).get(columnId);
+        if (lock) {
+          const failure = sourceColumnLockFailure(col, lock);
+          return { ok: false as const, code: 'source_column_locked' as const, message: failure.message };
+        }
+        const parsed = baseColumnTypes[col.type].parse(value, columnContext(access, col));
+        if (!parsed.ok) return { ok: false as const, code: 'invalid_value', message: parsed.message };
+        const problem =
+          projectTasks && statusEditProblem(layout, row, { [columnId]: parsed.value });
+        const change = {
+          id: rowId,
+          expectedRevision: expectedVersion,
+          cells: { [columnId]: { value: parsed.value } },
+        };
+        const result = problem
+          ? endClaimByStatusEdit(
               db,
               records,
               event,
@@ -312,32 +319,32 @@ export function createRecordWindowSource(
               },
               claimEnd
             )
-          )()
-        : records.write({ kind: 'set', ...change });
-      if (result.kind === 'written') {
-        const version = result.receipt.revision;
-        return { ok: true, result: { rowId, columnId, version } };
-      }
-      if (result.kind === 'unique_conflict')
-        return {
-          ok: false,
-          code: result.kind,
-          message: uniqueMessage(records, layout, result.fieldId, result.conflictId),
-          conflict: uniqueOccupant(records, layout, result.conflictId),
-        };
-      if (result.kind === 'revision_conflict')
-        return {
-          ok: false,
-          code: 'version_conflict',
-          message: '此记录已更改，请刷新后重试。',
-        };
-      if (
-        result.kind === 'record_unavailable' ||
-        result.kind === 'container_unavailable' ||
-        result.kind === 'target_unavailable'
-      )
-        return { ok: false, code: 'not_found', message: '记录、所在的表或关联目标已不可用。' };
-      return { ok: false, code: 'invalid_value', message: result.kind };
+          : records.write({ kind: 'set', ...change });
+        if (result.kind === 'written') {
+          const version = result.receipt.revision;
+          return { ok: true as const, result: { rowId, columnId, version } };
+        }
+        if (result.kind === 'unique_conflict')
+          return {
+            ok: false as const,
+            code: result.kind,
+            message: uniqueMessage(records, layout, result.fieldId, result.conflictId),
+            conflict: uniqueOccupant(records, layout, result.conflictId),
+          };
+        if (result.kind === 'revision_conflict')
+          return {
+            ok: false as const,
+            code: 'version_conflict',
+            message: '此记录已更改，请刷新后重试。',
+          };
+        if (
+          result.kind === 'record_unavailable' ||
+          result.kind === 'container_unavailable' ||
+          result.kind === 'target_unavailable'
+        )
+          return { ok: false as const, code: 'not_found', message: '记录、所在的表或关联目标已不可用。' };
+        return { ok: false as const, code: 'invalid_value', message: result.kind };
+      })();
     },
   };
 }
