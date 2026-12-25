@@ -1,8 +1,6 @@
 # Agent Shell 内建 CLI
 
-定时任务通过 schedules create 或 update 接收独立的程序、工作目录、可选入口、逐个参数和超时。更新命令时完整替换这些选项，不能与 Agent 指令、模型混用。项目归属与权限上限仍取自创建对话。命令最短五分钟，Agent 最短一小时。
-
-`linnya changes` 查询当前对话所属项目里保留的文档改动，`linnya conversations` 读同一项目里别的对话，`linnya palette` 出配色，`linnya image` 处理素材图片，`linnya schema`、`props`、`query`、`links` 读写标签与字段并按它们查文档。它与 `linnya-<插件>` 共用 Shell 的原生客户端、权限、取消和输出通道。Core 命令由 Host 注册，无需启用插件。项目由 Host 查询已授权对话的归属。
+`linnya schedules` 管理当前项目的定时任务，`linnya changes` 查询当前对话所属项目里保留的文档改动，`linnya conversations` 读同一项目里别的对话，`linnya palette` 出配色，`linnya image` 处理素材图片，`linnya schema`、`props`、`query`、`links` 读写标签与字段并按它们查文档。它与 `linnya-<插件>` 共用 Shell 的原生客户端、权限、取消和输出通道。Core 命令由 Host 注册，无需启用插件。项目由 Host 查询已授权对话的归属。
 
 - `linnya changes --day yesterday` 按宿主当地日历列出昨天的记录。也接受 `today` 或具体日期。
 - `linnya changes --since 2026-11-01 --until 2026-11-06` 包含起日，不含终日。
@@ -13,8 +11,10 @@
 
 ## 与外部命令行是同一棵命令树
 
-外部终端里的 `linnya`（对话控制，见 [Linnya CLI](../../../../../apps/linnya-cli/README.md)）和这里的内建命令同名，命令集不同。两边共用 `@app/schemas/linnya-commands` 的命令目录：
+外部终端里的 `linnya`（对话控制，见 [Linnya CLI](../../../../../apps/linnya-cli/README.md)）和这里的内建命令同名。`history`、`diff`、`restore` 和 `schedules` 两边都能直接运行，其余命令只在一边可用。两边共用 `@app/schemas/linnya-commands` 的命令目录：
 
+- 两边都能运行的命令只在这里解析和执行，外部终端把参数原样交过来（见 [core_cli 工具运行时](../core-cli-tool/README.md)）。用法文本在 `@app/schemas/linnya-command-usage`，外部终端没连上 App 时也要能给出帮助；改参数时同时改那里。
+- 组合根按入口各建一份 `createCoreCli`，用 `environment` 写死是对话 Shell 还是外部终端。命令据此决定帮助里写哪套规则、能改什么，不从运行记录猜是谁在调用。
 - `linnya --help` 在本环境各命令的用法之后，附上与外部终端一字不差的总览，写明每条命令在哪种环境可用。
 - 在 Shell 里调用外部终端的命令（例如 `linnya send`）时，退出码 2，stderr 只有一句去处，不倒出整份用法；目录外的名字才输出完整帮助。
 - 新增或删除命令要在目录里登记，`__tests__/commandCatalog.test.ts` 核对目录与实际分发一致。
@@ -96,18 +96,33 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 
 ## 定时任务
 
-`linnya schedules list` 列出当前项目的任务，`show <任务 ID>` 查看详情；`enabled` 是任务是否按计划自动运行，`state` 是当前进度，手动运行已暂停的任务时 `enabled` 仍为 false。`create --name <名称> --prompt <任务内容>` 还需三选一给出时间：一次性用 `--once 2027-01-01T09:00`（当地时间，不含引号），重复用 `--cron "<五段 cron>"`，例如每天 9 点 `--cron "0 9 * * *"`；其余写法用 `--schedule '<时间表 JSON>'`。帮助只推荐前两种：Windows 受管 PowerShell 会去掉原生命令参数里的双引号，JSON 到达 CLI 时已不合法，解析失败的提示会指回 `--once`/`--cron`。`update <任务 ID>` 接受同样的字段；可带 `--revision <版本>` 确认修改的是刚读到的版本。参数形状由 `functions/parseSchedulesCommand.ts` 解析，字段合法性仍由请求 schema 校验。
+`linnya schedules` 管理当前项目的定时任务。Linnya Agent 在对话 Shell 里用，外部 Agent 在终端里用同样的参数，另加 `--project ID`。每条命令只写一个 JSON 值，时刻一律带时差，因为调用方终端的时区不一定是这台电脑的。完整用法见 `linnya schedules --help`。
 
-- `--agent default|research`，默认 `default`。`--model <模型 ID>|default`，缺省时使用设置里的默认模型。
-- `--permission read_only|standard|full_access`，创建时缺省用根运行冻结的对话档位。若任务需更高档位，请在定时任务界面修改。完全访问的成功结果会提示 Agent 在最终回复中告知风险。
-- `--missed-policy run_latest|skip`，默认补最近一次。最短间隔一小时，校验与界面共用。
-- `pause <任务 ID>`、`resume <任务 ID>`、`run-now <任务 ID>`。删除从定时任务界面执行。
+- `list`、`show <任务 ID>`：`enabled` 是任务是否按计划自动运行，`state` 是当前进度，手动运行已暂停的任务时 `enabled` 仍为 false。`show` 的 `schedule_preview` 按当前时间表列出接下来几次，任务关着时也有，用来核对时间写对了没有。
+- `runs <任务 ID> [--limit 1..100]`：运行记录，新的在前。含状态、原因、退出码、标准错误摘要和表格等接收方的回执。
+- `folder`：本项目放定时脚本的文件夹。`source` 是 `project`（用户登记的[本地文件夹](../../../../domains/projects/README.md#本地文件夹)）或 `linnya`（没登记时由 Linnya 保留的目录，这时才会新建）。
+- `create --name <名称>`，再给时间和要运行的内容；`update <任务 ID>` 只改写出来的部分，可带 `--revision <版本>` 确认修改的是刚读到的版本。
+  - 时间三选一：一次性用 `--once 2027-01-01T09:00`（当地时间，不含引号），重复用 `--cron "<五段 cron>"`，其余写法用 `--schedule '<时间表 JSON>'`。帮助只推荐前两种：Windows 受管 PowerShell 会去掉原生命令参数里的双引号，JSON 到达 CLI 时已不合法，解析失败的提示会指回 `--once`/`--cron`。
+  - 内容三选一：`--entry <脚本>` 用随包 Node 运行，不用模型；`--program <绝对路径>` 运行别的程序；`--prompt <任务内容>` 交给 Agent（`--agent default|research`，`--model <模型 ID>|default`）。脚本另可给 `--cwd`、`--arg`（每个参数一次）和 `--timeout-seconds`。更新时换了 `--program` 就整条重写，不沿用给原来那个程序的参数。
+  - `--permission read_only|standard|full_access` 缺省用根运行冻结的对话档位，更高的档位只能在定时任务界面改。`--missed-policy run_latest|skip` 默认补最近一次。最短间隔脚本五分钟、Agent 一小时，校验与界面共用。
+- `pause <任务 ID>`、`resume <任务 ID>`、`run-now <任务 ID>`。删除只在定时任务界面。
 
-命令只接受 Host 解析出的当前项目。写操作要求 Shell 写权限；标准档的创建、修改、恢复和立即运行需要本次批准。定时根运行及任何层级的子运行均拒绝写操作。改动记录按根运行关联到对话卡片。
+参数形状由 `functions/parseSchedulesCommand.ts` 解析，字段合法性由请求 schema 校验，报错写对应的选项名。命令只接受 Host 解析出的当前项目；定时根运行及任何层级的子运行均拒绝写操作。改动记录按根运行关联到对话卡片。
+
+**谁批准。** 任务的执行时间用户多半不在场，所以要跑什么必须先经过用户，两个入口的做法不同：
+
+| 入口 | 创建、改运行内容 | 启用、立即运行 | 暂停、改名、改时间 |
+| --- | --- | --- | --- |
+| 对话 Shell，标准权限 | 用户当场批准一次 | 用户当场批准一次 | 暂停直接生效；改名和改时间也是 `update`，同样批准一次 |
+| 外部终端 | 直接保存，任务停在 `awaiting_enable` 等用户启用 | 启用只能由用户在界面做；启用过的任务可以立即运行 | 直接生效；跑完的一次性任务换时间后也等用户启用 |
+
+外部入口没有审批卡，靠“用户启用”把关，规则见[定时任务](../scheduled-tasks/README.md#外部调用方)。完全访问的成功结果会提示 Agent 在最终回复中告知风险。
+
+退出码：0 成功；1 业务失败（stderr 是 `错误码: 一句原因`）；2 用法错误；69 本进程没有定时任务服务；77 只有用户能做，或来源运行不允许修改。
 
 ## 文档历史、比较与恢复
 
-`linnya history <workspace:/path>` 与 `linnya diff <workspace:/path>` 为 Markdown、Slides 与 Canvas 提供统一只读入口；内部 Agent 通过 Shell 调用，外部无模型脚本通过 `core_cli` 调用同一执行内核（共用项目范围检查、错误合同与版本解析）。
+`linnya history <workspace:/path>` 与 `linnya diff <workspace:/path>` 为 Markdown、Slides 与 Canvas 提供统一只读入口。内部 Agent 在 Shell 里运行，外部终端直接运行同样的命令并加 `--project ID`；两边是同一执行内核，共用项目范围检查、错误合同与版本解析。
 
 - `linnya history <文档路径> [--limit N]`：列出当前仍保留的已提交版本（降序、含 `order`、`createdAt`、`isCurrent`，必要时带 `hasPendingChanges` 与 `revisionKind`）。
 - `linnya diff <文档路径> [--from <目标>] [--to <目标>] [--raw] [--context N] [--out]` 默认比较最近两版保留版本并走 `normalized` 投影。两端均接受 `current`（或 `latest`）、`order` 正整数或精确 `versionId`。省略 `--to` 时以当前版本为终点。`--from prev` 和 `--from previous` 选择终点之前最近的保留版本，与省略 `--from` 一致。`--raw` 切换到原始内容投影（如已支持）。

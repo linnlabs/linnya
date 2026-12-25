@@ -14,6 +14,9 @@ export function completeScheduledTaskSchema(db: Database.Database): void {
       db.exec(`ALTER TABLE scheduled_tasks ADD COLUMN latest_checked_at INTEGER NOT NULL DEFAULT 0;
         UPDATE scheduled_tasks SET latest_checked_at = checked_through_at`);
     }
+    if (!tasks.has('awaiting_user_enable')) {
+      db.exec('ALTER TABLE scheduled_tasks ADD COLUMN awaiting_user_enable INTEGER NOT NULL DEFAULT 0 CHECK(awaiting_user_enable IN (0, 1))');
+    }
     const runs = new Set(db.prepare<[], { name: string }>('PRAGMA table_info(scheduled_task_runs)').all().map(column => column.name));
     if (!runs.has('deliveries_json')) db.exec('ALTER TABLE scheduled_task_runs ADD COLUMN deliveries_json TEXT');
     if (!runs.has('command_result_json')) db.exec('ALTER TABLE scheduled_task_runs ADD COLUMN command_result_json TEXT');
@@ -50,6 +53,7 @@ export function getScheduledTaskSchemaProviders(): ISchemaProvider[] {
       permission_level TEXT NOT NULL CHECK(permission_level IN ('read_only', 'standard', 'full_access')),
       enabled INTEGER NOT NULL CHECK(enabled IN (0, 1)),
       paused_reason TEXT CHECK(paused_reason IN ('user', 'failures', 'unviewed', 'one_shot_done')),
+      awaiting_user_enable INTEGER NOT NULL DEFAULT 0 CHECK(awaiting_user_enable IN (0, 1)),
       consecutive_failures INTEGER NOT NULL DEFAULT 0,
       last_viewed_at INTEGER,
       unviewed_since_at INTEGER NOT NULL,

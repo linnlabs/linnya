@@ -26,6 +26,12 @@ it('本地命令没完成时直接写出原因，不用点开才知道', () => {
   expect(body({ kind: 'exited', exit_code: 3 }, false)).toBe('Run did not complete: Process exited with code 3');
 });
 
+it('外部 Agent 设好的任务要等用户启用', () => {
+  const event = { kind: 'awaiting_enable', task_id: 'task', task_name: '库存同步' } as const;
+  expect(describeScheduledTaskNotice(event, true)).toEqual({ title: '库存同步', body: '外部 Agent 新建或修改了此任务，等你启用' });
+  expect(describeScheduledTaskNotice(event, false).body).toContain('Turn it on');
+});
+
 it('补跑汇总没有单个任务名', () => {
   expect(describeScheduledTaskNotice({ kind: 'catch_up', task_count: 3 }, true))
     .toEqual({ title: '正在补执行定时任务', body: '3 个错过的任务' });

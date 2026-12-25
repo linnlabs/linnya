@@ -5,6 +5,7 @@ import path from 'node:path';
 import express from 'express';
 import { createConversationControlBridgeRouter } from '../../../adapters/conversation-control-bridge/conversationControlBridge.router';
 import { createLinnyaAuditRuntime } from 'src/domains/audit';
+import { ProjectNotFoundError } from 'src/domains/projects';
 import { createCommandApprovalHost } from 'src/app-hosts/linnya/adapters/commands/approval-host';
 import { parseCommandApprovalRequest, CommandApprovalReplySubmissionV1Schema } from '@app/schemas/commands';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -393,7 +394,9 @@ function fixture(
   const selectedAgentWrites: string[] = [];
   const stopRequests: string[] = [];
   let finalAnswer: ReturnType<typeof finalAnswerMessage> | null = finalAnswerMessage();
-  let conversationProjectId: string | null | undefined = 'project-1';
+  const project = { id: 'project-1', name: 'Slides', description: null, icon: null,
+    system_role: null, can_delete: true, created_at: 1, updated_at: 1, deleted_at: null };
+  let conversationProjectId: string | null | undefined = project.id;
   let clock = 115;
   let nextConversationIndex = 0;
   const cliSessions: ConversationHistoryListItem[] = [];
@@ -468,9 +471,11 @@ function fixture(
       },
     },
     projects: {
-      list: () => [{ id: 'project-1', name: 'Slides', description: null, icon: null,
-        system_role: null, can_delete: true, created_at: 1, updated_at: 1, deleted_at: null }],
-      get: () => { throw new Error('Project details are covered by project CLI integration'); },
+      list: () => [project],
+      get: projectId => {
+        if (projectId !== project.id) throw new ProjectNotFoundError(projectId);
+        return project;
+      },
       create: () => { throw new Error('Project creation is covered by project CLI integration'); },
       update: () => { throw new Error('Project updates are covered by project CLI integration'); },
       deleteEmpty: () => { throw new Error('Project deletion is covered by project CLI integration'); },
@@ -947,6 +952,17 @@ describe('conversation-control use case', () => {
     expect(test.startRequests[test.startRequests.length - 1]?.new_events).toMatchObject([
       { content: 'CLI 运行命令：linnya history workspace:/notes.md' },
     ]);
+  });
+
+  it('项目不存在时说明原因和怎么查项目，不留下对话也不开始运行', async () => {
+    const test = fixture();
+    const target = { schema_version: 1, project_id: 'typo' } as const;
+    const refused = { code: 'project_not_found', message: 'Project not found: typo. Run linnya projects to list the projects.' };
+    await expect(test.useCase.tools({ ...target, command: 'tools', action: 'call',
+      tool_name: 'core_cli', args: { argv: ['schedules', 'list'] } })).rejects.toMatchObject(refused);
+    await expect(test.useCase.send({ ...target, command: 'send', message: '你好' })).rejects.toMatchObject(refused);
+    expect([...test.cliSessionWrites, ...test.sendConversationWrites]).toEqual([]);
+    expect(test.startRequests).toEqual([]);
   });
 
   it('按项目创建可见工具会话，并要求 ToolNode 在批次后直接结算', async () => {

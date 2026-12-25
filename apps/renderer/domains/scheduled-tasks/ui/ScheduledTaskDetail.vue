@@ -139,14 +139,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useHistoryTime } from '@app/localization';
-import type { ScheduledTask, ScheduledTaskRun } from '@app/schemas/scheduled-tasks';
+import { describeSchedule, type ScheduledTask, type ScheduledTaskRun } from '@app/schemas/scheduled-tasks';
 import { BaseButton, LinkButton, Switch } from '@linnya/renderer-ui';
 import { ChevronIcon, StopCircleIcon } from '@linnya/renderer-ui/icons';
 import { useSettingsLocalization } from '@/domains/settings/public';
 import { formatCommandArgForDisplay, formatCommandLine } from '../functions/commandDraft';
 import { PERMISSION_LEVEL_LABEL_KEYS } from '../functions/permissionLevelMessages';
 import {
-  describeTaskSchedule,
   findActiveCommandRun,
   presentTaskState,
   resolveTaskBanner,
@@ -201,7 +200,7 @@ const awaitingApprovalCommandRun = computed(() =>
 const summaryLine = computed(() => {
   const nextRun = props.task.next_run_at === null ? null : scheduledTime(props.task.next_run_at);
   return [
-    describeTaskSchedule(props.task, currentLocale.value, now.value, scheduledTaskMessage),
+    describeSchedule(props.task.schedule, { locale: currentLocale.value, now: now.value }),
     presentTaskState(props.task, scheduledTaskMessage, nextRun).text,
   ].join(' · ');
 });

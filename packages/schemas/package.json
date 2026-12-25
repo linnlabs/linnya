@@ -87,6 +87,12 @@
       "require": "./dist/linnya-commands.js",
       "default": "./dist/esm/linnya-commands.js"
     },
+    "./linnya-command-usage": {
+      "types": "./dist/linnya-command-usage.d.ts",
+      "import": "./dist/esm/linnya-command-usage.js",
+      "require": "./dist/linnya-command-usage.js",
+      "default": "./dist/esm/linnya-command-usage.js"
+    },
     "./file-locator": {
       "types": "./dist/file-locator.d.ts",
       "import": "./dist/esm/file-locator.js",

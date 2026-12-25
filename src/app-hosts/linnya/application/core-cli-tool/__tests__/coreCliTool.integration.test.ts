@@ -3,8 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { RunIdSchema, ToolCallIdSchema } from '@linnlabs/linnkit/contracts';
+import { SHARED_LINNYA_COMMAND_NAMES } from '@app/schemas/linnya-commands';
 import {
   CoreCliToolStructuredResultSchema,
+  readCoreCliExitCode,
   type ConversationExternalSender,
   type CoreCliToolResultData,
 } from '@app/schemas';
@@ -12,6 +14,7 @@ import { CommandAgentRunIdSchema } from '@app/schemas/commands';
 import type { BackendPluginCliContribution } from '@linnya/plugin-host-contract/backend';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { readToolExecutionErrorCode } from 'src/app-hosts/linnya/adapters/tools/functions/readToolExecutionErrorCode';
 import { getBuiltinAgentDefinitions } from 'src/app-hosts/linnya/agent-registry/builtin/builtin-agent-definitions';
 import { createCommandRunPermissionSnapshot } from 'src/domains/commands/features/permission-settings';
 import { deriveConversationWorkDirectoryIdentity } from 'src/domains/conversation-files';
@@ -135,9 +138,11 @@ describe('core_cli 工具：外部命令行调用安全无模型 Core CLI 子集
       permission: permissionContext({ level: 'read_only' }),
     });
 
+    for (const command of SHARED_LINNYA_COMMAND_NAMES) await harness.run({ argv: [command] });
+    expect(prepareSpy).toHaveBeenCalledTimes(SHARED_LINNYA_COMMAND_NAMES.length);
+
     const output = await harness.run({ argv: ['history', 'workspace:/notes.md'] });
-    expect(harness.admissions).toEqual([CONVERSATION_ID]);
-    expect(prepareSpy).toHaveBeenCalledTimes(1);
+    expect(harness.admissions).toContain(CONVERSATION_ID);
     expect(parseData(output)).toEqual({
       argv: ['history', 'workspace:/notes.md'],
       exit_code: 0,
@@ -154,11 +159,40 @@ describe('core_cli 工具：外部命令行调用安全无模型 Core CLI 子集
       coreCli: { prepare: prepareSpy },
     });
 
-    for (const blocked of ['schedules', 'conversations', 'changes', 'image', 'palette']) {
+    for (const blocked of ['conversations', 'changes', 'schema', 'props', 'image', 'palette']) {
       await expect(harness.run({ argv: [blocked] })).rejects.toThrow('permission_denied');
     }
     expect(prepareSpy).not.toHaveBeenCalled();
     expect(harness.admissions).toEqual([]);
+  });
+
+  it('参数过长或过多时说明上限，不进入命令', async () => {
+    const harness = createHarness({
+      conversationRoot: await createConversationRoot(),
+      coreCli: { prepare: () => ({ status: 'completed', result: { exitCode: 0, stdout: 'ran', stderr: '' } }) },
+    });
+    const run = (argv: string[]) => harness.run({ argv });
+    await expect(run(['schedules', 'a'.repeat(4096)])).resolves.toContain('ran');
+    await expect(run(['schedules', 'a'.repeat(4097)])).rejects.toThrow('One argument can have at most 4096 characters');
+    await expect(run(Array.from({ length: 65 }, () => 'x'))).rejects.toThrow('A command can have at most 64 arguments');
+  });
+
+  it('命令没有成功时，失败文字是命令自己的说明，错误码带着它的退出码', async () => {
+    const root = await createConversationRoot();
+    const harness = createHarness({
+      conversationRoot: root,
+      coreCli: { prepare: ({ argv }) => ({ status: 'completed', result: argv[1] === 'show'
+        ? { exitCode: 1, stdout: '', stderr: 'task_not_found: Scheduled task not found.\n' }
+        : { exitCode: 77, stdout: '', stderr: '' } }) },
+    });
+    const failure = async (argv: readonly string[]) => harness.run({ argv }).then(
+      () => { throw new Error('Expected a failure'); },
+      (error: unknown) => ({ message: error instanceof Error ? error.message : '', exitCode: readCoreCliExitCode(readToolExecutionErrorCode(error)) }),
+    );
+    expect(await failure(['schedules', 'show', 'x'])).toEqual({ message: 'task_not_found: Scheduled task not found.', exitCode: 1 });
+    expect(await failure(['schedules', 'delete'])).toEqual({ message: 'linnya schedules exited with code 77.', exitCode: 77 });
+    expect(await failure(['changes'])).toMatchObject({ exitCode: 77 });
+    expect(readCoreCliExitCode('image_generation.model_not_configured')).toBeUndefined();
   });
 
   it('read_only 档位在 execute 前拒绝申报写会话文件的命令', async () => {
@@ -219,7 +253,7 @@ describe('core_cli 工具：外部命令行调用安全无模型 Core CLI 子集
     expect(executeSpy).not.toHaveBeenCalled();
 
     const helpData = parseData(await harness.run({ argv: ['--help'] }));
-    expect(helpData.stdout).toContain('Allowed subcommands: history, diff, restore');
+    expect(helpData.stdout).toContain('history, diff, restore, schedules');
   });
 
   it('core_cli 绝不进入 Linnya Agent 默认工具清单', () => {

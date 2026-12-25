@@ -9,12 +9,21 @@ export type LinnyaCommandEnvironment = 'terminal' | 'agent_shell';
 
 export interface LinnyaCommandEntry {
   readonly name: string;
-  readonly environment: LinnyaCommandEnvironment;
+  /** `both`：对话 Shell 的内建命令，外部终端也能用同样的参数直接运行。 */
+  readonly environment: LinnyaCommandEnvironment | 'both';
   readonly summary: string;
 }
 
-// 外部帮助与 Host 准入共享这份清单，新增 Shell 命令不会自动开放给外部工具。
-export const CORE_CLI_EXTERNAL_ALLOWED_SUBCOMMANDS = Object.freeze(['history', 'diff', 'restore'] as const);
+/**
+ * 两边都能直接运行的命令。外部终端把参数原样交给 Host 执行，所以这份清单同时是 Host 对外部调用的准入：
+ * 新增 Shell 命令不会自动开放，要先确认它不调用模型，并且对外部调用方的限制已经写进它自己的用例。
+ */
+export const SHARED_LINNYA_COMMAND_NAMES = ['history', 'diff', 'restore', 'schedules'] as const;
+export type SharedLinnyaCommandName = (typeof SHARED_LINNYA_COMMAND_NAMES)[number];
+
+export function isSharedLinnyaCommand(name: string | undefined): name is SharedLinnyaCommandName {
+  return SHARED_LINNYA_COMMAND_NAMES.some(shared => shared === name);
+}
 
 export const LINNYA_COMMANDS: readonly LinnyaCommandEntry[] = [
   { name: 'doctor', environment: 'terminal', summary: 'Check the CLI build, the App connection and its capabilities' },
@@ -36,9 +45,9 @@ export const LINNYA_COMMANDS: readonly LinnyaCommandEntry[] = [
   { name: 'skills', environment: 'terminal', summary: 'Manage the skills Linnya agents can load' },
   { name: 'audit', environment: 'terminal', summary: 'Export or configure the execution audit (source builds)' },
   { name: 'changes', environment: 'agent_shell', summary: 'List document changes kept for the current project' },
-  { name: 'history', environment: 'agent_shell', summary: 'List retained committed versions of a document' },
-  { name: 'diff', environment: 'agent_shell', summary: 'Diff two committed versions of a document' },
-  { name: 'restore', environment: 'agent_shell', summary: 'Restore an earlier document version as a new version (--to ORDER --yes)' },
+  { name: 'history', environment: 'both', summary: 'List retained committed versions of a document' },
+  { name: 'diff', environment: 'both', summary: 'Diff two committed versions of a document' },
+  { name: 'restore', environment: 'both', summary: 'Restore an earlier document version as a new version (--to ORDER --yes)' },
   { name: 'conversations', environment: 'agent_shell', summary: 'Read other conversations of the current project' },
   { name: 'schema', environment: 'agent_shell', summary: 'Read or change tags and their fields' },
   { name: 'props', environment: 'agent_shell', summary: 'Read or set the tags and field values of a document' },
@@ -46,12 +55,13 @@ export const LINNYA_COMMANDS: readonly LinnyaCommandEntry[] = [
   { name: 'links', environment: 'agent_shell', summary: 'Read references between documents' },
   { name: 'palette', environment: 'agent_shell', summary: 'Suggest, check and record colour palettes' },
   { name: 'image', environment: 'agent_shell', summary: 'Process images in the conversation directory' },
-  { name: 'schedules', environment: 'agent_shell', summary: 'Manage scheduled tasks' },
+  { name: 'schedules', environment: 'both', summary: 'Create, change, pause and run scheduled tasks, and read their results' },
 ];
 
-const ENVIRONMENT_LABEL: Readonly<Record<LinnyaCommandEnvironment, string>> = {
+const ENVIRONMENT_LABEL: Readonly<Record<LinnyaCommandEntry['environment'], string>> = {
   terminal: 'In a terminal outside Linnya (drives the running App)',
   agent_shell: "Inside a Linnya conversation (the agent's shell)",
+  both: 'In both, with the same arguments; from a terminal add --project ID',
 };
 
 export function findLinnyaCommand(name: string): LinnyaCommandEntry | undefined {
@@ -61,9 +71,9 @@ export function findLinnyaCommand(name: string): LinnyaCommandEntry | undefined 
 /** 两处 `linnya --help` 共用的总览；`current` 只决定哪一组标成“这里可用”。 */
 export function formatLinnyaCommandOverview(current: LinnyaCommandEnvironment): string {
   const width = Math.max(...LINNYA_COMMANDS.map(command => command.name.length));
-  const environments: readonly LinnyaCommandEnvironment[] = ['terminal', 'agent_shell'];
+  const environments: readonly LinnyaCommandEntry['environment'][] = ['terminal', 'both', 'agent_shell'];
   const sections = environments.map(environment => [
-    `  ${ENVIRONMENT_LABEL[environment]} - ${environment === current ? 'available here' : 'not available here'}:`,
+    `  ${ENVIRONMENT_LABEL[environment]} - ${environment === current || environment === 'both' ? 'available here' : 'not available here'}:`,
     ...LINNYA_COMMANDS
       .filter(command => command.environment === environment)
       .map(command => `    ${command.name.padEnd(width)}  ${command.summary}`),
@@ -73,15 +83,11 @@ export function formatLinnyaCommandOverview(current: LinnyaCommandEnvironment): 
     ...sections,
     "  Plugin commands (linnya-<plugin>, for example linnya-slides) run in the agent's shell;",
     '  from a terminal, run them with: linnya tools call plugin_cli',
-    '  From a terminal, run history, diff and restore with: linnya tools call core_cli --project ID --args-json \'{"argv":["history","workspace:/..."]}\'',
   ].join('\n');
 }
 
 /** 在错误的环境调用了另一边的命令时的指引。 */
 export function describeLinnyaCommandElsewhere(command: LinnyaCommandEntry): string {
-  if (CORE_CLI_EXTERNAL_ALLOWED_SUBCOMMANDS.some(name => name === command.name)) {
-    return `In this terminal, use linnya tools call core_cli --project ID --args-json '{"argv":["${command.name}","--help"]}' for options.`;
-  }
   return command.environment === 'agent_shell'
     ? `linnya ${command.name} is available only inside a Linnya conversation (the agent's shell), not in this terminal. `
       + 'To use it from here, ask a Linnya agent with: linnya send "<what you need>" --project ID. '

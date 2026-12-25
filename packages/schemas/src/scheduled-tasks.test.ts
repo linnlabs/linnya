@@ -146,6 +146,14 @@ describe('时间表的一句话说法', () => {
     expect(describeSchedule({ kind: 'cron', expression: '0 10 * * 1,5' }, zh)).toBe('每周一、五 10:00');
   });
 
+  it('每 N 分钟的 cron 说成频率；间隔其实不均匀的照原样写', () => {
+    expect(describeSchedule({ kind: 'cron', expression: '*/30 * * * *' }, zh)).toBe('每 30 分钟');
+    expect(describeSchedule({ kind: 'cron', expression: ' */5  * * * * ' }, en)).toBe('Every 5 minutes');
+    for (const expression of ['*/45 * * * *', '*/7 * * * *', '*/30 9-18 * * *', '*/0 * * * *']) {
+      expect(describeSchedule({ kind: 'cron', expression }, zh)).toBe(`自定义：${expression}`);
+    }
+  });
+
   it('英文界面写英文', () => {
     expect(describeSchedule({ kind: 'weekly', weekdays: [5, 1], time: '10:00' }, en)).toBe('Every Mon, Fri at 10:00');
     expect(describeSchedule({ kind: 'hourly', every_hours: 6, minute: 15 }, en)).toBe('Every 6 hours at minute 15');

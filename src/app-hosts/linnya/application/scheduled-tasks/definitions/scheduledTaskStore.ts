@@ -10,7 +10,10 @@ export type ScheduledRunStage = Exclude<ScheduledTaskRunStatus, 'running' | 'awa
 export interface TaskChangeActor {
   readonly conversationId: string;
   readonly rootRunId: string;
+  /** 它最高能给任务用到的档位。 */
   readonly permission: CommandPermissionLevel;
+  /** 从 Linnya 外面的终端发起，没有用户当场批准。 */
+  readonly external: boolean;
 }
 
 export interface ScheduledTaskRecord extends Pick<ScheduledTaskCreateRequest,
@@ -23,6 +26,8 @@ export interface ScheduledTaskRecord extends Pick<ScheduledTaskCreateRequest,
   clock: CompiledSchedule;
   enabled: boolean;
   paused_reason: SchedulePause | null;
+  /** 外部调用方新建或改过，用户还没有启用。 */
+  awaiting_user_enable: boolean;
   consecutive_failures: number;
   last_viewed_at: number | null;
   unviewed_since_at: number;

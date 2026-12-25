@@ -46,6 +46,8 @@ export function formatScheduledTaskNotification(
         ),
         type: 'warning',
       };
+    case 'awaiting_enable':
+      return { text: message('scheduledTasks.notify.awaitingEnable', { name: notification.task_name }), type: 'warning' };
     case 'catch_up':
       return { text: message('scheduledTasks.notify.catchUp', { count: notification.task_count }), type: 'info' };
   }

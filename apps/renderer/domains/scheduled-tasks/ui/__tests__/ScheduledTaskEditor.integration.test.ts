@@ -472,5 +472,21 @@ describe('定时任务编辑表单', () => {
     await submit(host);
     expect(host.querySelector('[data-testid="scheduled-task-command-timeout-error"]')?.textContent).toContain('1 至 600');
     expect(mocks.update).not.toHaveBeenCalled();
+
+    // 核对没通过时用界面自己的话说明，并写出脚本该放的位置，不直接摆出给 Agent 看的英文。
+    timeoutInput.value = '60';
+    timeoutInput.dispatchEvent(new Event('input', { bubbles: true }));
+    const failures = [
+      [{ code: 'entry_unavailable', path: '/project/商品 库存/同步.mjs' }, '保存失败：没有找到可读取的脚本 /project/商品 库存/同步.mjs。请把脚本放到这里'],
+      [{ code: 'directory_unavailable', path: '/project/没有' }, '保存失败：没有找到工作目录 /project/没有'],
+      [{ code: 'directory_unavailable' }, '保存失败：绑定的工作目录不存在或不可访问'],
+      [{ code: 'program_unavailable' }, '保存失败：指定的程序'],
+    ] as const;
+    for (const [failure, shown] of failures) {
+      mocks.update.mockResolvedValueOnce({ ok: false, message: 'English for agents.', ...failure } satisfies ScheduledTaskMutationResult);
+      await submit(host);
+      expect(host.textContent).toContain(shown);
+      expect(host.textContent).not.toContain('English for agents');
+    }
   });
 });

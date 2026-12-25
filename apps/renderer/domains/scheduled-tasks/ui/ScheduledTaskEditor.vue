@@ -169,6 +169,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useHistoryTime } from '@app/localization';
 import {
+  describeSchedule,
   SCHEDULED_TASK_HOURLY_INTERVALS,
   SCHEDULED_TASK_NAME_MAX_CHARS,
   SCHEDULED_TASK_PROMPT_MAX_CHARS,
@@ -213,11 +214,13 @@ import {
   type TaskExecutionMode,
 } from '../functions/commandDraft';
 import { PERMISSION_LEVEL_DESCRIPTION_KEYS, PERMISSION_LEVEL_LABEL_KEYS } from '../functions/permissionLevelMessages';
+import { commandSaveFailureText } from '../functions/presentScheduledTask';
 import {
   applyCommandScheduleMode,
   COMMAND_MINUTE_PRESETS,
   commandScheduleModeFromSchedule,
   createScheduleDraft,
+  cronExpressionForMinutePreset,
   scheduleFromDraft,
   toLocalDate,
   toLocalMonthRange,
@@ -244,7 +247,7 @@ const emit = defineEmits<{
 const PERMISSION_LEVELS: readonly CommandPermissionLevel[] = ['read_only', 'standard', 'full_access'];
 const DEFAULT_MODEL = '';
 
-const { scheduledTaskMessage } = useScheduledTaskLocalization();
+const { currentLocale, scheduledTaskMessage } = useScheduledTaskLocalization();
 const { scheduledTime } = useHistoryTime();
 const { settingsMessage } = useSettingsLocalization();
 const projectsStore = useWorkspaceProjectsStore();
@@ -327,10 +330,11 @@ const modeOptions = computed<OptionGroupItem<TaskExecutionMode>[]>(() => [
 ]);
 
 const commandScheduleOptions = computed<CustomSelectOption<CommandScheduleMode>[]>(() => [
-  ...COMMAND_MINUTE_PRESETS.map(minutes => ({
-    value: `every_${minutes}m` as const,
-    text: scheduledTaskMessage('scheduledTasks.schedule.everyMinutes', { minutes }),
-  })),
+  ...COMMAND_MINUTE_PRESETS.map(minutes => {
+    const value = `every_${minutes}m` as const;
+    const schedule = { kind: 'cron', expression: cronExpressionForMinutePreset(value) } as const;
+    return { value, text: describeSchedule(schedule, { locale: currentLocale.value }) };
+  }),
   {
     value: 'recurrence',
     text: scheduledTaskMessage('scheduledTasks.schedule.otherRecurrence'),
@@ -585,7 +589,9 @@ async function save(): Promise<void> {
       emit('conflict');
       return;
     }
-    saveError.value = scheduledTaskMessage('scheduledTasks.editor.saveFailed', { reason: result.message });
+    saveError.value = scheduledTaskMessage('scheduledTasks.editor.saveFailed', {
+      reason: commandSaveFailureText(result, scheduledTaskMessage) ?? result.message,
+    });
   } catch (error: unknown) {
     console.warn('[scheduled-tasks] 保存失败', error);
     saveError.value = scheduledTaskMessage('scheduledTasks.editor.saveFailed', { reason: String(error) });

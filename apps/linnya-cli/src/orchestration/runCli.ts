@@ -1,5 +1,6 @@
 import { buildLinnyaAgentSkill } from '@app/schemas/agent-skill';
 import { installAgentSkill } from './installAgentSkill';
+import { formatSharedCommandHelp } from '@app/schemas/linnya-command-usage';
 import { formatLinnyaCommandOverview } from '@app/schemas/linnya-commands';
 import type { ConversationControlConnectionContext } from '@app/schemas';
 import { resolveCliSourceCheckout } from '../functions/resolveCliSourceCheckout';
@@ -26,6 +27,7 @@ import { createConversationControlConnection } from './createConversationControl
 import { reportApprovalNeedingUser } from './reportApprovalNeedingUser';
 import { watchConversationStatus } from './watchConversationStatus';
 import { executeToolCall } from './executeToolCall';
+import { runSharedCommand } from './runSharedCommand';
 import { stopConversationRun } from './stopConversationRun';
 import { resumeConversationRun } from './resumeConversationRun';
 
@@ -79,9 +81,11 @@ export function linnyaCliUsage(): string {
     '  linnya tools web <on|off|status>',
     '  linnya tools describe <tool-name>',
     '  linnya tools call <tool-name> (--conversation ID | --project ID [--new-session]) [--args-json JSON | --args-file PATH] [--input-file PATH] [--omit-args] [--interval MS] [--timeout MS] [--executor NAME]',
+    '  linnya schedules list|show|runs|folder|create|update|pause|run-now ... --project ID   Scheduled tasks; linnya schedules --help has the options and rules',
+    '  linnya history|diff|restore <workspace:/path> ... --project ID   Document versions; add --help to any of them',
     '',
     'Output:',
-    '  Single commands write one JSON value to stdout. status --watch writes JSONL frames.',
+    '  Single commands write one JSON value to stdout. status --watch writes JSONL frames. schedules, history, diff and restore write their own report, without the tools call envelope.',
     '  Errors write one stable JSON value to stderr. --pretty is available for single commands.',
     '',
     'Workflow:',
@@ -95,9 +99,10 @@ export function linnyaCliUsage(): string {
     '  then run plugin commands with tools call plugin_cli (a slide deck: inspect for diagnostics, render for page screenshots, export for .pptx).',
     '  Continue a truncated read_file with tools call tool_output_read --conversation ID using the original blob_id and character offset.',
     '  With Web off, only verified read_file output from the same conversation and tool instance is available.',
-    '  Use tools call core_cli for history, diff and restore. Check history first. Only restore at the user\'s request.',
-    '  Example: linnya tools call core_cli --project ID --args-json \'{"argv":["restore","workspace:/deck.slides","--to","1","--yes"]}\'',
+    '  Before restore, check history, and restore only at the user\'s request: linnya restore workspace:/deck.slides --to 1 --yes --project ID',
     '  Restore creates a new current version and clears failed drafts. Review pending text edits in the app first.',
+    '  To run something regularly without a model, write a script into the folder from schedules folder and register it with schedules create --entry.',
+    '  The user turns on every scheduled task you create, and again after you change what it runs (not its name or time). Set it up completely, then tell them it is ready.',
     '  A canvas is edited only through plugin_cli (plugin_id canvas): read/show/find to look, apply with an operation batch, arrange, render.',
     '  Give a plugin command an input file with --input-file PATH: it is written to conversation:/inputs/<file name> first, so pass that locator in argv',
     '  (for example "--ops-file", "conversation:/inputs/batch.json"). Canvas edits become one change group the user can withdraw;',
@@ -168,6 +173,10 @@ export async function runCli(
 
     if (invocation.kind === 'help') {
       io.write(linnyaCliUsage());
+      return LINNYA_CLI_EXIT.success;
+    }
+    if (invocation.kind === 'shared-command-help') {
+      io.write(`${formatSharedCommandHelp(invocation.command, 'terminal')}\n`);
       return LINNYA_CLI_EXIT.success;
     }
     if (invocation.kind === 'version') {
@@ -258,6 +267,10 @@ export async function runCli(
         timeoutMs: invocation.timeoutMs,
       });
       io.write(serialize(response, invocation.pretty));
+      return LINNYA_CLI_EXIT.success;
+    }
+    if (invocation.kind === 'shared-command') {
+      await runSharedCommand({ client, invocation, io, now: options.now, sleep: options.sleep });
       return LINNYA_CLI_EXIT.success;
     }
     if (invocation.kind === 'tool-call') {

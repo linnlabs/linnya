@@ -19,7 +19,7 @@ const activity = {
   runs: { readCandidates: async () => { throw new Error('unused'); } },
   approvals: { readControlPending: () => { throw new Error('unused'); } },
 };
-const cli = createCoreCli(db, 4000, createNodePhysicalFileReader(), createVisionForegroundMask(), activity);
+const cli = createCoreCli(db, 4000, createNodePhysicalFileReader(), createVisionForegroundMask(), activity, { environment: 'agent_shell' });
 
 const roots: string[] = [];
 afterEach(async () => {

@@ -32,6 +32,11 @@ export function describeScheduledTaskNotice(event: ScheduledTaskNotification, ch
           ? text('连续失败，已自动暂停', 'Paused after several failures in a row')
           : text('连续 14 天未查看结果，已自动暂停', 'Paused because results remained unread for 14 days'),
       };
+    case 'awaiting_enable':
+      return {
+        title: event.task_name,
+        body: text('外部 Agent 新建或修改了此任务，等你启用', 'Created or changed by an external agent. Turn it on to let it run'),
+      };
     case 'catch_up':
       return {
         title: text('正在补执行定时任务', 'Catching up on scheduled tasks'),

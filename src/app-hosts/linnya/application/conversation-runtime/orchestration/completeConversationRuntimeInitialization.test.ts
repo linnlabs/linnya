@@ -77,7 +77,7 @@ function createCommandScope(
 ): CommandProductionScope {
   return {
     submitDataEntry: vi.fn(),
-    scheduledCommand: { execute: vi.fn(), bindDirectory: vi.fn() },
+    scheduledCommand: { execute: vi.fn(), bind: vi.fn(), scriptFolder: vi.fn() },
     shellToolRuntime: { executeShell: vi.fn(), executeProcess: vi.fn() },
     pluginCliToolRuntime: { invoke: vi.fn() },
     coreCliToolRuntime: { invoke: vi.fn() },

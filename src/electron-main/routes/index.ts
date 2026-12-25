@@ -996,7 +996,8 @@ export async function configureRoutes(
           await storageMeasurer.measure({ project_id, conversation_ids: [conversationId] });
         },
         publish: () => dependencies.rendererIntegration.publishScheduledTasksChanged(),
-        notify: dependencies.notifyScheduledTask ?? (async () => { throw new Error('Scheduled task notifications are unavailable'); }),
+        // 只有 Desktop 有通知端口；CLI Runtime 没有可弹提示的界面，状态仍可用 linnya schedules 查看。
+        notify: dependencies.notifyScheduledTask ?? (async () => undefined),
         logError: (message, error) => logger.error(message, error),
       });
       scheduledTasks = tasks;

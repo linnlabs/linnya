@@ -1,4 +1,4 @@
-import type { CoreCliToolResultData } from '@app/schemas';
+import { formatCoreCliErrorCode, type CoreCliToolResultData } from '@app/schemas';
 import {
   CommandAgentRunIdSchema,
   CommandConversationIdSchema,
@@ -24,8 +24,19 @@ function formatObservation(data: CoreCliToolResultData): string {
   return lines.filter(line => line.length > 0).join('\n\n') || 'linnya core command exited with code 0.';
 }
 
+/** 命令没有成功。`code` 带着它的退出码，由工具注册表写进失败消息的 `error_code`。 */
+class CoreCliCommandError extends Error {
+  readonly code: string;
+
+  constructor(exitCode: number, message: string) {
+    super(message);
+    this.name = 'CoreCliCommandError';
+    this.code = formatCoreCliErrorCode(exitCode);
+  }
+}
+
 /**
- * 外部命令行调用安全无模型的 Linnya Core CLI 命令（history / diff / restore）。
+ * 外部命令行调用安全无模型的 Linnya Core CLI 命令（history / diff / restore / schedules）。
  *
  * 与 PluginCliTool 相同，严格只开放给外部命令行无模型工具批次；
  * 绝不进入 Linnya Agent 自己的工具白名单（对话内 Agent 在 Shell 里直接运行 `linnya <cmd>`）。
@@ -33,16 +44,17 @@ function formatObservation(data: CoreCliToolResultData): string {
 export class CoreCliTool extends BaseTool {
   readonly name = 'core_cli';
 
-  readonly description = `Run an allowed model-less Linnya Core CLI command (history, diff or restore).
+  readonly description = `Run a Linnya command that needs no model: history, diff, restore or schedules.
 
-This shares the exact same execution engine and permissions as running \`linnya <subcommand>\`
-inside Linnya's conversation shell. Pass argv starting with the subcommand, for example:
-["history", "workspace:/notes.md"] or ["diff", "workspace:/deck.slides", "--out"].
+In a terminal, the direct form is shorter and prints only the command's own output:
+linnya schedules list --project ID. This tool takes the same words as argv, for example
+["history", "workspace:/notes.md"], ["diff", "workspace:/deck.slides", "--out"] or ["schedules", "list"].
 
 Use ["restore", "workspace:/deck.slides", "--to", "1", "--yes"] only when the user requested a restore.
 Check history first. This replaces the current content, clears failed drafts and creates a new version.
 
-Start with argv ["--help"] to list supported external core subcommands.`;
+Scheduled tasks: a task you create, or whose work you change, stays off until the user turns it on in Linnya.
+Read ["schedules", "--help"] before the first change.`;
 
   readonly parameters: ToolParameterSchema = {
     type: 'object',
@@ -51,7 +63,7 @@ Start with argv ["--help"] to list supported external core subcommands.`;
         type: 'array',
         maxItems: PLUGIN_CLI_MAX_ARG_COUNT,
         items: { type: 'string', maxLength: PLUGIN_CLI_MAX_ARG_LENGTH, description: 'One command argument.' },
-        description: 'Core command arguments after `linnya`, starting with the subcommand (e.g. ["history", "workspace:/doc.md"]).',
+        description: 'The words after `linnya`, starting with the command (e.g. ["history", "workspace:/doc.md"]).',
       },
     },
     required: ['argv'],
@@ -90,12 +102,10 @@ Start with argv ["--help"] to list supported external core subcommands.`;
       ...(actionActor ? { actionActor } : {}),
       ...(context.abortSignal ? { signal: context.abortSignal } : {}),
     });
-    if (result.status === 'rejected') {
-      throw new Error(`linnya ${request.argv[0] ?? ''}: ${result.code} (exit ${result.exitCode}): ${result.message}`);
-    }
+    if (result.status === 'rejected') throw new CoreCliCommandError(result.exitCode, `${result.code}: ${result.message}`);
     if (result.exitCode !== 0) {
       const detail = [result.stderr.trimEnd(), result.stdout.trimEnd()].filter(text => text.length > 0).join('\n');
-      throw new Error(`linnya ${request.argv[0] ?? ''} exited with code ${result.exitCode}${detail ? `:\n${detail}` : '.'}`);
+      throw new CoreCliCommandError(result.exitCode, detail || `linnya ${request.argv[0]} exited with code ${result.exitCode}.`);
     }
     const data: CoreCliToolResultData = {
       argv: request.argv,

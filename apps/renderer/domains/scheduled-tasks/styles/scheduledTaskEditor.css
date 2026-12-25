@@ -244,6 +244,9 @@
 
 .scheduled-task-editor__save-error {
   grid-column: 1 / -1;
+  /* 会写出脚本该放的完整路径，要能换行，也要能选中复制。 */
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 
 .scheduled-task-editor__missed {

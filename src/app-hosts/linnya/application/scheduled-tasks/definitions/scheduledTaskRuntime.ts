@@ -10,8 +10,13 @@ export interface ScheduledExecutionFact {
 }
 
 export interface ScheduledCommandPort {
-  /** 保存时把相对目录固定为项目下的绝对目录。 */
-  bindDirectory(projectId: string, cwd: string): Promise<string | undefined>;
+  /** 项目放脚本的目录：登记的本地文件夹，没有登记时用 Linnya 保留的目录（没有就建）。登记的文件夹打不开时没有结果。 */
+  scriptFolder(projectId: string): Promise<{ readonly path: string; readonly source: 'project' | 'linnya' } | undefined>;
+  /** 保存时按启动前的同一套检查核对目录、程序和入口，并把相对目录固定为绝对目录。 */
+  bind(projectId: string, command: ScheduledCommand): Promise<
+    | { readonly ok: true; readonly command: ScheduledCommand }
+    | { readonly ok: false; readonly code: 'directory_unavailable' | 'program_unavailable' | 'entry_unavailable'; readonly message: string; readonly path?: string }
+  >;
   execute(input: {
     readonly command: ScheduledCommand;
     readonly projectId: string;

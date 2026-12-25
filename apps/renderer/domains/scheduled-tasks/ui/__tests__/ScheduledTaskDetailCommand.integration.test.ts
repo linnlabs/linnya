@@ -200,6 +200,33 @@ describe('本地命令任务详情、运行记录、审批、停止、故障与�
     expect(mocks.setEnabled).toHaveBeenCalledWith('cmd-1', true);
   });
 
+  it('外部 Agent 设好的任务写明等用户启用，核对命令后一点就启用', async () => {
+    const task = commandTask({ enabled: false, state: 'awaiting_enable', next_run_at: null });
+    app = createApp({
+      render: () => h(ScheduledTaskListRow, { task, onOpen: () => undefined, onEdit: () => undefined }),
+    });
+    app.use(createPinia());
+    app.mount(host);
+    await flush();
+    expect(host.querySelector('.scheduled-task-row__next')?.textContent).toBe('待启用');
+    app.unmount();
+
+    const { state } = mountDetail(task);
+    await flush();
+    const banner = host.querySelector('[data-testid="scheduled-task-banner"]')!;
+    expect(banner.textContent).toContain('外部 Agent 新建或修改了此任务');
+    expect(host.querySelector('[data-testid="scheduled-task-command-summary"]')?.textContent).toContain('scripts/sync.mjs');
+    const enabled = { ...task, enabled: true, state: 'scheduled' as const };
+    mocks.setEnabled.mockResolvedValue({ ok: true, task: enabled } satisfies ScheduledTaskMutationResult);
+    const enable = [...banner.querySelectorAll('button')].find(button => button.textContent?.trim() === '启用')!;
+    enable.click();
+    await flush();
+    expect(mocks.setEnabled).toHaveBeenCalledWith('cmd-1', true);
+    state.task = enabled;
+    await flush();
+    expect(host.querySelector('[data-testid="scheduled-task-banner"]')).toBeNull();
+  });
+
   it('批准后按标准权限运行的记录写明原为只读，任务自己的权限不变', async () => {
     const run = commandRun({ permission_level: 'standard', permission_raised_from: 'read_only' });
     mocks.runs.mockResolvedValue({ runs: [run], has_more: false });

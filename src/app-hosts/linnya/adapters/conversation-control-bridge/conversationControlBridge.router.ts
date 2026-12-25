@@ -59,8 +59,9 @@ function errorStatus(code: ConversationControlErrorCode): number {
     case 'interaction_mismatch':
     case 'result_unavailable':
     case 'unsupported_runtime_state':
-    // Host 目前不返回这个码（只由 CLI 给出），归入状态冲突以保持穷举。
+    // Host 目前不返回这两个码（只由 CLI 给出），归入状态冲突以保持穷举。
     case 'run_cancelled':
+    case 'command_failed':
       return 409;
     case 'transport_failure': return 502;
     case 'internal_error': return 500;

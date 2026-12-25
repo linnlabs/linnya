@@ -652,6 +652,8 @@ export const ConversationControlErrorCodeSchema = z.enum([
   // CLI 等待的运行以取消结束（用户停止、stop 命令、插件安装或升级取消在途运行），不是内部错误。
   // 目前只由 CLI 在 tools call 等到 cancelled 终态时给出，Host 不返回。
   'run_cancelled',
+  // 直接运行的 linnya schedules、history 等命令已经执行，但没有做成（例如找不到、期间被改过）。只由 CLI 给出。
+  'command_failed',
   'transport_failure',
   'internal_error',
 ]);

@@ -1,9 +1,10 @@
 import { AGENT_SKILL_TARGETS, findAgentSkillTarget } from '@app/schemas/agent-skill';
-import { describeLinnyaCommandElsewhere, findLinnyaCommand } from '@app/schemas/linnya-commands';
+import { describeLinnyaCommandElsewhere, findLinnyaCommand, isSharedLinnyaCommand, type SharedLinnyaCommandName } from '@app/schemas/linnya-commands';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { ConversationControlSkillsRequestSchema } from '@app/schemas';
 import {
+  CONVERSATION_CONTROL_CORE_CLI_TOOL_NAME,
   CONVERSATION_CONTROL_PLUGIN_CLI_TOOL_NAME,
   CONVERSATION_CONTROL_SCHEMA_VERSION,
   ConversationControlAuditRequestSchema,
@@ -24,7 +25,7 @@ import {
   ConversationControlToolsListRequestSchema,
   ConversationControlWebToolAccessRequestSchema,
 } from '@app/schemas';
-import { LinnyaCliError, type LinnyaCliInvocation } from '../definitions/cli';
+import { LinnyaCliError, type LinnyaCliInvocation, type ToolCallInvocation } from '../definitions/cli';
 
 type OptionValue = string | true;
 
@@ -218,6 +219,69 @@ function readJsonInput(tokens: ParsedTokens, name: JsonInputName, readTextFile: 
 
 function hasJsonInput(tokens: ParsedTokens, name: JsonInputName): boolean {
   return tokens.options.has(`${name}-json`) || tokens.options.has(`${name}-file`);
+}
+
+const SHARED_COMMAND_OPTIONS = ['conversation', 'project', 'new-session', 'executor', 'interval', 'timeout'];
+
+/**
+ * 两边共用的命令：只取走终端自己的选项，其余参数原样交给 Host 里的同一条命令解析。
+ * 这里不认识命令自己的选项，它增加参数时终端不用跟着改。
+ */
+function parseSharedCommand(
+  command: SharedLinnyaCommandName,
+  args: readonly string[],
+  detectedExecutor: string | undefined,
+): LinnyaCliInvocation {
+  const separator = args.indexOf('--');
+  const end = separator < 0 ? args.length : separator;
+  const own: string[] = [];
+  const argv: string[] = [command];
+  for (let index = 0; index < end; index += 1) {
+    const token = args[index];
+    const name = token === '-h' ? 'help' : /^--([^=]+)/u.exec(token)?.[1] ?? '';
+    if (![...SHARED_COMMAND_OPTIONS, 'pretty', 'help'].includes(name)) {
+      argv.push(token);
+      continue;
+    }
+    own.push(token);
+    if (!token.includes('=') && !BOOLEAN_OPTIONS.has(name) && index + 1 < end) own.push(args[index += 1]);
+  }
+  argv.push(...args.slice(end));
+
+  const tokens = parseTokens(own);
+  if (readBoolean(tokens, 'help') || args.length === 0 || args[0] === 'help') return { kind: 'shared-command-help', command };
+  if (!tokens.options.has('project') && !tokens.options.has('conversation')) {
+    usageError(`linnya ${command} needs --project <id> or --conversation <id>. Run linnya projects to list the projects.`);
+  }
+  return {
+    kind: 'shared-command',
+    ...parseToolCall(tokens, CONVERSATION_CONTROL_CORE_CLI_TOOL_NAME, { argv }, detectedExecutor),
+  };
+}
+
+/** 调用一个工具时共用的部分：在哪个会话运行、报什么名字、等多久。 */
+function parseToolCall(
+  tokens: ParsedTokens,
+  toolName: string | undefined,
+  args: unknown,
+  detectedExecutor: string | undefined,
+): ToolCallInvocation {
+  return {
+    request: ConversationControlToolsCallRequestSchema.parse({
+      schema_version: CONVERSATION_CONTROL_SCHEMA_VERSION,
+      command: 'tools',
+      action: 'call',
+      tool_name: toolName,
+      args,
+      conversation_id: readString(tokens, 'conversation'),
+      project_id: readString(tokens, 'project'),
+      ...(tokens.options.has('new-session') ? { new_session: true } : {}),
+      executor_name: readString(tokens, 'executor') ?? detectedExecutor,
+    }),
+    intervalMs: readPositiveInteger(tokens, 'interval', 250),
+    timeoutMs: readPositiveInteger(tokens, 'timeout', 60_000),
+    pretty: readBoolean(tokens, 'pretty'),
+  };
 }
 
 function parseCommand(
@@ -552,31 +616,15 @@ function parseCommand(
         return { kind: 'command', request, pretty };
       }
       if (action === 'call') {
-        assertAllowedOptions(tokens, [
-          'conversation', 'project', 'args-json', 'args-file', 'input-file', 'omit-args', 'new-session',
-          'interval', 'timeout', 'executor',
-        ]);
+        assertAllowedOptions(tokens, [...SHARED_COMMAND_OPTIONS, 'args-json', 'args-file', 'input-file', 'omit-args']);
         if (tokens.positionals.length !== 2) {
           usageError('tools call requires exactly one tool name');
         }
-        const request = ConversationControlToolsCallRequestSchema.parse({
-          schema_version: CONVERSATION_CONTROL_SCHEMA_VERSION,
-          command: 'tools',
-          action: 'call',
-          tool_name: tokens.positionals[1],
-          args: readToolCallArgs(tokens, tokens.positionals[1], readTextFile),
-          conversation_id: readString(tokens, 'conversation'),
-          project_id: readString(tokens, 'project'),
-          ...(tokens.options.has('new-session') ? { new_session: true } : {}),
-          executor_name: readString(tokens, 'executor') ?? detectedExecutor,
-        });
+        const toolName = tokens.positionals[1];
         return {
           kind: 'tool-call',
           omitArgs: tokens.options.has('omit-args'),
-          request,
-          intervalMs: readPositiveInteger(tokens, 'interval', 250),
-          timeoutMs: readPositiveInteger(tokens, 'timeout', 60_000),
-          pretty,
+          ...parseToolCall(tokens, toolName, readToolCallArgs(tokens, toolName, readTextFile), detectedExecutor),
         };
       }
       usageError('tools requires one of: list, describe, call, web');
@@ -606,6 +654,7 @@ export function parseCliInvocation(
     return { kind: 'version' };
   }
   const command = argv[0];
+  if (isSharedLinnyaCommand(command)) return parseSharedCommand(command, argv.slice(1), detectedExecutor);
   const tokens = parseTokens(argv.slice(1));
   if (command === 'help' || readBoolean(tokens, 'help')) return { kind: 'help' };
   const invocation = parseCommand(command, tokens, readTextFile, detectedExecutor);

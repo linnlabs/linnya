@@ -178,6 +178,7 @@ export * from './tools/image-search';
 export * from './tools/plugin-cli';
 export * from './tools/core-cli';
 export * from './tools/cli-command-name';
+export * from './tools/cli-error-text';
 export * from './tools/assemble-documents';
 export * from './tools/historical-assemble-evidence';
 export * from './tools/evidence-resolve';

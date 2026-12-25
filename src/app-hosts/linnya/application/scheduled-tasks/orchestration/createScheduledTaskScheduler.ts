@@ -273,12 +273,16 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
     if (changed) ports.publish();
   }
 
-  function discardAutomaticQueue(taskId: string, status: 'skipped' | 'superseded' = 'skipped'): void {
+  function discardQueue(taskId: string, status: 'skipped' | 'superseded', automaticOnly = false): void {
     for (const run of store.pendingRuns()) {
-      if (run.task_id === taskId && run.status === 'queued' && run.trigger !== 'manual') {
+      if (run.task_id === taskId && run.status === 'queued' && !(automaticOnly && run.trigger === 'manual')) {
         store.writeRun({ ...run, status, reason: null, ended_at: ports.now() });
       }
     }
+  }
+
+  function discardAutomaticQueue(taskId: string, status: 'skipped' | 'superseded' = 'skipped'): void {
+    discardQueue(taskId, status, true);
   }
 
   function scheduleNextCheck(): void {
@@ -391,7 +395,7 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
   }
 
   return {
-    lifecycle, serialize, controlCommand, tick, stopRuns, discardAutomaticQueue, enqueue, drain, poke, readFacts,
+    lifecycle, serialize, controlCommand, tick, stopRuns, notify, discardAutomaticQueue, discardQueue, enqueue, drain, poke, readFacts,
     recheck: (before: () => void) => tick(before).finally(scheduleNextCheck),
     deferApproval(conversationId: string, deliver: () => void): boolean {
       const run = store.readRunForConversation(conversationId);

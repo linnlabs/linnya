@@ -172,6 +172,8 @@ runtimeSuite('Unified Document History & Diff -> Real Runtime Process E2E', () =
     expect(mdHistory.docType).toBe('document');
     expect(mdHistory.hasPendingChanges).toBe(true);
     expect(mdHistory.versions.length).toBeGreaterThanOrEqual(2);
+    const directHistory = await runCli(['history', 'workspace:/notes.md', '--project', projectId, '--timeout', '30000'], environment);
+    expect(directHistory).toEqual({ code: 0, stdout: mdHistoryCall.data.stdout, stderr: '' });
 
     const pendingRestore = await runCli([
       'tools', 'call', 'core_cli', '--project', projectId, '--timeout', '30000',
@@ -245,9 +247,10 @@ runtimeSuite('Unified Document History & Diff -> Real Runtime Process E2E', () =
     // 5. Non-whitelisted core_cli subcommand must be rejected cleanly.
     const blockedSubcommand = await runCli([
       'tools', 'call', 'core_cli', '--project', projectId, '--timeout', '30000',
-      '--args-json', JSON.stringify({ argv: ['schedules', 'list'] }),
+      '--args-json', JSON.stringify({ argv: ['changes'] }),
     ], environment);
     expect(blockedSubcommand.code).not.toBe(0);
+    expect(blockedSubcommand.stderr).toContain('history, diff, restore, schedules');
 
     // 6. Legacy Slides plugin_cli history / diff are retired and must exit with code 2.
     for (const legacySubcommand of ['history', 'diff'] as const) {

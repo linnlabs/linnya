@@ -1,7 +1,8 @@
 import type { SchemaCliExecution } from './executeSchemaCliWork';
 import type Database from 'better-sqlite3';
 import type { BackendPluginCliContribution } from '@linnya/plugin-host-contract/backend';
-import { describeLinnyaCommandElsewhere, findLinnyaCommand, formatLinnyaCommandOverview } from '@app/schemas/linnya-commands';
+import { describeLinnyaCommandElsewhere, findLinnyaCommand, formatLinnyaCommandOverview, type LinnyaCommandEnvironment } from '@app/schemas/linnya-commands';
+import { DIFF_USAGE, HISTORY_USAGE, RESTORE_USAGE, SCHEDULES_USAGE } from '@app/schemas/linnya-command-usage';
 import { createSqliteActionLedger } from 'src/domains/action-ledger';
 import type { ForegroundMaskPort } from 'src/domains/image-processing';
 import { readPersistedWorkspaceVfsNode } from 'src/features/workspace/vfs';
@@ -18,11 +19,10 @@ import { IMAGE_USAGE } from '../functions/parseImageCommand';
 import { PALETTE_USAGE } from '../functions/parsePaletteCommand';
 import type { PhysicalFileReaderPort } from '../../file-read';
 import type { ScheduledTasks } from '../../scheduled-tasks';
-import { prepareSchedulesCli, SCHEDULES_USAGE } from './prepareSchedulesCli';
+import { prepareSchedulesCli } from './prepareSchedulesCli';
 import { prepareImageCli } from './prepareImageCli';
 import { preparePaletteCli } from './preparePaletteCli';
 import { prepareSemanticCli, SEMANTIC_CLI_COMMANDS, SEMANTIC_USAGE } from './prepareSemanticCli';
-import { DIFF_USAGE, HISTORY_USAGE, RESTORE_USAGE } from '../functions/parseDocumentHistoryDiffCommand';
 import { prepareDiffCli, prepareHistoryCli, prepareRestoreCli } from './prepareDocumentHistoryDiffCli';
 
 const CORE_USAGE = `${CHANGES_USAGE}\n${HISTORY_USAGE}\n${DIFF_USAGE}\n${RESTORE_USAGE}\n${CONVERSATIONS_USAGE}\n${PALETTE_USAGE}\n${IMAGE_USAGE}\n${SEMANTIC_USAGE}\n${SCHEDULES_USAGE}`;
@@ -40,13 +40,17 @@ export function createCoreCli(
   fileReader: PhysicalFileReaderPort,
   foregroundMask: ForegroundMaskPort,
   activity: ConversationActivityPorts,
-  readScheduledTasks?: () => ScheduledTasks | undefined,
-  schemaExecution?: SchemaCliExecution,
+  { environment, readScheduledTasks, schemaExecution }: {
+    /** 命令从哪个入口进来，由装配固定。外部调用方能做的比对话里的 Agent 少，不能靠运行参数推断。 */
+    readonly environment: LinnyaCommandEnvironment;
+    readonly readScheduledTasks?: () => ScheduledTasks | undefined;
+    readonly schemaExecution?: SchemaCliExecution;
+  },
 ): BackendPluginCliContribution {
   return {
     prepare({ argv, conversationRoot }) {
       const [command, ...args] = argv;
-      if (command === 'schedules') return prepareSchedulesCli(db, args, readScheduledTasks);
+      if (command === 'schedules') return prepareSchedulesCli({ db, argv: args, environment, readTasks: readScheduledTasks });
       if (command === 'history') return prepareHistoryCli(db, args);
       if (command === 'restore') return prepareRestoreCli(db, args);
       if (command === 'diff') return prepareDiffCli(db, args, conversationRoot);

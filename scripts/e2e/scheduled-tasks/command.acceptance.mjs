@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { execFile } from 'node:child_process';
+import { rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { promisify } from 'node:util';
+import { repoRoot } from '../../development/features/desktop-probe/definitions/probeContract.mjs';
 import { createEvidence } from '../../test-runner/features/acceptance-evidence/createEvidence.mjs';
 import { scheduledTasksProbe } from './scheduledTasksProbe.mjs';
 
 /**
  * 本地命令任务的状态与提示：隔离探针里真实点击新建、暂停、立即运行、批准与拒绝，
- * 核对开关、耗时、运行权限和失败提示。脚本由本场景写进隔离实例的工作目录，不访问网络。
+ * 核对开关、耗时、运行权限和失败提示。另用公开的 linnya 命令行扮演外部 Agent，新建并修改一个任务，由界面启用。
+ * 脚本由本场景写进隔离实例的工作目录，不访问网络。
  * 每项先走完操作再断言，一项不对时其余项照常检查，最后一起报告。
  */
 const evidence = createEvidence('scheduled-command', { files: [
@@ -17,8 +21,11 @@ const EDITOR = '.scheduled-task-editor';
 const READ_ONLY = '只读脚本';
 const HOLDING = '占用名额的脚本';
 const FAILING = '失败脚本';
+const EXTERNAL = '外部建的脚本';
 const APPROVAL_WAIT_MS = 20_000;
 let failed;
+/** 脚本该放的位置。没绑定文件夹的项目，用户也只能从保存提示里知道。 */
+let directory;
 
 const probe = scheduledTasksProbe('scheduled-command', evidence);
 const { run, evaluate, clickNamed, until, api, listTasks, openScheduledTasks, sleep } = probe;
@@ -32,7 +39,10 @@ async function check(name, action) {
   }
 }
 
-async function createCommandTask({ name, entry, readOnly = false, timeoutSeconds }) {
+const script = (file, source) => writeFileSync(join(directory, file), source);
+const save = () => clickNamed('button', '创建', '.modal-overlay');
+
+async function createCommandTask({ name, entry, source, readOnly = false, timeoutSeconds }) {
   await openScheduledTasks();
   await clickNamed('button', '新建任务', 'main');
   await run('wait', '--text', '新建定时任务', '--timeout', '30000');
@@ -51,7 +61,18 @@ async function createCommandTask({ name, entry, readOnly = false, timeoutSeconds
     await clickNamed('button', '命令权限', EDITOR);
     await run('click', 'text=只读');
   }
-  await clickNamed('button', '创建', '.modal-overlay');
+  if (directory === undefined) {
+    await save();
+    const refusal = await until(() => evaluate("return document.querySelector('.scheduled-task-editor__save-error')?.innerText ?? null;"),
+      Boolean, 'the form says where the script belongs');
+    await run('shot', '--selector', '.modal-overlay');
+    evidence.json('missing-script', refusal);
+    const [, missing] = refusal.match(/^保存失败：没有找到可读取的脚本 (.+?)。请把脚本放到这里/u);
+    assert.ok(missing.endsWith(`/${entry}`), missing);
+    directory = dirname(missing);
+  }
+  script(entry, source);
+  await save();
   const { tasks } = await until(listTasks, result => result.tasks?.some(task => task.name === name), `${name} created`);
   await run('wait', '--selector', '[data-testid="scheduled-task-detail"]', '--timeout', '15000');
   return tasks.find(task => task.name === name);
@@ -95,15 +116,25 @@ const recordNotices = () => evaluate(`window.__noticeRecorder?.observer.disconne
   window.__noticeRecorder = { observer, texts };`);
 const notices = () => evaluate('return window.__noticeRecorder.texts;');
 
+/** 以外部 Agent 的身份运行公开的命令行，返回退出码和解析后的输出。 */
+async function outside(connectionFile, ...args) {
+  const env = { ...process.env, LINNYA_CLI_CONNECTION_FILE: connectionFile };
+  try {
+    const { stdout } = await promisify(execFile)('pnpm', ['-s', 'linnya:cli', ...args], { cwd: repoRoot, env, timeout: 60_000 });
+    return { code: 0, json: JSON.parse(stdout) };
+  } catch (error) {
+    if (typeof error.code !== 'number') throw error;
+    return { code: error.code, json: JSON.parse(error.stderr) };
+  }
+}
+
 try {
-  await run('up', '--size', '1440x1000', '--no-build', '--scheduled-tasks', '--scheduled-tasks-timezone', 'Asia/Shanghai');
-  const readOnly = await createCommandTask({ name: READ_ONLY, entry: 'quick.mjs', readOnly: true });
-  await createCommandTask({ name: HOLDING, entry: 'hold.mjs' });
-  const directory = readOnly.command.cwd;
-  const script = (file, source) => writeFileSync(join(directory, file), source);
-  script('quick.mjs', "console.log('done');\n");
-  // 占住唯一的名额，直到验收放行。
-  script('hold.mjs', "import { existsSync } from 'node:fs';\nwhile (!existsSync('release')) await new Promise(resolve => setTimeout(resolve, 50));\n");
+  const { connectionFile } = await run('up', '--size', '1440x1000', '--no-build', '--scheduled-tasks', '--scheduled-tasks-timezone', 'Asia/Shanghai');
+  const { project_id: projectId, command } = await createCommandTask({ name: READ_ONLY, entry: 'quick.mjs', readOnly: true, source: "console.log('done');\n" });
+  assert.equal(command.cwd, directory);
+  await createCommandTask({ name: HOLDING, entry: 'hold.mjs',
+    // 占住唯一的名额，直到验收放行。
+    source: "import { existsSync } from 'node:fs';\nwhile (!existsSync('release')) await new Promise(resolve => setTimeout(resolve, 50));\n" });
   await openScheduledTasks();
   await clickNamed('button', '同时最多运行', 'main');
   await run('click', 'text=1 个');
@@ -174,7 +205,7 @@ try {
   });
 
   await check('没完成的运行直接提示原因：入口脚本不可用、退出码、崩溃、超时', async () => {
-    await createCommandTask({ name: FAILING, entry: 'fail.mjs', timeoutSeconds: 2 });
+    await createCommandTask({ name: FAILING, entry: 'fail.mjs', timeoutSeconds: 2, source: '' });
     const cases = [
       [null, '入口脚本不可用'],
       ["console.error('缺少热度'); process.exit(3);\n", '进程退出码 3'],
@@ -185,7 +216,8 @@ try {
     ];
     const shown = {};
     for (const [source, cause] of cases) {
-      if (source !== null) script('fail.mjs', source);
+      if (source === null) rmSync(join(directory, 'fail.mjs'));
+      else script('fail.mjs', source);
       const previous = (await readTask(FAILING)).last_run?.id;
       await recordNotices();
       await runNow();
@@ -197,6 +229,43 @@ try {
     evidence.json('failure-notices', shown);
     assert.deepEqual(shown, Object.fromEntries(cases.flatMap(([, cause]) => cause === null ? []
       : [[cause, `定时任务“${FAILING}”未完成：${cause}。`]])));
+  });
+
+  await check('外部终端新建的任务：提示并列为待启用，用户启用前跑不起来，启用后按计划运行；改了运行内容又要重新启用', async () => {
+    const schedules = (...args) => outside(connectionFile, 'schedules', ...args, '--project', projectId);
+    assert.deepEqual((await schedules('folder')).json, { path: directory, source: 'linnya' });
+    script('external.mjs', "console.log('done');\n");
+    await openScheduledTasks();
+    await recordNotices();
+    const created = await schedules('create', '--name', EXTERNAL, '--cron', '*/5 * * * *', '--entry', 'external.mjs');
+    assert.equal(created.code, 0, JSON.stringify(created));
+    const { id } = created.json;
+    const early = await schedules('run-now', id);
+    const notice = `外部 Agent 新建或修改了定时任务“${EXTERNAL}”，启用后才会按计划运行。`;
+    await until(notices, list => list.includes(notice), 'user is told');
+    await run('shot');
+    // 指到这一行时状态会换成开关，先读文字。
+    const listed = { first: await text('scheduled-task-row'), on: await listSwitch(EXTERNAL) };
+    await openTask(EXTERNAL);
+    const banner = await text('scheduled-task-banner');
+    await run('shot', '--selector', '.scheduled-task-detail');
+    await clickNamed('button', '启用', '[data-testid="scheduled-task-banner"]');
+    const { next_run_at: next } = await untilState(EXTERNAL, 'scheduled');
+    // 拨到计划时刻前几秒，等定时器自己到点。
+    await run('scheduled-clock', '--clock', `offset:+${Math.max(0, Math.floor((next - Date.now()) / 1000) - 5)}s`);
+    const runs = await until(async () => (await schedules('runs', id)).json.runs, list => list[0]?.status === 'completed', 'scheduled run', 90_000);
+    await run('scheduled-clock', '--clock', 'system');
+    const renamed = await schedules('update', id, '--name', `${EXTERNAL}（改名）`);
+    const changed = await schedules('update', id, '--arg=华东');
+    const resumed = await schedules('resume', id);
+    evidence.json('external-task', { created, early, listed, banner, runs, renamed, changed, resumed });
+    assert.equal(created.json.state, 'awaiting_enable');
+    assert.deepEqual([early.code, resumed.code], [9, 9]);
+    assert.equal(listed.on, false);
+    assert.match(listed.first, new RegExp(`^${EXTERNAL}[\\s\\S]*待启用`, 'u'));
+    assert.match(banner, /外部 Agent 新建或修改了此任务/u);
+    assert.deepEqual([runs.length, runs[0].trigger, runs[0].command_result.exit_code], [1, 'schedule', 0]);
+    assert.deepEqual([renamed.json.state, changed.json.state], ['scheduled', 'awaiting_enable']);
   });
 
   evidence.json('runs', await Promise.all((await listTasks()).tasks.map(async task => ({

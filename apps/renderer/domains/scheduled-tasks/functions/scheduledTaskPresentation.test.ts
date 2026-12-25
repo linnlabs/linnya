@@ -14,13 +14,11 @@ import {
   applyCommandScheduleMode,
   commandScheduleModeFromSchedule,
   createScheduleDraft,
-  parseEveryMinutesCron,
   scheduleFromDraft,
   toLocalMonthRange,
 } from './scheduleDraft';
 import { formatScheduledTaskNotification } from './formatScheduledTaskNotification';
 import {
-  describeTaskSchedule,
   findActiveCommandRun,
   formatCommandDuration,
   groupTasksByProject,
@@ -129,6 +127,11 @@ describe('前台通知文案', () => {
       .toBe('定时任务“每日简报”的待审批请求因应用重启已失效，请在定时任务中查看。');
   });
 
+  it('外部 Agent 设好任务时，说清还没有运行、要用户做什么', () => {
+    expect(formatScheduledTaskNotification({ kind: 'awaiting_enable', task_id: 't1', task_name: '库存同步' }, message, 'zh-CN'))
+      .toEqual({ text: '外部 Agent 新建或修改了定时任务“库存同步”，启用后才会按计划运行。', type: 'warning' });
+  });
+
   it('本地命令没完成时直接写出原因；Agent 任务仍写运行原因', () => {
     const failed = { kind: 'failed', task_id: 't1', task_name: '库存同步', conversation_id: null, reason: 'run_failed' } as const;
     const causes: readonly [ScheduledCommandResult, string][] = [
@@ -223,22 +226,11 @@ describe('本地命令草稿、周期与呈现', () => {
     expect(updatePayload).toMatchObject({ task_id: 't1', expected_revision: 2, command });
   });
 
-  it('识别本地命令分钟快捷频率并保持 Agent 周期写法不变', () => {
-    expect(parseEveryMinutesCron('*/5 * * * *')).toBe(5);
-    expect(parseEveryMinutesCron('*/4 * * * *')).toBeNull();
+  it('识别本地命令分钟快捷频率', () => {
     expect(commandScheduleModeFromSchedule({ kind: 'cron', expression: '*/15 * * * *' })).toBe('every_15m');
     expect(commandScheduleModeFromSchedule({ kind: 'cron', expression: '*/7 * * * *' })).toBe('recurrence');
     const draft = applyCommandScheduleMode(createScheduleDraft(null, now), 'every_5m');
     expect(scheduleFromDraft(draft)).toEqual({ kind: 'cron', expression: '*/5 * * * *' });
-
-    const cmdSchedule = { kind: 'cron', expression: '*/5 * * * *' } as const;
-    expect(describeTaskSchedule(
-      { schedule: cmdSchedule, command: { program: 'node', cwd: '.', args: [], timeout_seconds: 60 } },
-      'zh-CN',
-      now.getTime(),
-      message,
-    )).toBe('每 5 分钟');
-    expect(describeTaskSchedule({ schedule: cmdSchedule }, 'zh-CN', now.getTime(), message)).toBe('自定义：*/5 * * * *');
   });
 
   it('按真实命令结果呈现成功、非零退出、超时、目录/脚本/程序不可用、权限与中断', () => {

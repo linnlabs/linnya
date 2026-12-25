@@ -153,6 +153,7 @@ describe('Core CLI linnya history / diff / restore (real SQLite + dual-entry par
         runs: { readCandidates: async () => new Map() },
         approvals: { readControlPending: () => [] },
       },
+      { environment: 'agent_shell' },
     );
   });
 

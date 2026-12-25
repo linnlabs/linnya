@@ -1,13 +1,8 @@
-import { CORE_CLI_EXTERNAL_ALLOWED_SUBCOMMANDS } from '@app/schemas/linnya-commands';
 import type { ConversationExternalSender } from '@app/schemas';
 import type { CommandRunPermissionSnapshotV1 } from '@app/schemas/commands';
 import type { ActionActor } from 'src/domains/action-ledger';
 
 import type { PluginCliBridgeFailureCode } from '../../plugin-cli-shell-bridge';
-
-export { CORE_CLI_EXTERNAL_ALLOWED_SUBCOMMANDS };
-
-export type CoreCliExternalAllowedSubcommand = (typeof CORE_CLI_EXTERNAL_ALLOWED_SUBCOMMANDS)[number];
 
 export interface CoreCliToolInvocationRequest {
   readonly conversationId: string;

@@ -38,7 +38,11 @@ function fixture(databasePath = ':memory:', buildTime?: number, command?: Pick<S
   let modelAvailable = true;
   function owner(enabled = true, connection = db) {
     return createScheduledTasks({ store: createSqliteScheduledTasks(connection), schedulerEnabled: enabled, buildTime,
-      command: command && { bindDirectory: async (_project, cwd) => cwd, ...command },
+      command: command && {
+        bind: async (_project, value) => ({ ok: true, command: value }),
+        scriptFolder: async () => ({ path: '/inventory', source: 'linnya' }),
+        ...command,
+      },
       now: () => wallClock, timezone: () => timezone,
       projectExists: id => id === 'project', defaultModel: () => 'model', modelAvailable: () => modelAvailable,
       execution: {
@@ -311,13 +315,13 @@ describe('scheduled programs without a conversation', () => {
       await f.tasks.setEnabled(id, false);
       await f.tasks.runNow(id);
     }
-    const cli = prepareSchedulesCli(f.db, ['list'], () => f.tasks);
+    const cli = prepareSchedulesCli({ db: f.db, argv: ['list'], environment: 'agent_shell', readTasks: () => f.tasks });
     if (cli.status !== 'ready') throw new Error('Expected a read plan');
     const { stdout } = await cli.plan.execute({ projectId: 'project', hostContext: {}, signal: new AbortController().signal });
-    const listed: unknown[] = JSON.parse(stdout);
-    expect(listed).toHaveLength(2);
+    const listed: { tasks: unknown[] } = JSON.parse(stdout);
+    expect(listed.tasks).toHaveLength(2);
     for (const id of [command.id, agent]) {
-      expect(listed).toContainEqual(expect.objectContaining({ id, state: 'running', enabled: false }));
+      expect(listed.tasks).toContainEqual(expect.objectContaining({ id, state: 'running', enabled: false }));
     }
     await f.tasks.lifecycle.stop();
   });
@@ -404,6 +408,43 @@ describe('scheduled programs without a conversation', () => {
     await f.tasks.runNow(task.id);
     await vi.waitFor(() => expect(f.store.pendingRuns()).toEqual([]));
     expect((await f.tasks.runs(task.id, 1)).runs[0]).toMatchObject({ status: 'completed', permission_level: 'standard' });
+    await f.tasks.lifecycle.stop();
+  });
+
+  it('opens a library from before outside callers could set up tasks, with every task still on', async () => {
+    const f = fixture(':memory:', undefined, { execute: async () => ({ kind: 'exited', exit_code: 0 }) });
+    const task = await createCommand(f);
+    f.db.exec('ALTER TABLE scheduled_tasks DROP COLUMN awaiting_user_enable');
+    completeScheduledTaskSchema(f.db);
+    // 再打开一次不会重复加列。
+    completeScheduledTaskSchema(f.db);
+    const upgraded = f.owner();
+    expect(await upgraded.show(task.id, 'project')).toMatchObject({ task: { state: 'scheduled', enabled: true } });
+    expect(await upgraded.setEnabled(task.id, false)).toMatchObject({ task: { state: 'paused' } });
+  });
+
+  it('keeps an approval for the command the user read when an outside caller changes the task meanwhile', async () => {
+    const launched: string[][] = [];
+    const f = fixture(':memory:', undefined, { async execute({ command, requestApproval }) {
+      if (!await requestApproval('standard')) return { kind: 'approval_rejected' };
+      launched.push(command.args);
+      return { kind: 'exited', exit_code: 0 };
+    } });
+    const task = await createCommand(f);
+    if (!task.command) throw new Error('Expected a command task');
+    await f.start();
+    await f.tasks.runNow(task.id);
+    await f.tasks.tick();
+    const [run] = f.store.pendingRuns();
+    const outside = { conversationId: 'conversation', rootRunId: 'root', permission: 'standard', external: true } as const;
+    const { ok, ...changed } = await f.tasks.update({ task_id: task.id, expected_revision: task.revision, command: { ...task.command, args: ['华 北'] } }, outside);
+    expect({ ok, ...changed }).toMatchObject({ ok: true, task: { enabled: false, state: 'awaiting_approval' } });
+    // 等批准的这一次仍是用户看到的内容；改后的内容要等他启用。
+    expect((await f.tasks.runs(task.id, 1)).runs[0].pending_command?.args).toEqual(['华 东']);
+    await f.tasks.controlCommand({ task_id: task.id, run_id: run.id, action: 'allow_once' });
+    await vi.waitFor(() => expect(f.store.pendingRuns()).toEqual([]));
+    expect(launched).toEqual([['华 东']]);
+    expect(await f.tasks.show(task.id, 'project')).toMatchObject({ task: { enabled: false, state: 'awaiting_enable' } });
     await f.tasks.lifecycle.stop();
   });
 

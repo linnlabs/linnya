@@ -13,16 +13,6 @@ export type CommandMinuteInterval = (typeof COMMAND_MINUTE_PRESETS)[number];
 export type CommandMinutePreset = `every_${CommandMinuteInterval}m`;
 export type CommandScheduleMode = CommandMinutePreset | 'recurrence';
 
-const EVERY_MINUTES_CRON = /^\*\/(\d{1,2})\s+\*\s+\*\s+\*\s+\*$/u;
-
-/** 识别本地命令的每 N 分钟 cron（5–59 分钟），用于列表、详情和表单快捷选项展示。 */
-export function parseEveryMinutesCron(expression: string): number | null {
-  const match = EVERY_MINUTES_CRON.exec(expression.trim());
-  if (!match) return null;
-  const minutes = Number(match[1]);
-  return Number.isInteger(minutes) && minutes >= 5 && minutes <= 59 ? minutes : null;
-}
-
 export function cronExpressionForMinutePreset(preset: CommandMinutePreset): string {
   switch (preset) {
     case 'every_5m': return '*/5 * * * *';
@@ -34,13 +24,9 @@ export function cronExpressionForMinutePreset(preset: CommandMinutePreset): stri
 
 export function commandScheduleModeFromSchedule(schedule: ScheduledTaskSchedule | null): CommandScheduleMode {
   if (schedule?.kind !== 'cron') return 'recurrence';
-  switch (parseEveryMinutesCron(schedule.expression)) {
-    case 5: return 'every_5m';
-    case 10: return 'every_10m';
-    case 15: return 'every_15m';
-    case 30: return 'every_30m';
-    default: return 'recurrence';
-  }
+  const expression = schedule.expression.trim().replace(/\s+/gu, ' ');
+  const minutes = COMMAND_MINUTE_PRESETS.find(value => cronExpressionForMinutePreset(`every_${value}m`) === expression);
+  return minutes === undefined ? 'recurrence' : `every_${minutes}m`;
 }
 
 export function applyCommandScheduleMode(draft: ScheduleDraft, mode: CommandScheduleMode): ScheduleDraft {

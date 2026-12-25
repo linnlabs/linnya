@@ -1,15 +1,14 @@
 import {
-  describeSchedule,
   describeScheduledCommandResult,
   SCHEDULED_TASK_FAILURE_PAUSE_COUNT,
   type ScheduledCommand,
   type ScheduledCommandResult,
   type ScheduledTask,
+  type ScheduledTaskMutationErrorCode,
   type ScheduledTaskRun,
   type ScheduledTaskRunReason,
 } from '@app/schemas/scheduled-tasks';
 import type { ScheduledTaskMessageKey, ScheduledTaskMessageResolver } from '../definitions/scheduledTaskMessages';
-import { parseEveryMinutesCron } from './scheduleDraft';
 
 export type ScheduledTaskTone = 'neutral' | 'progress' | 'success' | 'warning' | 'error' | 'muted';
 
@@ -35,6 +34,8 @@ export function presentTaskState(
       return { text: message('scheduledTasks.state.queued'), tone: 'muted' };
     case 'awaiting_approval':
       return { text: message('scheduledTasks.state.awaitingApproval'), tone: 'warning' };
+    case 'awaiting_enable':
+      return { text: message('scheduledTasks.state.awaitingEnable'), tone: 'warning' };
     case 'paused':
       return { text: message('scheduledTasks.state.paused'), tone: 'muted' };
     case 'paused_after_failures':
@@ -60,20 +61,6 @@ export function isCommandTask(
   return task.command !== undefined;
 }
 
-/** 列表与详情里的一句话周期：本地命令的每 N 分钟 cron 展示为“每 N 分钟”，其余沿用合同写法。 */
-export function describeTaskSchedule(
-  task: Pick<ScheduledTask, 'schedule' | 'command'>,
-  locale: string,
-  now: number,
-  message: ScheduledTaskMessageResolver,
-): string {
-  if (task.command && task.schedule.kind === 'cron') {
-    const minutes = parseEveryMinutesCron(task.schedule.expression);
-    if (minutes !== null) return message('scheduledTasks.schedule.everyMinutes', { minutes });
-  }
-  return describeSchedule(task.schedule, { locale, now });
-}
-
 /** 详情顶部的提示：需要用户处理的情况才有，同一时间只给最要紧的一条。 */
 export function resolveTaskBanner(
   task: Pick<ScheduledTask, 'state' | 'model_unavailable' | 'model_config_id' | 'consecutive_failures'>
@@ -92,6 +79,13 @@ export function resolveTaskBanner(
       text: message('scheduledTasks.banner.awaitingApproval'),
       tone: 'warning',
       action: { kind: 'open_approval', label: message('scheduledTasks.banner.awaitingApprovalAction') },
+    };
+  }
+  if (task.state === 'awaiting_enable') {
+    return {
+      text: message('scheduledTasks.banner.awaitingEnable'),
+      tone: 'warning',
+      action: { kind: 'resume', label: message('scheduledTasks.banner.enableAction') },
     };
   }
   if (task.state === 'paused_after_failures') {
@@ -174,6 +168,18 @@ export function commandResultDescription(
       : message('scheduledTasks.inspector.desc.exitedNonZero', { code: result.exit_code });
   }
   return message(COMMAND_RESULT_DESCRIPTION_KEYS[result.kind]);
+}
+
+/** 保存本地命令时没通过启动前的核对，用界面自己的话说明，并写出实际查找的位置；其余原因返回 null。 */
+export function commandSaveFailureText(
+  { code, path }: { readonly code: ScheduledTaskMutationErrorCode; readonly path?: string },
+  message: ScheduledTaskMessageResolver,
+): string | null {
+  if (code !== 'directory_unavailable' && code !== 'program_unavailable' && code !== 'entry_unavailable') return null;
+  if (path === undefined) return message(COMMAND_RESULT_DESCRIPTION_KEYS[code]);
+  return message(code === 'entry_unavailable'
+    ? 'scheduledTasks.editor.commandEntryNotFound'
+    : 'scheduledTasks.editor.commandCwdNotFound', { path });
 }
 
 export function commandResultTone(result: ScheduledCommandResult): ScheduledTaskTone {

@@ -4,12 +4,13 @@ import { DataEntryDeliverySchema, type CommandPermissionLevel } from '@app/schem
 import { ScheduledCommandSchema, ScheduledCommandResultSchema, ScheduledTaskScheduleSchema, type ScheduledTaskSchedule } from '@app/schemas/scheduled-tasks';
 import type { ScheduledTaskRecord, ScheduledRunRecord, ScheduledTaskStore, TaskChangeActor } from 'src/app-hosts/linnya/application/scheduled-tasks/definitions/scheduledTaskStore';
 
-interface TaskRow extends Omit<ScheduledTaskRecord, 'schedule' | 'enabled' | 'clock' | 'command'> {
+interface TaskRow extends Omit<ScheduledTaskRecord, 'schedule' | 'enabled' | 'awaiting_user_enable' | 'clock' | 'command'> {
   command_json: string | null;
   schedule_json: string;
   cron_expr: string | null;
   one_shot_at: string | null;
   enabled: 0 | 1;
+  awaiting_user_enable: 0 | 1;
 }
 
 interface RunRow extends Omit<ScheduledRunRecord, 'command_result' | 'deliveries'> {
@@ -25,12 +26,13 @@ function toRunRecord({ command_result_json, deliveries_json, ...row }: RunRow): 
   };
 }
 
-function toTaskRecord({ schedule_json, cron_expr, one_shot_at, enabled, command_json, ...fields }: TaskRow): ScheduledTaskRecord {
-  const row = command_json === null ? fields : { ...fields, command: ScheduledCommandSchema.parse(JSON.parse(command_json)) };
+function toTaskRecord({ schedule_json, cron_expr, one_shot_at, enabled, awaiting_user_enable, command_json, ...fields }: TaskRow): ScheduledTaskRecord {
   const schedule: ScheduledTaskSchedule = ScheduledTaskScheduleSchema.parse(JSON.parse(schedule_json));
-  if (cron_expr !== null) return { ...row, schedule, enabled: enabled === 1, clock: { cron: cron_expr, localDateTime: null } };
+  const row = { ...fields, schedule, enabled: enabled === 1, awaiting_user_enable: awaiting_user_enable === 1,
+    ...(command_json !== null && { command: ScheduledCommandSchema.parse(JSON.parse(command_json)) }) };
+  if (cron_expr !== null) return { ...row, clock: { cron: cron_expr, localDateTime: null } };
   if (one_shot_at === null) throw new Error(`Missing schedule for task ${row.id}`);
-  return { ...row, schedule, enabled: enabled === 1, clock: { cron: null, localDateTime: one_shot_at } };
+  return { ...row, clock: { cron: null, localDateTime: one_shot_at } };
 }
 
 /** 任务的写入、补跑高水位和运行快照由同一个 SQLite owner 提交。 */
@@ -51,13 +53,13 @@ export function createSqliteScheduledTasks(db: Database.Database): ScheduledTask
     write(task: ScheduledTaskRecord): void {
       db.prepare(`INSERT INTO scheduled_tasks (
           id, project_id, name, prompt, command_json, agent, model_config_id, schedule_kind, cron_expr, one_shot_at,
-          schedule_json, missed_policy, permission_level, enabled, paused_reason, consecutive_failures,
+          schedule_json, missed_policy, permission_level, enabled, paused_reason, awaiting_user_enable, consecutive_failures,
           last_viewed_at, unviewed_since_at, checked_through_at, checked_timezone, checked_timezone_offset, latest_checked_at,
           schedule_generation, created_by_kind, created_conversation_id,
           created_run_id, updated_run_id, created_at, updated_at, revision, deleted_at
         ) VALUES (
           @id, @project_id, @name, @prompt, @command_json, @agent, @model_config_id, @schedule_kind, @cron_expr, @one_shot_at,
-          @schedule_json, @missed_policy, @permission_level, @enabled, @paused_reason, @consecutive_failures,
+          @schedule_json, @missed_policy, @permission_level, @enabled, @paused_reason, @awaiting_user_enable, @consecutive_failures,
           @last_viewed_at, @unviewed_since_at, @checked_through_at, @checked_timezone, @checked_timezone_offset, @latest_checked_at,
           @schedule_generation, @created_by_kind, @created_conversation_id,
           @created_run_id, @updated_run_id, @created_at, @updated_at, @revision, @deleted_at
@@ -66,7 +68,8 @@ export function createSqliteScheduledTasks(db: Database.Database): ScheduledTask
           model_config_id = excluded.model_config_id, schedule_kind = excluded.schedule_kind,
           cron_expr = excluded.cron_expr, one_shot_at = excluded.one_shot_at, schedule_json = excluded.schedule_json,
           missed_policy = excluded.missed_policy, permission_level = excluded.permission_level,
-          enabled = excluded.enabled, paused_reason = excluded.paused_reason, consecutive_failures = excluded.consecutive_failures,
+          enabled = excluded.enabled, paused_reason = excluded.paused_reason, awaiting_user_enable = excluded.awaiting_user_enable,
+          consecutive_failures = excluded.consecutive_failures,
           last_viewed_at = excluded.last_viewed_at, unviewed_since_at = excluded.unviewed_since_at,
           checked_through_at = excluded.checked_through_at,
           checked_timezone = excluded.checked_timezone, checked_timezone_offset = excluded.checked_timezone_offset,
@@ -75,7 +78,7 @@ export function createSqliteScheduledTasks(db: Database.Database): ScheduledTask
           updated_at = excluded.updated_at, revision = excluded.revision, deleted_at = excluded.deleted_at`)
         .run({ ...task, schedule_kind: task.schedule.kind, cron_expr: task.clock.cron, one_shot_at: task.clock.localDateTime,
           command_json: task.command ? JSON.stringify(task.command) : null,
-          schedule_json: JSON.stringify(task.schedule), enabled: Number(task.enabled) });
+          schedule_json: JSON.stringify(task.schedule), enabled: Number(task.enabled), awaiting_user_enable: Number(task.awaiting_user_enable) });
     },
     writeCheck(taskId, through, timezone, offset): void {
       db.prepare(`UPDATE scheduled_tasks SET checked_through_at = ?, checked_timezone = ?, checked_timezone_offset = ?,

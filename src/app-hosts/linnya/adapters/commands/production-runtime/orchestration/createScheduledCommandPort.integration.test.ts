@@ -1,9 +1,10 @@
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { startPluginCliShellBridgeRuntime } from '../../../../application/plugin-cli-shell-bridge';
 import type { ScheduledCommandPort } from '../../../../application/scheduled-tasks';
+import { createProjectScriptFolders } from './createProjectScriptFolders';
 import { createScheduledCommandPort } from './createScheduledCommandPort';
 
 const roots: string[] = [];
@@ -17,13 +18,13 @@ async function prepare(openDataEntry?: Parameters<typeof createScheduledCommandP
   const cwd = path.join(root, '商品 库存');
   await mkdir(cwd);
   let folder: string | undefined = cwd;
+  let available = true;
   const port = createScheduledCommandPort({
     openDataEntry,
-    folders: {
+    folders: createProjectScriptFolders({
       read: async () =>
-        folder ? { path: folder, displayPath: folder, available: true } : undefined,
-    },
-    managedRoot: path.join(root, 'managed'),
+        folder ? { path: folder, displayPath: folder, available } : undefined,
+    }, path.join(root, 'managed')),
     runtime: {
       platformRuntime: { schema_version: 1, platform: 'darwin' },
       shell: { platform: 'macos', shell_semantics_id: 'zsh' },
@@ -50,8 +51,9 @@ async function prepare(openDataEntry?: Parameters<typeof createScheduledCommandP
     controller,
     requestApproval,
     script: (content: string) => writeFile(path.join(cwd, entry), content),
-    select: (next?: string) => {
+    select: (next?: string, canOpen = true) => {
       folder = next;
+      available = canOpen;
     },
   };
 }
@@ -62,7 +64,7 @@ describe.runIf(process.platform === 'darwin')('one local command in a project fo
     await f.script(
       "import fs from 'node:fs'; fs.writeFileSync('同步.json', JSON.stringify(process.argv.slice(2)))"
     );
-    expect(await f.port.bindDirectory('project', '.')).toBe(f.cwd);
+    expect(await f.port.bind('project', { ...f.input.command, cwd: '.' })).toEqual({ ok: true, command: f.input.command });
     expect(await f.port.execute(f.input)).toEqual({ kind: 'exited', exit_code: 0 });
     expect(JSON.parse(await readFile(path.join(f.cwd, '同步.json'), 'utf8'))).toEqual(
       f.input.command.args
@@ -71,6 +73,16 @@ describe.runIf(process.platform === 'darwin')('one local command in a project fo
     await f.script("import fs from 'node:fs'; fs.writeFileSync('../outside', 'no')");
     expect(await f.port.execute(f.input)).toMatchObject({ kind: 'exited', exit_code: 1 });
     await expect(readFile(path.join(f.root, 'outside'))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('keeps temporary files out of the folder the user chose', async () => {
+    const f = await prepare();
+    f.input.command.args = [];
+    await f.script(
+      "import fs from 'node:fs'; import os from 'node:os'; fs.writeFileSync(os.tmpdir() + '/part.json', '[]')"
+    );
+    expect(await f.port.execute(f.input)).toEqual({ kind: 'exited', exit_code: 0 });
+    expect(await readdir(f.cwd)).toEqual([f.input.command.entry]);
   });
 
   it('binds a real process to a short-lived submission endpoint without exposing a shell execution', async () => {
@@ -117,15 +129,45 @@ describe.runIf(process.platform === 'darwin')('one local command in a project fo
     ).toEqual({ kind: 'program_unavailable' });
     f.select();
     expect(await f.port.execute(f.input)).toEqual({ kind: 'directory_unavailable' });
-    const managed = await f.port.bindDirectory('project', '.');
-    expect(managed).toBeTruthy();
-    expect(await f.port.bindDirectory('project', '..')).toBeUndefined();
-    expect(await f.port.bindDirectory('second', '.')).not.toBe(managed);
-    if (!managed) throw new Error('Missing managed directory');
-    await rm(managed, { recursive: true });
+    const managed = await f.port.scriptFolder('project');
+    if (managed?.source !== 'linnya') throw new Error('Missing managed directory');
+    expect((await f.port.scriptFolder('second'))?.path).not.toBe(managed.path);
+    await rm(managed.path, { recursive: true });
     expect(
-      await f.port.execute({ ...f.input, command: { ...f.input.command, cwd: managed } })
+      await f.port.execute({ ...f.input, command: { ...f.input.command, cwd: managed.path } })
     ).toEqual({ kind: 'directory_unavailable' });
+    // 登记的文件夹打不开时要让用户看见，不能悄悄换成保留目录。
+    f.select(f.cwd, false);
+    expect(await f.port.scriptFolder('project')).toBeUndefined();
+    expect(await f.port.bind('project', f.input.command)).toMatchObject({ ok: false, code: 'directory_unavailable' });
+  });
+
+  it('refuses to save what could not start, and names what to correct', async () => {
+    const f = await prepare();
+    await f.script('process.exit(0)');
+    await writeFile(path.join(f.root, 'outside.mjs'), 'process.exit(0)');
+    await symlink(path.join(f.root, 'outside.mjs'), path.join(f.cwd, 'link.mjs'));
+    await mkdir(path.join(f.cwd, '子目录'));
+    const { command } = f.input;
+    const refused: ReadonlyArray<readonly [Partial<typeof command>, string, string | undefined, RegExp]> = [
+      [{ entry: '没有.mjs' }, 'entry_unavailable', path.join(f.cwd, '没有.mjs'), /readable file/u],
+      [{ entry: '子目录' }, 'entry_unavailable', path.join(f.cwd, '子目录'), /readable file/u],
+      // 能写脚本文件夹的人不能借链接或上级目录，让任务运行别处的文件。
+      [{ entry: '../outside.mjs' }, 'entry_unavailable', path.join(f.root, 'outside.mjs'), /inside/u],
+      [{ entry: 'link.mjs' }, 'entry_unavailable', path.join(f.cwd, 'link.mjs'), /inside/u],
+      [{ cwd: '..' }, 'directory_unavailable', f.root, /existing folder inside/u],
+      [{ cwd: '没有' }, 'directory_unavailable', path.join(f.cwd, '没有'), /existing folder inside/u],
+      [{ program: 'python3' }, 'program_unavailable', undefined, /absolute path/u],
+      [{ program: path.join(f.cwd, '同步.mjs') }, 'program_unavailable', undefined, /executable/u],
+    ];
+    for (const [change, code, lookedFor, message] of refused) {
+      expect(await f.port.bind('project', { ...command, ...change }), JSON.stringify(change))
+        .toEqual({ ok: false, code, path: lookedFor, message: expect.stringMatching(message) });
+    }
+    // 保存时通过的写法，运行时也认。
+    const bound = await f.port.bind('project', { ...command, cwd: '子目录', entry: '../同步.mjs' });
+    expect(bound).toMatchObject({ ok: true, command: { cwd: path.join(f.cwd, '子目录') } });
+    if (bound.ok) expect(await f.port.execute({ ...f.input, command: bound.command })).toEqual({ kind: 'exited', exit_code: 0 });
   });
 
   it('keeps only the error tail and stops runaway output without blocking the next invocation', async () => {

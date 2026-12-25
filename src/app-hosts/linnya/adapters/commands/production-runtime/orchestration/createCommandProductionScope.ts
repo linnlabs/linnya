@@ -1,8 +1,10 @@
 import { createDataEntryReceiver } from '../../../../application/plugin-cli-shell-bridge';
 import { createScheduledDeliveryRecorder } from '../../../persistence/scheduled-tasks/recordScheduledDelivery';
+import { createProjectScriptFolders } from './createProjectScriptFolders';
 import { createScheduledCommandPort } from './createScheduledCommandPort';
 import { workspaceSchemaWorker } from '../../../semantic-schema-worker/schemaWorker';
 import type { ScheduledTasks } from '../../../../application/scheduled-tasks';
+import type { LinnyaCommandEnvironment } from '@app/schemas/linnya-commands';
 import { createCoreCli } from '../../../../application/core-cli';
 import { createNodePhysicalFileReader } from '../../../file-read';
 import { createConversationFileInputSession } from '../../../plugin-file-input';
@@ -132,7 +134,10 @@ export async function createCommandProductionScope(input: {
   const readConversationProjectId = async (conversationId: string) => (
     (await conversationFacts.getConversationMetadata(conversationId))?.project_id
   );
-  const localFolders = createHostProjectLocalFolders(input.db);
+  const scriptFolders = createProjectScriptFolders(
+    createHostProjectLocalFolders(input.db),
+    path.join(pathManager.getAppDataPath(), 'scheduled-commands'),
+  );
   // Shell 桥与外部命令行的 plugin_cli 工具共用同一组插件命令依赖，权限规则只在执行核心里判断一次。
   const pluginCliInvocationDependencies = Object.freeze({
     resolveCli: input.resolvePluginCli,
@@ -168,16 +173,20 @@ export async function createCommandProductionScope(input: {
     }),
   });
   const externalSenderReader = createRunExternalSenderReader(input.db);
-  const coreCli = createCoreCli(
+  // 外部终端和对话 Shell 各用一份。来源在这里定死，命令自己不用猜是谁在调用。
+  const createCoreCliFor = (environment: LinnyaCommandEnvironment) => createCoreCli(
     input.db,
     COMMAND_TEXT_PROJECTION_LIMITS.maxCharactersPerStream,
     createNodePhysicalFileReader(),
     createVisionForegroundMask(),
     createConversationActivityPorts(input.db, input.approvalHost),
-    input.readScheduledTasks,
     {
-      cli: (...args) => workspaceSchemaWorker(input.db).cli(...args),
-      write: (write, signal) => workspaceSchemaWorker(input.db).write(write, signal),
+      environment,
+      readScheduledTasks: input.readScheduledTasks,
+      schemaExecution: {
+        cli: (...args) => workspaceSchemaWorker(input.db).cli(...args),
+        write: (write, signal) => workspaceSchemaWorker(input.db).write(write, signal),
+      },
     },
   );
   const pluginCliToolRuntime = createPluginCliToolRuntime({
@@ -204,7 +213,7 @@ export async function createCommandProductionScope(input: {
   const coreCliToolRuntime = createCoreCliToolRuntime({
     dependencies: {
       ...pluginCliInvocationDependencies,
-      coreCli,
+      coreCli: createCoreCliFor('terminal'),
     },
     conversationAdmission: input.conversationAdmission,
     readExternalSender: externalSenderReader,
@@ -234,7 +243,7 @@ export async function createCommandProductionScope(input: {
   );
   const pluginCliBridge = await startPluginCliShellBridgeRuntime({
     ...pluginCliInvocationDependencies,
-    coreCli,
+    coreCli: createCoreCliFor('agent_shell'),
     createInferenceSession: ({ operations, signal }) => createPluginCliInferenceSession({
       operations, signal, inference: createPluginInferencePort(input.db),
     }),
@@ -315,8 +324,8 @@ export async function createCommandProductionScope(input: {
     workingDirectoryFileSystem: createNodeShellWorkingDirectoryFileSystemPort(),
     async readLocalFolder(conversationId) {
       const projectId = await readConversationProjectId(conversationId);
-      const folder = projectId ? await localFolders.read(projectId) : undefined;
-      return folder?.available ? folder.path : undefined;
+      // 没登记本地文件夹的项目，定时脚本放在 Linnya 保留的目录，标准权限的命令也要能写进去。
+      return projectId ? (await scriptFolders.read(projectId))?.path : undefined;
     },
     approvals,
     approval: input.approvalHost,
@@ -362,7 +371,7 @@ export async function createCommandProductionScope(input: {
     scheduledCommand: createScheduledCommandPort({
       openDataEntry: ({ projectId, taskId, runId, signal }) =>
         pluginCliBridge.openDataEntry(body => submitDataEntry(body, { projectId, scheduled: { taskId, runId }, signal })),
-      folders: localFolders, runtime: input.runtimeFacts, managedRoot: path.join(pathManager.getAppDataPath(), 'scheduled-commands'),
+      folders: scriptFolders, runtime: input.runtimeFacts,
     }),
     shellToolRuntime,
     pluginCliToolRuntime,

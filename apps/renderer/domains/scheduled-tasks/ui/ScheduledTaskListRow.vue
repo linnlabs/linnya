@@ -1,6 +1,6 @@
 <!-- 列表里的一行：点整行打开详情；指到或聚焦时，右边的下次运行换成开关和更多。 -->
 <template>
-  <div class="scheduled-task-row" :class="{ 'is-off': !task.enabled }">
+  <div class="scheduled-task-row" :class="{ 'is-off': !task.enabled && task.state !== 'awaiting_enable' }">
     <button type="button" class="scheduled-task-row__open" data-testid="scheduled-task-row" @click="emit('open')">
       <span class="scheduled-task-row__main">
         <span class="scheduled-task-row__name">
@@ -39,11 +39,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useHistoryTime } from '@app/localization';
-import type { ScheduledTask } from '@app/schemas/scheduled-tasks';
+import { describeSchedule, type ScheduledTask } from '@app/schemas/scheduled-tasks';
 import { StatusBadge, Switch } from '@linnya/renderer-ui';
 import { formatCommandTarget } from '../functions/commandDraft';
 import {
-  describeTaskSchedule,
   presentTaskState,
   type ScheduledTaskPresentation,
 } from '../functions/presentScheduledTask';
@@ -61,7 +60,7 @@ const { busy, setEnabled, runNow, deleteTask } = useScheduledTaskActions(() => p
 
 const deleteOpen = ref(false);
 const scheduleText = computed(() =>
-  describeTaskSchedule(props.task, currentLocale.value, now.value, scheduledTaskMessage));
+  describeSchedule(props.task.schedule, { locale: currentLocale.value, now: now.value }));
 const metaText = computed(() => (
   props.task.command
     ? `${scheduleText.value} · ${formatCommandTarget(props.task.command)}`

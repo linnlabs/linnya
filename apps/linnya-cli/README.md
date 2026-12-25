@@ -8,7 +8,7 @@ Server 实现。两种入口都不让 CLI 直读 SQLite，也不创建每 Agent 
 
 当前适用场景：开发环境中脚本化发消息、查询会话与消息、观察运行状态、处理
 `awaiting_user`
-与 Shell 命令审批、终止运行、读取最终回答、调用基础 Workspace 工具及临时开放的 Web 工具，以及在没有 Electron 时启动可运行多个会话/Agent 的前台 Backend。
+与 Shell 命令审批、终止运行、读取最终回答、调用基础 Workspace 工具及临时开放的 Web 工具、查询和恢复文档版本、管理定时任务，以及在没有 Electron 时启动可运行多个会话/Agent 的前台 Backend。
 
 新版研究使用
 `send --agent research_v1`，需显式项目和可用模型，与前端“研究”使用同一主 Agent 和通用子任务入口，普通请求允许开放查找资料。严格材料任务使用
@@ -169,7 +169,8 @@ CLI 通过本机 loopback 端口连接 App。外部 Agent 的命令沙箱默认�
 
 设置页的一键安装只装全局目录，规则相同；这台电脑上没有某个 Agent 的配置目录时不提供安装按钮。
 设置页同时写明信任边界：装了技能的 Agent 能读写所有项目、能让 Linnya 里的 Agent 用用户配置的模型干活，
-同一系统用户下的任何程序都能调用这条命令（见 §6）。
+同一系统用户下的任何程序都能调用这条命令（见 §6）；外部 Agent 新建的定时任务，以及被它改过运行内容的任务，
+要用户启用后才会运行。
 
 ## 2. 一个最小的 PPT 真实请求
 
@@ -321,6 +322,8 @@ Shell 审批与 `respond --approve` 无关。`status` 和 `status --watch` 返�
 | `tools list`                       | 列出 CLI 允许调用的 Workspace 工具名称与简介                      | 无                                                                                                     |
 | `tools describe <tool-name>`       | 查询一个 Workspace 工具的真实参数合同                             | 无                                                                                                     |
 | `tools call <tool-name>`           | 在绑定项目的会话中执行一次工具调用并等待结果。只给 `--project` 时按[工具调用的会话选择](#工具调用的会话选择)尝试续用，新会话标题为“调用方名称 · 时间” | `--conversation`、`--project`、`--new-session`、`--args-json` / `--args-file`、`--input-file`（仅 `plugin_cli`）、`--omit-args`、`--interval`、`--timeout`、`--executor` |
+| `schedules <子命令>`               | [管理项目的定时任务](#管理定时任务)：查看、新建、修改、暂停、立即运行，读运行结果 | `--project` 或 `--conversation`；其余见 `schedules --help` |
+| `history` / `diff` / `restore <文档路径>` | [查询、比较和恢复文档版本](#查询比较和恢复文档版本) | `--project` 或 `--conversation`；其余见各自的 `--help` |
 
 `messages` 的游标属于整个会话，所以不提供 `--run`
 过滤。按 run 精确读取结果应使用 `result --run`；客户端先分页再过滤会让
@@ -462,8 +465,8 @@ Agent 使用同一工具时完全一致。CLI 会等待 run 和工具卡都完�
 
 Slides 的无模型交稿流程：`write_file` 写 `.slides` 源码（回执带编译诊断）→ `plugin_cli` 运行
 `inspect` 拿诊断、`render` 拿每页截图 → `edit_file` 修改后重复 → `plugin_cli` 运行 `export`
-得到可在 PowerPoint 里编辑的 `.pptx`。用户在编辑器里调过之后，`core_cli` 运行 `history` 找最近一次源码写入的版本，
-再用 `diff --from <n>` 对比到当前版，报告逐项列出编辑器改了哪页哪个对象、改前改后的值。加 `--out` 后完整 diff 在 `conversation_files` 里。重复写回与当前正式版完全一致的源码返回 `data.changed: false`，不增加版本。`export` 导出最近一次构建成功的版本，
+得到可在 PowerPoint 里编辑的 `.pptx`。用户在编辑器里调过之后，`linnya history` 找最近一次源码写入的版本，
+再用 `linnya diff --from <n>` 对比到当前版，报告逐项列出编辑器改了哪页哪个对象、改前改后的值。加 `--out` 后完整 diff 写成文件，stderr 给出它的本机路径。重复写回与当前正式版完全一致的源码返回 `data.changed: false`，不增加版本。`export` 导出最近一次构建成功的版本，
 源码还有未通过的草稿时拒绝并说明。Slides 子命令、报告与退出码见
 [`presentationCli/README.md`](../../packages/plugins/slides/src/backend/features/presentationCli/README.md)。
 
@@ -513,32 +516,66 @@ CLI 的 `web_search` 只允许普通搜索，`deep_search=true` 明确拒绝，�
 `tools call` 不要求 Linnya 配置任何模型：新安装不预置模型，`linnya models` 为空时照样能读写文档。
 这时 `send` 会以 `capability_unavailable`（退出码 7）拒绝，并提示改用 `tools call` 或请用户在设置的“对话模型”里添加模型。
 
+### 与对话 Shell 共用的命令
+
+`history`、`diff`、`restore` 和 `schedules` 在终端里直接运行，参数与 Linnya Agent 在对话 Shell 里用的完全相同，只多一个 `--project ID`（或 `--conversation ID`）：
+
+```bash
+pnpm linnya:cli history workspace:/report.md --project <project-id>
+pnpm linnya:cli schedules list --project <project-id> --pretty
+```
+
+- stdout 只有命令自己的输出（一个 JSON 值），`--pretty` 只改缩进。输出里有 `conversation:/` 文件时，stderr 另给每个文件的本机路径。
+- 失败时 stdout 为空，stderr 是一个错误 JSON，退出码见 [§5](#5-输出与退出码)。
+- `<命令> --help` 不连接 App 也能看。终端自己的选项（`--project`、`--conversation`、`--new-session`、`--executor`、`--timeout`、`--interval`、`--pretty`）放在命令之后任意位置，其余参数原样交给命令。参数里有和这些同名的内容时，写成 `--arg=值`。
+- 执行仍是一次无模型的工具调用：会话选择、调用方名称和前端可见的历史与 [`tools call`](#31-调用工具) 相同。需要整条工具消息时，用 `tools call core_cli` 把同样的参数放进 `argv`（省略开头的 `linnya`），结果在 `tool.payload.data.stdout`。
+
 ### 查询、比较和恢复文档版本
 
-外部 Agent 用 `linnya tools call core_cli --project ID --args-json` 传入含 `argv` 的对象。路径也可用同一项目下的 Workspace inode。子命令和参数与对话 Shell 共用，`argv` 里省略开头的 `linnya`。返回值见 `tool.payload.data.stdout` 中的 JSON。
+路径用 `workspace:/` 地址，也可用同一项目下的 Workspace inode。
 
 - 先用 `history <文档路径> [--limit N]` 取仍保留的已提交版本。界面会精选恢复点，命令行按编号降序列出，默认最多 50 条。清理会留下编号空洞，使用实际的 `order`。
 - 用 `diff <文档路径> --from <编号> [--to <编号>]` 比较，省略终点表示当前版。`--from prev` 或 `--from previous` 选择终点之前最近的保留版本，也可直接省略 `--from`。加 `--raw` 核对原始投影，结果看 `stats.changed`。
-- 仅在用户明确要求时执行恢复。例如 `linnya tools call core_cli --project ID --args-json '{"argv":["restore","workspace:/deck.slides","--to","1","--yes"]}'`。`--yes` 确认替换当前内容，仍须通过会话的内部数据写权限检查。新版本立即生效，返回 `current.order`、`current.versionId` 与 `current.restoredFrom`。再查 `history` 可见 `revisionKind: restore` 与来源身份和时间。普通写回无法留下恢复来源。
+- 仅在用户明确要求时执行恢复。例如 `linnya restore workspace:/deck.slides --to 1 --yes --project ID`。`--yes` 确认替换当前内容，仍须通过会话的内部数据写权限检查。新版本立即生效，返回 `current.order`、`current.versionId` 与 `current.restoredFrom`。再查 `history` 可见 `revisionKind: restore` 与来源身份和时间。普通写回无法留下恢复来源。
 
 演示稿恢复会清掉失败草稿。Markdown 只能恢复已提交正文，有待审修改时先请用户在应用中处理。画布沿用应用内的分组撤回和带编辑会话的恢复流程。保留策略不变，最近五版之外的版本可能被间隔清理。
 
 查不到文档、已删除或跨项目返回 `document_not_found`，目标不存在或已清理返回 `version_not_found`。目标就是当前版、恢复期间当前版已换或 Markdown 仍有待审修改时返回 `version_conflict`。停止写入并核对历史，不猜编号。具体失败码见 [Core CLI](../../src/app-hosts/linnya/application/core-cli/README.md#文档历史比较与恢复)。
 
+### 管理定时任务
+
+外部 Agent 可以查看、新建、修改、暂停和立即运行一个项目的定时任务，并读每次运行的结果。脚本任务不用模型，适合步骤固定的事，例如按时把数据写进多维表格。典型过程：
+
+```bash
+linnya schedules folder --project <project-id>            # 脚本该放在哪个文件夹
+# 把 sales.mjs 写进那个文件夹，先自己跑通
+linnya schedules create --name 每日销售 --cron "0 8 * * *" --entry sales.mjs --project <project-id>
+# 请用户在 Linnya 的“定时任务”里启用
+linnya schedules run-now <task-id> --project <project-id>
+linnya schedules runs <task-id> --project <project-id>    # 退出码、错误文字、写进表格的回执
+```
+
+- **由用户启用。** 新建的任务是关的，状态 `awaiting_enable`，Linnya 会提示用户。改了运行内容（脚本、程序、参数、工作目录、时限、提示词、Agent、模型或更高的权限）也会回到这个状态。只改名称、时间和暂停直接生效，但跑完的一次性任务换了时间也要用户再启用。
+- 启用前的 `run-now`、对关着的任务 `resume`、删除，都以退出码 9 拒绝：告诉用户去做什么，不要重试或轮询。启用后可以自己 `run-now`。
+- 权限最高到标准。命令只看得到 `--project` 指定的项目。
+- 改脚本文件的内容不用重新启用，任务只记脚本的位置。能写这个文件夹的人就能改变下一次运行的内容。
+- 到点运行需要 Linnya 开着。返回里的 `notice` 会说明到点不会运行的原因：任务关着、一次性任务已经跑完，或这个 Linnya 没开定时器（开发环境默认不开）。改好脚本、试跑成功不等于任务已经打开。
+
+全部选项、时间写法和脚本要求在 `linnya schedules --help`。规则由[定时任务](../../src/app-hosts/linnya/application/scheduled-tasks/README.md#外部调用方)执行，与怎么调用无关。
+
 ### 与对话 Shell 里的 `linnya` 是同一棵命令树
 
-Linnya Agent 在对话的 Shell 里也有 `linnya`：`history`、`diff`、`restore`、`changes`、`conversations`、`schema`、`props`、`query`、`links`、`palette`、`image`、`schedules`
-（见 [Agent Shell 内建 CLI](../../src/app-hosts/linnya/application/core-cli/README.md)）。两边命令集不同，但共用一份命令目录
-（`@app/schemas/linnya-commands`）：`linnya --help` 末尾的 “All linnya commands” 在两种环境一字不差，写明每条命令在哪里可用；其中 `history`、`diff` 与 `restore` 同时支持经 `linnya tools call core_cli` 在外部无模型入口调用。
+Linnya Agent 在对话的 Shell 里也有 `linnya`（见 [Agent Shell 内建 CLI](../../src/app-hosts/linnya/application/core-cli/README.md)）。两边命令集不同，但共用一份命令目录
+（`@app/schemas/linnya-commands`）：`linnya --help` 末尾的 “All linnya commands” 在两种环境一字不差，写明每条命令在哪里可用。
 
 在终端里调用仅限 Shell 的命令（例如 `linnya changes`）返回用法错误（退出码 2），`message` 说明它只在 Linnya 对话里可用，
-并提示用 `linnya send` 请 Linnya Agent 去做；无模型的版本查询、对比与恢复请走 [core_cli](#查询比较和恢复文档版本)。
+并提示用 `linnya send` 请 Linnya Agent 去做。
 
 ### 3.2 与 Slides CLI 的区别
 
 | 入口                                            | 适用调用方              | 当前职责                                                                            | 是否依赖正在运行的 Linnya                                            |
 | ----------------------------------------------- | ----------------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `linnya ...`                                    | 外部 Agent、脚本、人    | 启动源码 Runtime、Conversation 控制、五个 Workspace 工具、`core_cli`（`history / diff / restore`）与 `plugin_cli`；可读写 `.slides` 源码，并经 `plugin_cli` 运行 Slides `inspect / render / export / fonts` | 普通命令依赖 Desktop 或 CLI Runtime；`runtime start` 不依赖 Electron |
+| `linnya ...`                                    | 外部 Agent、脚本、人    | 启动源码 Runtime、Conversation 控制、五个 Workspace 工具、文档版本（`history / diff / restore`）、定时任务（`schedules`）与 `plugin_cli`；可读写 `.slides` 源码，并经 `plugin_cli` 运行 Slides `inspect / render / export / fonts` | 普通命令依赖 Desktop 或 CLI Runtime；`runtime start` 不依赖 Electron |
 | `linnya-slides ...`                             | Linnya Agent 的 `shell` | 通过当前 Shell 的临时 bridge 执行 Slides `inspect / render / export / fonts`        | 是，而且只能在受管 Shell execution 内使用                            |
 | `pnpm slides:cli -- ...` / 插件 `entry.command` | 外部 Agent、人、CI      | Standalone Slides 只读诊断、检查图与字体查询                                        | 否；自行提供数据库和输出目录                                         |
 
@@ -657,10 +694,10 @@ contract，也不借此调整全局工具权限。
 | `3` | App 未运行、目录不一致、连接描述过期、本地传输失败或连接被 Agent 沙箱拦截 |
 | `4` | CLI 与 App 协议不兼容                           |
 | `5` | 未授权                                          |
-| `6` | 目标或状态冲突，例如项目重名、不存在、busy、run/interaction 不匹配、`tools call` 等待的 run 被取消 |
+| `6` | 目标或状态冲突，例如项目重名、不存在、busy、run/interaction 不匹配、`tools call` 等待的 run 被取消，或共用命令自己报的业务失败（`command_failed`） |
 | `7` | 当前 App 版本未提供请求的能力                   |
 | `8` | Host 或 CLI 内部错误                            |
-| `9` | 这一步只有用户本人能做（目前是批准命令）；转告用户，不要重试 |
+| `9` | 这一步只有用户本人能做（批准命令，启用或删除定时任务）；转告用户，不要重试 |
 
 Benchmark 应把 CLI 当作子进程，解析 stdout 的 JSON/JSONL，并用退出码分类失败；不要复制 CLI 的连接协议，也不要直接访问数据库。
 

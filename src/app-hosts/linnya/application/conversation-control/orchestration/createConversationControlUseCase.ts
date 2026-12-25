@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { controlSkills } from './controlSkills';
-import { controlProjects } from './controlProjects';
+import { controlProjects, requireProject } from './controlProjects';
 import {
   CONVERSATION_CONTROL_CORE_CLI_TOOL_NAME,
   CONVERSATION_CONTROL_PLUGIN_CLI_TOOL_NAME,
@@ -118,6 +118,7 @@ async function resolveConversationProjectId(
   request: Pick<ConversationControlSendRequest, 'conversation_id' | 'project_id'>
 ): Promise<string | undefined> {
   if (!request.conversation_id) {
+    if (request.project_id !== undefined) requireProject(ports.projects, request.project_id);
     return request.project_id;
   }
 

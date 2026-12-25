@@ -110,6 +110,8 @@ export const ScheduledTaskStateSchema = z.enum([
   'queued',
   /** 有一次运行在等命令审批；后续到点会跳过。 */
   'awaiting_approval',
+  /** 外部调用方新建了任务、改了运行内容，或给跑完的一次性任务换了时间，等用户启用。 */
+  'awaiting_enable',
   /** 用户暂停。 */
   'paused',
   /** 连续失败自动暂停。 */
@@ -306,11 +308,11 @@ const ScheduledTaskEditableFields = {
   permission_level: CommandPermissionLevelSchema,
 };
 
-const AgentTaskInput = z.object({ project_id: Id, ...ScheduledTaskEditableFields }).strict();
-const CommandTaskInput = AgentTaskInput.pick({
+export const ScheduledAgentTaskInputSchema = z.object({ project_id: Id, ...ScheduledTaskEditableFields }).strict();
+export const ScheduledCommandTaskInputSchema = ScheduledAgentTaskInputSchema.pick({
   project_id: true, name: true, schedule: true, missed_policy: true, permission_level: true,
 }).extend({ command: ScheduledCommandSchema }).strict();
-export const ScheduledTaskCreateRequestSchema = z.union([AgentTaskInput, CommandTaskInput]);
+export const ScheduledTaskCreateRequestSchema = z.union([ScheduledAgentTaskInputSchema, ScheduledCommandTaskInputSchema]);
 
 /** 修改从下一次运行生效；正在运行的这次按原设置跑完。 */
 export const ScheduledTaskUpdateRequestSchema = z.object({
@@ -398,6 +400,10 @@ export const ScheduledTaskMutationErrorCodeSchema = z.enum([
   'project_not_found',
   'revision_conflict',
   'invalid_execution',
+  // 保存本地命令时按启动前的检查核对，没通过的原因与运行结果用同一组名字。
+  'directory_unavailable',
+  'program_unavailable',
+  'entry_unavailable',
   'invalid_schedule',
   'model_unavailable',
 ]);
@@ -408,6 +414,8 @@ export const ScheduledTaskMutationResultSchema = z.discriminatedUnion('ok', [
     ok: z.literal(false),
     code: ScheduledTaskMutationErrorCodeSchema,
     message: NonEmptyStringSchema,
+    /** 工作目录或脚本不可用时，实际查找的位置。项目没绑定文件夹时，用户只能从这里知道脚本该放哪。 */
+    path: NonEmptyStringSchema.optional(),
   }).strict(),
 ]);
 
@@ -475,6 +483,8 @@ export const ScheduledTaskNotificationSchema = z.discriminatedUnion('kind', [
     task_name: NonEmptyStringSchema,
     cause: z.enum(['failures', 'unviewed']),
   }).strict(),
+  /** 外部 Agent 新建了任务，或改了它运行的内容，要等用户启用。用户启用前再改不重复通知。 */
+  z.object({ kind: z.literal('awaiting_enable'), task_id: Id, task_name: NonEmptyStringSchema }).strict(),
   z.object({ kind: z.literal('catch_up'), task_count: z.number().int().min(2) }).strict(),
 ]);
 
@@ -596,8 +606,17 @@ export function presetFromCron(expression: string): PresetSchedule | null {
   return preset && ScheduledTaskScheduleSchema.safeParse(preset).success ? preset : null;
 }
 
+// 只有整除 60 的 `*/N` 才真是每 N 分钟：`*/45` 实际在 0 分和 45 分运行，仍显示原写法。
+function readEveryMinutes(expression: string): number | null {
+  const [minute, ...rest] = expression.trim().split(/\s+/u);
+  if (rest.length !== 4 || rest.some(field => field !== '*') || !minute.startsWith('*/')) return null;
+  const minutes = readCronNumber(minute.slice(2), 59);
+  return minutes && 60 % minutes === 0 ? minutes : null;
+}
+
 interface ScheduleWords {
   readonly once: (date: string, time: string) => string;
+  readonly everyMinutes: (minutes: number) => string;
   readonly hourlyOnTheHour: string;
   readonly hourly: (minute: number) => string;
   readonly everyHoursOnTheHour: (hours: number) => string;
@@ -615,6 +634,7 @@ interface ScheduleWords {
 
 const SCHEDULE_ZH: ScheduleWords = {
   once: (date, time) => `${date} ${time}，仅一次`,
+  everyMinutes: minutes => `每 ${minutes} 分钟`,
   hourlyOnTheHour: '每小时',
   hourly: minute => `每小时第 ${minute} 分钟`,
   everyHoursOnTheHour: hours => `每 ${hours} 小时`,
@@ -631,6 +651,7 @@ const SCHEDULE_ZH: ScheduleWords = {
 
 const SCHEDULE_EN: ScheduleWords = {
   once: (date, time) => `${date} at ${time}, once`,
+  everyMinutes: minutes => `Every ${minutes} minutes`,
   hourlyOnTheHour: 'Every hour',
   hourly: minute => `Every hour at minute ${minute}`,
   everyHoursOnTheHour: hours => `Every ${hours} hours`,
@@ -649,7 +670,7 @@ const SCHEDULE_EN: ScheduleWords = {
  * 一句话说清时间表，用在定时任务的列表、详情、回答末尾卡片，以及插件里的周期列。
  * 与历史时间同一套语言规则：`locale` 以 zh 开头写中文，其余写英文；钟点是合同里的本地 `HH:MM`，原样显示；
  * 一次性任务的日期按 {@link formatScheduledDate} 写（今年不带年份，所以要 `now`）。
- * 与预设等价的 cron 按预设说（见 {@link presetFromCron}）。
+ * 与预设等价的 cron 按预设说（见 {@link presetFromCron}），每 N 分钟的也直接说频率，其余原样写出。
  */
 export function describeSchedule(schedule: ScheduledTaskSchedule, options: HistoryTimeOptions): string {
   const words = options.locale.toLowerCase().startsWith('zh') ? SCHEDULE_ZH : SCHEDULE_EN;
@@ -681,6 +702,8 @@ export function describeSchedule(schedule: ScheduledTaskSchedule, options: Histo
     case 'monthly':
       return schedule.day === 'last' ? words.monthlyLast(schedule.time) : words.monthly(schedule.day, schedule.time);
     case 'cron': {
+      const minutes = readEveryMinutes(schedule.expression);
+      if (minutes !== null) return words.everyMinutes(minutes);
       const preset = presetFromCron(schedule.expression);
       return preset ? describeSchedule(preset, options) : words.cron(schedule.expression);
     }

@@ -162,7 +162,7 @@ accepting → draining → complete
 
 environment adapter 生成 immutable snapshot：Shell semantics、version、executable、编码、PATH 选择、继承变量和平台 invocation profile。launch adapter 不在运行中重新探测环境。
 
-macOS 标准档只能写对话目录和 launch snapshot 里的 `local_folder`（项目的本地文件夹），其他位置只读。
+macOS 标准档只能写对话目录和 launch snapshot 里的 `local_folder`（项目的本地文件夹，没登记时是放定时脚本的保留目录），其他位置只读。
 可写范围里会被编辑器、git 或终端自动执行的文件仍然不能改，例如 `.zshrc`、`.vscode/`、`.git/hooks/`、`.git/config`，
 否则写进去的内容会在沙箱外运行；代价是标准档不能在里面新建仓库（`git init`、`git clone`、新的工作树和子模块），
 已有仓库的提交、合并和切换分支不受影响。

@@ -1,4 +1,5 @@
 import type { AgentSkillScope, AgentSkillTarget } from '@app/schemas/agent-skill';
+import type { SharedLinnyaCommandName } from '@app/schemas/linnya-commands';
 import type {
   ConversationControlCapability,
   ConversationControlConnectionContext,
@@ -74,8 +75,18 @@ export interface ConversationControlConnectionPort {
   connect(): Promise<ConversationControlClient>;
 }
 
+/** 请 Host 调用一次工具并等到结果。 */
+export interface ToolCallInvocation {
+  readonly request: Extract<ConversationControlToolsRequest, { action: 'call' }>;
+  readonly intervalMs: number;
+  readonly timeoutMs: number;
+  readonly pretty: boolean;
+}
+
 export type LinnyaCliInvocation =
   | { readonly kind: 'help' }
+  | { readonly kind: 'shared-command-help'; readonly command: SharedLinnyaCommandName }
+  | ({ readonly kind: 'shared-command' } & ToolCallInvocation)
   | { readonly kind: 'version' }
   | { readonly kind: 'skill-write'; readonly name: string; readonly path: string;
       readonly file: string; readonly create: boolean; readonly pretty: boolean }
@@ -123,14 +134,7 @@ export type LinnyaCliInvocation =
       readonly timeoutMs: number;
       readonly pretty: boolean;
     }
-  | {
-      readonly kind: 'tool-call';
-      readonly omitArgs: boolean;
-      readonly request: Extract<ConversationControlToolsRequest, { action: 'call' }>;
-      readonly intervalMs: number;
-      readonly timeoutMs: number;
-      readonly pretty: boolean;
-    };
+  | ({ readonly kind: 'tool-call'; readonly omitArgs: boolean } & ToolCallInvocation);
 
 export class LinnyaCliError extends Error {
   connection?: ConversationControlConnectionContext;

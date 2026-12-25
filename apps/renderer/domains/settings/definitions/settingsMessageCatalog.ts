@@ -158,6 +158,8 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
     '对文档正文的修改将标记为待确认修订，需逐项接受或拒绝；对演示文稿的修改直接生效，可通过版本历史恢复。',
   'settings.agentSkill.trust.approval':
     '外部 Agent 在 Linnya 中执行需审批命令时，默认仅限你在应用内批准，可在“命令权限”中调整。',
+  'settings.agentSkill.trust.schedules':
+    '外部 Agent 可以新建、修改和暂停定时任务。由它新建的任务，以及被它改过运行内容的任务，需要你启用后才会运行。',
   'settings.agentSkill.trust.sameUser':
     '以你的系统账户在本机运行的任何程序都能调用这条命令，Linnya 无法区分调用来源。请只交给可信任的 Agent。',
   'settings.tabs.skills': 'Skill',
@@ -735,6 +737,8 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
         'Edits to document text appear as pending revisions to accept or reject individually. Edits to presentations take effect immediately and can be restored from version history.',
       'settings.agentSkill.trust.approval':
         'When a command it runs in Linnya needs approval, only you can approve it by default. You can change that under Command permissions.',
+      'settings.agentSkill.trust.schedules':
+        'It can create, change and pause scheduled tasks. A task it creates, or whose work it changes, runs only after you turn it on.',
       'settings.agentSkill.trust.sameUser':
         'Any program running under your system account on this computer can invoke this command, and Linnya cannot distinguish between callers. Share it only with trusted agents.',
       'settings.tabs.skills': 'Skills',

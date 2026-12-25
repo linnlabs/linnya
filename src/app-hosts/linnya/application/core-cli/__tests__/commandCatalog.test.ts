@@ -15,7 +15,7 @@ const activity = {
   runs: { readCandidates: async () => { throw new Error('unused'); } },
   approvals: { readControlPending: () => { throw new Error('unused'); } },
 };
-const cli = createCoreCli(db, 4000, createNodePhysicalFileReader(), createVisionForegroundMask(), activity);
+const cli = createCoreCli(db, 4000, createNodePhysicalFileReader(), createVisionForegroundMask(), activity, { environment: 'agent_shell' });
 afterAll(() => db.close());
 
 function prepare(argv: readonly string[]) {
@@ -41,7 +41,7 @@ describe('linnya 命令目录（对话 Shell 一侧）', () => {
   });
 
   it('目录里的 Shell 命令都有实现，目录外的名字才落到整份帮助', () => {
-    for (const command of LINNYA_COMMANDS.filter(entry => entry.environment === 'agent_shell')) {
+    for (const command of LINNYA_COMMANDS.filter(entry => entry.environment !== 'terminal')) {
       const preparation = prepare([command.name, '--definitely-not-an-option']);
       const fellThrough = preparation.status === 'completed' && preparation.result.stderr.includes(overview);
       expect(fellThrough, command.name).toBe(false);

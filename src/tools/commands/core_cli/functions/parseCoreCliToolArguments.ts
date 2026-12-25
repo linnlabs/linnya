@@ -8,11 +8,11 @@ import {
 const CoreCliToolArgumentsSchema = z.object({
   argv: z.array(
     z.string()
-      .max(PLUGIN_CLI_MAX_ARG_LENGTH)
+      .max(PLUGIN_CLI_MAX_ARG_LENGTH, `One argument can have at most ${PLUGIN_CLI_MAX_ARG_LENGTH} characters`)
       .refine(value => !value.includes('\0'), 'core CLI arguments must not contain NUL'),
   )
     .min(1, 'argv must contain a subcommand (for example "history" or "diff")')
-    .max(PLUGIN_CLI_MAX_ARG_COUNT),
+    .max(PLUGIN_CLI_MAX_ARG_COUNT, `A command can have at most ${PLUGIN_CLI_MAX_ARG_COUNT} arguments`),
 }).strict();
 
 export type CoreCliToolArguments = z.infer<typeof CoreCliToolArgumentsSchema>;

@@ -12,14 +12,44 @@ describe('parseCliInvocation', () => {
       } catch (error) {
         message = error instanceof Error ? error.message : String(error);
       }
-      if (command.environment === 'terminal') {
+      if (command.environment === 'agent_shell') {
+        expect(message, command.name).toBe(describeLinnyaCommandElsewhere(command));
+      } else {
         // 缺参数可以报用法错误，但不能是“未知命令”。
         expect(message, command.name).not.toContain('Unknown command');
-      } else {
-        expect(message, command.name).toBe(describeLinnyaCommandElsewhere(command));
       }
     }
     expect(() => parseCliInvocation(['no-such-command'])).toThrow('Unknown command: no-such-command');
+  });
+
+  it('两边共用的命令只取走终端自己的选项，其余参数原样交给 Host', () => {
+    const forwarded = (args: readonly string[], executor?: string) => {
+      const invocation = parseCliInvocation(args, undefined, executor);
+      if (invocation.kind !== 'shared-command') throw new Error(`Expected a shared command, got ${invocation.kind}`);
+      return invocation;
+    };
+    const create = forwarded(['schedules', 'create', '--name', '库存', '--project', 'p1', '--cron', '*/5 * * * *', '--entry', '同步.mjs',
+      '--arg=--project', '--arg=华 东', '--timeout-seconds', '30', '--timeout=5000', '--pretty', '--executor', 'Demo'], 'Codex');
+    expect(create).toMatchObject({ timeoutMs: 5000, intervalMs: 250, pretty: true, request: {
+      tool_name: 'core_cli', project_id: 'p1', executor_name: 'Demo',
+      args: { argv: ['schedules', 'create', '--name', '库存', '--cron', '*/5 * * * *', '--entry', '同步.mjs', '--arg=--project', '--arg=华 东', '--timeout-seconds', '30'] },
+    } });
+    expect(forwarded(['history', 'workspace:/a b.md', '--limit', '3', '--conversation', 'c1'], 'Codex').request)
+      .toMatchObject({ conversation_id: 'c1', executor_name: 'Codex', args: { argv: ['history', 'workspace:/a b.md', '--limit', '3'] } });
+    // “--”之后不再认选项。
+    expect(forwarded(['schedules', 'show', '--project', 'p1', '--', '--pretty'])).toMatchObject({
+      pretty: false, request: { args: { argv: ['schedules', 'show', '--', '--pretty'] } } });
+  });
+
+  it('共用命令的帮助不需要项目；缺项目、重复或缺值的选项在连接前拒绝', () => {
+    for (const args of [['schedules'], ['schedules', 'help'], ['schedules', '--help'], ['schedules', 'create', '--name', 'x', '-h']]) {
+      expect(parseCliInvocation(args)).toEqual({ kind: 'shared-command-help', command: 'schedules' });
+    }
+    expect(() => parseCliInvocation(['schedules', 'list'])).toThrow('linnya schedules needs --project <id> or --conversation <id>');
+    expect(() => parseCliInvocation(['schedules', 'list', '--project'])).toThrow('requires a value');
+    expect(() => parseCliInvocation(['schedules', 'list', '--project', 'a', '--project', 'b'])).toThrow('Duplicate');
+    expect(() => parseCliInvocation(['schedules', 'list', '--conversation', 'c', '--new-session'])).toThrow('new_session');
+    expect(() => parseCliInvocation(['schedules', 'list', '--project', 'p', '--timeout', 'soon'])).toThrow('positive integer');
   });
 
   it('审计切档和读取使用不同命令，非法档位、混用参数在连接前拒绝', () => {

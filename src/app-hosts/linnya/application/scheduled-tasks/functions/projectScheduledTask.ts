@@ -24,9 +24,10 @@ function taskState(task: ScheduledTaskRecord, active: ScheduledRunRecord | undef
   if (active?.status === 'admitted') return fact?.state === 'awaiting_approval' ? 'awaiting_approval' : 'running';
   if (active?.status === 'queued') return 'queued';
   if (task.enabled) return 'scheduled';
+  if (task.paused_reason === 'one_shot_done') return 'finished';
+  if (task.awaiting_user_enable) return 'awaiting_enable';
   if (task.paused_reason === 'failures') return 'paused_after_failures';
   if (task.paused_reason === 'unviewed') return 'paused_unviewed';
-  if (task.paused_reason === 'one_shot_done') return 'finished';
   return 'paused';
 }
 
