@@ -268,7 +268,7 @@ export async function executeBaseCommand(
   if (command.kind === 'ingestSourceUnbind') {
     return {
       ok: true as const,
-      result: unbindIngestSource(db, projectId, table, command.sourceId),
+      result: unbindIngestSource(db, projectId, table, command.sourceId, { draftsOnly: true }),
     };
   }
   if (command.kind === 'ingestBatchGet') {

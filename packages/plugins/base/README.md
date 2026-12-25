@@ -311,8 +311,9 @@ CLI 在其 Host 调用范围内为语义记录端口登记实际写入。批量�
 
 ### 生命周期与按列写保护
 
-- **规则状态**：新建规则默认处于 `draft`（草稿），支持只读预览（`ingest preview`），不允许提交（`ingest commit` 返回 `rule_not_enabled`）。经 `ingest rule-enable` 启用后进入 `enabled` 状态方可提交。支持按规则暂停（`ingest rule-pause`）、按来源暂停（`ingest source-pause`）和按来源解绑（`ingest source-unbind`）。暂停只停止写入，列归属与修改锁定保持不变，可重新启用；解绑将规则标记为 `unbound`、释放列锁定与单来源槽位，并保留历史批次回执供查询。
-- **按列锁定默认开**：写入列首次绑定来源时默认开启修改锁定（`locked: true`）。当列存在启用或暂停的规则且该列锁定为开时，所有正常直接写入（包括界面单格编辑、粘贴、填充、批量设值、看板拖动、新增带值行、关联新建、CSV 导入以及命令行 `write add/set/set-column/batch/upsert/link-new`）都会被拒绝并返回 `source_column_locked`，说明中列出当前列名、锁定来源与解锁途径；复制行会跳过已锁定列。只有显式经对应已启用规则执行 `ingest commit` 的批次不受该来源列锁约束。
+- **规则状态**：新建规则默认处于 `draft`（草稿），支持只读预览（`ingest preview`），不允许提交（`ingest commit` 返回 `rule_not_enabled`）。经 `ingest rule-enable` 启用后进入 `enabled` 状态方可提交。支持按规则暂停（`ingest rule-pause`）、按来源暂停（`ingest source-pause`）和按来源解绑（`ingest source-unbind`）。暂停只停止写入，列归属与修改锁定保持不变，可重新启用；解绑将规则标记为 `unbound`、释放列锁定与单来源槽位，并保留历史批次回执供查询。已启用的规则改变写入方式、匹配列或可写列后转为 `paused`，重新预览并启用后才能提交；只改名称或来源名不影响状态。
+- **解除锁定只归用户**：任何会放开生效中列锁的操作都只能由用户在界面上做。命令行从规则中移出仍锁定的列、解绑有已启用或已暂停规则的来源，均返回 `user_interface_required`；只有草稿的来源可由命令行解绑，用于清理未启用的配置。用户已解锁或已删除的列可以直接移出规则。
+- **按列锁定默认开**：写入列首次绑定来源时默认开启修改锁定（`locked: true`）。当列存在启用或暂停的规则且该列锁定为开时，所有正常直接写入（包括界面单格编辑、粘贴、填充、批量设值、看板拖动、新增带值行、关联新建、CSV 导入以及命令行 `write add/set/set-column/batch/upsert/link-new`）都会被拒绝并返回 `source_column_locked`，说明中列出当前列名、锁定来源与解锁途径；复制行会跳过已锁定列。Agent 对锁定列的删除、改类型、删去选项和撤回同样被拒，改名、格式、显示方式和新增选项不动已有值，仍可执行。任务状态列被锁定时，领取、释放、交付、通过、退回、移回待办和取消都返回 `source_column_locked`，`task list` 与 `task next` 不再列出这些行。只有显式经对应已启用规则执行 `ingest commit` 的批次不受该来源列锁约束。
 - **界面锁定修改合同**：活动布局投影在绑定列上附带只读 `ingestSource`（`sourceId`、`sourceLabel`、`locked`、`active`），`read structure` 另列出当前生效的 `sourceLockedColumns`。现有界面列操作通道 `columnOperations.apply` 支持 `{ kind: 'ingestLock', containerId, columnId, expectedLayoutRevision, locked }`，供正式 UI 用户动作开关单列锁定；命令行 `structure column-ingest-lock` 返回 `user_interface_required`。
 - **保留原有权限边界**：自动录入不自动修改任何列的 `agentEditable` 或任务设置。经 CLI 预览与提交时，仍完整执行 `agentEditable: false`（`agent_edit_disabled`）、验收列完成限制（`approval_required`）、其他对话领取保护（`already_claimed`）、唯一约束与列类型校验。
 
@@ -331,7 +332,7 @@ CLI 在其 Host 调用范围内为语义记录端口登记实际写入。批量�
 | `ingest rule-enable TABLE RULE` | 写入 | 启用草稿或已暂停规则（`RULE` 支持规则 ID 或唯一名称） |
 | `ingest rule-pause TABLE RULE` | 写入 | 暂停单条已启用规则 |
 | `ingest source-pause TABLE SOURCE` | 写入 | 暂停该来源在本表的全部已启用规则，保留列锁定 |
-| `ingest source-unbind TABLE SOURCE` | 写入 | 解绑指定来源在本表的全部规则，释放列归属与锁定并保留历史回执 |
+| `ingest source-unbind TABLE SOURCE` | 写入 | 清理只有草稿规则的来源，释放列归属；有已启用或已暂停规则时须由用户在界面中解绑 |
 | `ingest preview TABLE RULE --file conversation:/rows.json` | 只读 | 对草稿、已启用或已暂停规则做只读预检，不写入记录和回执 |
 | `ingest commit TABLE RULE --batch BATCH_ID --file conversation:/rows.json` | 写入 | 通过已启用规则原子提交数据批次并保存可重放回执 |
 | `ingest batch-get TABLE RULE BATCH_ID` | 只读 | 查询单次已提交批次的完整回执与来源信息 |
@@ -557,5 +558,5 @@ CSV 的耗时主要在解析和校验，大量短格也会让内存峰值明显�
 
 活动表格通过 `base:rows` 的 `op: 'layout'` 调用 [`readLayoutWithSources`](./src/backend/features/ingest/locks.ts)，将插件自有录入表中的真实来源锁定状态投影到列的只读 `ingestSource`（`{ sourceId, sourceLabel?, locked, active }`），不写回文档布局，也不与 `agentEditable` / `agentLock` 或列只读属性混用。
 
-- **插件内 IPC（`base:ingest`）**：[`ingestIpc.ts`](./src/backend/adapters/ingestIpc.ts) 暴露 `listRules`、`listBatches`、`enableRule`、`pauseRule`、`pauseSource` 与 `unbindSource`，仅委托 [`src/backend/features/ingest/index.ts`](./src/backend/features/ingest/index.ts) 的公开能力；写操作提交后发布工作区文档更新通知以同步已打开视图的布局投影。列修改锁定复用现有 `columnOperations.apply({ kind: 'ingestLock', ... })`。
+- **插件内 IPC（`base:ingest`）**：[`ingestIpc.ts`](./src/backend/adapters/ingestIpc.ts) 暴露 `listRules`、`listBatches`、`enableRule`、`pauseRule`、`pauseSource` 与 `unbindSource`，仅委托 [`src/backend/features/ingest/index.ts`](./src/backend/features/ingest/index.ts) 的公开能力。规则的保存、启用、暂停和解绑由 [`rules.ts`](./src/backend/features/ingest/rules.ts) 在提交后发布一次工作区文档更新通知，命令行与界面共用；已打开的表格据此重读布局投影，打开中的「数据接入」面板据此重读规则。列修改锁定复用现有 `columnOperations.apply({ kind: 'ingestLock', ... })`。
 - **界面入口与懒加载**：表格右上角「表格操作」更多菜单提供「数据接入」入口；绑定了来源的列在列头菜单显示「数据来源」子菜单（含「管理数据来源」直达定位该来源，以及带解锁确认的「锁定修改」开关，解锁后仍保留该子菜单）。编辑列对话框在权限分区并入只读「数据来源」与独立的「锁定修改」开关。面板关闭时不发起任何读取请求，不影响无来源表；面板内仅展示后端真实来源、规则、列锁与批次记录，并明确说明单规则暂停、本表暂停来源与解除绑定的作用范围，不杜撰调度器状态或写入预览。

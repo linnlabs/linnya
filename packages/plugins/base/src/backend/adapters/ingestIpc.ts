@@ -1,9 +1,8 @@
 import { readBackendPluginRendererContext } from '@plugin/backend/pluginIpcRuntime';
 import { assertPluginRuntimeEnabled } from '@plugin/backend/pluginRuntime';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
-import { Logger, publishWorkspaceDocumentUpdated } from '@plugin/backend/workspaceRuntime';
 import { ingestMessageSchema } from '../../shared/features/ingest/messages';
-import { baseFileType, basePluginMeta } from '../../shared/manifest/basePlugin';
+import { basePluginMeta } from '../../shared/manifest/basePlugin';
 import { requireBaseProject } from '../features/baseDocument/content';
 import {
   enableIngestRule,
@@ -14,24 +13,6 @@ import {
   unbindIngestSource,
 } from '../features/ingest';
 import { InputFailure } from '../features/recordWrites/inputFailure';
-
-const logger = new Logger('BaseIngest');
-
-function notifyLayoutChanged(projectId: string, documentId: string): void {
-  try {
-    publishWorkspaceDocumentUpdated({
-      projectId,
-      documentId,
-      nodeType: baseFileType.nodeType,
-      mutationKind: 'incremental',
-    });
-  } catch (error) {
-    logger.error('数据接入状态已更新，文档更新通知失败', {
-      documentId,
-      error: String(error),
-    });
-  }
-}
 
 export function handleIngestRequest(
   db: PluginSqliteDatabasePort,
@@ -65,26 +46,26 @@ export function handleIngestRequest(
             limit: msg.limit,
           }),
         };
-      case 'enableRule': {
-        const result = enableIngestRule(db, projectId, msg.containerId, msg.ruleKey);
-        notifyLayoutChanged(projectId, msg.containerId);
-        return { ok: true as const, result };
-      }
-      case 'pauseRule': {
-        const result = pauseIngestRule(db, projectId, msg.containerId, msg.ruleKey);
-        notifyLayoutChanged(projectId, msg.containerId);
-        return { ok: true as const, result };
-      }
-      case 'pauseSource': {
-        const result = pauseIngestSource(db, projectId, msg.containerId, msg.sourceId);
-        notifyLayoutChanged(projectId, msg.containerId);
-        return { ok: true as const, result };
-      }
-      case 'unbindSource': {
-        const result = unbindIngestSource(db, projectId, msg.containerId, msg.sourceId);
-        notifyLayoutChanged(projectId, msg.containerId);
-        return { ok: true as const, result };
-      }
+      case 'enableRule':
+        return {
+          ok: true as const,
+          result: enableIngestRule(db, projectId, msg.containerId, msg.ruleKey),
+        };
+      case 'pauseRule':
+        return {
+          ok: true as const,
+          result: pauseIngestRule(db, projectId, msg.containerId, msg.ruleKey),
+        };
+      case 'pauseSource':
+        return {
+          ok: true as const,
+          result: pauseIngestSource(db, projectId, msg.containerId, msg.sourceId),
+        };
+      case 'unbindSource':
+        return {
+          ok: true as const,
+          result: unbindIngestSource(db, projectId, msg.containerId, msg.sourceId),
+        };
     }
   } catch (error) {
     if (error instanceof InputFailure) {

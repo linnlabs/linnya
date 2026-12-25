@@ -6,6 +6,7 @@ import type {
   BaseIngestOperations,
   BaseIngestRuleView,
 } from '@plugin/base/shared';
+import { subscribeWorkspaceMutations } from '@plugin/renderer/workspaceRuntime';
 import { computed, shallowRef, watch } from 'vue';
 import { type GridTranslateFn, defaultGridMessageTranslate } from '../../grid';
 import { formatIngestMessage } from '../definitions/ingestMessages';
@@ -130,6 +131,20 @@ export function useBaseIngestPanel(options: UseBaseIngestPanelOptions) {
   }
 
   watch(options.containerId, close);
+  // 命令行暂停或启用规则时，列上的来源标识和布局内容都不变。面板打开期间直接听文档更新，不等布局变化。
+  watch(
+    isOpen,
+    (open, _, onCleanup) => {
+      if (!open) return;
+      onCleanup(
+        subscribeWorkspaceMutations(event => {
+          if (event.type !== 'workspace.document.updated' || busy.value) return;
+          if (event.documentId === options.containerId()) void refresh();
+        })
+      );
+    },
+    { flush: 'sync' }
+  );
 
   function selectSource(sourceId: string): void {
     if (busy.value || sourceId === selectedSourceId.value) return;

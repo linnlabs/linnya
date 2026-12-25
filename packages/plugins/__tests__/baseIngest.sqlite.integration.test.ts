@@ -106,7 +106,14 @@ it('无会话进程、外部调用和会话内命令共享正式回执及自动�
   const commit = { ...target, rows, action: 'commit' };
   const query = { ...target, action: 'receipt' };
   expect(await request(query)).toEqual({ status: 'unconfirmed' });
-  expect(await request({ ...commit, action: 'preview' })).toMatchObject({ status: 'preview', canCommit: false });
+  // 草稿也要能看出数据本身能不能用，不能只说规则尚未启用。
+  const preview = (data: object[]) => request({ ...commit, action: 'preview', rows: data });
+  expect(await preview(rows)).toMatchObject({
+    status: 'preview', canCommit: false, issuesTotal: 0, message: expect.stringContaining('草稿'),
+  });
+  expect(await preview([...rows, { 提纲: '出货', 交期: '下周' }, { 提纲: '封箱', 交期: 7 }])).toMatchObject({
+    status: 'preview', canCommit: false, issuesTotal: 2, message: '第 2 项：「交期」需要YYYY-MM-DD 日历日。',
+  });
   expect(await request(commit)).toMatchObject({ status: 'rejected' });
   await command(['ingest', 'rule-enable', table, ruleId]);
   expect(await request({ ...commit, rows: [{ '': '缺少列名' }] })).toMatchObject({

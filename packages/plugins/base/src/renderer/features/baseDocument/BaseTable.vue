@@ -161,7 +161,7 @@ watch(
   }
 );
 watch(
-  [() => props.columns, () => props.reviewRevision],
+  () => props.reviewRevision,
   () => {
     if (ingestPanel.isOpen.value && !ingestPanel.busy.value) {
       void ingestPanel.refresh();

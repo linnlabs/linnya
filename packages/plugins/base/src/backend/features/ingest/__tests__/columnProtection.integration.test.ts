@@ -7,6 +7,7 @@ import { importCsv, previewCsv } from '../../csv/importView';
 import { duplicateRow } from '../../gridOperations/duplicateRow';
 import { pasteCells } from '../../gridOperations/paste';
 import { editGridRows } from '../../gridOperations/rowEdits';
+import { unbindIngestSource } from '../rules';
 import { createIngestFixture } from './ingestFixture';
 
 afterEach(() => {
@@ -257,8 +258,19 @@ describe('自动录入列的修改锁定与已有权限', () => {
       })
     ).toMatchObject({ ok: false, code: 'column_source_conflict' });
 
-    // 7) 按来源解绑：释放归属槽位、不可再启用或提交，历史回执仍可查询。
-    const unbound = await fx.cli(['ingest', 'source-unbind', fx.tableId, 'src_price']);
+    // 7) 按来源解绑会放开列锁，命令行不可代做。用户解绑后释放归属槽位、不可再启用或提交，历史回执仍可查询。
+    expect(
+      await fx.cli(['ingest', 'source-unbind', fx.tableId, 'src_price'], { expectedExitCode: 1 })
+    ).toMatchObject({ ok: false, code: 'user_interface_required' });
+    expect(
+      await fx.cli(
+        ['write', 'set', fx.tableId, rowId, String(revAfterAgent), '订单号', '"SKU-NEW"'],
+        { expectedExitCode: 1 }
+      )
+    ).toMatchObject({ code: 'source_column_locked' });
+    const unbound = fx.asUser(() =>
+      unbindIngestSource(fx.db, fx.projectId, fx.tableId, 'src_price')
+    );
     expect(unbound).toMatchObject({
       sourceId: 'src_price',
       releasedFieldIds: expect.arrayContaining([fx.fields.code.id, fx.fields.price.id]),
@@ -281,6 +293,176 @@ describe('自动录入列的修改锁定与已有权限', () => {
         },
       })
     ).toMatchObject({ sourceId: 'src_other', status: 'draft' });
+    // 从未启用的来源没有锁，Agent 可以清理自己留下的草稿。
+    expect(
+      await fx.cli(['ingest', 'source-unbind', fx.tableId, 'src_other'])
+    ).toMatchObject({ releasedFieldIds: [fx.fields.code.id] });
+  });
+
+  it('修改已启用的规则不能放开列锁，写入方式变化后须重新启用', async ({ onTestFinished }) => {
+    const fx = await createIngestFixture();
+    onTestFinished(fx.close);
+    const base = {
+      name: '价格同步',
+      sourceId: 'src_price',
+      mode: 'upsert',
+      matchField: '订单号',
+      writableFields: ['订单号', '金额', '备注'],
+    };
+    const save = (input: object, expectedExitCode = 0) =>
+      fx.cli(['ingest', 'rule-save', fx.tableId, '--file', fx.locator], { input, expectedExitCode });
+    const { ruleId } = z.object({ ruleId: z.string() }).parse(await save(base));
+    const enable = () => fx.cli(['ingest', 'rule-enable', fx.tableId, ruleId]);
+    const commit = (batch: string, expectedExitCode = 0) =>
+      fx.cli(['ingest', 'commit', fx.tableId, ruleId, '--batch', batch, '--file', fx.locator], {
+        input: [{ 订单号: 'SKU-1', 金额: 50 }],
+        expectedExitCode,
+      });
+    const lockedLabels = async () =>
+      z
+        .object({ sourceLockedColumns: z.array(z.object({ label: z.string() })) })
+        .parse(await fx.cli(['read', 'structure', fx.tableId]))
+        .sourceLockedColumns.map(column => column.label);
+    await enable();
+    await commit('b-1');
+
+    // 改名和重复保存不改变写入行为，自动录入照常运行。
+    expect(await save({ ...base, ruleId, name: '价格更新' })).toMatchObject({ status: 'enabled' });
+
+    // 移出一列等于放开它的锁。同来源的草稿还在用这一列时也一样，因为草稿不锁列。
+    const withoutPrice = { ...base, ruleId, writableFields: ['订单号', '备注'] };
+    expect(await save(withoutPrice, 1)).toMatchObject({
+      code: 'user_interface_required',
+      fieldId: fx.fields.price.id,
+      message: expect.stringContaining('金额'),
+    });
+    await save({ ...base, name: '价格草稿', mode: 'update_only', writableFields: ['金额'] });
+    expect(await save(withoutPrice, 1)).toMatchObject({ code: 'user_interface_required' });
+    expect(await lockedLabels()).toEqual(['订单号', '金额', '备注']);
+    await commit('b-2');
+
+    // 换了写入方式就不再是用户确认过的规则：停止接收，列锁不放开。
+    expect(await save({ ...base, ruleId, mode: 'update_only' })).toMatchObject({ status: 'paused' });
+    expect(await commit('b-3', 1)).toMatchObject({ code: 'rule_paused' });
+    expect(await lockedLabels()).toEqual(['订单号', '金额', '备注']);
+    await enable();
+    await commit('b-3');
+
+    // 用户解锁后，这一列可以移出规则。
+    fx.asUser(() =>
+      changeColumn(fx.db, fx.projectId, {
+        kind: 'ingestLock',
+        containerId: fx.tableId,
+        columnId: fx.fields.price.id,
+        expectedLayoutRevision: readLayout(fx.db, fx.tableId).revision,
+        locked: false,
+      })
+    );
+    expect(await save(withoutPrice)).toMatchObject({ status: 'paused' });
+    expect(await lockedLabels()).toEqual(['订单号', '备注']);
+  });
+
+  it('Agent 不能用改列结构或任务动作改写锁定列，不动已有值的设置照常可改', async ({
+    onTestFinished,
+  }) => {
+    const fx = await createIngestFixture({ withTasks: true });
+    onTestFinished(fx.close);
+    const { status } = fx.fields;
+    assert(status);
+    await fx.cli(['ingest', 'rule-save', fx.tableId, '--file', fx.locator], {
+      input: {
+        name: '任务同步',
+        sourceId: 'tracker',
+        sourceLabel: '外部台账',
+        mode: 'upsert',
+        matchField: '订单号',
+        writableFields: ['订单号', '金额', '任务状态'],
+      },
+    });
+    const seeded = z
+      .object({ receipts: z.tuple([z.object({ id: z.string(), revision: z.number() })]) })
+      .parse(
+        await fx.cli(['write', 'add', fx.tableId, '--file', fx.locator], {
+          input: { 订单号: 'T-1', 金额: 5, 任务状态: '待办' },
+        })
+      ).receipts[0];
+    const claim = (key: string, expectedExitCode = 0) =>
+      fx.cli(['task', 'claim', fx.tableId, seeded.id, String(fx.records.read(seeded.id)?.revision), key], {
+        expectedExitCode,
+      });
+    // 启用前领取的任务，启用后也不能靠交付改写状态列。
+    await claim('before');
+    await fx.cli(['ingest', 'rule-enable', fx.tableId, '任务同步']);
+    const held = fx.records.read(seeded.id);
+    assert(held);
+    const locked = {
+      ok: false,
+      code: 'source_column_locked',
+      message: expect.stringContaining('外部台账'),
+    };
+    expect(
+      await fx.cli(['task', 'submit', fx.tableId, seeded.id, String(held.revision), 'done', '已完成'], {
+        expectedExitCode: 1,
+      })
+    ).toMatchObject(locked);
+
+    const revision = () => String(readLayout(fx.db, fx.tableId).revision);
+    const structure = (argv: readonly string[], input?: unknown, expectedExitCode = 1) =>
+      fx.cli(['structure', ...argv], { input, expectedExitCode });
+    const price = fx.fields.price.id;
+    expect(await structure(['column-delete', fx.tableId, price, revision()])).toMatchObject(locked);
+    const preview = await fx.cli(['read', 'column-preview', fx.tableId, price, 'text']);
+    expect(
+      await structure(
+        ['column-confirm', fx.tableId, price, revision(), 'text', '--file', fx.locator],
+        preview
+      )
+    ).toMatchObject(locked);
+    const options = status.options.map(({ id, name, category }) => ({ id, name, category }));
+    const optionsCommand = () =>
+      ['column-options', fx.tableId, status.id, revision(), '--file', fx.locator];
+    expect(await structure(optionsCommand(), options.slice(0, 3))).toMatchObject(locked);
+    expect(fx.records.read(seeded.id)).toEqual(held);
+
+    await structure(optionsCommand(), [...options, { name: '已取消', category: 'canceled' }], 0);
+    const renamed = z
+      .object({ changeId: z.string() })
+      .parse(await structure(['column-rename', fx.tableId, price, revision(), '含税金额'], undefined, 0));
+    expect(
+      await structure(['column-undo', fx.tableId, revision(), renamed.changeId])
+    ).toMatchObject(locked);
+  });
+
+  it('状态由自动录入维护的任务不再列为可领取，并说明原因', async ({ onTestFinished }) => {
+    const fx = await createIngestFixture({ withTasks: true });
+    onTestFinished(fx.close);
+    const { id, revision } = z
+      .object({ receipts: z.tuple([z.object({ id: z.string(), revision: z.number() })]) })
+      .parse(
+        await fx.cli(['write', 'add', fx.tableId, '--file', fx.locator], {
+          input: { 订单号: 'T-1', 任务状态: '待办' },
+        })
+      ).receipts[0];
+    expect(await fx.cli(['task', 'list', fx.tableId])).toMatchObject([{ rowId: id }]);
+    await fx.cli(['ingest', 'rule-save', fx.tableId, '--file', fx.locator], {
+      input: {
+        name: '任务同步',
+        sourceId: 'tracker',
+        mode: 'upsert',
+        matchField: '订单号',
+        writableFields: ['订单号', '任务状态'],
+      },
+    });
+    await fx.cli(['ingest', 'rule-enable', fx.tableId, '任务同步']);
+    expect(await fx.cli(['task', 'list', fx.tableId])).toEqual([]);
+    expect(await fx.cli(['task', 'next', fx.tableId])).toMatchObject({
+      task: null,
+      reason: expect.stringContaining('1 条因任务状态由自动录入维护而不可领取'),
+      blocked: { source_column_locked: { count: 1 } },
+    });
+    expect(
+      await fx.cli(['task', 'claim', fx.tableId, id, String(revision), 'k'], { expectedExitCode: 1 })
+    ).toMatchObject({ code: 'source_column_locked' });
   });
 
   it('保留原列 agentEditable、验收与任务领取边界，不自动修改权限', async ({ onTestFinished }) => {

@@ -43,8 +43,10 @@ export function createBatchReceiver(rowsFor: BaseRowsFor): NonNullable<BackendPl
       const runtime = rowsFor(db, projectId);
       if (request.action === 'preview') {
         const preview = previewIngestBatch(runtime, table, ruleId, request.rows, {});
-        const message = preview.blockedReason ?? preview.issues[0]?.reason;
-        return { status: 'preview', ...counts(preview), canCommit: preview.canCommit, ...(message && { message }) };
+        const { canCommit, issues: [first], issuesTotal, blockedReason } = preview;
+        // 草稿要先预览再启用。先说数据问题，否则“尚未启用”会盖住真正要改的地方。
+        const message = first ? `第 ${first.row} 项：${first.reason}` : blockedReason;
+        return { status: 'preview', ...counts(preview), canCommit, issuesTotal, ...(message && { message }) };
       }
       const res = commitIngestBatch(runtime, table, ruleId, batchId, request.rows, { scheduled }, signal);
       return res.ok ? confirmed(res.result, res.result.replayed, targetName())

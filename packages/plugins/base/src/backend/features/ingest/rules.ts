@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
+import { Logger, publishWorkspaceDocumentUpdated } from '@plugin/backend/workspaceRuntime';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import { isSystemColumn } from '../../../shared/definitions/columnTypes';
 import type { BaseIngestMode, BaseIngestRuleView } from '../../../shared/definitions/ingest';
 import { ingestRuleSpecSchema } from '../../../shared/features/ingest/messages';
+import { baseFileType } from '../../../shared/manifest/basePlugin';
 import { readLayout, requireBaseProject } from '../baseDocument/content';
 import type { BaseLayout } from '../baseDocument/layout';
 import { matchingColumn } from '../recordWrites/matchRows';
@@ -25,6 +27,33 @@ import {
   type StoredIngestColumnLock,
   type StoredIngestRule,
 } from './repository';
+
+/** 规则和列锁不在文档正文里，布局版本不会变。命令行与界面都从这里提交，写锁释放后通知已打开的表格重读。 */
+function commitRuleChange<T>(
+  db: PluginSqliteDatabasePort,
+  projectId: string,
+  tableId: string,
+  change: () => T
+): T {
+  const result = createWorkspaceWriteTransaction(db, () => {
+    requireBaseProject(db, tableId, projectId);
+    return change();
+  })();
+  try {
+    publishWorkspaceDocumentUpdated({
+      projectId,
+      documentId: tableId,
+      nodeType: baseFileType.nodeType,
+      mutationKind: 'incremental',
+    });
+  } catch (error) {
+    new Logger('BaseIngest').error('录入规则已提交，文档更新通知失败', {
+      documentId: tableId,
+      error: String(error),
+    });
+  }
+  return result;
+}
 
 /** 校验规则引用的字段在当前表结构中仍然存在且满足模式和可写约束。 */
 export function validateRuleColumns(
@@ -176,8 +205,7 @@ export function saveIngestRule(
   rawSpec: unknown
 ): BaseIngestRuleView {
   const spec = ingestRuleSpecSchema.parse(rawSpec);
-  return createWorkspaceWriteTransaction(db, () => {
-    requireBaseProject(db, tableId, projectId);
+  return commitRuleChange(db, projectId, tableId, () => {
     const layout = readLayout(db, tableId);
     const writableFieldIds = spec.writableFields.map(key => resolveColumn(layout, key).columnId);
     const matchFieldId =
@@ -244,6 +272,13 @@ export function saveIngestRule(
       }
     }
 
+    // 已启用的规则换了写入行为，就不再是用户确认过的那一条。转为暂停（不是草稿）可以保住列锁，重新预览后再启用。
+    const behaviorChanged =
+      existing !== null &&
+      (existing.mode !== spec.mode ||
+        existing.matchFieldId !== matchFieldId ||
+        existing.writableFieldIds.length !== writableSet.size ||
+        existing.writableFieldIds.some(fieldId => !writableSet.has(fieldId)));
     const now = Date.now();
     const nextRule: StoredIngestRule = {
       tableId,
@@ -252,13 +287,29 @@ export function saveIngestRule(
       sourceId: spec.sourceId,
       sourceLabel: spec.sourceLabel ?? labels.get(spec.sourceId) ?? null,
       mode: spec.mode,
-      status: existing?.status ?? 'draft',
+      status:
+        behaviorChanged && existing.status === 'enabled' ? 'paused' : (existing?.status ?? 'draft'),
       revision: (existing?.revision ?? 0) + 1,
       matchFieldId,
       writableFieldIds,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     };
+    // 移出生效中的列等于解锁，只能由用户在界面上做。用户已解锁或已删掉的列可以直接移出。
+    const stillProtected = protectedFieldsBySource([
+      ...allActiveRules.filter(rule => rule.ruleId !== ruleId),
+      nextRule,
+    ]).get(spec.sourceId);
+    for (const fieldId of protectedFields ?? []) {
+      const column = columnsById.get(fieldId);
+      if (!column || stillProtected?.has(fieldId) || !readIngestColumnLock(db, tableId, fieldId)?.locked)
+        continue;
+      throw new InputFailure(
+        'user_interface_required',
+        `从规则中移出列「${column.label ?? fieldId}」会解除它的修改锁定。请由用户先在列设置中解锁，再保存规则。`,
+        fieldId
+      );
+    }
     upsertIngestRule(db, nextRule);
     // 来源在一张表中只有一个显示名。已提交的批次和已解绑规则保留当时的名称。
     for (const peer of allActiveRules) {
@@ -300,7 +351,7 @@ export function saveIngestRule(
       refreshedLocks,
       protectedFieldsBySource(refreshedRules)
     );
-  })();
+  });
 }
 
 export function listIngestRules(
@@ -345,8 +396,7 @@ export function enableIngestRule(
   tableId: string,
   ruleKey: string
 ): BaseIngestRuleView {
-  return createWorkspaceWriteTransaction(db, () => {
-    requireBaseProject(db, tableId, projectId);
+  return commitRuleChange(db, projectId, tableId, () => {
     const rule = resolveRuleForTable(db, tableId, ruleKey);
     if (rule.status === 'unbound')
       throw new InputFailure('rule_unbound', `录入规则「${rule.name}」已解绑，不可重新启用。`);
@@ -388,7 +438,7 @@ export function enableIngestRule(
     const refreshedRules = readIngestRules(db, tableId, { includeUnbound: false });
     const locksByField = new Map(readIngestColumnLocks(db, tableId).map(l => [l.fieldId, l]));
     return projectRuleView(layout, updated, locksByField, protectedFieldsBySource(refreshedRules));
-  })();
+  });
 }
 
 export function pauseIngestRule(
@@ -397,8 +447,7 @@ export function pauseIngestRule(
   tableId: string,
   ruleKey: string
 ): BaseIngestRuleView {
-  return createWorkspaceWriteTransaction(db, () => {
-    requireBaseProject(db, tableId, projectId);
+  return commitRuleChange(db, projectId, tableId, () => {
     const rule = resolveRuleForTable(db, tableId, ruleKey);
     if (rule.status === 'unbound')
       throw new InputFailure('rule_unbound', `录入规则「${rule.name}」已解绑。`);
@@ -417,7 +466,7 @@ export function pauseIngestRule(
     const refreshedRules = readIngestRules(db, tableId, { includeUnbound: false });
     const locksByField = new Map(readIngestColumnLocks(db, tableId).map(l => [l.fieldId, l]));
     return projectRuleView(layout, updated, locksByField, protectedFieldsBySource(refreshedRules));
-  })();
+  });
 }
 
 export function pauseIngestSource(
@@ -426,8 +475,7 @@ export function pauseIngestSource(
   tableId: string,
   sourceId: string
 ) {
-  return createWorkspaceWriteTransaction(db, () => {
-    requireBaseProject(db, tableId, projectId);
+  return commitRuleChange(db, projectId, tableId, () => {
     const rules = readIngestRules(db, tableId, { sourceId, includeUnbound: false });
     if (!rules.length)
       throw new InputFailure('source_not_found', `本表中未找到来源「${sourceId}」的已绑定规则。`);
@@ -446,20 +494,26 @@ export function pauseIngestSource(
       rule => projectRuleView(layout, rule, locksByField, protectedFieldsBySource(allActiveRules))
     );
     return { tableId, sourceId, pausedRuleIds, rules: updatedRules };
-  })();
+  });
 }
 
 export function unbindIngestSource(
   db: PluginSqliteDatabasePort,
   projectId: string,
   tableId: string,
-  sourceId: string
+  sourceId: string,
+  /** 命令行只用来清理没启用过的配置。规则启用后，解绑会放开列锁且不可恢复，由用户在界面上决定。 */
+  options?: { draftsOnly?: boolean }
 ) {
-  return createWorkspaceWriteTransaction(db, () => {
-    requireBaseProject(db, tableId, projectId);
+  return commitRuleChange(db, projectId, tableId, () => {
     const rules = readIngestRules(db, tableId, { sourceId, includeUnbound: false });
     if (!rules.length)
       throw new InputFailure('source_not_found', `本表中未找到来源「${sourceId}」的已绑定规则。`);
+    if (options?.draftsOnly && rules.some(rule => rule.status !== 'draft'))
+      throw new InputFailure(
+        'user_interface_required',
+        `来源「${sourceDisplayName(sourceId, rules[0].sourceLabel)}」有已启用或已暂停的规则，解绑会解除列的修改锁定。请由用户在“数据接入”中解绑。`
+      );
     const now = Date.now();
     const unboundRuleIds: string[] = [];
     for (const rule of rules) {
@@ -468,5 +522,5 @@ export function unbindIngestSource(
     }
     const releasedFieldIds = deleteIngestColumnLocksBySource(db, tableId, sourceId);
     return { tableId, sourceId, unboundRuleIds, releasedFieldIds };
-  })();
+  });
 }

@@ -28,7 +28,7 @@ metadata:
 - 先确认项目工作目录、表 ID、稳定的规则 ID 和可写字段。优先使用随应用提供的 node 和标准库，脚本放在项目实际工作目录里。用相对入口、独立参数和时限配置命令任务。一次启动只取数、转换、提交并退出，不建循环，不存凭据，不打印环境变量。
 - 从环境读取 LINNYA_DATA_ENTRY_URL、LINNYA_DATA_ENTRY_TOKEN。向该地址发送 JSON POST，Authorization 使用 Bearer 令牌。外部程序从当前 Linnya 控制连接读取地址和令牌，向 /api/v1/conversation-control/data-entry/{projectId} 发送同样请求，使用 x-linnya-cli-token 请求头。单批上限 10 MiB。
 - 必填 action、pluginId（base）、targetId（表 ID）、ruleId、batchId（最多 180 字符）。preview、commit 另带 rows 对象数组，receipt 不带 rows。只发匹配键和可写字段。保留 0、false、清空值与省略的差别。取数失败不得提交空数组。没有新数据时才提交空数组。
-- 首次先用 preview，并核对 canCommit、目标、增改数量和覆盖范围。启用规则后再用 commit。用来源的稳定快照编号和分片号组成 batchId，提交前保留编号。相同编号只重送相同内容。返回 committed 才确认，replayed 表示原回执，不重复累计。rejected 时输出具体原因并非零退出。未收到回复或 unconfirmed 时先用 receipt 查原编号，仍无结果就说明未确认，保留编号退出。不得自行换号重试或解锁。
+- 首次先用 preview，核对目标、增改数量和 issuesTotal。issuesTotal 不为 0 时按 message 改数据。草稿规则的 canCommit 始终为 false，issuesTotal 为 0 就表示数据可用，只差启用。启用规则后再用 commit。用来源的稳定快照编号和分片号组成 batchId，提交前保留编号。相同编号只重送相同内容。返回 committed 才确认，replayed 表示原回执，不重复累计。rejected 时输出具体原因并非零退出。未收到回复或 unconfirmed 时先用 receipt 查原编号，仍无结果就说明未确认，保留编号退出。不得自行换号重试或解锁。
 - 给用户核对实际提交、空数据、同号重送和错误退出。不要把终端文字或退出码当成表格回执，不要把真实执行当作只读预览。
 
 例如只更新已登记商品的库存，按文本编号匹配，选择 `update_only`。两页数据都核对完整后，用 `[{"编号":"001","库存":0},{"编号":"002","库存":12}]` 预览。保留前导零和零库存，省略采购备注。缺页或缺少库存值时报告失败，不用零填补。来源明确没有更新才提交空批次。结果不明先查原批次，只有接收方的回执能证明实际写入。
@@ -36,7 +36,8 @@ metadata:
 1. **保存草稿规则。** 将规则写入 `conversation:/rule.json`（含 `name`、`sourceId`、`mode`、`matchField`、`writableFields`，支持列名或字段 ID，插件持久化稳定字段 ID），运行 `linnya-base ingest rule-save TABLE --file conversation:/rule.json`。`mode` 可选 `insert_only`、`update_only`、`upsert`；`update_only` 可把 `matchField` 留在 `writableFields` 之外作为只读匹配列供多来源复用。首版同一列至多一个未解绑写入来源，写入列默认开启修改锁定。
 2. **只读预览。** 草稿、已启用和已暂停规则都可用 `linnya-base ingest preview TABLE RULE --file conversation:/rows.json` 预检。文件支持行数组 `[...]` 或 `{"rows":[...]}`；省略键保留原值、`null` 清空、`0`/`false` 按真实值写入、`[]` 或 `{"rows":[]}` 表示显式无数据批次。预检不写入记录和回执。
 3. **启用与原子提交。** 向用户说明匹配方式、写入范围和锁定的列，用户确认预览后运行 `linnya-base ingest rule-enable TABLE RULE`。启用后运行 `linnya-base ingest commit TABLE RULE --batch 批次号 --file conversation:/rows.json` 原子提交，数据与回执同事务落库，任一行失败整批回滚且不占用批次号。跨对话按原批次号原样重发返回原回执（`replayed: true`），改内容复用返回 `idempotency_conflict`。
-4. **查询回执、暂停与解绑。** 用 `ingest rule-list` 查看规则与列锁定，用 `ingest batch-get` / `ingest batch-list` 查询已提交回执与来源信息。已启用规则锁定的列会拒绝普通直接写入（`source_column_locked`），不自动修改原有 `agentEditable` 或验收/任务权限。暂停不解除列上的修改锁定。暂停某来源用 `ingest source-pause TABLE SOURCE`（或 `ingest rule-pause TABLE RULE`），彻底解绑并释放列归属用 `ingest source-unbind TABLE SOURCE`；单列解锁由用户在界面中修改。
+4. **查询回执、暂停与解绑。** 用 `ingest rule-list` 查看规则与列锁定，用 `ingest batch-get` / `ingest batch-list` 查询已提交回执与来源信息。已启用规则锁定的列会拒绝普通直接写入（`source_column_locked`），不自动修改原有 `agentEditable` 或验收/任务权限。删除、改类型、删去选项、撤回这些列，或对锁定的任务状态列领取和交付，同样会被拒绝。暂停某来源用 `ingest source-pause TABLE SOURCE`（或 `ingest rule-pause TABLE RULE`），暂停不解除列上的修改锁定。解除锁定只能由用户做：单列在列设置中解锁，整个来源在“数据接入”中解绑。遇到 `source_column_locked` 或 `user_interface_required` 时保留原值，告诉用户是哪一列、哪个来源，请用户决定。`ingest source-unbind TABLE SOURCE` 只能清理从未启用的来源。
+5. **修改已有规则。** 在 `rule.json` 里带上 `ruleId` 再运行 `rule-save`。只改名称不影响运行。改变 `mode`、匹配列或可写列后，已启用的规则会转为已暂停，回执的 `status` 为 `paused`，正在运行的定时脚本也会随之被拒。重新预览，经用户确认后再启用。
 
 ## 一条命令添加任务列
 

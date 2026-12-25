@@ -35,6 +35,39 @@ function registerBaseIpc(fx: Awaited<ReturnType<typeof createIngestFixture>>) {
 }
 
 describe('Base 数据接入与列锁插件 IPC 集成', () => {
+  it('命令行和界面修改规则都通知已打开的表格一次，被拒绝的操作不通知', async ({ onTestFinished }) => {
+    const fx = await createIngestFixture();
+    onTestFinished(fx.close);
+    const ipc = registerBaseIpc(fx);
+    const notifySpy = vi.mocked(workspaceRuntime.publishWorkspaceDocumentUpdated);
+    async function notifications(action: () => Promise<unknown>) {
+      notifySpy.mockClear();
+      await action();
+      return notifySpy.mock.calls.map(([event]) => event.documentId);
+    }
+    const cli = (...argv: string[]) => fx.cli(['ingest', ...argv]);
+    expect(
+      await notifications(() =>
+        fx.cli(['ingest', 'rule-save', fx.tableId, '--file', fx.locator], {
+          input: { name: '入库', sourceId: 'wms', mode: 'insert_only', writableFields: ['订单号'] },
+        })
+      )
+    ).toEqual([fx.tableId]);
+    expect(await notifications(() => cli('rule-enable', fx.tableId, '入库'))).toEqual([fx.tableId]);
+    expect(await notifications(() => cli('rule-pause', fx.tableId, '入库'))).toEqual([fx.tableId]);
+    expect(await notifications(() => cli('source-pause', fx.tableId, 'wms'))).toEqual([fx.tableId]);
+    expect(
+      await notifications(() =>
+        fx.cli(['ingest', 'source-unbind', fx.tableId, 'wms'], { expectedExitCode: 1 })
+      )
+    ).toEqual([]);
+    expect(
+      await notifications(() =>
+        ipc.ingest({ op: 'unbindSource', containerId: fx.tableId, sourceId: 'wms' })
+      )
+    ).toEqual([fx.tableId]);
+  });
+
   it('在 layout 通道投影真实 ingestSource，并通过 base:ingest 与 columnChange 完成完整读写闭环', async ({
     onTestFinished,
   }) => {

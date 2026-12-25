@@ -18,7 +18,7 @@ const statusSync =
   '进行中无人领取或待审核没有交付时，成功回执的 result.strandedTasks 分别给出 doing、review 行数和 message，退出码为 0。';
 
 const field = `FIELD 可用字段 ID 或本表唯一列名。文件内的字段引用使用 ID。`;
-const locked = `read structure 的 agentLockedColumns 列出禁止 Agent 编辑的列。setting 表示用户关闭权限，acceptance 表示验收列。写值、改名、改类型、改选项、改格式、删除、撤回均返回 agent_edit_disabled（带 fieldId）。sourceLockedColumns 列出当前由已启用自动录入规则锁定的列，普通直接写入返回 source_column_locked（带列名及解锁提示）。新增和复制时请留空。`;
+const locked = `read structure 的 agentLockedColumns 列出禁止 Agent 编辑的列。setting 表示用户关闭权限，acceptance 表示验收列。写值、改名、改类型、改选项、改格式、删除、撤回均返回 agent_edit_disabled（带 fieldId）。sourceLockedColumns 列出当前由已启用自动录入规则锁定的列，普通直接写入、删除、改类型、删去选项、撤回和任务命令均返回 source_column_locked（带列名及解锁提示）。请由用户在列设置中解锁，不要改名、另建列或解绑来源绕过。新增和复制时请留空。`;
 const taskDefaults = `新增时省略任务状态优先取首个待分诊选项，没有时取首个待办选项。如需立即执行，请明确写入“待办”。进行中类别内换选项保留领取，离开该类别时结束领取。
 其他对话已领取的记录仅可修改任务说明和普通列（否则返回 already_claimed）。同一对话也须由领取的执行线操作。`;
 const counts = `createdCount 是新增行数。按列匹配时，matchedCount 是匹配到已有记录的行数，updatedCount 是通过检查的匹配行数，changedCount 是其中实际改动的行数。相同值保留来源。userOverwritesTotal 是覆盖用户修改的格数，userOverwrites 给出前 20 格的行号、matchValue 和列名，userOverwritesTruncated 表示是否截断。`;
@@ -324,7 +324,8 @@ const commands = [
     `ingest rule-save TABLE --file conversation:/rule.json`,
     `在本表保存命名自动录入规则，默认新建为草稿（draft），持久化稳定字段 ID。rule.json 示例：{"name":"订单同步","sourceId":"erp","sourceLabel":"ERP 同步","mode":"upsert","matchField":"订单号","writableFields":["订单号","金额","备注"]}。`,
     `mode 可选 insert_only（仅新增）、update_only（仅更新）、upsert（新增或更新）。matchField 与 writableFields 均支持字段 ID 或本表唯一列名。update_only 模式下 matchField 不必放入 writableFields，作为只读匹配列供多来源复用；upsert 与带匹配列的 insert_only 须将 matchField 放入 writableFields。`,
-    `系统列、AI 生成列与验收列不可设为可写列。首版同一列至多绑定一个未解绑写入来源，冲突返回 column_source_conflict。写入列默认开启修改锁定（columnLocks 可在草稿阶段指定初始值；已启用规则的列锁定仅可由用户在界面解除或先暂停/解绑来源）。`
+    `系统列、AI 生成列与验收列不可设为可写列。首版同一列至多绑定一个未解绑写入来源，冲突返回 column_source_conflict。写入列默认开启修改锁定，columnLocks 可在草稿阶段指定初始值。启用后只有用户能在列设置中解锁，暂停不解除锁定。`,
+    `传 ruleId 更新已有规则。已启用的规则改变 mode、匹配列或可写列后转为 paused，须重新预览，经用户确认后再启用。移出仍锁定的列返回 user_interface_required，请用户先解锁该列。`
   ),
   command(
     `ingest rule-list TABLE [--source SOURCE] [--include-unbound]`,
@@ -344,7 +345,7 @@ const commands = [
   ),
   command(
     `ingest source-unbind TABLE SOURCE`,
-    `按来源解绑本表上该来源的全部规则，释放列锁定与单来源归属槽位，保留历史批次回执供查询。`
+    `清理从未启用的来源，释放列归属。来源有已启用或已暂停的规则时返回 user_interface_required，须由用户在“数据接入”中解绑。历史批次回执保留可查。`
   ),
   command(
     `ingest preview TABLE RULE --file conversation:/rows.json`,

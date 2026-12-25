@@ -14,6 +14,16 @@ import { createApp, h, nextTick, ref } from 'vue';
 import { useBaseIngestPanel } from '../orchestration/useBaseIngestPanel';
 import BaseIngestPanel from './BaseIngestPanel.vue';
 
+const { workspaceListeners } = vi.hoisted(() => ({
+  workspaceListeners: new Set<(event: { type: string; documentId: string }) => void>(),
+}));
+vi.mock('@plugin/renderer/workspaceRuntime', () => ({
+  subscribeWorkspaceMutations(listener: (event: { type: string; documentId: string }) => void) {
+    workspaceListeners.add(listener);
+    return () => workspaceListeners.delete(listener);
+  },
+}));
+
 function provideTestLocalization(app: ReturnType<typeof createApp>): void {
   app.use(createPinia());
   app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
@@ -346,6 +356,35 @@ describe('BaseIngestPanel 数据接入面板', () => {
     expect(backend.calls).toContain('listBatches:second:src_price');
     expect(controller.selectedSource.value?.sourceId).toBe('src_price');
     expect(controller.sources.value.flatMap(source => source.batches)).toHaveLength(1);
+  });
+
+  it('打开期间跟随命令行对规则的修改，别的文档更新和关闭后都不再读取', async () => {
+    const backend = createFakeIngestBackend();
+    const controller = useBaseIngestPanel({
+      containerId: () => 'tbl_inv',
+      ingestPort: () => backend.ingest,
+      columnOperations: () => backend.columnOperations,
+      getLayoutRevision: () => 1,
+      getColumnTagId: () => undefined,
+    });
+    const documentUpdated = async (documentId: string) => {
+      workspaceListeners.forEach(notify => notify({ type: 'workspace.document.updated', documentId }));
+      await flushUi();
+    };
+    controller.open('src_wms');
+    await flushUi();
+    expect(controller.selectedSource.value?.status).toBe('enabled');
+
+    await backend.ingest.pauseRule({ containerId: 'tbl_inv', ruleKey: 'rule_wms' });
+    await documentUpdated('tbl_other');
+    expect(controller.selectedSource.value?.status).toBe('enabled');
+    await documentUpdated('tbl_inv');
+    expect(controller.selectedSource.value?.status).toBe('paused');
+
+    controller.close();
+    backend.calls.length = 0;
+    await documentUpdated('tbl_inv');
+    expect(backend.calls).toEqual([]);
   });
 
   it('支持从列菜单直达定位来源，查看真实规则/批次，执行暂停接收、恢复规则、解锁列与确认解绑', async () => {

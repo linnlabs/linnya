@@ -25,7 +25,13 @@ const summary = z.strictObject({
 });
 export const DataEntryResultSchema = z.discriminatedUnion('status', [
   summary.extend({ status: z.literal('committed'), committedAt: z.number().int(), replayed: z.boolean() }),
-  summary.extend({ status: z.literal('preview'), canCommit: z.boolean(), message: z.string().optional() }),
+  summary.extend({
+    status: z.literal('preview'),
+    canCommit: z.boolean(),
+    /** 没通过检查的问题数。为 0 而 canCommit 是 false，说明数据可用，只是规则尚未启用。 */
+    issuesTotal: NonNegativeIntegerSchema,
+    message: z.string().optional(),
+  }),
   z.strictObject({ status: z.literal('rejected'), code: id, message: z.string() }),
   z.strictObject({ status: z.literal('unconfirmed') }),
 ]);
