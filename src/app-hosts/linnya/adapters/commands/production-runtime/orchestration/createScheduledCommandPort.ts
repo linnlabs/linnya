@@ -10,6 +10,10 @@ import type { CommandRuntimeFacts } from '../definitions/commandRuntimeFacts';
 interface CommandHost {
   readonly folders: Pick<ProjectLocalFolders, 'read'>;
   readonly managedRoot: string;
+  openDataEntry?(scope: { projectId: string; taskId: string; runId: string; signal: AbortSignal }): {
+    readonly environment: Readonly<Record<string, string>>;
+    close(): void;
+  };
   readonly runtime: Pick<CommandRuntimeFacts, 'platformRuntime' | 'environment'> & {
     shell: Pick<CommandRuntimeFacts['shell'], 'platform' | 'shell_semantics_id'>;
   };
@@ -34,6 +38,7 @@ async function existingFile(file: string, mode: number): Promise<string | undefi
 export function createScheduledCommandPort({
   folders,
   managedRoot,
+  openDataEntry,
   runtime,
 }: CommandHost): ScheduledCommandPort {
   const { platform, shell_semantics_id: shellSemanticsId } = runtime.shell;
@@ -60,7 +65,7 @@ export function createScheduledCommandPort({
     async bindDirectory(projectId, cwd) {
       return (await directory(projectId, cwd, true))?.cwd;
     },
-    async execute({ projectId, permission, command, signal, requestApproval }) {
+    async execute({ projectId, taskId, runId, permission, command, signal, requestApproval }) {
       const location = await directory(projectId, command.cwd, false);
       if (!location || command.cwd !== location.cwd) return { kind: 'directory_unavailable' };
       // Desktop 的 App Server 本身由随包 Node 启动，不依赖机器 PATH 或用户的 shell 初始化文件。
@@ -94,24 +99,30 @@ export function createScheduledCommandPort({
           permissionLevel = 'standard';
         }
       }
-      const base = { executablePath, argv, environment: runtime.environment.entries };
-      const invocation =
-        platform === 'macos'
-          ? await prepareMacOsSeatbeltCommandInvocation({
-              ...base,
-              permissionLevel,
-              conversationRoot: location.root,
-              localFolder: location.localFolder,
-              abortSignal: signal,
-            })
-          : base;
-      if (signal.aborted) return { kind: 'interrupted' };
-      return runOwnedCommand({
-        launch,
-        spec: { ...invocation, cwd: location.cwd },
-        signal,
-        timeoutMs: command.timeout_seconds * 1000,
-      });
+      const dataEntry = openDataEntry?.({ projectId, taskId, runId, signal });
+      try {
+        const environment = { ...runtime.environment.entries, ...dataEntry?.environment };
+        const base = { executablePath, argv, environment };
+        const invocation =
+          platform === 'macos'
+            ? await prepareMacOsSeatbeltCommandInvocation({
+                ...base,
+                permissionLevel,
+                conversationRoot: location.root,
+                localFolder: location.localFolder,
+                abortSignal: signal,
+              })
+            : base;
+        if (signal.aborted) return { kind: 'interrupted' };
+        return await runOwnedCommand({
+          launch,
+          spec: { ...invocation, cwd: location.cwd },
+          signal,
+          timeoutMs: command.timeout_seconds * 1000,
+        });
+      } finally {
+        dataEntry?.close();
+      }
     },
   };
 }

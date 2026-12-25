@@ -8,7 +8,7 @@ const item = z.object({ kind, id }).strict();
 const cursor = item.extend({ deletedAt: z.number().int(), projectId: id, filter: kind.nullable() });
 export const ProjectTrashActorSchema = z
   .object({
-    kind: z.enum(['user', 'run', 'subrun', 'plugin', 'external', 'unknown']),
+    kind: z.enum(['user', 'run', 'subrun', 'plugin', 'external', 'automation', 'unknown']),
     agentId: id.nullable(),
     rootAgentId: id.nullable(),
     pluginId: id.nullable(),

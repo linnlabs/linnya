@@ -38,6 +38,7 @@ const BRIDGE_BIND_HOST = '127.0.0.1';
 const BRIDGE_ROUTE = '/v1/plugin-cli/invoke';
 const BRIDGE_TOKEN_HEADER = 'x-linnya-plugin-cli-token';
 const MAX_REQUEST_BYTES = 300_000;
+const DATA_ENTRY_ROUTE = '/v1/data-entry';
 
 export const LINNYA_INTERNAL_PLUGIN_CLI_ENDPOINT_ENV =
   'LINNYA_INTERNAL_PLUGIN_CLI_ENDPOINT';
@@ -134,13 +135,13 @@ function failureFrame(error: unknown): PluginCliBridgeFrameV1 {
   };
 }
 
-async function readJsonBody(request: IncomingMessage): Promise<unknown> {
+async function readJsonBody(request: IncomingMessage, limit = MAX_REQUEST_BYTES): Promise<unknown> {
   const chunks: Buffer[] = [];
   let observedBytes = 0;
   for await (const rawChunk of request) {
     const chunk = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(rawChunk);
     observedBytes += chunk.byteLength;
-    if (observedBytes > MAX_REQUEST_BYTES) {
+    if (observedBytes > limit) {
       throw new PluginCliBridgeFailure('runtime_failure', 70, 'Plugin CLI request is too large.');
     }
     chunks.push(chunk);
@@ -203,6 +204,8 @@ export async function startPluginCliShellBridgeRuntime(input: {
   const createToken = input.createToken ?? (() => randomBytes(32).toString('hex'));
   const createInvocationId = input.createInvocationId ?? randomUUID;
   const createCorrelationId = input.createCorrelationId ?? randomUUID;
+  type Submit = Parameters<PluginCliShellBridgeRuntime['openDataEntry']>[0];
+  const submissions = new Map<string, Submit>();
   const scopes = new Map<string, ExecutionScopeState>();
   let lifecycle: 'active' | 'closing' | 'closed' = 'active';
   const invocationDependencies: PluginCliInvocationDependencies = Object.freeze({
@@ -286,6 +289,31 @@ export async function startPluginCliShellBridgeRuntime(input: {
   }
 
   async function handleRequest(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    if (request.method === 'POST' && request.url === DATA_ENTRY_ROUTE) {
+      const token = request.headers.authorization;
+      if (!token || !submissions.has(token)) {
+        response.writeHead(401).end();
+        return;
+      }
+      let body: unknown;
+      try {
+        body = await readJsonBody(request, 10 * 1024 * 1024);
+      } catch (error) {
+        if (!(error instanceof PluginCliBridgeFailure)) throw error;
+        response.writeHead(400).end();
+        return;
+      }
+      // 读取请求期间任务可能已经停止。提交与回执在同一同步事务内完成。
+      const submit = submissions.get(token);
+      if (!submit) {
+        response.writeHead(401).end();
+        return;
+      }
+      const result = submit(body);
+      response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      response.end(JSON.stringify(result));
+      return;
+    }
     if (request.method !== 'POST' || request.url !== BRIDGE_ROUTE) {
       response.statusCode = 404;
       response.end();
@@ -436,6 +464,19 @@ export async function startPluginCliShellBridgeRuntime(input: {
 
   let closePromise: Promise<void> | undefined;
   return Object.freeze({
+    openDataEntry(submit: Submit) {
+      if (lifecycle !== 'active') throw new Error('Data entry is closed.');
+      const token = createToken();
+      const key = 'Bearer ' + token;
+      submissions.set(key, submit);
+      return {
+        environment: {
+          LINNYA_DATA_ENTRY_URL: new URL(DATA_ENTRY_ROUTE, endpoint).href,
+          LINNYA_DATA_ENTRY_TOKEN: token,
+        },
+        close() { submissions.delete(key); },
+      };
+    },
     prepareExecution(launch: CommandLaunchSnapshotV1, modelPurposeSnapshot?: ModelPurposeSnapshot): ShellCommandExecutionScope {
       if (lifecycle !== 'active') {
         throw new Error('Plugin CLI bridge is not accepting Shell executions.');
@@ -455,6 +496,7 @@ export async function startPluginCliShellBridgeRuntime(input: {
     closeAndWait() {
       if (closePromise) return closePromise;
       lifecycle = 'closing';
+      submissions.clear();
       const serverSettlement = closeServer(server);
       const scopeSettlements = [...scopes.values()].map(scope => scope.closeAndWait());
       closePromise = Promise.all([serverSettlement, ...scopeSettlements]).then(() => {

@@ -1,4 +1,5 @@
-import {withPluginRecordActor} from '../../semantic-records/orchestration/pluginRecordActor';
+import { actionActorRun, type ActionActor } from 'src/domains/action-ledger';
+import { withPluginRecordActor } from '../../semantic-records/orchestration/pluginRecordActor';
 import type {
   BackendPluginCliContribution,
   BackendPluginDocumentChangeRecorder,
@@ -152,7 +153,9 @@ export async function invokePluginCliContribution(input: {
       : undefined;
     const deliver = scope.deliverCommittedResult;
     const executionSignal = signals.signal;
-    const result = await withPluginRecordActor(actor, () => preparation.plan.execute({
+    const writer: ActionActor | undefined = preparation.plan.operation === 'data_entry'
+      ? { kind: 'automation', run: actionActorRun(actor) } : actor;
+    const result = await withPluginRecordActor(writer, () => preparation.plan.execute({
       ...(deliver && access.internalDataAccess === 'write' ? {
         deliverCommittedResult(raw) {
           executionSignal.throwIfAborted();

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DataEntryDeliverySchema } from './data-entry';
 import { NonEmptyStringSchema, NonNegativeIntegerSchema, TrimmedStringSchema } from './scalar-schemas';
 import { CommandPermissionLevelSchema } from './commands/commandPermission';
 import { formatScheduledDate, type HistoryTimeOptions } from './history-time';
@@ -212,6 +213,7 @@ export const ScheduledTaskRunSchema = z.object({
   /** 完成后还没打开过这次的对话。 */
   unread: z.boolean(),
   command_result: ScheduledCommandResultSchema.optional(),
+  deliveries: z.array(DataEntryDeliverySchema).optional(),
   pending_command: ScheduledCommandSchema.optional(),
 }).strict();
 

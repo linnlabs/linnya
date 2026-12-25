@@ -1,12 +1,11 @@
 import { RECORD_ACTIVITY_INTERVAL_MS } from '@app/schemas/semantic-field-values';
-import { recordCallingRun } from '../../../features/records/functions/recordRequestIdentity';
 import type Database from 'better-sqlite3';
-import { currentActionActor } from '../../../../action-ledger';
+import { actionActorRun, currentActionActor } from '../../../../action-ledger';
 import { SemanticLayerError } from '../../../definitions/semanticLayer';
 
 /** 对话只能从 Host 已绑定的执行上下文取得，插件字段值不参与身份选择。 */
 export function callingConversation() {
-  return recordCallingRun(currentActionActor())?.conversationId ?? null;
+  return actionActorRun(currentActionActor())?.conversationId ?? null;
 }
 
 /** 删除收尾已持有写锁。回收会保留领取，必须连同行和容器尚在回收站的记录一起处理。 */

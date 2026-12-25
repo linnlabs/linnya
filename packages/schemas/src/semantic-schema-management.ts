@@ -48,7 +48,7 @@ const Named = z.object({ id: NonEmptyStringSchema, name: NonEmptyStringSchema })
  * 子任务另带发起它的 Agent（`root_agent`，按 `toReadModelRootAgent` 的约定），不知道时为 null。
  */
 export const SemanticSchemaActorSchema = z.object({
-  kind: z.enum(['user', 'run', 'subrun', 'plugin', 'external']),
+  kind: z.enum(['user', 'run', 'subrun', 'plugin', 'external', 'automation']),
   conversation_id: NonEmptyStringSchema.nullable(),
   conversation_title: z.string().nullable(),
   agent_id: NonEmptyStringSchema.nullable(),

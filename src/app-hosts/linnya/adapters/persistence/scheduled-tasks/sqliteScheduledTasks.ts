@@ -1,6 +1,6 @@
 import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
-import type { CommandPermissionLevel } from '@app/schemas';
+import { DataEntryDeliverySchema, type CommandPermissionLevel } from '@app/schemas';
 import { ScheduledCommandSchema, ScheduledCommandResultSchema, ScheduledTaskScheduleSchema, type ScheduledTaskSchedule } from '@app/schemas/scheduled-tasks';
 import type { ScheduledTaskRecord, ScheduledRunRecord, ScheduledTaskStore, TaskChangeActor } from 'src/app-hosts/linnya/application/scheduled-tasks/definitions/scheduledTaskStore';
 
@@ -12,13 +12,17 @@ interface TaskRow extends Omit<ScheduledTaskRecord, 'schedule' | 'enabled' | 'cl
   enabled: 0 | 1;
 }
 
-interface RunRow extends Omit<ScheduledRunRecord, 'command_result'> {
+interface RunRow extends Omit<ScheduledRunRecord, 'command_result' | 'deliveries'> {
+  deliveries_json: string | null;
   command_result_json: string | null;
 }
 
-function toRunRecord({ command_result_json, ...row }: RunRow): ScheduledRunRecord {
-  return command_result_json === null ? row
-    : { ...row, command_result: ScheduledCommandResultSchema.parse(JSON.parse(command_result_json)) };
+function toRunRecord({ command_result_json, deliveries_json, ...row }: RunRow): ScheduledRunRecord {
+  return {
+    ...row,
+    ...(deliveries_json !== null && { deliveries: DataEntryDeliverySchema.array().parse(JSON.parse(deliveries_json)) }),
+    ...(command_result_json !== null && { command_result: ScheduledCommandResultSchema.parse(JSON.parse(command_result_json)) }),
+  };
 }
 
 function toTaskRecord({ schedule_json, cron_expr, one_shot_at, enabled, command_json, ...fields }: TaskRow): ScheduledTaskRecord {

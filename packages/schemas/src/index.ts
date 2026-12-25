@@ -10,6 +10,7 @@ import { isRecord } from '@linnya/foundation';
 // ============ API DTO 相关 ============
 export * from './api-dtos';
 export * from './json-value';
+export * from './data-entry';
 export * from './text-metrics';
 export * from './model-inference';
 export * from './model-purpose-snapshot';

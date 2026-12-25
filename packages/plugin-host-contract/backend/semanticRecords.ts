@@ -171,7 +171,7 @@ export interface SemanticRecordRelationTarget {
 
 /** 改动记录里的执行者，只给身份；显示名由读取方按 Agent 目录和对话标题取。 */
 export interface SemanticRecordHistoryActor {
-  readonly kind: 'user' | 'run' | 'subrun' | 'plugin' | 'external';
+  readonly kind: 'user' | 'run' | 'subrun' | 'plugin' | 'external' | 'automation';
   readonly conversationId: string | null;
   readonly agentId: string | null;
   /** 子运行没有面向用户的名字，读取方用根运行的 Agent 说“XX 的子任务”。 */
