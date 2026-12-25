@@ -132,3 +132,7 @@ pnpm exec vitest run src/tools/agent_control/subrun/subagent packages/plugins/__
 ```
 
 界面用户收回记录领取时，语义层在该行的操作记录中登记一次 `revoke_claim`。该条目包含用户身份、发生时间、前后版本和修改过的字段 ID。只清除领取时字段列表为空，外层事务回滚会一并撤销这条记录。
+
+### 自动化录入
+
+操作记录中 automation 仅用于经宿主接收的批次写入。执行者类别与触发它的运行独立，读取发起者统一用 actionActorRun。对话内的自动化提交保留原运行信息，无对话的定时任务和外部批次不虚构 Agent。来源、规则和批次由接收方的单元格来源及回执提供。

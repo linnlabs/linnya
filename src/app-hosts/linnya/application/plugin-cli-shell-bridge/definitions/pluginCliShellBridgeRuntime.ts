@@ -1,4 +1,4 @@
-import type { ModelPurposeSnapshot } from '@app/schemas';
+import type { DataEntryResult, ModelPurposeSnapshot } from '@app/schemas';
 import type { CommandExecutionIdentity, CommandLaunchSnapshotV1 } from '@app/schemas/commands';
 import type { ShellCommandExecutionScope } from '../../../adapters/commands/shell-runtime';
 import type { BackendPluginCliStagedFile } from '@linnya/plugin-host-contract/backend/pluginCli';
@@ -9,6 +9,10 @@ export interface PluginCliConversationInputSession {
 }
 
 export interface PluginCliShellBridgeRuntime {
+  openDataEntry(submit: (input: unknown) => DataEntryResult): {
+    readonly environment: Readonly<Record<string, string>>;
+    close(): void;
+  };
   prepareExecution(launch: CommandLaunchSnapshotV1, modelPurposeSnapshot?: ModelPurposeSnapshot): ShellCommandExecutionScope;
   closeAndWait(): Promise<void>;
 }

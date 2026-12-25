@@ -5,7 +5,7 @@
  */
 
 /** 执行者种类。系统维护（迁移、索引、清理）不入账，因此没有 system。 */
-export type ActionActorKind = 'user' | 'run' | 'subrun' | 'plugin' | 'external';
+export type ActionActorKind = 'user' | 'run' | 'subrun' | 'plugin' | 'external' | 'automation';
 
 /**
  * 入口在 Host 侧确定的执行者。owner 只拿到绑定了执行者的登记端口，
@@ -13,6 +13,7 @@ export type ActionActorKind = 'user' | 'run' | 'subrun' | 'plugin' | 'external';
  */
 export type ActionActor =
   | { readonly kind: 'user' }
+  | { readonly kind: 'automation'; readonly run?: ActionRunActor }
   | { readonly kind: 'plugin'; readonly pluginId: string }
   | ActionExternalActor
   | ActionRunActor;

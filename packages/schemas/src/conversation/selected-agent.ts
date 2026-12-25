@@ -56,7 +56,7 @@ export type ReadModelRootAgent = z.infer<typeof ReadModelRootAgentSchema>;
  * 项目概览与语义层改动记录共用这条约定。
  */
 export function toReadModelRootAgent(
-  actorKind: 'user' | 'run' | 'subrun' | 'plugin' | 'external',
+  actorKind: 'user' | 'run' | 'subrun' | 'plugin' | 'external' | 'automation',
   rootAgentId: string | null,
 ): ReadModelRootAgent | null {
   if (actorKind !== 'subrun' || rootAgentId === null) return null;

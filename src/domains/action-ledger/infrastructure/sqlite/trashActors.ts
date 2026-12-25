@@ -1,3 +1,4 @@
+import { actionActorRun } from '../../functions/actionActorRun';
 import type Database from 'better-sqlite3';
 import type { ProjectTrashActor } from '@app/schemas';
 import { createRunAgentsReader } from './createSqliteActionLedger';
@@ -14,7 +15,7 @@ export function describeTrashActor(
   actor: ActionActor | undefined
 ): ProjectTrashActor {
   if (!actor) return unknownTrashActor;
-  const run = actor.kind === 'external' ? actor.run : 'runId' in actor ? actor : undefined;
+  const run = actionActorRun(actor);
   return {
     ...unknownTrashActor,
     kind: actor.kind,

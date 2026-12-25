@@ -1,3 +1,5 @@
+import { createDataEntryReceiver } from '../../../../application/plugin-cli-shell-bridge';
+import { createScheduledDeliveryRecorder } from '../../../persistence/scheduled-tasks/recordScheduledDelivery';
 import { createScheduledCommandPort } from './createScheduledCommandPort';
 import { workspaceSchemaWorker } from '../../../semantic-schema-worker/schemaWorker';
 import type { ScheduledTasks } from '../../../../application/scheduled-tasks';
@@ -222,6 +224,13 @@ export async function createCommandProductionScope(input: {
       },
     },
   });
+  const submitDataEntry = createDataEntryReceiver(
+    pluginCliInvocationDependencies, createScheduledDeliveryRecorder(input.db),
+    (error, request, scope) => logger.error('数据录入未取得回执', {
+      pluginId: request.pluginId, targetId: request.targetId, batchId: request.batchId,
+      projectId: scope.projectId, runId: scope.scheduled?.runId, action: request.action, error,
+    }),
+  );
   const pluginCliBridge = await startPluginCliShellBridgeRuntime({
     ...pluginCliInvocationDependencies,
     coreCli,
@@ -348,7 +357,10 @@ export async function createCommandProductionScope(input: {
   }
 
   return Object.freeze({
+    submitDataEntry,
     scheduledCommand: createScheduledCommandPort({
+      openDataEntry: ({ projectId, taskId, runId, signal }) =>
+        pluginCliBridge.openDataEntry(body => submitDataEntry(body, { projectId, scheduled: { taskId, runId }, signal })),
       folders: localFolders, runtime: input.runtimeFacts, managedRoot: path.join(pathManager.getAppDataPath(), 'scheduled-commands'),
     }),
     shellToolRuntime,

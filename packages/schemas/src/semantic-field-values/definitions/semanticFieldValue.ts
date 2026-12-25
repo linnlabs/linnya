@@ -30,7 +30,7 @@ export type SemanticValue = string | number | boolean | readonly string[] | Stru
 export type SemanticNumberToText = (value: number) => string;
 
 export interface SemanticCreator {
-  readonly kind: 'user' | 'run' | 'subrun' | 'plugin' | 'external';
+  readonly kind: 'user' | 'run' | 'subrun' | 'plugin' | 'external' | 'automation';
   readonly conversationId: string | null;
   readonly agentId: string | null;
   readonly rootAgentId: string | null;

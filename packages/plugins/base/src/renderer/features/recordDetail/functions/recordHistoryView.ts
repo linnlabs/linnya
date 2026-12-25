@@ -135,6 +135,8 @@ function actorText(
       return t('base.detail.historyYou');
     case 'agent':
       return actor.name ?? t('base.detail.historyAgent');
+    case 'automation':
+      return t('base.detail.historyAutomation');
     case 'plugin':
       return t('base.detail.historyPlugin');
     case 'external':

@@ -13,6 +13,7 @@ export function projectScheduledRun(run: ScheduledRunRecord, fact: ScheduledExec
     conversation_id: run.conversation_id, run_id: run.run_id, permission_level: run.permission_level,
     model_config_id: run.model_config_id, total_tokens: totalTokens,
     ...(fact?.pendingCommand && { pending_command: fact.pendingCommand }),
+    ...(run.deliveries && { deliveries: run.deliveries }),
     ...(run.command_result && { command_result: run.command_result }),
     unread: run.status === 'completed' && run.conversation_id !== null && run.viewed_at === null,
   };

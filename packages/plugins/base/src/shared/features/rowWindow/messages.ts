@@ -110,7 +110,7 @@ export const historyResult = z.object({
       at: index,
       action: z.enum(['create', 'set_props', 'trash', 'restore', 'revoke_claim']),
       actor: z.object({
-        kind: z.enum(['user', 'agent', 'plugin', 'external']),
+        kind: z.enum(['user', 'agent', 'plugin', 'external', 'automation']),
         name: z.string().nullable(),
         conversationId: id.nullable(),
       }),

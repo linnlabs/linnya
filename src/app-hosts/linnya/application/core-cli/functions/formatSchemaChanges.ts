@@ -42,6 +42,7 @@ function actorText(actor: SemanticSchemaActor, visibleConversationIds: ReadonlyS
   switch (actor.kind) {
     case 'user': return '用户';
     case 'plugin': return '插件';
+    case 'automation': return '自动化';
     case 'external': return `命令行${conversation}`;
     case 'run':
     case 'subrun': return `${actor.agent_id ?? 'Agent'}${conversation}`;

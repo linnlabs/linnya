@@ -15,6 +15,7 @@ export function completeScheduledTaskSchema(db: Database.Database): void {
         UPDATE scheduled_tasks SET latest_checked_at = checked_through_at`);
     }
     const runs = new Set(db.prepare<[], { name: string }>('PRAGMA table_info(scheduled_task_runs)').all().map(column => column.name));
+    if (!runs.has('deliveries_json')) db.exec('ALTER TABLE scheduled_task_runs ADD COLUMN deliveries_json TEXT');
     if (!runs.has('command_result_json')) db.exec('ALTER TABLE scheduled_task_runs ADD COLUMN command_result_json TEXT');
     if (!runs.has('planned_local')) {
       db.exec('ALTER TABLE scheduled_task_runs ADD COLUMN planned_local TEXT; ALTER TABLE scheduled_task_runs ADD COLUMN time_zone TEXT');
@@ -77,6 +78,7 @@ export function getScheduledTaskSchemaProviders(): ISchemaProvider[] {
       status TEXT NOT NULL CHECK(status IN ('queued', 'admitted', 'completed', 'failed', 'skipped', 'interrupted', 'superseded')),
       reason TEXT,
       command_result_json TEXT,
+      deliveries_json TEXT,
       skipped_count INTEGER NOT NULL DEFAULT 1,
       conversation_id TEXT REFERENCES conversations(conversation_id) ON DELETE SET NULL,
       run_id TEXT,

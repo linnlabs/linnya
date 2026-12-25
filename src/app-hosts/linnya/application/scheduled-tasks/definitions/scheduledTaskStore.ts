@@ -1,4 +1,4 @@
-import type { CommandPermissionLevel } from '@app/schemas';
+import type { CommandPermissionLevel, DataEntryDelivery } from '@app/schemas';
 import type {
   ScheduledCommand, ScheduledCommandResult, ScheduledTaskAgent, ScheduledTaskCreateRequest, ScheduledTaskRunReason, ScheduledTaskRunStatus, ScheduledTaskRunTrigger,
 } from '@app/schemas/scheduled-tasks';
@@ -63,6 +63,7 @@ export interface ScheduledRunRecord {
   approval_notified_at: number | null;
   approval_pending: 0 | 1;
   command_result?: ScheduledCommandResult;
+  deliveries?: DataEntryDelivery[];
 }
 
 export interface ScheduledTaskStore {
