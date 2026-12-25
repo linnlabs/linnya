@@ -1,10 +1,8 @@
 import { parseArgs } from 'node:util';
-import { ConversationFileLocatorSchema } from '@app/schemas/file-locator';
 import { z } from 'zod';
-import { readOption, readPositionals } from '../arguments/readArguments';
+import { inputFilePath, readOption, readPositionals } from '../arguments/readArguments';
 
 const id = z.string().trim().min(1).max(180);
-const file = ConversationFileLocatorSchema;
 const limitSchema = z.string().regex(/^\d+$/u).transform(Number).pipe(z.int().min(1).max(200));
 
 export function parseIngestCommand(action: string, args: string[]) {
@@ -19,7 +17,7 @@ export function parseIngestCommand(action: string, args: string[]) {
       return {
         kind: 'ingestRuleSave',
         table,
-        file: readOption('file', file, values.file),
+        file: readOption('file', inputFilePath, values.file),
       } as const;
     }
     case 'rule-list': {
@@ -66,7 +64,7 @@ export function parseIngestCommand(action: string, args: string[]) {
         kind: 'ingestPreview',
         table,
         rule,
-        file: readOption('file', file, values.file),
+        file: readOption('file', inputFilePath, values.file),
       } as const;
     }
     case 'commit': {
@@ -84,7 +82,7 @@ export function parseIngestCommand(action: string, args: string[]) {
         table,
         rule,
         batchId: readOption('batch', id, values.batch),
-        file: readOption('file', file, values.file),
+        file: readOption('file', inputFilePath, values.file),
       } as const;
     }
     case 'batch-get': {
@@ -111,7 +109,7 @@ export function parseIngestCommand(action: string, args: string[]) {
       } as const;
     }
     default:
-      throw new Error('未知自动录入命令，请运行 linnya-base ingest --help。');
+      throw new Error(`没有 ingest ${action} 这条命令。`);
   }
 }
 

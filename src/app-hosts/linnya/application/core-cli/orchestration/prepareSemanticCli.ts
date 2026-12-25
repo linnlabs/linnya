@@ -2,13 +2,15 @@ import { executeSchemaCliWork, type SchemaCliExecution, type SchemaCliWork } fro
 import { createHostSemanticLayer, readSemanticSchemaOverview } from '../../semantic-schema';
 import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
+import { formatSharedCommandHelp } from '@app/schemas/linnya-command-usage';
+import type { LinnyaCommandEnvironment } from '@app/schemas/linnya-commands';
 import type {
   BackendPluginCliAccessPlan,
   BackendPluginCliExecutionContext,
   BackendPluginCliPreparation,
   BackendPluginCliResult,
 } from '@linnya/plugin-host-contract/backend';
-import { readStoredCommandActor, withActionActor, type ActionActor } from 'src/domains/action-ledger';
+import { readStoredRunActor, withActionActor, type ActionActor } from 'src/domains/action-ledger';
 import { createDocumentReferenceOperations } from 'src/domains/document-references';
 import {
   isSemanticRetypeChange,
@@ -37,18 +39,15 @@ import {
   formatSemanticError,
   formatTagLine,
   objectJson,
+  projectOption,
   schemaJson,
   shellQuote,
 } from '../functions/formatSemantic';
 import {
-  LINKS_USAGE,
   parseLinksCommand,
   parsePropsCommand,
   parseQueryCommand,
   parseSchemaCommand,
-  PROPS_USAGE,
-  QUERY_USAGE,
-  SCHEMA_USAGE,
   type PropsChange,
   type PropsCommand,
   type QueryCommand,
@@ -62,11 +61,8 @@ import { projectSavedFilterConditionKey, SemanticSchemaChangeSummarySchema, type
 import { createSqliteSavedFilterStore } from '../../../adapters/persistence/saved-filters';
 import { formatSchemaChanges, schemaChangeText } from '../functions/formatSchemaChanges';
 
-export const SEMANTIC_CLI_COMMANDS = ['schema', 'props', 'query', 'links'] as const;
-export type SemanticCliCommand = (typeof SEMANTIC_CLI_COMMANDS)[number];
-export const SEMANTIC_USAGE = [SCHEMA_USAGE, PROPS_USAGE, QUERY_USAGE, LINKS_USAGE].join('\n');
+type SemanticCliCommand = 'schema' | 'props' | 'query' | 'links';
 
-const USAGE: Record<SemanticCliCommand, string> = { schema: SCHEMA_USAGE, props: PROPS_USAGE, query: QUERY_USAGE, links: LINKS_USAGE };
 const TRUNCATED = '…输出已截短：收紧条件、减小 --limit，或用 --json。';
 
 function access(write: boolean): BackendPluginCliAccessPlan {
@@ -91,12 +87,9 @@ class CliFailure extends Error {}
 
 interface Runtime {
   readonly db: Database.Database;
+  readonly environment: LinnyaCommandEnvironment;
   readonly layer: SqliteSemanticLayer;
   readonly maxOutputCharacters: number;
-}
-
-function createRuntime(db: Database.Database, maxOutputCharacters: number): Runtime {
-  return { db, maxOutputCharacters, layer: createHostSemanticLayer(db) };
 }
 
 function pathOf(db: Database.Database, documentId: string): string {
@@ -115,11 +108,18 @@ function resolveDocument(db: Database.Database, projectId: string, path: string)
   return identity.id;
 }
 
-/** 写入身份由 Host 冻结的运行编号确定；找不到运行记录时按外部入口记账。 */
-function actorFor(db: Database.Database, context: BackendPluginCliExecutionContext): ActionActor {
-  return context.agentRunId
-    ? readStoredCommandActor(db, context.agentRunId, context.conversationId ?? null)
-    : { kind: 'external' };
+/**
+ * 写入记到谁名下。对话里是发起命令的那次运行；外部终端的命令也在一次运行里执行，但写的人是外部调用方，
+ * 那次运行只用来追溯。运行编号由 Host 冻结，不来自命令参数；找不到运行记录时按外部入口记账。
+ */
+function actorFor(
+  db: Database.Database,
+  environment: LinnyaCommandEnvironment,
+  { agentRunId, conversationId }: BackendPluginCliExecutionContext,
+): ActionActor {
+  const run = agentRunId ? readStoredRunActor(db, agentRunId, conversationId ?? null) : undefined;
+  if (!run) return { kind: 'external' };
+  return environment === 'terminal' ? { kind: 'external', run } : run;
 }
 
 function tagFields(raw: readonly RawTagField[], properties: readonly SemanticPropertyDefinition[]): SemanticTagField[] {
@@ -174,11 +174,11 @@ function projectConversationIds(db: Database.Database, projectId: string | null,
 }
 
 function executeSchema(runtime: Runtime, projectId: string | null, command: Exclude<SchemaCommand, { kind: 'help' }>): BackendPluginCliResult {
-  const { layer } = runtime;
+  const { layer, environment } = runtime;
   switch (command.kind) {
     case 'manage': {
       const operation = contractOperation(layer, command.operation);
-      return executeSchemaCliWork(runtime.db, projectId, { ...command, resolved: operation });
+      return executeSchemaCliWork(runtime.db, projectId, { ...command, resolved: operation, environment });
     }
     case 'changes': {
       const changes = readSemanticSchemaOverview(runtime.db).changes.slice(0, command.limit);
@@ -199,7 +199,7 @@ function executeSchema(runtime: Runtime, projectId: string | null, command: Excl
       const property = layer.defineProperty({
         name: command.name, valueType: command.valueType, options: command.options, allowSimilar: command.allowSimilar,
       });
-      return ok(`已新建字段“${property.name}”。把它加到标签上：linnya schema set-fields 标签 --field ${shellQuote(property.name)} ...\n`);
+      return ok(`已新建字段“${property.name}”。把它加到标签上：linnya schema set-fields 标签 --field ${shellQuote(property.name)} ...${projectOption(environment, projectId)}\n`);
     }
     case 'add-tag': {
       const tag = layer.defineTag({ name: command.name, fields: tagFields(command.fields, layer.listProperties()), allowSimilar: command.allowSimilar });
@@ -262,7 +262,8 @@ function executeWrite(
   }
   const outcomes = previewInRolledBackTransaction(db, run);
   const lines = outcomes.map(({ path, before, after }) => `${path}  版本 ${before.revision}  ${describeChange(before, after)}`);
-  const commandLine = `linnya props ${argv.map(shellQuote).join(' ')} --rev ${outcomes.map(item => item.before.revision).join(',')}`;
+  const commandLine = ['linnya props', ...argv.map(shellQuote), '--rev', outcomes.map(item => item.before.revision).join(',')].join(' ')
+    + projectOption(runtime.environment, projectId);
   // 可执行的命令放在最后且不截短；预览行在剩余预算内截。
   const preview = fitLines(['预览，未写入：', ...lines], Math.max(200, runtime.maxOutputCharacters - commandLine.length - 16), TRUNCATED);
   return ok(`${preview}确认后执行：\n${commandLine}\n`);
@@ -432,16 +433,18 @@ export function prepareSemanticCli(input: {
   readonly schemaExecution?: SchemaCliExecution;
   readonly command: SemanticCliCommand;
   readonly argv: readonly string[];
+  readonly environment: LinnyaCommandEnvironment;
   readonly maxOutputCharacters: number;
 }): BackendPluginCliPreparation {
+  const help = formatSharedCommandHelp(input.command, input.environment);
   let parsed: ReturnType<typeof parse>;
   try {
     parsed = parse(input.command, input.argv);
   } catch (error) {
     const reason = error instanceof Error ? error.message : '参数无效';
-    return { status: 'completed', result: fail(2, `${reason}\n${USAGE[input.command]}`) };
+    return { status: 'completed', result: fail(2, `${reason}\n${help}`) };
   }
-  if (parsed.kind === 'help') return { status: 'completed', result: ok(`${USAGE[input.command]}\n`) };
+  if (parsed.kind === 'help') return { status: 'completed', result: ok(`${help}\n`) };
   const write = (parsed.kind === 'write' && parsed.revisions !== null)
     || (parsed.kind === 'query' && parsed.save !== null)
     || parsed.kind === 'add-field' || parsed.kind === 'add-tag' || parsed.kind === 'set-fields'
@@ -453,12 +456,13 @@ export function prepareSemanticCli(input: {
       access: access(write),
       async execute(context) {
         context.signal.throwIfAborted();
+        const actor = () => actorFor(input.db, input.environment, context);
         const execution = input.schemaExecution;
         if (execution) {
           const dispatch = (work: SchemaCliWork) =>
-            execution.cli(work, context.projectId ?? null, actorFor(input.db, context), context.signal);
+            execution.cli(work, context.projectId ?? null, actor(), context.signal);
           if (command.kind === 'manage' && command.operation.op === 'change_property_type')
-            return dispatch({ ...command, resolved: retypeOperation(command.operation) });
+            return dispatch({ ...command, resolved: retypeOperation(command.operation), environment: input.environment });
           if (command.kind === 'undo' && command.confirmed && isSemanticRetypeChange(input.db, command.changeId))
             return dispatch(command);
         }
@@ -467,14 +471,15 @@ export function prepareSemanticCli(input: {
           || (command.kind === 'manage' && command.operation.op === 'update_options');
         const run = (operation: () => BackendPluginCliResult) =>
           execution && needsWriter ? execution.write(operation, context.signal) : operation();
-        const runtime = createRuntime(input.db, input.maxOutputCharacters);
+        const { db, environment, maxOutputCharacters } = input;
+        const runtime: Runtime = { db, environment, maxOutputCharacters, layer: createHostSemanticLayer(db) };
         if (
           command.kind === 'list' || command.kind === 'add-field' || command.kind === 'add-tag' || command.kind === 'set-fields'
           || command.kind === 'manage' || command.kind === 'changes' || command.kind === 'undo'
         ) {
           // 标签与字段改动记下是谁做的（新建标签的来源、改动批次的执行者）。
           // 没有所属项目的对话只看到工作区级的定义与个数，不列任何项目里的文档、筛选或对话。
-          return run(() => guarded(() => withActionActor(actorFor(input.db, context), () => executeSchema(runtime, context.projectId ?? null, command))));
+          return run(() => guarded(() => withActionActor(actor(), () => executeSchema(runtime, context.projectId ?? null, command))));
         }
         const { projectId } = context;
         if (!projectId) return fail(2, '当前对话没有所属项目。');
@@ -482,7 +487,7 @@ export function prepareSemanticCli(input: {
           switch (command.kind) {
             case 'get':
             case 'write':
-              return executeProps(runtime, projectId, input.argv, command, () => actorFor(input.db, context));
+              return executeProps(runtime, projectId, input.argv, command, actor);
             case 'query':
               return executeQuery(runtime, projectId, context.conversationId ?? null, command);
             case 'links':

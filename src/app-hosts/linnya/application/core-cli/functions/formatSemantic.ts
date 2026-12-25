@@ -6,6 +6,7 @@ import {
   type SemanticTagDefinition,
   type SemanticValueType,
 } from 'src/domains/semantic-layer';
+import type { LinnyaCommandEnvironment } from '@app/schemas/linnya-commands';
 import type { SemanticGeneratedKind } from '@app/schemas/semantic-field-values';
 import { displayValue, jsonValue } from './semanticCliValues';
 
@@ -30,6 +31,11 @@ export function fitLines(lines: readonly string[], maxCharacters: number, notice
 
 export function shellQuote(value: string): string {
   return /^[\p{L}\p{N}_\-./:=,，@+%]+$/u.test(value) ? value : `'${value.replace(/'/gu, `'\\''`)}'`;
+}
+
+/** 接在输出里的命令后面：外部终端每条命令都要写明项目，少了它就不能照抄执行；对话里不用写。 */
+export function projectOption(environment: LinnyaCommandEnvironment, projectId: string | null): string {
+  return environment === 'terminal' && projectId !== null ? ` --project ${shellQuote(projectId)}` : '';
 }
 
 function tagFieldsText(tag: SemanticTagDefinition, properties: readonly SemanticPropertyDefinition[]): string {

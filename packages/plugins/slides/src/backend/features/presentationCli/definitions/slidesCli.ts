@@ -94,8 +94,8 @@ export type SlidesCliFontListCommand =
 export type SlidesCliFontCommand = SlidesCliFontCheckCommand | SlidesCliFontListCommand;
 
 /**
- * 导出当前版本的可编辑 PPTX 到会话目录。只有 Linnya App 内的调用（Shell 里的 linnya-slides、
- * 外部命令行的 plugin_cli）能提供受管输出目录；独立 CLI 只读数据库，不提供导出。
+ * 导出当前版本的可编辑 PPTX 到会话目录。只有经 Linnya App 执行的 linnya slides（对话 Shell
+ * 和外部终端）有受管输出目录；独立 CLI 只读数据库，不提供导出。
  */
 export interface SlidesCliExportCommand {
   readonly kind: 'export';

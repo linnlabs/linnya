@@ -51,6 +51,7 @@ export type {
   BackendPluginCliContribution,
   BackendPluginCliContributionPoint,
   BackendPluginCliExecutionContext,
+  BackendPluginCliInputFile,
   BackendPluginCliPlan,
   BackendPluginCliPreparation,
   BackendPluginCliResult,

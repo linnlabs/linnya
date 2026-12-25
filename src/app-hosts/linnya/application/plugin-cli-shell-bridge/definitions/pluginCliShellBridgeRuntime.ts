@@ -4,7 +4,8 @@ import type { ShellCommandExecutionScope } from '../../../adapters/commands/shel
 import type { BackendPluginCliStagedFile } from '@linnya/plugin-host-contract/backend/pluginCli';
 
 export interface PluginCliConversationInputSession {
-  stage(locator: string): Promise<BackendPluginCliStagedFile>;
+  /** 相对路径或 `conversation:/…`，都指会话工作目录里的文件。 */
+  stage(filePath: string): Promise<BackendPluginCliStagedFile>;
   close(): Promise<void>;
 }
 
@@ -21,7 +22,6 @@ export type PluginCliBridgeUnexpectedFailureStage =
   | 'read_request'
   | 'parse_request'
   | 'resolve_plugin'
-  | 'acquire_plugin'
   | 'prepare'
   | 'validate_access'
   | 'execute'

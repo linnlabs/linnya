@@ -1033,6 +1033,7 @@ export async function configureRoutes(
       telemetry: telemetryPort,
       events: createEventStoreExecutionAuditEventPort(conversationEventStore),
       tools: dependencies.agentToolEnvironment?.toolRuntime ?? defaultToolRuntimePort,
+      commands: commandScope.linnyaCommandRuntime,
       conversationDirectories: conversationLifecycle.workDirectoryAdmission,
       auditControl: agentRuntime.audit,
       ...(imagePreview ? { attachmentImages: imagePreview } : {}),

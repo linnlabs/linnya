@@ -15,7 +15,7 @@ import { clipAgentText } from '../../shared/clipAgentText';
 /** 一格文字超过这个长度就截断；完整内容用 read row 读。人物卡这类长说明在回执里给开头足够判断。 */
 const fieldTextLimit = 1000;
 
-/** 宿主给出的 path 已是 workspace:/ 地址，可直接交给 read_file 和 linnya-base。 */
+/** 宿主给出的 path 已是 workspace:/ 地址，可直接交给 read_file 和 linnya base。 */
 const locatorOf = (db: PluginSqliteDatabasePort, id: string) =>
   readWorkspaceDocumentLocation(db, id)?.path;
 

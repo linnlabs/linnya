@@ -23,7 +23,7 @@ export const SCHEDULES_USAGE = `Usage (scheduled tasks of one project; every com
   linnya schedules list                            tasks with state, next run and last result
   linnya schedules show <id>                       one task in full
   linnya schedules runs <id> [--limit <1..100>]    runs, newest first: status, reason, exit code, error text, receipts from tables
-  linnya schedules folder                          the folder for this project's scripts
+  linnya schedules folder                          {"path": ...}, the folder for this project's scripts; it exists already
   linnya schedules create --name <name> TIME WORK [OPTIONS]
   linnya schedules update <id> [--revision <number>] [--name <name>] [TIME] [WORK] [OPTIONS]
   linnya schedules pause <id> | resume <id>
@@ -46,20 +46,67 @@ WORK, one of:
   On update, --entry, --cwd, --arg and --timeout-seconds change only what you name (--arg replaces every argument), and --program replaces the whole command.
 
 OPTIONS:
-  --permission read_only|standard|full_access     default: the level of this conversation
+  --permission read_only|standard|full_access     what a run may do; the rules below give the default
   --missed-policy run_latest|skip                 times missed while Linnya was closed; default run_latest`;
+
+export const SCHEMA_USAGE = [
+  'linnya schema [list] [--json]',
+  'linnya schema add-field 名称 --type text|number|date|datetime|checkbox|select|multi_select|url [--option 选项,...] [--allow-similar]',
+  'linnya schema add-tag 名称 [--field 字段[=默认值]]... [--allow-similar]',
+  'linnya schema set-fields 标签 [--field 字段[=默认值]]...   整体替换标签带的字段',
+  '  工作区裸名指向全局字段，文档专属标签里的局部字段请传字段 ID',
+  '管理（标签和字段整个工作区共用，改动影响所有项目；不加 --yes 只预览影响，加上才执行，执行后可整批撤回）：',
+  'linnya schema rename-tag 标签 新名 [--allow-similar] [--yes]',
+  'linnya schema merge-tags 来源标签 目标标签 [--yes]   来源的文档改带目标，目标补上来源的字段，来源删除',
+  'linnya schema delete-tag 标签 [--yes]   从文档上去掉并删除标签；字段值保留',
+  'linnya schema rename-field 字段 新名 [--allow-similar] [--yes]',
+  'linnya schema delete-field 字段 [--yes]',
+  'linnya schema retype-field 字段 --type 类型 [--yes]   转不了的值清除，原值记在改动里',
+  'linnya schema set-options 字段 --option 选项,... [--yes]   按给出的顺序；旧名=新名 改名，新名称新建，没列出的删除',
+  'linnya schema changes [--limit 1..50]   最近的标签和字段改动',
+  'linnya schema undo 改动编号 [--yes]   整批撤回，保存的筛选一起恢复',
+].join('\n');
+
+export const PROPS_USAGE = [
+  'linnya props get 路径 [--json | --json-by-id]',
+  '  --json-by-id 按字段 ID 列出字段和取值，可读取同名字段',
+  'linnya props tag 路径... --tag 标签,... [--rev 版本,...]',
+  'linnya props untag 路径... --tag 标签,... [--rev 版本,...]',
+  'linnya props set 路径... 字段=值... [--rev 版本,...]   值留空即清除；多选用逗号分隔',
+  'linnya props restore 路径 --to 版本 [--rev 版本]',
+  '路径是 workspace:/ 开头的文档路径。不给 --rev 时只预览，列出当前版本和将要发生的变化，不写入；',
+  '确认后按路径顺序给出各自的当前版本再执行。',
+].join('\n');
+
+export const QUERY_USAGE = [
+  'linnya query [--tag 标签]... [--where 条件]... [--sort [-]字段]... [--group 字段] [--limit 1..200] [--json | --json-by-id] [--save 名称 [--suggest]]',
+  '  局部字段用字段 ID 指定。--json-by-id 用字段 ID 作结果键，可读取同名字段',
+  '  --save 把条件存成项目概览文件页的筛选（用户明确要求时）；--suggest 只放进“Agent 建议”，用户点固定才上那一排',
+  '  一次性问题直接查完回答，不要保存；按单选字段 --group 时保存为看板',
+  '  条件：字段=值 字段!=值 字段>值 字段>=值 字段<值 字段<=值 字段~值（包含） 字段!~值（不包含）',
+  '        字段= 为空，字段!= 不为空；多选的 ~ 可给多个选项（逗号分隔），命中任一即算',
+  '  内建字段：name type created updated；--sort -年份 表示降序',
+].join('\n');
+
+export const LINKS_USAGE = 'linnya links 路径 [--limit 1..200]   列出引用这份文档的文档和它引用的文档';
+
+export const CHANGES_USAGE = [
+  'linnya changes [--day today|yesterday|YYYY-MM-DD | --since YYYY-MM-DD --until YYYY-MM-DD] [--run ROOT_RUN_ID] [--limit 1..200]',
+  '  谁在什么时候改了项目里的哪份文档，最近的在前；同一执行者对同一份文档的多次修改合成一条',
+  '  日期按这台电脑的当地日历，--until 那天不算在内；--run 给根运行 ID，包含它的子运行',
+].join('\n');
 
 /** 谁能做什么因入口而异：对话里的 Agent 由用户当场批准，外部调用方建好后等用户在界面启用。 */
 const SCHEDULES_RULES: Readonly<Record<LinnyaCommandEnvironment, string>> = {
   agent_shell: `Rules
   At Standard permission, create, update, resume and run-now each ask the user once.
-  Only the user can delete a task or raise it above this conversation's level, in the Scheduled tasks view. To stop a task, pause it.
+  Without --permission a task gets the level of this conversation. Only the user can raise it above that, or delete a task, in the Scheduled tasks view. To stop a task, pause it.
   State awaiting_enable means a caller outside Linnya created the task or changed what it runs, and the user has not turned it on since. Resume it only when the user agrees.
   A scheduled run cannot create, change or start scheduled tasks.`,
   terminal: `Rules for callers outside Linnya
   The user turns tasks on, not you. A task you create is off. Changing what a task runs turns it off: the script, program, arguments, directory or time limit, the instructions, Agent or model, or a higher permission. Tell the user to turn it on under Scheduled tasks (定时任务) in Linnya, then stop. Do not retry or poll.
   Once it is on, start it with run-now and read the outcome with runs. Editing the script file itself needs no new confirmation, so fix a script in place.
-  A new name, a new time and pause apply at once, except that a one-time task that already ran waits for the user again when you give it a new time. You cannot resume or delete a task, and standard is the highest permission you can use.`,
+  A new name, a new time and pause apply at once, except that a one-time task that already ran waits for the user again when you give it a new time. You cannot resume or delete a task. standard is the highest permission you can use, and normally the default.`,
 };
 
 const SCHEDULES_SCRIPT_GUIDE = `Writing a script
@@ -71,23 +118,20 @@ const SCHEDULES_SCRIPT_GUIDE = `Writing a script
   Keep secrets out of the source, the arguments and the output.`;
 
 const USAGE: Readonly<Record<SharedLinnyaCommandName, string>> = {
-  history: HISTORY_USAGE, diff: DIFF_USAGE, restore: RESTORE_USAGE, schedules: SCHEDULES_USAGE,
+  history: HISTORY_USAGE,
+  diff: DIFF_USAGE,
+  restore: RESTORE_USAGE,
+  schema: SCHEMA_USAGE,
+  props: PROPS_USAGE,
+  query: QUERY_USAGE,
+  links: LINKS_USAGE,
+  changes: CHANGES_USAGE,
+  schedules: SCHEDULES_USAGE,
 };
 
-/** 外部终端入口自己的选项和退出码，每条共用命令都一样。 */
-const TERMINAL_OPTIONS = `From a terminal, every command also takes:
-  --project <id> | --conversation <id>   one is required; linnya projects lists the projects
-  --new-session                          with --project, start a new conversation instead of continuing your recent one
-  --executor <name>                      the name Linnya shows for you; Claude Code and Codex are recognised on their own
-  --timeout <ms>, --interval <ms>        how long to wait for the result (default 60000) and how often to check (default 250)
-  --pretty                               indent the JSON output
-Errors are one JSON value on stderr. Exit codes: 0 done, 2 wrong arguments, 3 Linnya cannot be reached, 6 refused (such as not found, or changed meanwhile), 9 only the user can do it; for any other, read error.code.`;
-
-/** 一条共用命令的完整帮助；`environment` 决定附上哪一边的选项和规则。 */
+/** 一条共用命令的完整帮助。只有定时任务的规则因入口而异；终端自己的选项由终端补上。 */
 export function formatSharedCommandHelp(command: SharedLinnyaCommandName, environment: LinnyaCommandEnvironment): string {
-  return [
-    USAGE[command],
-    ...(environment === 'terminal' ? [TERMINAL_OPTIONS] : []),
-    ...(command === 'schedules' ? [SCHEDULES_RULES[environment], SCHEDULES_SCRIPT_GUIDE] : []),
-  ].join('\n\n');
+  return command === 'schedules'
+    ? [USAGE.schedules, SCHEDULES_RULES[environment], SCHEDULES_SCRIPT_GUIDE].join('\n\n')
+    : USAGE[command];
 }

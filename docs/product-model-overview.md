@@ -93,7 +93,7 @@ flowchart LR
 
     Agent -->|"shell / process"| Host["受权限控制的宿主 Shell"]
     Workdir --> Host
-    Host -->|"linnya-<plugin-id>"| Plugins["插件 CLI / 当前 App 的窄桥接"]
+    Host -->|"linnya <plugin-id>"| Plugins["插件 CLI / 当前 App 的窄桥接"]
     Plugins --> Database
     Plugins --> Workdir
     Agent -->|"skill"| Skills["Skill 能力包"]
@@ -318,7 +318,7 @@ Skill 的完整渐进披露都由 `skill` 工具负责：激活时读取 `SKILL.
 
 ### 4.4 插件 CLI 与宿主复用边界
 
-Agent 通过通用 `shell` / `process` 调用 `linnya-<plugin-id>` 形式的插件 CLI。CLI 的子命令、参数 schema、错误码、exit code 和领域输出全部归插件自己；`plugin.json.entry.command` 只声明当前 artifact 的 CLI 入口，不承载 Agent 参数 schema。
+Agent 通过通用 `shell` / `process` 运行 `linnya <plugin-id> …` 形式的插件 CLI，Linnya 外的终端用同一行命令。CLI 的子命令、参数 schema、错误码、exit code 和领域输出全部归插件自己；`plugin.json.entry.command` 只声明当前 artifact 的 CLI 入口，不承载 Agent 参数 schema。
 
 **host 不解析插件参数。** 一旦 host 开始理解插件子命令，Linnya 本体就会长出一份插件语义的副本，每新增一个子命令就要改两处。Host 只负责 active artifact、launcher、Shell 权限、进程生命周期、输出审计，以及 CLI 访问当前 App 能力时所需的通用窄桥接。
 

@@ -176,8 +176,16 @@ describe('linnya image', () => {
     expect((await run(root, ['rotate', 'src/拓片.jpg'])).exitCode).toBe(2);
   });
 
-  it('linnya --help 列出 image 的用法', () => {
-    const preparation = cli.prepare({ argv: ['--help'], invocationId: 'test', conversationRoot: '/tmp/none' });
-    expect(preparation.status === 'completed' && preparation.result.stdout).toContain('linnya image grid <图片>');
+  it('linnya image --help 列出每个子命令的用法，写在子命令后面只讲那一条', () => {
+    const help = (...argv: string[]) => {
+      const preparation = cli.prepare({ argv: ['image', ...argv], invocationId: 'test', conversationRoot: '/tmp/none' });
+      if (preparation.status !== 'completed') throw new Error('Expected help');
+      expect(preparation.result.exitCode).toBe(0);
+      return preparation.result.stdout;
+    };
+    expect(help('--help')).toContain('linnya image grid <图片>');
+    expect(help('--help')).toContain('linnya image trim <图片>');
+    expect(help('trim', '--help')).toMatch(/^linnya image trim <图片>[^\n]*\n$/u);
+    expect(help('trim', '照片.png', '-h')).toBe(help('trim', '--help'));
   });
 });

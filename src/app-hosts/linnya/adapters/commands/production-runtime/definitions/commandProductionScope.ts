@@ -2,8 +2,7 @@ import type { DataEntryResult } from '@app/schemas';
 import type { ScheduledCommandPort } from '../../../../application/scheduled-tasks';
 import type { ShellToolRuntimePort } from '../../shell-runtime';
 import type { CommandRunnerPrewarmMetricsSnapshot } from '../../runner-runtime';
-import type { CoreCliToolRuntimePort } from 'src/app-hosts/linnya/application/core-cli-tool';
-import type { PluginCliToolRuntimePort } from 'src/app-hosts/linnya/application/plugin-cli-tool';
+import type { LinnyaCommandRuntimePort } from 'src/app-hosts/linnya/application/linnya-command';
 import type { CommandAgentRunLifecyclePort } from '../../process-owner';
 import type {
   CommandExecutionOwnerPort,
@@ -25,10 +24,8 @@ export interface CommandProductionScope extends CommandAppOwnerLifecyclePort {
   submitDataEntry(body: unknown, scope: { projectId: string; signal: AbortSignal }): DataEntryResult;
   readonly scheduledCommand: ScheduledCommandPort;
   readonly shellToolRuntime: ShellToolRuntimePort;
-  /** 外部命令行 plugin_cli 工具的插件命令入口；与 Shell 桥共用执行规则。 */
-  readonly pluginCliToolRuntime: PluginCliToolRuntimePort;
-  /** 外部命令行 core_cli 工具的安全无模型入口；与 Shell 桥共用同一 Core CLI。 */
-  readonly coreCliToolRuntime: CoreCliToolRuntimePort;
+  /** 外部终端运行 `linnya` 命令的入口；与 Shell 桥共用同一套命令和执行规则。 */
+  readonly linnyaCommandRuntime: LinnyaCommandRuntimePort;
   readonly agentRunLifecycle: CommandAgentRunLifecyclePort;
   /** 只供 App 级对话删除工作流使用，不向 History 或 renderer 暴露进程 owner。 */
   readonly conversationCleanupCommands: Pick<

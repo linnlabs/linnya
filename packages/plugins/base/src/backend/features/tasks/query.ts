@@ -241,7 +241,7 @@ export function queryTasks(
               ) ?? -1;
             const due = fieldValue(row, fields.roles.due);
             const hint =
-              mode === 'next' ? ` 查看全文请使用 linnya-base read row ${id} ${row.id}` : '';
+              mode === 'next' ? ` 查看全文请使用 linnya base read row ${id} ${row.id}` : '';
             results.push({
               assignmentRank: assigned ? 0 : 1,
               priority: priority < 0 ? Infinity : priority,

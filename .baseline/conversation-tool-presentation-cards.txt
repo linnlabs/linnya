@@ -14,7 +14,7 @@ apps/renderer/domains/conversation/ui/tools/imagesearch/ImageSearchLine.vue
 apps/renderer/domains/conversation/ui/tools/knowledge/DocumentContentCard.vue
 apps/renderer/domains/conversation/ui/tools/knowledge/DocumentListCard.vue
 apps/renderer/domains/conversation/ui/tools/knowledgebasesearchcard/KnowledgeSearchCard.vue
-apps/renderer/domains/conversation/ui/tools/pluginCli/PluginCliCard.vue
+apps/renderer/domains/conversation/ui/tools/linnyaCommand/LinnyaCommandCard.vue
 apps/renderer/domains/conversation/ui/tools/questionnaire/QuestionnaireCard.vue
 apps/renderer/domains/conversation/ui/tools/skill/SkillLearnedCard.vue
 apps/renderer/domains/conversation/ui/tools/taskstate/TaskStateCard.vue

@@ -4,11 +4,7 @@ import type { Server } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
-import {
-  ConversationControlProjectsResponseSchema,
-  CoreCliToolResultDataSchema,
-  PluginCliToolResultDataSchema,
-} from '@app/schemas';
+import { ConversationControlProjectsResponseSchema } from '@app/schemas';
 import {
   DocumentVersionDiffReportSchema,
   DocumentVersionHistoryReportSchema,
@@ -17,6 +13,7 @@ import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startApprovalModelFixture, writeApprovalModelCatalog } from './fixtures/runtimeChatModel';
 import { AGENT_ENVIRONMENT_VARIABLES } from '../functions/detectCliExecutor';
+import { z } from 'zod';
 
 const repoRoot = path.resolve(import.meta.dirname, '../../../..');
 const cliEntry = path.join(repoRoot, 'apps/linnya-cli/bin/linnya.cjs');
@@ -97,6 +94,17 @@ runtimeSuite('Unified Document History & Diff -> Real Runtime Process E2E', () =
     );
     if (createdProject.action !== 'create') throw new Error('Expected project creation');
     const projectId = createdProject.project.project_id;
+    // 外部终端里的写法：和对话里同一行，只多一个项目。
+    const linnya = (...args: string[]) => runCli([...args, '--project', projectId, '--timeout', '30000'], environment);
+    const succeed = async (...args: string[]) => {
+      const result = await linnya(...args);
+      expect(result.code, `${result.stderr}\n${result.stdout}`).toBe(0);
+      return result;
+    };
+    const readHistory = async (...args: string[]) =>
+      DocumentVersionHistoryReportSchema.parse(parseJson((await succeed('history', ...args)).stdout));
+    const readDiff = async (...args: string[]) =>
+      DocumentVersionDiffReportSchema.parse(parseJson((await succeed('diff', ...args)).stdout));
 
     // 1. Create Markdown doc via real write_file (v1 committed), add committed v2 row,
     //    then overwrite via real write_file to produce a real uncommitted pending revision.
@@ -166,109 +174,111 @@ runtimeSuite('Unified Document History & Diff -> Real Runtime Process E2E', () =
     ], environment);
     expect(mdPendingWrite.code, mdPendingWrite.stderr).toBe(0);
 
-    // 3. External core_cli calls: history, inline diff, and diff --out for Markdown.
-    const mdHistoryCall = await callCoreCli(projectId, ['history', 'workspace:/notes.md'], environment);
-    const mdHistory = DocumentVersionHistoryReportSchema.parse(JSON.parse(mdHistoryCall.data.stdout));
+    // 3. From the terminal: history, inline diff, and diff --out for Markdown.
+    const mdHistory = await readHistory('workspace:/notes.md');
     expect(mdHistory.docType).toBe('document');
     expect(mdHistory.hasPendingChanges).toBe(true);
     expect(mdHistory.versions.length).toBeGreaterThanOrEqual(2);
-    const directHistory = await runCli(['history', 'workspace:/notes.md', '--project', projectId, '--timeout', '30000'], environment);
-    expect(directHistory).toEqual({ code: 0, stdout: mdHistoryCall.data.stdout, stderr: '' });
 
-    const pendingRestore = await runCli([
-      'tools', 'call', 'core_cli', '--project', projectId, '--timeout', '30000',
-      '--args-json', JSON.stringify({ argv: ['restore', 'workspace:/notes.md', '--to', '1', '--yes'] }),
-    ], environment);
-    expect(pendingRestore.code, pendingRestore.stdout).toBe(8);
+    const pendingRestore = await linnya('restore', 'workspace:/notes.md', '--to', '1', '--yes');
+    expect(pendingRestore.code, pendingRestore.stdout).toBe(6);
     expect(pendingRestore.stderr).toContain('version_conflict');
 
-    const mdDiffCall = await callCoreCli(projectId, ['diff', 'workspace:/notes.md'], environment);
-    const mdDiff = DocumentVersionDiffReportSchema.parse(JSON.parse(mdDiffCall.data.stdout));
+    const mdDiff = await readDiff('workspace:/notes.md');
     expect(mdDiff.hasPendingChanges).toBe(true);
     expect(mdDiff.output.mode).toBe('inline');
     expect(mdDiff.output.inlineText).toContain('-Alpha committed line.');
     expect(mdDiff.output.inlineText).toContain('+Beta committed line.');
     expect(mdDiff.output.inlineText).not.toContain('Secret uncommitted draft text');
 
-    const mdOutCall = await callCoreCli(projectId, ['diff', 'workspace:/notes.md', '--out'], environment);
-    const mdOut = DocumentVersionDiffReportSchema.parse(JSON.parse(mdOutCall.data.stdout));
+    const mdOutCall = await succeed('diff', 'workspace:/notes.md', '--out');
+    const mdOut = DocumentVersionDiffReportSchema.parse(parseJson(mdOutCall.stdout));
     expect(mdOut.output.mode).toBe('file');
-    expect(mdOutCall.conversationFiles).toHaveLength(1);
-    const outFile = mdOutCall.conversationFiles[0]!;
-    expect(outFile.locator).toBe(mdOut.output.filePath);
-    const outStat = await fs.stat(outFile.path);
-    expect(outStat.isFile()).toBe(true);
-    const diskBytes = await fs.readFile(outFile.path, 'utf8');
+    // stdout 只有命令自己的输出，本机路径另外写在 stderr。
+    const outPrefix = `${mdOut.output.filePath}: `;
+    expect(mdOutCall.stderr.startsWith(outPrefix), mdOutCall.stderr).toBe(true);
+    const outPath = mdOutCall.stderr.slice(outPrefix.length).trimEnd();
+    const diskBytes = await fs.readFile(outPath, 'utf8');
     expect(Buffer.byteLength(diskBytes, 'utf8')).toBe(mdOut.output.totalBytes);
     expect(diskBytes).toContain('-Alpha committed line.');
     expect(diskBytes).toContain('+Beta committed line.');
 
     // Persisted events & tool messages must NOT leak local absolute paths to conversationRoot.
-    const convDirPrefix = path.dirname(path.dirname(outFile.path));
+    const convDirPrefix = path.dirname(path.dirname(outPath));
     {
       const database = new Database(dbPath, { fileMustExist: true, readonly: true });
       try {
-        const uiRows = database
-          .prepare('SELECT payload_json FROM conversation_ui_messages WHERE conversation_id = ?')
-          .all(mdOutCall.conversationId) as Array<{ payload_json: string }>;
-        expect(uiRows.length).toBeGreaterThan(0);
-        for (const row of uiRows) {
-          expect(row.payload_json).not.toContain(convDirPrefix);
-        }
+        const stored = z.array(z.string()).parse(database
+          .prepare('SELECT payload_json FROM conversation_ui_messages UNION ALL SELECT payload FROM events').pluck().all());
+        // 结果本身在事件里，消息只引用它。
+        expect(stored.some(payload => payload.includes(String(mdOut.output.filePath)))).toBe(true);
+        for (const payload of stored) expect(payload).not.toContain(convDirPrefix);
       } finally {
         database.close();
       }
     }
 
-    // 4. External core_cli calls for Slides: normalized omits /*@slides-id:...*/, --raw keeps it.
-    const slidesNormCall = await callCoreCli(projectId, ['diff', 'workspace:/Pitch.slides'], environment);
-    const slidesNorm = DocumentVersionDiffReportSchema.parse(JSON.parse(slidesNormCall.data.stdout));
+    // 4. Slides: normalized omits /*@slides-id:...*/, --raw keeps it.
+    const deckPath = 'workspace:/Pitch.slides';
+    const slidesNorm = await readDiff(deckPath);
     expect(slidesNorm.docType).toBe('presentation');
     expect(slidesNorm.output.inlineText).not.toContain('/*@slides-id:');
     expect(slidesNorm.output.inlineText).toContain('Aurora Borealis');
 
-    const slidesRawCall = await callCoreCli(projectId, ['diff', 'workspace:/Pitch.slides', '--raw'], environment);
-    const slidesRaw = DocumentVersionDiffReportSchema.parse(JSON.parse(slidesRawCall.data.stdout));
+    const slidesRaw = await readDiff(deckPath, '--raw');
     expect(slidesRaw.output.inlineText).toContain('/*@slides-id:');
 
-    const deckPath = 'workspace:/Pitch.slides';
-    const restore = await callCoreCli(projectId, ['restore', deckPath, '--to', '1', '--yes'], environment);
-    const restoredHistory = await callCoreCli(projectId, ['history', deckPath], environment);
-    const { versions } = DocumentVersionHistoryReportSchema.parse(JSON.parse(restoredHistory.data.stdout));
+    const restore = await succeed('restore', deckPath, '--to', '1', '--yes');
+    const { versions } = await readHistory(deckPath);
     expect(versions.map(version => version.order)).toEqual([3, 2, 1]);
     const source = { versionId: slidesRaw.from.versionId, createdAt: slidesRaw.from.createdAt };
     expect(versions[0]).toMatchObject({ revisionKind: 'restore', restoredFrom: source, isCurrent: true });
-    expect(JSON.parse(restore.data.stdout)).toMatchObject({
+    expect(parseJson(restore.stdout)).toMatchObject({
       current: { order: 3, versionId: versions[0].versionId, restoredFrom: source },
     });
-    const verify = await callCoreCli(projectId, ['diff', deckPath, '--from', '1', '--to', '3', '--raw'], environment);
-    expect(DocumentVersionDiffReportSchema.parse(JSON.parse(verify.data.stdout)).stats.changed).toBe(false);
+    expect((await readDiff(deckPath, '--from', '1', '--to', '3', '--raw')).stats.changed).toBe(false);
 
-    // 5. Non-whitelisted core_cli subcommand must be rejected cleanly.
-    const blockedSubcommand = await runCli([
-      'tools', 'call', 'core_cli', '--project', projectId, '--timeout', '30000',
-      '--args-json', JSON.stringify({ argv: ['changes'] }),
-    ], environment);
-    expect(blockedSubcommand.code).not.toBe(0);
-    expect(blockedSubcommand.stderr).toContain('history, diff, restore, schedules');
+    // 5. Tags, fields, links and the change record take the same line as inside a conversation.
+    await succeed('schema', 'add-field', '客户', '--type', 'text');
+    await succeed('schema', 'add-tag', '路演', '--field', '客户');
+    const tag = ['props', 'tag', deckPath, '--tag', '路演'];
+    const preview = (await succeed(...tag)).stdout;
+    expect(preview).toContain('预览，未写入');
+    // 预览给出的下一条命令写明项目，可以原样运行。
+    const confirmed = preview.trimEnd().split('\n').at(-1) ?? '';
+    expect(confirmed).toBe(`linnya ${tag.join(' ')} --rev 0 --project ${projectId}`);
+    const written = await runCli(confirmed.split(' ').slice(1), environment);
+    expect(written.stdout, written.stderr).toContain('已写入 1 份文档');
+    expect((await succeed('query', '--tag', '路演')).stdout).toContain('Pitch');
+    expect((await succeed('changes')).stdout).toContain(deckPath);
+    expect((await succeed('links', deckPath)).stderr).toBe('');
 
-    // 6. Legacy Slides plugin_cli history / diff are retired and must exit with code 2.
-    for (const legacySubcommand of ['history', 'diff'] as const) {
-      const retiredCall = await runCli([
-        'tools', 'call', 'plugin_cli', '--project', projectId, '--timeout', '30000',
-        '--args-json', JSON.stringify({ plugin_id: 'slides', argv: [legacySubcommand, '--presentation', slidesNodeId] }),
-      ], environment);
-      expect(retiredCall.code, retiredCall.stdout).toBe(8);
-      const retiredEnvelope = parseJson(retiredCall.stderr) as {
-        ok: boolean;
-        tool: { payload: { error?: string } };
-      };
-      expect(retiredEnvelope.ok).toBe(false);
-      expect(retiredEnvelope.tool.payload.error).toContain('exited with code 2');
-      expect(retiredEnvelope.tool.payload.error).toContain('Expected one of: render, inspect, export, fonts');
+    // Commands sent at the same moment pick the same recent conversation; whoever finds it taken starts another.
+    const together = await Promise.all(Array.from({ length: 4 }, () => linnya('links', deckPath)));
+    expect(together.map(result => result.code), together.map(result => result.stderr).join('')).toEqual([0, 0, 0, 0]);
+
+    // 6. What cannot run is answered before anything starts: no conversation is touched.
+    const countMessages = () => {
+      const database = new Database(dbPath, { fileMustExist: true, readonly: true });
+      try {
+        return database.prepare('SELECT count(*) FROM conversation_ui_messages').pluck().get();
+      } finally {
+        database.close();
+      }
+    };
+    const before = countMessages();
+    for (const [args, reason] of [
+      [['conversations', 'list'], 'only inside a Linnya conversation'],
+      [['slides', 'history', '--presentation', slidesNodeId], 'There is no command history.\nCommands: inspect, render, export'],
+      [['no-such-plugin', 'list'], 'Plugins ready now: slides, canvas'],
+    ] as const) {
+      const refused = await linnya(...args);
+      expect(refused).toMatchObject({ code: 2, stdout: '', stderr: expect.stringContaining(reason) });
     }
+    expect((await runCli(['slides', '--help'], environment)).stdout).toContain('--project <id>');
+    expect(countMessages()).toBe(before);
 
-    // 7. In-app Agent Shell parity: linnya history & linnya diff inside real Shell run equal external core_cli output.
+    // 7. In-app Agent Shell parity: the same line inside a real Shell run gives the same output.
     const runShellAndExtractStdout = async (command: string): Promise<string> => {
       fixture.command = command;
       const sendResult = await runCli([
@@ -337,43 +347,31 @@ runtimeSuite('Unified Document History & Diff -> Real Runtime Process E2E', () =
     ], environment);
     expect(canvasCreate.code, canvasCreate.stderr).toBe(0);
 
-    const canvasSingleDiff = await runCli([
-      'tools', 'call', 'core_cli', '--project', projectId, '--timeout', '30000',
-      '--args-json', JSON.stringify({ argv: ['diff', 'workspace:/Board.canvas'] }),
-    ], environment);
-    expect(canvasSingleDiff.code).not.toBe(0);
+    const canvasSingleDiff = await linnya('diff', 'workspace:/Board.canvas');
+    expect(canvasSingleDiff.code).toBe(6);
     expect(canvasSingleDiff.stderr).toContain('no_previous_version');
 
-    const callCanvasApply = async (opsFileName: string, ops: unknown[], requestId: string) => {
+    const readConversationIds = () => {
+      const database = new Database(dbPath, { fileMustExist: true, readonly: true });
+      try {
+        return database.prepare('SELECT DISTINCT conversation_id FROM conversation_ui_messages').pluck().all().map(String);
+      } finally {
+        database.close();
+      }
+    };
+    /** 操作批次是本机文件，直接写路径；每次用一段新对话。 */
+    const applyToCanvas = async (opsFileName: string, ops: unknown[], requestId: string) => {
       const opsPath = path.join(root, opsFileName);
       await fs.writeFile(opsPath, JSON.stringify(ops), 'utf8');
-      const applyResult = await runCli([
-        'tools', 'call', 'plugin_cli', '--project', projectId, '--new-session', '--timeout', '30000',
-        '--input-file', opsPath,
-        '--args-json', JSON.stringify({
-          plugin_id: 'canvas',
-          argv: [
-            'apply',
-            'workspace:/Board.canvas',
-            '--ops-file',
-            `conversation:/inputs/${opsFileName}`,
-            '--request-id',
-            requestId,
-          ],
-        }),
-      ], environment);
-      expect(applyResult.code, `${applyResult.stderr}\n${applyResult.stdout}`).toBe(0);
-      const envelope = parseJson(applyResult.stdout) as {
-        conversation_id: string;
-        tool: { payload: { data: unknown } };
-      };
-      const cliData = PluginCliToolResultDataSchema.parse(envelope.tool.payload.data);
-      expect(cliData.exit_code, cliData.stderr).toBe(0);
-      return { conversationId: envelope.conversation_id, receipt: parseJson(cliData.stdout) };
+      const known = readConversationIds();
+      await succeed('canvas', 'apply', 'workspace:/Board.canvas', '--ops-file', opsPath, '--request-id', requestId, '--new-session');
+      const added = readConversationIds().filter(id => !known.includes(id));
+      expect(added).toHaveLength(1);
+      return added[0]!;
     };
 
     // Conversation A adds a section + document card (creates checkpoint seq 0 -> order 1, live head seq 1 -> order 2).
-    const convA = await callCanvasApply(
+    const conversationA = await applyToCanvas(
       'canvas-add.json',
       [
         {
@@ -395,54 +393,30 @@ runtimeSuite('Unified Document History & Diff -> Real Runtime Process E2E', () =
       'canvas-e2e-add-1',
     );
 
-    const canvasHistoryAfterAddCall = await callCoreCli(
-      projectId,
-      ['history', 'workspace:/Board.canvas'],
-      environment,
-    );
-    const canvasHistoryAfterAdd = DocumentVersionHistoryReportSchema.parse(
-      JSON.parse(canvasHistoryAfterAddCall.data.stdout),
-    );
+    const canvasHistoryAfterAdd = await readHistory('workspace:/Board.canvas');
     expect(canvasHistoryAfterAdd.docType).toBe('canvas');
     expect(canvasHistoryAfterAdd.versions.map(v => v.order)).toEqual([2, 1]);
     expect(canvasHistoryAfterAdd.versions[0]?.isCurrent).toBe(true);
 
     // 没有真实画布编辑会话时不能伪造草稿捕获或绕过分组撤回。
-    const canvasRestore = await runCli([
-      'tools', 'call', 'core_cli', '--project', projectId, '--timeout', '30000',
-      '--args-json', JSON.stringify({ argv: ['restore', 'workspace:/Board.canvas', '--to', '1', '--yes'] }),
-    ], environment);
-    expect(canvasRestore.code, canvasRestore.stdout).toBe(8);
+    const canvasRestore = await linnya('restore', 'workspace:/Board.canvas', '--to', '1', '--yes');
+    expect(canvasRestore.code, canvasRestore.stdout).toBe(6);
     expect(canvasRestore.stderr).toContain('history_unavailable');
 
-    const canvasDiffAddCall = await callCoreCli(
-      projectId,
-      ['diff', 'workspace:/Board.canvas'],
-      environment,
-    );
-    const canvasDiffAdd = DocumentVersionDiffReportSchema.parse(JSON.parse(canvasDiffAddCall.data.stdout));
+    const canvasDiffAdd = await readDiff('workspace:/Board.canvas');
     expect(canvasDiffAdd.output.inlineText).toContain('Architecture Overview');
     expect(canvasDiffAdd.output.inlineText).toContain('workspace:/notes.md');
 
     // Read card revision via Canvas show so Conversation B can perform a valid layout-only resize.
-    const canvasReadResult = await runCli([
-      'tools', 'call', 'plugin_cli', '--project', projectId, '--timeout', '30000',
-      '--args-json', JSON.stringify({ plugin_id: 'canvas', argv: ['show', 'workspace:/Board.canvas', 'c1'] }),
-    ], environment);
-    expect(canvasReadResult.code, canvasReadResult.stderr).toBe(0);
-    const canvasShowEnvelope = parseJson(canvasReadResult.stdout) as {
-      tool: { payload: { data: unknown } };
-    };
-    const canvasShowData = PluginCliToolResultDataSchema.parse(canvasShowEnvelope.tool.payload.data);
-    expect(canvasShowData.exit_code, canvasShowData.stderr).toBe(0);
-    const cardDetails = parseJson(canvasShowData.stdout) as { elements: Array<{ id: string; revision: number }> };
+    const canvasShow = await succeed('canvas', 'show', 'workspace:/Board.canvas', 'c1');
+    const cardDetails = parseJson(canvasShow.stdout) as { elements: Array<{ id: string; revision: number }> };
     const c1Revision = cardDetails.elements[0]?.revision;
     if (typeof c1Revision !== 'number') {
-      throw new Error(`Expected c1 revision from canvas show: ${canvasShowData.stdout}`);
+      throw new Error(`Expected c1 revision from canvas show: ${canvasShow.stdout}`);
     }
 
     // Conversation B performs a layout-only resize (checkpoints seq 1 -> order 2, live head seq 2 -> order 3).
-    const convB = await callCanvasApply(
+    const conversationB = await applyToCanvas(
       'canvas-layout.json',
       [
         {
@@ -454,26 +428,11 @@ runtimeSuite('Unified Document History & Diff -> Real Runtime Process E2E', () =
       ],
       'canvas-e2e-move-2',
     );
-    expect(convB.conversationId).not.toBe(convA.conversationId);
 
-    const canvasHistoryFinalCall = await callCoreCli(
-      projectId,
-      ['history', 'workspace:/Board.canvas'],
-      environment,
-    );
-    const canvasHistoryFinal = DocumentVersionHistoryReportSchema.parse(
-      JSON.parse(canvasHistoryFinalCall.data.stdout),
-    );
+    const canvasHistoryFinal = await readHistory('workspace:/Board.canvas');
     expect(canvasHistoryFinal.versions.map(v => v.order)).toEqual([3, 2, 1]);
 
-    const canvasLayoutNormCall = await callCoreCli(
-      projectId,
-      ['diff', 'workspace:/Board.canvas'],
-      environment,
-    );
-    const canvasLayoutNorm = DocumentVersionDiffReportSchema.parse(
-      JSON.parse(canvasLayoutNormCall.data.stdout),
-    );
+    const canvasLayoutNorm = await readDiff('workspace:/Board.canvas');
     expect(canvasLayoutNorm.from.order).toBe(2);
     expect(canvasLayoutNorm.to.order).toBe(3);
     expect(canvasLayoutNorm.stats.changed).toBe(false);
@@ -484,17 +443,10 @@ runtimeSuite('Unified Document History & Diff -> Real Runtime Process E2E', () =
       layoutOnlyMoved: 1,
     });
 
-    const canvasLayoutRawCall = await callCoreCli(
-      projectId,
-      ['diff', 'workspace:/Board.canvas', '--raw'],
-      environment,
-    );
-    const canvasLayoutRaw = DocumentVersionDiffReportSchema.parse(
-      JSON.parse(canvasLayoutRawCall.data.stdout),
-    );
+    const canvasLayoutRaw = await readDiff('workspace:/Board.canvas', '--raw');
     expect(canvasLayoutRaw.stats.changed).toBe(true);
     expect(canvasLayoutRaw.output.inlineText).toContain('640');
-    for (const leaked of [convA.conversationId, convB.conversationId]) {
+    for (const leaked of [conversationA, conversationB]) {
       expect(canvasLayoutRaw.output.inlineText).not.toContain(leaked);
       expect(JSON.stringify(canvasLayoutRaw)).not.toContain(leaked);
     }
@@ -509,30 +461,6 @@ runtimeSuite('Unified Document History & Diff -> Real Runtime Process E2E', () =
     removeLiveRuntime(runtime.child);
   }, 150_000);
 });
-
-async function callCoreCli(
-  projectId: string,
-  argv: readonly string[],
-  environment: NodeJS.ProcessEnv,
-) {
-  const result = await runCli([
-    'tools', 'call', 'core_cli', '--project', projectId, '--timeout', '30000',
-    '--args-json', JSON.stringify({ argv }),
-  ], environment);
-  expect(result.code, `${result.stderr}\n${result.stdout}`).toBe(0);
-  const envelope = parseJson(result.stdout) as {
-    conversation_id: string;
-    tool: { payload: { data: unknown } };
-    conversation_files?: Array<{ locator: string; path: string; exists: boolean }>;
-  };
-  const data = CoreCliToolResultDataSchema.parse(envelope.tool.payload.data);
-  expect(data.exit_code, data.stderr).toBe(0);
-  return {
-    conversationId: envelope.conversation_id,
-    data,
-    conversationFiles: envelope.conversation_files ?? [],
-  };
-}
 
 async function createRuntimeEnvironment(input: {
   readonly connectionFile: string;

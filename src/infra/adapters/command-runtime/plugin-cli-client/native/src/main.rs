@@ -1,7 +1,6 @@
 use std::env;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
-use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -9,12 +8,13 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 
-const PROTOCOL_VERSION: u8 = 1;
+const PROTOCOL_VERSION: u8 = 2;
 const ENDPOINT_ENV: &str = "LINNYA_INTERNAL_PLUGIN_CLI_ENDPOINT";
 const TOKEN_ENV: &str = "LINNYA_INTERNAL_PLUGIN_CLI_TOKEN";
 const TOKEN_HEADER: &str = "X-Linnya-Plugin-Cli-Token";
 const MAX_RESPONSE_BYTES: usize = 12 * 1024 * 1024;
 const MAX_OUTPUT_FRAME_BYTES: usize = 64 * 1024;
+const INVALID_ARGUMENTS_EXIT_CODE: u8 = 2;
 const TRANSPORT_FAILURE_EXIT_CODE: u8 = 70;
 
 #[derive(Debug)]
@@ -24,13 +24,17 @@ struct Endpoint {
     path: String,
 }
 
+/// 客户端只转交整行参数；放不放得下、由内建命令还是插件执行，都由 Host 判断。
 #[derive(Serialize)]
 struct InvocationRequest<'a> {
     protocol_version: u8,
-    kind: &'static str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    plugin_id: Option<&'a str>,
     argv: &'a [String],
+}
+
+/// 命令没有送到 Host 就失败的两种情况；送到之后的失败由 Host 说明。
+enum ClientFailure {
+    Arguments,
+    Transport,
 }
 
 #[derive(Deserialize)]
@@ -182,7 +186,7 @@ fn read_response(mut stream: TcpStream) -> Result<u8, ()> {
                 {
                     return Err(());
                 }
-                eprintln!("plugin.cli.bridge_{code}: {message}");
+                eprintln!("{code}: {message}");
                 terminal_exit_code = Some(exit_code);
             }
         }
@@ -193,20 +197,9 @@ fn read_response(mut stream: TcpStream) -> Result<u8, ()> {
     terminal_exit_code.ok_or(())
 }
 
-fn invoke(
-    endpoint: &Endpoint,
-    token: &str,
-    plugin_id: Option<&str>,
-    argv: &[String],
-) -> Result<u8, ()> {
+fn invoke(endpoint: &Endpoint, token: &str, argv: &[String]) -> Result<u8, ()> {
     let body = serde_json::to_vec(&InvocationRequest {
         protocol_version: PROTOCOL_VERSION,
-        kind: if plugin_id.is_some() {
-            "plugin_cli_invoke"
-        } else {
-            "core_cli_invoke"
-        },
-        plugin_id,
         argv,
     })
     .map_err(|_| ())?;
@@ -228,58 +221,36 @@ fn invoke(
     read_response(stream)
 }
 
-// Core 与插件共享传输，但 Core 没有插件身份。只剥 Windows 可执行扩展名，保留插件名里的点。
-fn invocation_plugin(name: &str) -> Result<Option<&str>, ()> {
-    let stem = if cfg!(windows) {
-        name.strip_suffix(".exe").unwrap_or(name)
-    } else {
-        name
-    };
-    if stem == "linnya" {
-        return Ok(None);
-    }
-    let id = stem.strip_prefix("linnya-").ok_or(())?;
-    if id == "plugin-cli-client"
-        || id.len() > 128
-        || !id.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
-        || !id
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "._-".contains(c))
-    {
-        return Err(());
-    }
-    Ok(Some(id))
-}
-
-fn run() -> Result<u8, ()> {
+fn read_connection() -> Result<(Endpoint, String), ()> {
     let endpoint = parse_endpoint(&env::var(ENDPOINT_ENV).map_err(|_| ())?)?;
     let token = env::var(TOKEN_ENV).map_err(|_| ())?;
     if token.is_empty() || token.contains('\r') || token.contains('\n') {
         return Err(());
     }
-    let executable = env::args_os().next().ok_or(())?;
-    let name = Path::new(&executable)
-        .file_name()
-        .and_then(|value| value.to_str())
-        .ok_or(())?;
-    let plugin_id = invocation_plugin(name)?;
-    // Unix argv 允许非 UTF-8 字节；bridge JSON 不允许。显式拒绝而不是让 env::args() panic，
-    // 保持所有 client-side 输入失败都落到稳定 transport exit code。
+    Ok((endpoint, token))
+}
+
+fn run() -> Result<u8, ClientFailure> {
+    let (endpoint, token) = read_connection().map_err(|()| ClientFailure::Transport)?;
+    // Unix argv 允许非 UTF-8 字节；bridge JSON 不允许。显式拒绝而不是让 env::args() panic。
     let argv: Vec<String> = env::args_os()
         .skip(1)
-        .map(|argument| argument.into_string().map_err(|_| ()))
+        .map(|argument| argument.into_string().map_err(|_| ClientFailure::Arguments))
         .collect::<Result<_, _>>()?;
-    if argv.len() > 64 || argv.iter().any(|argument| argument.chars().count() > 4096) {
-        return Err(());
-    }
-    invoke(&endpoint, &token, plugin_id, &argv)
+    invoke(&endpoint, &token, &argv).map_err(|()| ClientFailure::Transport)
 }
 
 fn main() -> ExitCode {
     match run() {
         Ok(exit_code) => ExitCode::from(exit_code),
-        Err(()) => {
-            eprintln!("plugin.cli.bridge_transport_failure: Plugin CLI bridge is unavailable");
+        Err(ClientFailure::Arguments) => {
+            eprintln!("invalid_arguments: Arguments must be UTF-8 text.");
+            ExitCode::from(INVALID_ARGUMENTS_EXIT_CODE)
+        }
+        Err(ClientFailure::Transport) => {
+            eprintln!(
+                "transport_failure: Linnya did not answer. This command works in a shell that a Linnya conversation started, while Linnya is running."
+            );
             ExitCode::from(TRANSPORT_FAILURE_EXIT_CODE)
         }
     }

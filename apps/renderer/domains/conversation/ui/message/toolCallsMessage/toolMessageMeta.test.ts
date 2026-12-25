@@ -36,6 +36,14 @@ describe('toolMessageMeta', () => {
     expect(projectToolErrorMessage({ toolResult: { error }, observation: error, fallback: '未知错误' })).toBe(
       'linnya history exited with code 1:\ndocument_not_found: Document not found in current project: workspace:/不存在.md',
     );
-    expect(projectToolErrorMessage({ toolResult: { error: '{"ok":true}' }, observation: '', fallback: '未知错误' })).toBe('{"ok":true}');
+    const show = (text: string) => projectToolErrorMessage({ toolResult: { error: text }, observation: '', fallback: '未知错误' });
+    // 画布不写 ok，多维表格不套 error 这一层。
+    expect(show('{"error":{"code":"card_not_found","message":"没有 c9 这张卡。"}}')).toBe('card_not_found: 没有 c9 这张卡。');
+    expect(show('{"ok":false,"code":"revision_conflict","message":"这一行已有新版本。"}')).toBe('revision_conflict: 这一行已有新版本。');
+    // 说明里让人去看的细节不能丢。
+    expect(show('{"error":{"code":"invalid_operations","message":"按 issues 修正。","issues":[{"operation":0,"field":"0.x"}]}}'))
+      .toBe('invalid_operations: 按 issues 修正。\n{"issues":[{"operation":0,"field":"0.x"}]}');
+    expect(show('{"ok":false,"code":"invalid_value","fieldId":"f1","message":"不是数字。"}')).toBe('invalid_value: 不是数字。\n{"fieldId":"f1"}');
+    expect(show('{"ok":true}')).toBe('{"ok":true}');
   });
 });

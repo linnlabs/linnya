@@ -2,12 +2,34 @@ import { createReadStream, createWriteStream } from 'node:fs';
 import path from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { parseFileLocator } from '@app/schemas';
+import { ConversationFileLocatorSchema } from '@app/schemas';
 import type { ConversationWorkDirectoryAdmissionPort } from '../../application/conversation-lifecycle';
 import type { PluginCliConversationInputSession } from '../../application/plugin-cli-shell-bridge';
 import { PhysicalFileReadError } from '../../application/file-read';
 import { inspectNodePhysicalRegularFile } from '../file-read';
 import { createPluginFileStage, PLUGIN_INPUT_MAX_BYTES } from './createPluginFileStage';
+
+const CONVERSATION_PREFIX = 'conversation:/';
+
+/**
+ * 命令里的两种写法都指会话工作目录里的文件：`conversation:/…`，或相对路径（Shell 的初始工作目录就是会话目录）。
+ * 绝对路径、其他地址和越出目录的写法不接受。
+ */
+function conversationRelativePath(filePath: string): string {
+  const located = filePath.startsWith(CONVERSATION_PREFIX);
+  const relativePath = located
+    ? filePath.slice(CONVERSATION_PREFIX.length)
+    : path.normalize(filePath).split(path.sep).join('/');
+  // `workspace:/x`、`C:/x` 拼起来也是合法的定位符，但说的不是会话目录里的文件。
+  const elsewhere = !located && /^[a-z]+:/iu.test(relativePath);
+  if (elsewhere || !ConversationFileLocatorSchema.safeParse(CONVERSATION_PREFIX + relativePath).success) {
+    throw new PhysicalFileReadError(
+      'READ_FILE_LOCATOR_INVALID',
+      `只能读取当前会话工作目录里的文件，写相对路径或 conversation:/ 开头的地址，不能是 ${filePath}。`
+    );
+  }
+  return relativePath;
+}
 
 /** 会话 admission 覆盖整个复制，删除会话不能在检查路径后抢走正在读取的原件。 */
 export function createConversationFileInputSession(input: {
@@ -56,21 +78,15 @@ export function createConversationFileInputSession(input: {
     }
   };
   return {
-    async stage(locator) {
+    async stage(filePath) {
       input.signal.throwIfAborted();
-      const parsed = parseFileLocator(locator);
-      if (parsed.kind !== 'conversation') {
-        throw new PhysicalFileReadError(
-          'READ_FILE_LOCATOR_INVALID',
-          '导入只接受当前会话的 conversation:/ 文件。'
-        );
-      }
+      const relativePath = conversationRelativePath(filePath);
       if (input.admittedRoot !== undefined) {
-        return stageFromRoot(input.admittedRoot, parsed.relativePath);
+        return stageFromRoot(input.admittedRoot, relativePath);
       }
       return input.admission.withAdmission(
         { conversationId: input.conversationId },
-        directory => stageFromRoot(directory.absolutePath, parsed.relativePath)
+        directory => stageFromRoot(directory.absolutePath, relativePath)
       );
     },
     async close() {

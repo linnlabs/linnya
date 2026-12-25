@@ -1,7 +1,5 @@
 import { buildLinnyaAgentSkill } from '@app/schemas/agent-skill';
 import { installAgentSkill } from './installAgentSkill';
-import { formatSharedCommandHelp } from '@app/schemas/linnya-command-usage';
-import { formatLinnyaCommandOverview } from '@app/schemas/linnya-commands';
 import type { ConversationControlConnectionContext } from '@app/schemas';
 import { resolveCliSourceCheckout } from '../functions/resolveCliSourceCheckout';
 import { readFile } from 'node:fs/promises';
@@ -21,13 +19,13 @@ import {
 import { createBundledCliRuntimeLauncher } from '../adapters/bundledCliRuntimeLauncher';
 import { detectCliExecutor } from '../functions/detectCliExecutor';
 import { parseCliInvocation } from '../functions/parseCliInvocation';
-import { printedToolMessage } from '../functions/summarizeEchoedToolArgs';
+import { formatCliCommandHelp, formatCliHelp } from '../functions/formatCliHelp';
 import { exitCodeForError, projectCliError } from '../functions/projectCliError';
 import { createConversationControlConnection } from './createConversationControlConnection';
 import { reportApprovalNeedingUser } from './reportApprovalNeedingUser';
 import { watchConversationStatus } from './watchConversationStatus';
 import { executeToolCall } from './executeToolCall';
-import { runSharedCommand } from './runSharedCommand';
+import { runHostCommand } from './runHostCommand';
 import { stopConversationRun } from './stopConversationRun';
 import { resumeConversationRun } from './resumeConversationRun';
 
@@ -39,105 +37,6 @@ interface RunCliOptions {
   readonly runtimeLauncher?: LinnyaCliRuntimeLauncherPort;
   /** 用来认出是哪个外部 Agent 在调用；默认读当前进程环境。 */
   readonly env?: Readonly<Record<string, string | undefined>>;
-}
-
-export function linnyaCliUsage(): string {
-  return [
-    'Linnya conversation CLI',
-    '',
-    'Usage:',
-    '  linnya doctor [--pretty]   Check CLI build, App connection, protocol and capabilities (read-only)',
-    '  linnya agent-setup skill   Print the Linnya skill for external agents (plain Markdown; save it as your own skill or rule)',
-    '  linnya agent-setup install --agent claude-code|codex|antigravity [--scope global|project]',
-    '  linnya runtime start [--workspace PATH] [--api-port PORT] [--qdrant-port PORT] [--allow-external-approval]',
-    '  linnya --version          Show version and source/bundle build identity',
-    '  linnya --help             Show this help (also -h or <command> --help)',
-    '  linnya send <message> --project ID [--conversation ID] [--agent ID] [--model ID] [--image-model ID] [--reasoning LEVEL] [--executor NAME]',
-    '    Research: --agent research_v1; optional --research-scope-json JSON | --research-scope-file PATH for explicit material scope (question, reader, task_type, materials, optional time_range)',
-    '  linnya skills list | read NAME [PATH] | validate DIRECTORY',
-    '  linnya skills install|update NAME --from DIRECTORY',
-    '  linnya skills remove NAME',
-    '  linnya skills edit NAME [PATH] --old TEXT --new TEXT',
-    '  linnya skills write NAME [PATH] --from FILE [--create]',
-    '  linnya models',
-    '  linnya projects [list]',
-    '  linnya projects get <project-id>',
-    '  linnya projects create <name> [--description TEXT]',
-    '  linnya projects update <project-id> [--name NAME] [--description TEXT]',
-    '  linnya projects delete <project-id> --yes',
-    '  linnya list [--limit N] [--cursor CURSOR] [--search TEXT] [--project ID]',
-    '  linnya messages <conversation-id> [--before N | --after N] [--limit N]',
-    '  linnya status <conversation-id> [--run ID] [--watch] [--interval MS] [--timeout MS]',
-    '  linnya resume <conversation-id> --run ID [--timeout MS]',
-    '  linnya approvals <conversation-id> --run ID',
-    '  linnya approval-reply <conversation-id> --run ACTUAL_RUN_ID --request ID --choice deny [--reason TEXT]',
-    '  linnya approval-reply <conversation-id> --run ACTUAL_RUN_ID --request ID --choice allow_once|allow_for_conversation   (only when the user allowed it)',
-    '  linnya respond <conversation-id> --interaction ID (--approve | --skip | --submit-json JSON | --submit-file PATH | --modify-json JSON | --modify-file PATH) [--project ID]',
-    '  linnya stop <conversation-id> [--run ID] [--reason TEXT] [--timeout MS]',
-    '  linnya result <conversation-id> [--run ID]',
-    '  linnya audit <conversation-id> [--run ID]',
-    '  linnya audit level [off|behavior|response|stream]',
-    '  linnya tools list',
-    '  linnya tools web <on|off|status>',
-    '  linnya tools describe <tool-name>',
-    '  linnya tools call <tool-name> (--conversation ID | --project ID [--new-session]) [--args-json JSON | --args-file PATH] [--input-file PATH] [--omit-args] [--interval MS] [--timeout MS] [--executor NAME]',
-    '  linnya schedules list|show|runs|folder|create|update|pause|run-now ... --project ID   Scheduled tasks; linnya schedules --help has the options and rules',
-    '  linnya history|diff|restore <workspace:/path> ... --project ID   Document versions; add --help to any of them',
-    '',
-    'Output:',
-    '  Single commands write one JSON value to stdout. status --watch writes JSONL frames. schedules, history, diff and restore write their own report, without the tools call envelope.',
-    '  Errors write one stable JSON value to stderr. --pretty is available for single commands.',
-    '',
-    'Workflow:',
-    '  list without --project shows unprojected conversations only, not a global list.',
-    '  Run doctor, projects and models first; use the returned project/model IDs with send.',
-    '  An empty Workspace can use projects create NAME before send. Creating or updating a project preserves the Desktop selection.',
-    '  projects update requires at least one field; --description="" clears the description.',
-    '  projects delete --yes deletes an empty ordinary project only. Linked content, including deleted history, blocks deletion; there is no --force.',
-    '  Non-empty projects must be deleted manually by the user in the Linnya desktop app; do not clear their content to retry CLI deletion.',
-    '  To author without a Linnya model: read the guide for the document type (skills list, skills read NAME), write with tools call write_file / edit_file,',
-    '  then run plugin commands with tools call plugin_cli (a slide deck: inspect for diagnostics, render for page screenshots, export for .pptx).',
-    '  Continue a truncated read_file with tools call tool_output_read --conversation ID using the original blob_id and character offset.',
-    '  With Web off, only verified read_file output from the same conversation and tool instance is available.',
-    '  Before restore, check history, and restore only at the user\'s request: linnya restore workspace:/deck.slides --to 1 --yes --project ID',
-    '  Restore creates a new current version and clears failed drafts. Review pending text edits in the app first.',
-    '  To run something regularly without a model, write a script into the folder from schedules folder and register it with schedules create --entry.',
-    '  The user turns on every scheduled task you create, and again after you change what it runs (not its name or time). Set it up completely, then tell them it is ready.',
-    '  A canvas is edited only through plugin_cli (plugin_id canvas): read/show/find to look, apply with an operation batch, arrange, render.',
-    '  Give a plugin command an input file with --input-file PATH: it is written to conversation:/inputs/<file name> first, so pass that locator in argv',
-    '  (for example "--ops-file", "conversation:/inputs/batch.json"). Canvas edits become one change group the user can withdraw;',
-    '  a large deletion or move returns pending and waits for the user to allow it in the app.',
-    '  agent-setup works without the App. install only creates the skill or updates a copy Linnya installed and nobody edited; an edited copy is kept (outcome kept_modified).',
-    '  Save receipt.conversation_id and receipt.run_id, then status <conversation-id> --run <run-id> --watch.',
-    '  send always requires --project; with --conversation it must match the saved project. The saved Agent is inherited unless --agent is supplied.',
-    '  stop --run is safe to repeat and waits for tool/persistence settlement (default 60000ms).',
-    '  resume requires an exact settled paused run; awaiting_user must use respond.',
-    '  Shell approval is separate from respond: use approvals to inspect exact run/subtree requests, then approval-reply with the pending agent_run_id.',
-    '  Only the user approves commands by default. approvals reports external_approval.permitted; when false, an allow reply fails with approval_requires_user (exit 9): tell the user what the message says instead of retrying. deny always works, and --reason is passed to the agent that proposed the command.',
-    '  status --watch returns when command_approvals contains awaiting_reply; it never auto-approves commands. When only the user may approve, it exits 9 with approval_requires_user: tell the user and stop, do not poll.',
-    '  send and tools call label who is calling, so the user can tell agents apart in the conversation and in change records. Claude Code and Codex are recognised from their environment; other agents pass --executor NAME (up to 40 characters). The name is a self-reported display label and grants nothing.',
-    '  A watch timeout only ends observation; it does not stop the App-owned run.',
-    '  audit level changes the connected source Host default for new runs; restart resets it to startup configuration. Packaged builds never provide audit.',
-    '  Source CLI connects only to its own checkout; doctor reports its directory, branch and current default audit level.',
-    '  Every --*-json option has a --*-file PATH form that reads UTF-8 JSON. Use the file form in Windows PowerShell, which strips the double quotes inside inline JSON.',
-    '',
-    'tools call options:',
-    '  --conversation ID           Run in this conversation; it keeps its own project.',
-    '  --project ID                Reuse your recent CLI tool conversation in this project, or start one.',
-    '  --new-session               With --project, always start a new conversation (cannot combine with --conversation).',
-    '  --args-json JSON            The tool arguments object (default {}; mutually exclusive with --args-file).',
-    '  --args-file PATH            Read the tool arguments object from a UTF-8 JSON file.',
-    '  --input-file PATH           plugin_cli only: send a local UTF-8 file as conversation:/inputs/<file name>.',
-    '                              Mutually exclusive with input_files in args; printed input_files show name and bytes, not text.',
-    '  --omit-args                 Omit arguments from printed results, including command argv. The conversation keeps them.',
-    '                              For plugin_cli and core_cli, read stdout or error in the payload when content repeats it.',
-    '  --interval MS               How often to check for the result (default 250).',
-    '  --timeout MS                How long to wait for the result (default 60000); the call keeps running after it.',
-    '  --executor NAME             Caller label shown in the conversation (defaults to auto-detected Claude Code / Codex).',
-    '',
-    formatLinnyaCommandOverview('terminal'),
-    '',
-  ].join('\n');
 }
 
 function serialize(value: unknown, pretty: boolean): string {
@@ -172,11 +71,11 @@ export async function runCli(
     }
 
     if (invocation.kind === 'help') {
-      io.write(linnyaCliUsage());
+      io.write(formatCliHelp());
       return LINNYA_CLI_EXIT.success;
     }
-    if (invocation.kind === 'shared-command-help') {
-      io.write(`${formatSharedCommandHelp(invocation.command, 'terminal')}\n`);
+    if (invocation.kind === 'command-help') {
+      io.write(formatCliCommandHelp(invocation.command));
       return LINNYA_CLI_EXIT.success;
     }
     if (invocation.kind === 'version') {
@@ -269,9 +168,8 @@ export async function runCli(
       io.write(serialize(response, invocation.pretty));
       return LINNYA_CLI_EXIT.success;
     }
-    if (invocation.kind === 'shared-command') {
-      await runSharedCommand({ client, invocation, io, now: options.now, sleep: options.sleep });
-      return LINNYA_CLI_EXIT.success;
+    if (invocation.kind === 'host-command') {
+      return await runHostCommand({ client, invocation, io, now: options.now, sleep: options.sleep });
     }
     if (invocation.kind === 'tool-call') {
       const result = await executeToolCall({
@@ -282,8 +180,11 @@ export async function runCli(
         now: options.now,
         sleep: options.sleep,
       });
-      const outputResult = { ...result, tool: printedToolMessage(result.tool, invocation.omitArgs) };
-      const output = serialize(outputResult, invocation.pretty);
+      const { tool } = result;
+      const output = serialize(
+        invocation.omitArgs ? { ...result, tool: { ...tool, payload: { ...tool.payload, args: undefined } } } : result,
+        invocation.pretty,
+      );
       if (result.ok) {
         io.write(output);
         return LINNYA_CLI_EXIT.success;

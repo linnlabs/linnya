@@ -13,8 +13,8 @@
 | 参与者 | 从哪里进来 | 宿主认它为 |
 | --- | --- | --- |
 | 人 | Desktop 界面（表格、看板、详情、项目管理页） | 用户。移回待办、取消、通过仅限用户在界面上操作 |
-| Linnya 对话里的主 Agent | 对话的受管 Shell 运行 `linnya-base` | 对话 ID，加上项目目录里的具名 Agent ID |
-| 同一对话里的子 Agent | 主 Agent 派出的子运行，同样用 `linnya-base` | 同一个对话 ID；另有自己的“执行线”（子运行 ID） |
+| Linnya 对话里的主 Agent | 对话的受管 Shell 运行 `linnya base` | 对话 ID，加上项目目录里的具名 Agent ID |
+| 同一对话里的子 Agent | 主 Agent 派出的子运行，同样用 `linnya base` | 同一个对话 ID；另有自己的“执行线”（子运行 ID） |
 | 外部终端 Agent | 用户本机的 `linnya` CLI 连接，调用插件命令 | 外部执行者，带调用时报的名字 |
 | 插件后端 | App Server 里的多维表格插件 | 只做规则判断和转发，不代表任何人写入 |
 

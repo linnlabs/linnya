@@ -151,7 +151,7 @@ describe('自动录入列的修改锁定与已有权限', () => {
           String(layoutRev),
           'unlock',
         ],
-        { expectedExitCode: 1 }
+        { expectedExitCode: 77 }
       )
     ).toMatchObject({ ok: false, code: 'user_interface_required' });
 
@@ -166,7 +166,7 @@ describe('自动录入列的修改锁定与已有权限', () => {
           writableFields: ['金额'],
           columnLocks: { 金额: locked },
         },
-        expectedExitCode: 1,
+        expectedExitCode: 77,
       });
     expect(await saveSecondRule(false)).toMatchObject({ code: 'user_interface_required' });
 
@@ -260,7 +260,7 @@ describe('自动录入列的修改锁定与已有权限', () => {
 
     // 7) 按来源解绑会放开列锁，命令行不可代做。用户解绑后释放归属槽位、不可再启用或提交，历史回执仍可查询。
     expect(
-      await fx.cli(['ingest', 'source-unbind', fx.tableId, 'src_price'], { expectedExitCode: 1 })
+      await fx.cli(['ingest', 'source-unbind', fx.tableId, 'src_price'], { expectedExitCode: 77 })
     ).toMatchObject({ ok: false, code: 'user_interface_required' });
     expect(
       await fx.cli(
@@ -331,13 +331,13 @@ describe('自动录入列的修改锁定与已有权限', () => {
 
     // 移出一列等于放开它的锁。同来源的草稿还在用这一列时也一样，因为草稿不锁列。
     const withoutPrice = { ...base, ruleId, writableFields: ['订单号', '备注'] };
-    expect(await save(withoutPrice, 1)).toMatchObject({
+    expect(await save(withoutPrice, 77)).toMatchObject({
       code: 'user_interface_required',
       fieldId: fx.fields.price.id,
       message: expect.stringContaining('金额'),
     });
     await save({ ...base, name: '价格草稿', mode: 'update_only', writableFields: ['金额'] });
-    expect(await save(withoutPrice, 1)).toMatchObject({ code: 'user_interface_required' });
+    expect(await save(withoutPrice, 77)).toMatchObject({ code: 'user_interface_required' });
     expect(await lockedLabels()).toEqual(['订单号', '金额', '备注']);
     await commit('b-2');
 

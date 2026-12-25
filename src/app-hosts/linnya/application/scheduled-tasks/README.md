@@ -28,7 +28,7 @@ Desktop App Server 就绪后开始分钟检查，停机先停止接纳。重启�
 
 ## 外部调用方
 
-Linnya 之外的 Agent 和脚本经 [core_cli](../core-cli-tool/README.md) 管理任务。这个入口没有审批卡，而任务会在用户不在场时反复运行，所以由用户启用来把关。`TaskChangeActor.external` 由入口写死，服务据此判断：
+Linnya 之外的 Agent 和脚本在终端里用 [`linnya schedules`](../linnya-command/README.md) 管理任务。这个入口没有审批卡，而任务会在用户不在场时反复运行，所以由用户启用来把关。`TaskChangeActor.external` 由入口写死，服务据此判断：
 
 - 新建的任务是关的，`awaiting_user_enable` 为真，状态是 `awaiting_enable`。改了运行内容的任务也回到这个状态，并撤掉已排队的运行。运行内容指命令的任一部分、提示词、Agent、模型，以及更高的权限（`functions/taskChangeActor.ts` 的 `changesTaskWork`）。只改名称、时间、补跑方式或降低权限不影响启用。例外是跑完的一次性任务：换了时间等于再安排一次，也回到这个状态。它本来就是关的，外部又启用不了，不交给用户就再也不会运行。
 - 启用只能由用户在界面做，外部对关着的任务 `resume` 会被拒绝。启用前外部不能立即运行，用户自己可以。用户启用后标记清除，外部可以立即运行。

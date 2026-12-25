@@ -34,7 +34,7 @@ export function resolveToolRunActor(identity: ToolRunIdentity): ActionRunActor |
  * 那次运行没有模型，写入的是 CLI 的调用方，记为 external 并带上运行身份。
  * 同一入口发起的模型运行（CLI send）里，模型自己的工具调用仍记为运行；
  * 界面发起的 Host 工具调用（表格填充等）入口身份是 user，也仍记为运行。
- * 文件工具与 plugin_cli 工具共用这一条规则。
+ * 文件工具与外部终端运行的 linnya 命令共用这一条规则。
  */
 export function resolveToolWriteActor(input: {
   readonly identity: ToolRunIdentity;

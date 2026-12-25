@@ -3,7 +3,7 @@ import { PositiveIntegerSchema, TrimmedStringSchema } from '../scalar-schemas';
 import { ConversationControlInstanceSchema } from './auditControl';
 
 export const CONVERSATION_CONTROL_SCHEMA_VERSION = 1 as const;
-export const CONVERSATION_CONTROL_PROTOCOL_VERSION = 10 as const;
+export const CONVERSATION_CONTROL_PROTOCOL_VERSION = 11 as const;
 export const CONVERSATION_CONTROL_BRIDGE_PATH = '/api/v1/conversation-control' as const;
 export const CONVERSATION_CONTROL_TOKEN_HEADER = 'x-linnya-cli-token' as const;
 export const CONVERSATION_CONTROL_CONNECTION_FILE_ENV = 'LINNYA_CLI_CONNECTION_FILE' as const;
@@ -24,6 +24,7 @@ export const ConversationControlCapabilitySchema = z.enum([
   'audit',
   'audit_level',
   'tools',
+  'commands',
   'command_approvals',
 ]);
 

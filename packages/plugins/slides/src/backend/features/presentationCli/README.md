@@ -2,17 +2,17 @@
 
 跨插件的 CLI 所有权、active artifact、宿主执行、启停和验收规范见 [插件 CLI 与宿主受控执行](../../../../../../../docs/plugins/guides/21-plugin-cli.md)。本文件只描述 Slides 自己的 parser、领域操作、JSON 报告和截图产物。
 
-`presentationCli` 是 Slides CLI 领域 feature。它提供 `render`、`inspect`、`export` 和 `fonts` 子命令。用户需要 PPTX 时，外部 Agent 通过 `linnya tools call plugin_cli` 导出，Linnya 内置 Agent 按 [Slides 技能](../../../../resources/skills/slides-design/SKILL.md) 引导用户使用“更多”菜单。独立只读 CLI 不提供导出。跨文档类型的版本历史、对比和恢复统一由宿主 Core CLI 提供（`linnya history` / `linnya diff` / `linnya restore`，外部终端里写法相同）。
+`presentationCli` 是 Slides CLI 领域 feature。它提供 `render`、`inspect`、`export` 和 `fonts` 子命令。用户需要 PPTX 时，Linnya 之外的 Agent 在终端里运行 `linnya slides export`，Linnya 内置 Agent 按 [Slides 技能](../../../../resources/skills/slides-design/SKILL.md) 引导用户使用“更多”菜单。独立只读 CLI 不提供导出。跨文档类型的版本历史、对比和恢复统一由宿主 Core CLI 提供（`linnya history` / `linnya diff` / `linnya restore`，外部终端里写法相同）。
 
-## 与 Linnya CLI 的区别
+## 三个入口
 
 | 入口 | 调用方 | 作用域与能力 |
 | --- | --- | --- |
-| `linnya tools ...` | 外部 Agent、脚本、人 | 连接正在运行的 Linnya，在 Conversation/项目作用域内调用五个 Workspace 工具、`core_cli`（文档版本与定时任务，也可直接写成 `linnya history` 等命令）与 `plugin_cli`；用 `write_file/edit_file` 修改 `.slides` 源码，经 `plugin_cli` 运行本 CLI 的 `inspect/render/export/fonts`，与 `linnya-slides` 是同一份 App 内执行 |
-| `linnya-slides ...` | Linnya Agent 的受管 Shell | 使用本次 Shell execution 的临时 bridge，复用当前 App 的数据库、Coordinator、权限和 raster worker |
+| 对话 Shell 里的 `linnya slides ...` | Linnya Agent | 使用本次 Shell execution 的临时 bridge，复用当前 App 的数据库、Coordinator、权限和 raster worker |
+| Linnya 外终端里的 `linnya slides ... --project ID` | 外部 Agent、脚本、人 | 连接正在运行的 Linnya，与上一行写法相同、同一份 App 内执行；修改 `.slides` 源码用 [Linnya CLI](../../../../../../../apps/linnya-cli/README.md) 的 `tools call write_file / edit_file` |
 | Standalone Slides CLI | 外部 Agent、人、CI | 独立 Electron command，直接只读打开指定 Workspace 数据库；只提供 `render/inspect/fonts`，不修改文稿，也不能导出 |
 
-三者不是别名。尤其不能从普通终端直接拿 `linnya-slides` facade 连接当前 App：它只在 Linnya 启动的父 Shell 内拥有短期有效的 endpoint/token。外部进程需要修改当前 App 的文稿，或在 App 内检查、截图、导出时，使用 [Linnya Conversation CLI](../../../../../../../apps/linnya-cli/README.md) 的 `write_file/edit_file` 与 `plugin_cli`；脱离 App 的只读检查使用 Standalone 模式。
+前两个入口执行同一份代码，帮助也相同，不出现只属于 standalone 的参数。脱离 App 的只读检查使用 Standalone 模式。
 
 CLI 是独立 Electron main process，不经过完整应用的 platform runtime effects。除轻量 `help` 与 `fonts` 查询外，进入 presentation 命令前必须显式初始化同一份系统字体解析目录与 system text measurement runtime，并等待完成；否则 RenderModel 会把字体记为 `not-ready`、cluster advance 退回 heuristic，CLI 截图与主应用可能产生不同断行或字形边界。构建制品因此必须同时携带 Yoga 与 HarfBuzz 两个窄 CJS runtime loader。
 前两者共用 parser、领域 orchestration、presentation inspection 和 hidden raster worker，不拥有第二套 PPT
@@ -27,7 +27,7 @@ presentation、workspace DB 或 PptCoordinator。
 仓库内插件产物；发布布局从用户数据目录的 `active.json` 读取当前启用版本，再解析 manifest 的
 `entry.command`。调用方不能提供或改写 CLI entry。
 
-Agent 使用 Shell 调用 PATH 中的 `linnya-slides` 薄 client。client 作为父 Shell 的普通子进程，通过
+Agent 使用 Shell 运行 `linnya slides`。原生 client 作为父 Shell 的普通子进程，通过
 execution-scoped bridge 寻址 enabled `pluginCli` contribution。`slidesPluginCli.prepare` 只解析 opaque argv
 并声明 access plan；权限通过后，execute 从窄 host context 取得当前 workspace DB，复用主 App 的
 `getSharedPptCoordinator(db)` 和 `slides-raster` hidden worker。render 输出目录固定为当前 conversation 的
@@ -55,19 +55,19 @@ CLI 将 `sharp`、`better-sqlite3`、`fontkit`、Yoga、HarfBuzz、jieba 和 PDF
 - `fonts check --family <name>` 做不受候选分页影响的精确字体族检查。结果保留请求名称，并在命中时返回规范 family、脚本候选、regular/bold/italic 与 monospace；另带 `office`，按 `shared/fontDelivery` 字体表给出 Windows 与 Mac 版 PowerPoint 的交付状态（`core/cloud/unavailable`）和替换方向。本机已安装不代表可交付。
 - `fonts list --script <latin|eastAsian|complex>` 默认 `--target office`，列 Office 通用字体表并逐项标 `installedHere`，不分页。`--target local` 按脚本发现本机候选，默认 30 项、最多 100 项，以 `--offset` 继续分页；结果稳定排序、按 family 去重，并过滤点号前缀的系统内部 UI 字体。
 - `fonts` 输出不包含字体文件路径、PostScript name、face index、缓存位置或替代算法；OS/2 脚本元数据只代表候选，不代表完整覆盖某个自然语言。
-- `export --presentation <id>` 把最近一次构建成功的版本导出为可编辑的 `.pptx`，复用 App 的 `PptCoordinator.export`，与界面导出同一份文件。两个受管入口（`linnya-slides` 和 `plugin_cli`）共用这项能力，文件写进会话目录 `slides-exports/presentation-<presentation ID 哈希>/`，文件名取演示稿标题加 `-v<版本号>.pptx`，同名覆盖；先写临时文件再改名，失败不留半个文件。access plan 声明读取内部数据、写会话文件，只读档位拒绝。Standalone CLI 只读打开数据库，`export` 以参数错误拒绝。
+- `export --presentation <id>` 把最近一次构建成功的版本导出为可编辑的 `.pptx`，复用 App 的 `PptCoordinator.export`，与界面导出同一份文件。对话 Shell 和外部终端共用这项能力，文件写进会话目录 `slides-exports/presentation-<presentation ID 哈希>/`，文件名取演示稿标题加 `-v<版本号>.pptx`，同名覆盖；先写临时文件再改名，失败不留半个文件。access plan 声明读取内部数据、写会话文件，只读档位拒绝。Standalone CLI 只读打开数据库，`export` 以参数错误拒绝。
 - standalone CLI 的 `--database` 可显式指定 workspace SQLite；省略时使用 CLI host 注入路径。它始终以只读连接打开数据库，不执行迁移或表写入。Agent bridge 明确拒绝该参数。
 - 库里只存图片、SVG 相对数据目录的地址，所以显式 `--database` 时图片与 SVG 从这个库所在的数据目录读，不用当前进程的数据目录；否则换库不换目录，整稿会报受管图片库不可用。库必须位于标准布局 `<数据目录>/workspace/workspace.sqlite`（开发 `_dev_data` 与正式版相同），别处的库推不出图片在哪，按参数错误（exit 2）拒绝。用 `--workspace` / `LINNYA_WORKSPACE_DIR` 移走过的工作区，库和会话附件不在同一个数据目录，`--database` 读不到其中的图片；有实际需要再加单独指定数据目录的参数。省略 `--database` 时库和数据目录都来自当前运行域，行为不变。
 
-完整参数以 `pnpm slides:cli -- --help` 为准。
+App 里的参数以 `linnya slides <命令> --help` 为准，standalone 以 `pnpm slides:cli -- --help` 为准。
 
 ## 自动化合同
 
 - `render` stdout 是单行 `linnya.slides.render-report` JSON。报告只含 schema/CLI 版本、presentation 的 `id/versionId/versionNumber`，以及每页的 `slideNumber + locator`；Agent bridge 返回 `conversation:`，standalone CLI 返回 `file:`。
 - Agent 调用是否成功看 Shell 的真实 `data.terminal.process_exit.exit_code`；只有 exit code 0 的完整 stdout 才是可消费报告，长任务可用父 Shell 返回的 process handle 跟进。
 - Agent 直接把 `slides[].locator` 交给 `read_file(locator=...)`，不要自行拼接路径。
-- `export` stdout 是单行 `linnya.slides.export-report` JSON：schema/CLI 版本、presentation 的 `id/versionId/versionNumber`，以及 `file` 的 `format/fileName/sizeBytes/locator`（`conversation:` 定位符）。外部调用方经 `plugin_cli` 调用时，`linnya` CLI 回执的 `conversation_files` 给出本机路径。
-- 经 `plugin_cli` 调用时成功与否看工具结果：插件退出码非 0 时工具为 error，`linnya` CLI 以退出码 8 结束，stderr 带本 CLI 的错误码与说明。
+- `export` stdout 是单行 `linnya.slides.export-report` JSON：schema/CLI 版本、presentation 的 `id/versionId/versionNumber`，以及 `file` 的 `format/fileName/sizeBytes/locator`（`conversation:` 定位符）。外部终端另在 stderr 给出本机路径。
+- 外部终端里 stdout 就是本 CLI 的报告；没做成时 stdout 为空，stderr 是本 CLI 的错误码与说明，退出码换成 [Linnya CLI](../../../../../../../apps/linnya-cli/README.md#5-输出与退出码) 的那几个。
 - `inspect` 的 stdout 是单行紧凑 JSON 文档；运行日志全部写 stderr。
 - standalone Electron command 必须等待 stdout/stderr 写入完成后退出，保证大型 inspection 报告仍是完整 JSON；调用方不需要按行拼接残缺片段。
 - CLI 1.14.0 将 inspection report 从 v10 升到 v11。每条 `findings[]` 新增必填的 `message`，由 CLI 根据页码、对象和 evidence 生成，说明观察到的差异。`action` 仍只给处置建议。按版本读取报告的脚本应识别 v11，统计继续读取 `findingSummary` 和结构化字段，不解析文案。其他命令的报告版本不变。
@@ -90,7 +90,7 @@ CLI 将 `sharp`、`better-sqlite3`、`fontkit`、Yoga、HarfBuzz、jieba 和 PDF
 | code | 含义 |
 | ---: | --- |
 | 0 | 成功或 help |
-| 2 | 参数错误；stderr 附 Node 参数解析的原因（例如 `Unknown option '--slides'`），调用方据此改正 |
+| 2 | 参数错误；stderr 说明原因（例如 `Unknown option '--slides'`）并附这条命令的正确写法 |
 | 3 | workspace 数据库不可读，或 presentation 不存在、draft 未解决、当前版本无法重建、查询不可用 |
 | 4 | 栅格化、资源加载或 PNG 复核失败 |
 | 5 | 输出冲突或写入失败 |
@@ -117,7 +117,7 @@ Linux 下 Electron CLI 的 presentation 命令需要 `DISPLAY` 或 `WAYLAND_DISP
 - Slides 完整 `build`、plugin zip、SHA512 和 `extraResources` 验证都包含 CLI entry、Yoga 与 HarfBuzz loader。
 - 领域测试覆盖参数冲突、exit code、render report 消费边界、JSON 报告、图片 source 脱敏、current draft 拒绝、
   current document hash 一致性与 standalone 页级源码位置。
-- Agent 集成 smoke 使用自包含 presentation 验证真实 AgentDefinition → `shell` → `linnya-slides` thin client → 当前 App bridge → 共享 coordinator/worker → `conversation:` 截图 locator → `read_file` 模型输入。
+- Agent 集成 smoke 使用自包含 presentation 验证真实 AgentDefinition → `shell` → `linnya slides` → 当前 App bridge → 共享 coordinator/worker → `conversation:` 截图 locator → `read_file` 模型输入。
 - standalone CLI smoke 另行验证 Electron command mode、只读 DB adapter、packaged external 与 `file:` locator；不能用它替代父 Shell 权限、bridge token 生命周期和 draining 验收。
 - `pnpm run test:slides-cli:command-mode` 把 CLI 与公式 runtime 复制到仓库外的临时插件 artifact，先证明该入口无法
   自行解析 `fontkit`，再经真实 Electron command mode 执行字体查询；该测试锁定 Host resolver 必须早于 entry 加载。

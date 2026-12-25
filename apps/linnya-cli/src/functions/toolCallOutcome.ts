@@ -1,6 +1,4 @@
-import type { ConversationUiMessage } from '@app/schemas';
-
-type ToolMessage = Extract<ConversationUiMessage, { message_type: 'tool_calls' }>;
+import type { ToolMessage } from '../definitions/cli';
 
 /** 保存源码成功不等于文档构建成功；通用文档诊断保留工具 owner 的失败事实。 */
 export function toolCallSucceeded(message: ToolMessage): boolean {

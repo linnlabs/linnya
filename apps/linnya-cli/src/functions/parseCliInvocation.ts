@@ -1,15 +1,19 @@
 import { AGENT_SKILL_TARGETS, findAgentSkillTarget } from '@app/schemas/agent-skill';
-import { describeLinnyaCommandElsewhere, findLinnyaCommand, isSharedLinnyaCommand, type SharedLinnyaCommandName } from '@app/schemas/linnya-commands';
-import { readFileSync } from 'node:fs';
+import {
+  asksForLinnyaCommandHelp,
+  isSharedLinnyaCommand,
+  isTerminalLinnyaCommand,
+  type TerminalLinnyaCommandName,
+} from '@app/schemas/linnya-commands';
 import path from 'node:path';
+import { ZodError } from 'zod';
 import { ConversationControlSkillsRequestSchema } from '@app/schemas';
 import {
-  CONVERSATION_CONTROL_CORE_CLI_TOOL_NAME,
-  CONVERSATION_CONTROL_PLUGIN_CLI_TOOL_NAME,
   CONVERSATION_CONTROL_SCHEMA_VERSION,
   ConversationControlAuditRequestSchema,
   ConversationControlAuditLevelRequestSchema,
   ConversationControlCommandRequestSchema,
+  ConversationControlCommandsRequestSchema,
   ConversationControlCommandApprovalsRequestSchema,
   ConversationControlListRequestSchema,
   ConversationControlModelsRequestSchema,
@@ -20,12 +24,15 @@ import {
   ConversationControlSendRequestSchema,
   ConversationControlStatusRequestSchema,
   ConversationControlStopRequestSchema,
+  ConversationControlToolNameSchema,
   ConversationControlToolsCallRequestSchema,
   ConversationControlToolsDescribeRequestSchema,
   ConversationControlToolsListRequestSchema,
   ConversationControlWebToolAccessRequestSchema,
 } from '@app/schemas';
-import { LinnyaCliError, type LinnyaCliInvocation, type ToolCallInvocation } from '../definitions/cli';
+import { LinnyaCliError, type LinnyaCliInvocation } from '../definitions/cli';
+import { formatTerminalCommandForms, HOST_COMMAND_FORM } from './formatCliHelp';
+import { readCliTextFile, readLocalTextFile, type ReadCliTextFile } from './readLocalTextFile';
 
 type OptionValue = string | true;
 
@@ -156,47 +163,7 @@ function parseJsonOption(tokens: ParsedTokens, name: string): unknown {
   }
 }
 
-/** 同步读取 UTF-8 文本；测试可替换，CLI 默认读本机文件。 */
-export type ReadCliTextFile = (path: string) => string;
-
-const readCliTextFile: ReadCliTextFile = path => readFileSync(path, 'utf8');
-
 type JsonInputName = 'args' | 'research-scope' | 'submit' | 'modify';
-
-/**
- * `tools call plugin_cli --input-file PATH`：把本机一份 UTF-8 文本放进 plugin_cli 的 `input_files`，
- * Linnya 先把它写到会话目录 `inputs/<文件名>`，插件命令再按 `conversation:/inputs/<文件名>` 读
- * （例如画布的操作批次）。外部 Agent 只需写一份普通文件，不必把文件内容转义进参数 JSON。
- * CLI 只填 plugin_cli 自己的这个参数，不解析插件 argv。
- */
-function readToolCallArgs(tokens: ParsedTokens, toolName: string | undefined, readTextFile: ReadCliTextFile): unknown {
-  const args = readJsonInput(tokens, 'args', readTextFile) ?? {};
-  const inputFile = readString(tokens, 'input-file');
-  if (!inputFile) return args;
-  if (toolName !== CONVERSATION_CONTROL_PLUGIN_CLI_TOOL_NAME) usageError('--input-file only applies to tools call plugin_cli');
-  if (typeof args !== 'object' || args === null || Array.isArray(args)) usageError('tools call arguments must be a JSON object');
-  if ('input_files' in args) usageError('--input-file and input_files in the arguments are mutually exclusive');
-  const text = readLocalFile('input-file', inputFile, 'UTF-8 text', readTextFile);
-  return { ...args, input_files: [{ name: path.basename(inputFile), text }] };
-}
-
-/**
- * 读本机文件失败时说清楚到底找的是哪个文件。相对路径按 CLI 进程的工作目录解析，
- * 而经 `pnpm linnya:cli` 等脚本入口运行时，工作目录是脚本所在目录，不是调用方的 Shell 目录；
- * 只说“必须是可读文件”时，调用方看不出路径被解析到了别处。
- */
-function readLocalFile(option: string, file: string, kind: string, readTextFile: ReadCliTextFile): string {
-  try {
-    return readTextFile(file);
-  } catch (error) {
-    const resolved = path.resolve(file);
-    const where = path.isAbsolute(file)
-      ? resolved
-      : `${resolved} (relative to the working directory ${process.cwd()}; pass an absolute path to read another location)`;
-    const reason = error instanceof Error ? `: ${error.message}` : '';
-    usageError(`--${option} must name a readable ${kind} file; could not read ${where}${reason}`);
-  }
-}
 
 /**
  * `--<name>-json` 与 `--<name>-file` 二选一。Windows PowerShell 会去掉内联 JSON 参数里的双引号，
@@ -208,7 +175,7 @@ function readJsonInput(tokens: ParsedTokens, name: JsonInputName, readTextFile: 
   if (inline && file) usageError(`--${name}-file and --${name}-json are mutually exclusive`);
   if (inline) return parseJsonOption(tokens, `${name}-json`);
   if (!file) return undefined;
-  const content = readLocalFile(`${name}-file`, file, 'UTF-8 JSON', readTextFile);
+  const content = readLocalTextFile(file, `--${name}-file must name a readable UTF-8 JSON file`, readTextFile);
   try {
     const parsed: unknown = JSON.parse(content);
     return parsed;
@@ -221,71 +188,65 @@ function hasJsonInput(tokens: ParsedTokens, name: JsonInputName): boolean {
   return tokens.options.has(`${name}-json`) || tokens.options.has(`${name}-file`);
 }
 
-const SHARED_COMMAND_OPTIONS = ['conversation', 'project', 'new-session', 'executor', 'interval', 'timeout'];
+/** 工具在每个项目里都一样。外部 Agent 习惯每条命令都带 `--project`，查工具时收下它，结果不变。 */
+const PROJECT_WITHOUT_EFFECT = ['project'];
 
-/**
- * 两边共用的命令：只取走终端自己的选项，其余参数原样交给 Host 里的同一条命令解析。
- * 这里不认识命令自己的选项，它增加参数时终端不用跟着改。
- */
-function parseSharedCommand(
-  command: SharedLinnyaCommandName,
-  args: readonly string[],
-  detectedExecutor: string | undefined,
-): LinnyaCliInvocation {
-  const separator = args.indexOf('--');
-  const end = separator < 0 ? args.length : separator;
-  const own: string[] = [];
-  const argv: string[] = [command];
-  for (let index = 0; index < end; index += 1) {
-    const token = args[index];
-    const name = token === '-h' ? 'help' : /^--([^=]+)/u.exec(token)?.[1] ?? '';
-    if (![...SHARED_COMMAND_OPTIONS, 'pretty', 'help'].includes(name)) {
-      argv.push(token);
-      continue;
-    }
-    own.push(token);
-    if (!token.includes('=') && !BOOLEAN_OPTIONS.has(name) && index + 1 < end) own.push(args[index += 1]);
-  }
-  argv.push(...args.slice(end));
+/** 请 Host 执行时终端自己的选项：在哪个会话、报什么名字、等多久。工具调用和 `linnya` 命令共用。 */
+const HOST_INVOCATION_OPTIONS = ['conversation', 'project', 'new-session', 'executor', 'interval', 'timeout'];
 
-  const tokens = parseTokens(own);
-  if (readBoolean(tokens, 'help') || args.length === 0 || args[0] === 'help') return { kind: 'shared-command-help', command };
-  if (!tokens.options.has('project') && !tokens.options.has('conversation')) {
-    usageError(`linnya ${command} needs --project <id> or --conversation <id>. Run linnya projects to list the projects.`);
-  }
+function readHostInvocation(tokens: ParsedTokens, detectedExecutor: string | undefined) {
   return {
-    kind: 'shared-command',
-    ...parseToolCall(tokens, CONVERSATION_CONTROL_CORE_CLI_TOOL_NAME, { argv }, detectedExecutor),
-  };
-}
-
-/** 调用一个工具时共用的部分：在哪个会话运行、报什么名字、等多久。 */
-function parseToolCall(
-  tokens: ParsedTokens,
-  toolName: string | undefined,
-  args: unknown,
-  detectedExecutor: string | undefined,
-): ToolCallInvocation {
-  return {
-    request: ConversationControlToolsCallRequestSchema.parse({
-      schema_version: CONVERSATION_CONTROL_SCHEMA_VERSION,
-      command: 'tools',
-      action: 'call',
-      tool_name: toolName,
-      args,
+    session: {
       conversation_id: readString(tokens, 'conversation'),
       project_id: readString(tokens, 'project'),
       ...(tokens.options.has('new-session') ? { new_session: true } : {}),
       executor_name: readString(tokens, 'executor') ?? detectedExecutor,
-    }),
-    intervalMs: readPositiveInteger(tokens, 'interval', 250),
-    timeoutMs: readPositiveInteger(tokens, 'timeout', 60_000),
-    pretty: readBoolean(tokens, 'pretty'),
+    },
+    wait: {
+      intervalMs: readPositiveInteger(tokens, 'interval', 250),
+      timeoutMs: readPositiveInteger(tokens, 'timeout', 60_000),
+      pretty: readBoolean(tokens, 'pretty'),
+    },
   };
 }
 
-function parseCommand(
-  command: string,
+/**
+ * 不是终端自己的命令，就交给 Host：两边共用的命令、插件命令，以及它认不出的名字。
+ * 终端只取走自己的选项，其余的词原样转交；命令增加参数、装了新插件时终端都不用跟着改。
+ */
+function parseHostCommand(argv: readonly string[], detectedExecutor: string | undefined): LinnyaCliInvocation {
+  const separator = argv.indexOf('--');
+  const end = separator < 0 ? argv.length : separator;
+  const own: string[] = [];
+  const forwarded: string[] = [];
+  for (let index = 0; index < end; index += 1) {
+    const token = argv[index];
+    const name = /^--([^=]+)/u.exec(token)?.[1] ?? '';
+    if (![...HOST_INVOCATION_OPTIONS, 'pretty'].includes(name)) {
+      forwarded.push(token);
+      continue;
+    }
+    own.push(token);
+    if (!token.includes('=') && !BOOLEAN_OPTIONS.has(name) && index + 1 < end) own.push(argv[index += 1]);
+  }
+  const { session, wait } = readHostInvocation(parseTokens(own), detectedExecutor);
+  const [command = '', ...args] = forwarded;
+  // 插件的帮助只有 App 知道；两边共用的命令，终端自己就能说明用法。
+  if (isSharedLinnyaCommand(command) && asksForLinnyaCommandHelp(args)) return { kind: 'command-help', command };
+  return {
+    kind: 'host-command',
+    request: ConversationControlCommandsRequestSchema.parse({
+      schema_version: CONVERSATION_CONTROL_SCHEMA_VERSION,
+      command: 'commands',
+      argv: [...forwarded, ...argv.slice(end)],
+      ...session,
+    }),
+    ...wait,
+  };
+}
+
+function parseTerminalCommand(
+  command: TerminalLinnyaCommandName,
   tokens: ParsedTokens,
   readTextFile: ReadCliTextFile,
   detectedExecutor: string | undefined,
@@ -299,7 +260,7 @@ function parseCommand(
       if (!action) usageError('skills requires list, read, validate, install, update, remove, write or edit');
       const from = readString(tokens, 'from');
       if (action === 'write') {
-        if (!name || !from || tokens.positionals.length > 3) usageError('skills write NAME [PATH] --from FILE [--create]');
+        if (!name || !from || tokens.positionals.length > 3) usageError('skills write requires a name and --from FILE');
         return { kind: 'skill-write', name, path: filePath, file: path.resolve(from),
           create: readBoolean(tokens, 'create'), pretty };
       }
@@ -316,7 +277,7 @@ function parseCommand(
       } else if (action === 'edit' && name && tokens.positionals.length <= 3) {
         request = { action, name, path: filePath, old_string: readString(tokens, 'old'),
           new_string: tokens.options.get('new') };
-      } else usageError('Invalid skills command. Use --help for the supported forms.');
+      } else usageError(`Invalid arguments for skills ${action}`);
       return { kind: 'command', pretty, request: ConversationControlSkillsRequestSchema.parse({
         schema_version: CONVERSATION_CONTROL_SCHEMA_VERSION, command: 'skills', request,
       }) };
@@ -415,7 +376,7 @@ function parseCommand(
         input = { ...base, input: { name: identity, description } };
       } else if (action === 'update' && tokens.positionals.length === 2) {
         input = { ...base, project_id: identity?.trim(), updates: { name, description } };
-      } else usageError('projects requires list, get ID, create NAME [--description TEXT], update ID [--name NAME] [--description TEXT], or delete ID --yes');
+      } else usageError(`Invalid arguments for projects ${action}`);
       const request = ConversationControlProjectsRequestSchema.parse(input);
       return { kind: 'command', request, pretty };
     }
@@ -593,7 +554,7 @@ function parseCommand(
         return { kind: 'command', request, pretty };
       }
       if (action === 'list') {
-        assertAllowedOptions(tokens, []);
+        assertAllowedOptions(tokens, PROJECT_WITHOUT_EFFECT);
         if (tokens.positionals.length !== 1) usageError('tools list does not accept arguments');
         const request = ConversationControlToolsListRequestSchema.parse({
           schema_version: CONVERSATION_CONTROL_SCHEMA_VERSION,
@@ -603,7 +564,7 @@ function parseCommand(
         return { kind: 'command', request, pretty };
       }
       if (action === 'describe') {
-        assertAllowedOptions(tokens, []);
+        assertAllowedOptions(tokens, PROJECT_WITHOUT_EFFECT);
         if (tokens.positionals.length !== 2) {
           usageError('tools describe requires exactly one tool name');
         }
@@ -616,25 +577,31 @@ function parseCommand(
         return { kind: 'command', request, pretty };
       }
       if (action === 'call') {
-        assertAllowedOptions(tokens, [...SHARED_COMMAND_OPTIONS, 'args-json', 'args-file', 'input-file', 'omit-args']);
+        assertAllowedOptions(tokens, [...HOST_INVOCATION_OPTIONS, 'args-json', 'args-file', 'omit-args']);
         if (tokens.positionals.length !== 2) {
           usageError('tools call requires exactly one tool name');
         }
         const toolName = tokens.positionals[1];
+        if (!ConversationControlToolNameSchema.safeParse(toolName).success) {
+          usageError(`There is no tool named ${toolName}; linnya tools list shows the tools. `
+            + 'Commands such as linnya history or linnya base run directly, without tools call.');
+        }
+        const { session, wait } = readHostInvocation(tokens, detectedExecutor);
         return {
           kind: 'tool-call',
           omitArgs: tokens.options.has('omit-args'),
-          ...parseToolCall(tokens, toolName, readToolCallArgs(tokens, toolName, readTextFile), detectedExecutor),
+          request: ConversationControlToolsCallRequestSchema.parse({
+            schema_version: CONVERSATION_CONTROL_SCHEMA_VERSION,
+            command: 'tools',
+            action: 'call',
+            tool_name: toolName,
+            args: readJsonInput(tokens, 'args', readTextFile) ?? {},
+            ...session,
+          }),
+          ...wait,
         };
       }
       usageError('tools requires one of: list, describe, call, web');
-    }
-    default: {
-      // 这个名字是对话 Shell 里的内建命令时，说明该去哪里用，而不是报未知命令。
-      const elsewhere = findLinnyaCommand(command);
-      usageError(elsewhere?.environment === 'agent_shell'
-        ? describeLinnyaCommandElsewhere(elsewhere)
-        : `Unknown command: ${command}`);
     }
   }
 }
@@ -654,18 +621,39 @@ export function parseCliInvocation(
     return { kind: 'version' };
   }
   const command = argv[0];
-  if (isSharedLinnyaCommand(command)) return parseSharedCommand(command, argv.slice(1), detectedExecutor);
-  const tokens = parseTokens(argv.slice(1));
-  if (command === 'help' || readBoolean(tokens, 'help')) return { kind: 'help' };
-  const invocation = parseCommand(command, tokens, readTextFile, detectedExecutor);
-  // 最终再走顶层 union，防止各命令构造器与 wire 合同发生漂移。
-  if (
-    invocation.kind === 'command'
-    || invocation.kind === 'status'
-    || invocation.kind === 'stop'
-    || invocation.kind === 'tool-call'
-  ) {
-    ConversationControlCommandRequestSchema.parse(invocation.request);
+  if (command === 'help') return { kind: 'help' };
+  if (command.startsWith('-')) usageError('Give the command first, then its options. linnya --help lists the commands.');
+  if (!isTerminalLinnyaCommand(command)) {
+    try {
+      return parseHostCommand(argv, detectedExecutor);
+    } catch (error) {
+      throw withCorrectForm(error, HOST_COMMAND_FORM);
+    }
   }
-  return invocation;
+  const args = argv.slice(1);
+  try {
+    const tokens = parseTokens(args);
+    if (readBoolean(tokens, 'help')) return { kind: 'command-help', command };
+    const invocation = parseTerminalCommand(command, tokens, readTextFile, detectedExecutor);
+    // 最终再走顶层 union，防止各命令构造器与 wire 合同发生漂移。
+    if (
+      invocation.kind === 'command'
+      || invocation.kind === 'status'
+      || invocation.kind === 'stop'
+      || invocation.kind === 'tool-call'
+    ) {
+      ConversationControlCommandRequestSchema.parse(invocation.request);
+    }
+    return invocation;
+  } catch (error) {
+    throw withCorrectForm(error, formatTerminalCommandForms(command, args));
+  }
+}
+
+/** 只说哪里不对，调用方还要再查一次帮助；把这条命令的正确写法接在后面。 */
+function withCorrectForm(error: unknown, form: string): unknown {
+  const reason = error instanceof ZodError ? error.issues[0]?.message ?? 'Invalid arguments'
+    : error instanceof LinnyaCliError && error.code === 'invalid_request' ? error.message : undefined;
+  if (reason === undefined) return error;
+  return new LinnyaCliError('invalid_request', `${reason}\n${form}`);
 }

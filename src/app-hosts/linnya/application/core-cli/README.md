@@ -1,22 +1,23 @@
 # Agent Shell 内建 CLI
 
-`linnya schedules` 管理当前项目的定时任务，`linnya changes` 查询当前对话所属项目里保留的文档改动，`linnya conversations` 读同一项目里别的对话，`linnya palette` 出配色，`linnya image` 处理素材图片，`linnya schema`、`props`、`query`、`links` 读写标签与字段并按它们查文档。它与 `linnya-<插件>` 共用 Shell 的原生客户端、权限、取消和输出通道。Core 命令由 Host 注册，无需启用插件。项目由 Host 查询已授权对话的归属。
+`linnya schedules` 管理当前项目的定时任务，`linnya changes` 查询当前对话所属项目里保留的文档改动，`linnya conversations` 读同一项目里别的对话，`linnya palette` 出配色，`linnya image` 处理素材图片，`linnya schema`、`props`、`query`、`links` 读写标签与字段并按它们查文档。它与插件命令 `linnya <插件> …` 共用原生客户端、权限、取消和输出通道。Core 命令由 Host 注册，无需启用插件。项目由 Host 查询已授权对话的归属。
 
 - `linnya changes --day yesterday` 按宿主当地日历列出昨天的记录。也接受 `today` 或具体日期。
 - `linnya changes --since 2026-11-01 --until 2026-11-06` 包含起日，不含终日。
 - `linnya changes --run ROOT_RUN_ID --limit 20` 包含该根运行及其子运行。日期和运行可以组合。
 - 默认返回最近 30 项，最多 200 项。超过条数或 Shell 展示预算时，完整 JSON 中的 `truncated` 和 `notice` 明确说明截断。时间以带时区的 ISO 格式输出。隐藏或已入回收站的节点没有活动路径。
 
-运行改的项另给 `agent`（Agent 注册表 ID）。每项是同一执行者对同一文档的保留记录。覆盖范围、精简与跨项目的可见规则见[操作记录](../../../../domains/action-ledger/README.md)。这里只开放只读查询。外部脚本用的 Conversation CLI 见 [Linnya CLI](../../../../../apps/linnya-cli/README.md)。
+运行改的项另给 `agent`（Agent 注册表 ID）。每项是同一执行者对同一文档的保留记录。覆盖范围、精简与跨项目的可见规则见[操作记录](../../../../domains/action-ledger/README.md)。这里只开放只读查询。
 
 ## 与外部命令行是同一棵命令树
 
-外部终端里的 `linnya`（对话控制，见 [Linnya CLI](../../../../../apps/linnya-cli/README.md)）和这里的内建命令同名。`history`、`diff`、`restore` 和 `schedules` 两边都能直接运行，其余命令只在一边可用。两边共用 `@app/schemas/linnya-commands` 的命令目录：
+外部终端里的 `linnya`（对话控制，见 [Linnya CLI](../../../../../apps/linnya-cli/README.md)）和这里的内建命令同名。两边共用 `@app/schemas/linnya-commands` 的命令目录，登记为 `both` 的两边都能直接运行：`history`、`diff`、`restore`、`schema`、`props`、`query`、`links`、`changes`、`schedules`。其余命令只在一边可用。
 
-- 两边都能运行的命令只在这里解析和执行，外部终端把参数原样交过来（见 [core_cli 工具运行时](../core-cli-tool/README.md)）。用法文本在 `@app/schemas/linnya-command-usage`，外部终端没连上 App 时也要能给出帮助；改参数时同时改那里。
+- 两边都能运行的命令只在这里解析和执行，外部终端把参数原样交过来（见[外部终端运行 linnya 命令](../linnya-command/README.md)）。用法文本在 `@app/schemas/linnya-command-usage`，外部终端没连上 App 时也要能给出帮助；改参数时同时改那里。
 - 组合根按入口各建一份 `createCoreCli`，用 `environment` 写死是对话 Shell 还是外部终端。命令据此决定帮助里写哪套规则、能改什么，不从运行记录猜是谁在调用。
-- `linnya --help` 在本环境各命令的用法之后，附上与外部终端一字不差的总览，写明每条命令在哪种环境可用。
-- 在 Shell 里调用外部终端的命令（例如 `linnya send`）时，退出码 2，stderr 只有一句去处，不倒出整份用法；目录外的名字才输出完整帮助。
+- `linnya --help` 只列命令和一句用途，包括已启用插件的命令名；`linnya <命令> --help` 只讲这一条命令。
+- 在 Shell 里调用外部终端的命令（例如 `linnya send`）时，退出码 2，stderr 只有一句去处；目录外的名字也只说没有这个命令、插件命令有哪些。
+- 命令要读的文件写进 plan 的 `inputFiles`，外部终端据此送来内容，不在命令里另认本机路径。
 - 新增或删除命令要在目录里登记，`__tests__/commandCatalog.test.ts` 核对目录与实际分发一致。
 
 ## 读别的对话
@@ -88,9 +89,9 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 - `linnya query ... --save 名称 [--suggest]`：查询成功后把条件存成项目概览文件页的“保存的筛选”。标签、字段和选项存 ID，改名不失效；按单选字段 `--group` 时存成按它分列的看板。用户明确要求时直接固定到文件页那一排，`--suggest` 只放进“Agent 建议”，用户点“固定”才上去，30 天没打开会自动清理。用户要保存（不带 `--suggest`）时，同名或条件相同的 Agent 建议会被固定并换成这次的条件，不并排出现两个；其余条件相同的不重复保存、输出它的名称，同名的已有筛选不覆盖。一次性问题直接查完回答，不要保存。保存需要 Shell 写权限，不计入操作记录。
 - `linnya links 路径`：引用这份文档的文档和它引用的文档，同项目、不在回收站。
 
-**写入要给期望版本。** 写命令不带 `--rev` 时只预览：在事务里按真实写入试一遍再回滚，列出每份文档的当前版本和将要发生的变化，最后一行是加好 `--rev` 的完整命令。带 `--rev`（按路径顺序，逗号分隔）才写入；版本不符时报 `revision_conflict` 并给出当前版本，避免覆盖用户刚在界面上做的修改。批量写入全部成功才提交，任一份失败整体回滚，错误带出是哪份文档。
+**写入要给期望版本。** 写命令不带 `--rev` 时只预览：在事务里按真实写入试一遍再回滚，列出每份文档的当前版本和将要发生的变化，最后一行是加好 `--rev` 的完整命令，外部终端里已带 `--project`。带 `--rev`（按路径顺序，逗号分隔）才写入；版本不符时报 `revision_conflict` 并给出当前版本，避免覆盖用户刚在界面上做的修改。批量写入全部成功才提交，任一份失败整体回滚，错误带出是哪份文档。
 
-预览和读命令只要内部数据权限；写入与新建定义还需要 Shell 写权限。属性改动按 Host 冻结的运行编号查出运行、父运行和根运行记入[操作记录](../../../../domains/action-ledger/README.md)；找不到运行记录时记为外部入口。
+预览和读命令只要内部数据权限；写入与新建定义还需要 Shell 写权限。属性改动按 Host 冻结的运行编号查出运行、父运行和根运行记入[操作记录](../../../../domains/action-ledger/README.md)；外部终端的写入记为 external，带运行与对话。
 
 退出码：0 成功，1 业务失败（stderr 首行是 `错误码 一句原因`，随后是可用字段、相近名称或当前版本），2 用法错误。
 
@@ -127,5 +128,5 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 - `linnya history <文档路径> [--limit N]`：列出当前仍保留的已提交版本（降序、含 `order`、`createdAt`、`isCurrent`，必要时带 `hasPendingChanges` 与 `revisionKind`）。
 - `linnya diff <文档路径> [--from <目标>] [--to <目标>] [--raw] [--context N] [--out]` 默认比较最近两版保留版本并走 `normalized` 投影。两端均接受 `current`（或 `latest`）、`order` 正整数或精确 `versionId`。省略 `--to` 时以当前版本为终点。`--from prev` 和 `--from previous` 选择终点之前最近的保留版本，与省略 `--from` 一致。`--raw` 切换到原始内容投影（如已支持）。
 - `linnya restore <文档路径> --to <order> --yes` 用 [同一个恢复入口](../../../../domains/document-history/README.md) 创建新版本。先按会话项目定位文档，再按完整的保留列表解析目标与当前版身份。`--yes` 仅确认替换内容，命令仍声明 `internalDataAccess: write`，由命令桥绑定执行者和裁决权限。没有待审的 Markdown 与 Slides 可恢复，画布要求真实视图会话。外部调用与回执见 [CLI 合同](../../../../../apps/linnya-cli/README.md#查询比较和恢复文档版本)。
-- **查询与比较**：不传 `--out` 时仅申请读内部数据（`internalDataAccess: required`，`conversationFiles: none`），将统一 JSON（含超限截断后的 `inlineText`）输出到 stdout，长结果交给 ToolOutputStore 续读；只有显式 `--out` 时才申报写入当前会话文件（`conversationFiles: write`），要求父级写权限并在 `conversation:/artifacts/diffs/` 独占创建 UTF-8 `.diff` 文件，经 `conversation_files` 返回给命令行调用方且绝不向消息事件写入本机绝对路径。
+- **查询与比较**：不传 `--out` 时仅申请读内部数据（`internalDataAccess: required`，`conversationFiles: none`），将统一 JSON（含超限截断后的 `inlineText`）输出到 stdout，长结果交给 ToolOutputStore 续读；只有显式 `--out` 时才申报写入当前会话文件（`conversationFiles: write`），要求父级写权限并在 `conversation:/artifacts/diffs/` 独占创建 UTF-8 `.diff` 文件，输出里只给 `conversation:/` 地址，不向消息事件写入本机绝对路径。
 - **退出码**：`0` 成功，`1` 业务失败（恢复失败用 `DocumentHistoryFailureCode`，例如 `version_conflict`、`history_unavailable`、`restore_failed`，查询和比较用 `DocumentVersionDiffFailureCode`，例如 `no_previous_version`、`version_not_found`、`version_corrupt`、`diff_budget_exceeded`），`2` 参数用法错误。

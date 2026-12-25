@@ -1,55 +1,85 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { describeLinnyaCommandElsewhere, LINNYA_COMMANDS } from '@app/schemas/linnya-commands';
+import { LINNYA_COMMANDS } from '@app/schemas/linnya-commands';
+import { LinnyaCliError } from '../definitions/cli';
 import { parseCliInvocation } from './parseCliInvocation';
 
 describe('parseCliInvocation', () => {
-  it('命令目录与实际解析一致：终端命令都认得，对话 Shell 里的命令给出去处', () => {
-    for (const command of LINNYA_COMMANDS) {
-      let message = '';
+  it('终端命令自己解析，其余名字都交给 Host：共用的、插件的、只在对话里有的和不认识的', () => {
+    const kindOf = (name: string) => {
       try {
-        parseCliInvocation([command.name]);
-      } catch (error) {
-        message = error instanceof Error ? error.message : String(error);
+        return parseCliInvocation([name]).kind;
+      } catch {
+        return 'usage-error';
       }
-      if (command.environment === 'agent_shell') {
-        expect(message, command.name).toBe(describeLinnyaCommandElsewhere(command));
-      } else {
-        // 缺参数可以报用法错误，但不能是“未知命令”。
-        expect(message, command.name).not.toContain('Unknown command');
-      }
+    };
+    for (const { name, environment } of LINNYA_COMMANDS) {
+      if (environment === 'terminal') expect(kindOf(name), name).not.toBe('host-command');
+      else expect(kindOf(name), name).toBe('host-command');
     }
-    expect(() => parseCliInvocation(['no-such-command'])).toThrow('Unknown command: no-such-command');
+    expect(kindOf('base')).toBe('host-command');
+    expect(kindOf('no-such-command')).toBe('host-command');
   });
 
-  it('两边共用的命令只取走终端自己的选项，其余参数原样交给 Host', () => {
+  it('只取走终端自己的选项，其余的词原样交给 Host', () => {
     const forwarded = (args: readonly string[], executor?: string) => {
       const invocation = parseCliInvocation(args, undefined, executor);
-      if (invocation.kind !== 'shared-command') throw new Error(`Expected a shared command, got ${invocation.kind}`);
+      if (invocation.kind !== 'host-command') throw new Error(`Expected a host command, got ${invocation.kind}`);
       return invocation;
     };
     const create = forwarded(['schedules', 'create', '--name', '库存', '--project', 'p1', '--cron', '*/5 * * * *', '--entry', '同步.mjs',
       '--arg=--project', '--arg=华 东', '--timeout-seconds', '30', '--timeout=5000', '--pretty', '--executor', 'Demo'], 'Codex');
     expect(create).toMatchObject({ timeoutMs: 5000, intervalMs: 250, pretty: true, request: {
-      tool_name: 'core_cli', project_id: 'p1', executor_name: 'Demo',
-      args: { argv: ['schedules', 'create', '--name', '库存', '--cron', '*/5 * * * *', '--entry', '同步.mjs', '--arg=--project', '--arg=华 东', '--timeout-seconds', '30'] },
+      command: 'commands', project_id: 'p1', executor_name: 'Demo',
+      argv: ['schedules', 'create', '--name', '库存', '--cron', '*/5 * * * *', '--entry', '同步.mjs', '--arg=--project', '--arg=华 东', '--timeout-seconds', '30'],
     } });
-    expect(forwarded(['history', 'workspace:/a b.md', '--limit', '3', '--conversation', 'c1'], 'Codex').request)
-      .toMatchObject({ conversation_id: 'c1', executor_name: 'Codex', args: { argv: ['history', 'workspace:/a b.md', '--limit', '3'] } });
+    expect(forwarded(['base', 'read', 'rows', 'workspace:/a b.base', '--limit', '3', '--conversation', 'c1'], 'Codex').request)
+      .toEqual({ schema_version: 1, command: 'commands', conversation_id: 'c1', executor_name: 'Codex',
+        argv: ['base', 'read', 'rows', 'workspace:/a b.base', '--limit', '3'] });
     // “--”之后不再认选项。
     expect(forwarded(['schedules', 'show', '--project', 'p1', '--', '--pretty'])).toMatchObject({
-      pretty: false, request: { args: { argv: ['schedules', 'show', '--', '--pretty'] } } });
+      pretty: false, request: { argv: ['schedules', 'show', '--', '--pretty'] } });
+    // 是不是缺项目由 Host 回答：帮助和写错的参数不需要项目。
+    expect(forwarded(['schedules', 'list']).request).toEqual({ schema_version: 1, command: 'commands', argv: ['schedules', 'list'] });
   });
 
-  it('共用命令的帮助不需要项目；缺项目、重复或缺值的选项在连接前拒绝', () => {
-    for (const args of [['schedules'], ['schedules', 'help'], ['schedules', '--help'], ['schedules', 'create', '--name', 'x', '-h']]) {
-      expect(parseCliInvocation(args)).toEqual({ kind: 'shared-command-help', command: 'schedules' });
+  it('共用命令和终端命令的帮助不用连接 App，写在哪一级后面都算；插件的帮助问 Host', () => {
+    for (const args of [['schedules', 'help'], ['schedules', '--help'], ['schedules', 'create', '--name', 'x', '-h']]) {
+      expect(parseCliInvocation(args)).toEqual({ kind: 'command-help', command: 'schedules' });
     }
-    expect(() => parseCliInvocation(['schedules', 'list'])).toThrow('linnya schedules needs --project <id> or --conversation <id>');
-    expect(() => parseCliInvocation(['schedules', 'list', '--project'])).toThrow('requires a value');
+    expect(parseCliInvocation(['tools', 'call', 'write_file', '--help'])).toEqual({ kind: 'command-help', command: 'tools' });
+    expect(parseCliInvocation(['base', 'read', '--help'])).toMatchObject({ request: { argv: ['base', 'read', '--help'] } });
+    // send 的第一个词是消息，不是子命令。
+    expect(parseCliInvocation(['send', 'help', '--project', 'p1'])).toMatchObject({ request: { message: 'help' } });
+  });
+
+  it('终端自己的选项重复、缺值、互相矛盾，或写在命令前面时，在连接前拒绝', () => {
+    expect(() => parseCliInvocation(['schedules', 'list', '--project'])).toThrow(new LinnyaCliError('invalid_request',
+      'Option --project requires a value\nUsage:\n  linnya <command> [arguments] (--project ID [--new-session] | --conversation ID) '
+      + '[--executor NAME] [--timeout MS] [--interval MS] [--pretty]'));
     expect(() => parseCliInvocation(['schedules', 'list', '--project', 'a', '--project', 'b'])).toThrow('Duplicate');
     expect(() => parseCliInvocation(['schedules', 'list', '--conversation', 'c', '--new-session'])).toThrow('new_session');
     expect(() => parseCliInvocation(['schedules', 'list', '--project', 'p', '--timeout', 'soon'])).toThrow('positive integer');
+    expect(() => parseCliInvocation(['--project', 'p', 'schedules', 'list'])).toThrow('Give the command first');
+  });
+
+  it('终端命令写错时，报错后面附上正确写法；认得出子命令就只附它那一种', () => {
+    const cases: ReadonlyArray<readonly [argv: string[], message: string]> = [
+      [['tools', 'list', '--limit', '5'], 'Unknown option for this command: --limit\nUsage:\n  linnya tools list'],
+      [['tools', 'describe'], 'tools describe requires exactly one tool name\nUsage:\n  linnya tools describe <tool-name>'],
+      [['skills', 'install', 'x'], 'Invalid arguments for skills install\nUsage:\n  linnya skills install|update NAME --from DIRECTORY'],
+      [['projects', 'list', 'extra'], 'Invalid arguments for projects list\nUsage:\n  linnya projects [list]'],
+      // 选项本身缺值、请求合同不收的组合也一样。
+      [['result', 'conversation-1', '--run'], 'Option --run requires a value\nUsage:\n  linnya result <conversation-id> [--run ID]'],
+      [['tools', 'call', 'read_file'], 'tool call requires conversation_id or project_id\nUsage:\n'
+        + '  linnya tools call <tool-name> (--project ID [--new-session] | --conversation ID) [OPTIONS]'],
+      // 说不出是哪一种时全列。
+      [['audit'], 'audit requires exactly one conversation id\nUsage:\n  linnya audit <conversation-id> [--run ID]\n'
+        + '  linnya audit level [off|behavior|response|stream]'],
+    ];
+    for (const [argv, message] of cases) {
+      expect(() => parseCliInvocation(argv)).toThrow(new LinnyaCliError('invalid_request', message));
+    }
   });
 
   it('审计切档和读取使用不同命令，非法档位、混用参数在连接前拒绝', () => {
@@ -169,43 +199,14 @@ describe('parseCliInvocation', () => {
     expect(() => parseCliInvocation(['respond', 'c', '--interaction', 'i', '--submit-file', 'broken.json'], read))
       .toThrow('--submit-file must contain valid JSON');
   });
-  it('plugin_cli 的 --input-file 把本机文本放进 input_files，插件按 conversation:/inputs/<文件名> 读', () => {
-    const files: Record<string, string> = {
-      'work/batch.json': '[{"op":"add","text":"新卡"}]',
-      'args.json': '{"plugin_id":"canvas","argv":["apply","workspace:/a.canvas","--ops-file","conversation:/inputs/batch.json"]}',
-    };
-    const read = (filePath: string) => {
-      const content = files[filePath];
-      if (content === undefined) throw new Error('ENOENT');
-      return content;
-    };
-    expect(parseCliInvocation(['tools', 'call', 'plugin_cli', '--project', 'p',
-      '--args-file', 'args.json', '--input-file', 'work/batch.json'], read)).toMatchObject({
-      request: {
-        args: {
-          plugin_id: 'canvas',
-          argv: ['apply', 'workspace:/a.canvas', '--ops-file', 'conversation:/inputs/batch.json'],
-          input_files: [{ name: 'batch.json', text: '[{"op":"add","text":"新卡"}]' }],
-        },
-      },
-    });
-    expect(() => parseCliInvocation(['tools', 'call', 'write_file', '--project', 'p',
-      '--args-json', '{}', '--input-file', 'work/batch.json'], read)).toThrow('--input-file only applies to tools call plugin_cli');
-    expect(() => parseCliInvocation(['tools', 'call', 'plugin_cli', '--project', 'p',
-      '--args-json', '{"plugin_id":"canvas","argv":[],"input_files":[]}', '--input-file', 'work/batch.json'], read))
-      .toThrow('mutually exclusive');
-    expect(() => parseCliInvocation(['tools', 'call', 'plugin_cli', '--project', 'p',
-      '--args-json', '{"plugin_id":"canvas","argv":[]}', '--input-file', 'missing.json'], read))
-      .toThrow('--input-file must name a readable UTF-8 text file');
-  });
   // 相对路径按 CLI 进程的工作目录解析；读不到时要说出解析后的完整路径和工作目录，调用方才知道该改成什么。
   it('读不到本机文件时写出解析后的路径；相对路径另说明按哪个工作目录解析', () => {
     const missing = () => {
       throw new Error('ENOENT: no such file or directory');
     };
-    const relative = () => parseCliInvocation(['tools', 'call', 'plugin_cli', '--project', 'p',
-      '--args-json', '{"plugin_id":"base","argv":[]}', '--input-file', 'rows.csv'], missing);
-    expect(relative).toThrow(path.resolve('rows.csv'));
+    const relative = () => parseCliInvocation(['tools', 'call', 'read_file', '--project', 'p',
+      '--args-file', 'args.json'], missing);
+    expect(relative).toThrow(path.resolve('args.json'));
     expect(relative).toThrow(`relative to the working directory ${process.cwd()}`);
     expect(relative).toThrow('pass an absolute path');
     expect(relative).toThrow('ENOENT');
@@ -220,6 +221,10 @@ describe('parseCliInvocation', () => {
     expect(parseCliInvocation(['tools', 'describe', 'edit_file'])).toMatchObject({
       request: { action: 'describe', tool_name: 'edit_file' },
     });
+    // 外部 Agent 习惯每条命令都带项目：查工具时收下，请求不变。
+    for (const args of [['tools', 'list'], ['tools', 'describe', 'edit_file']]) {
+      expect(parseCliInvocation([...args, '--project', 'project-1'])).toEqual(parseCliInvocation(args));
+    }
     expect(parseCliInvocation([
       'tools', 'call', 'write_file',
       '--project', 'project-1',
@@ -240,9 +245,11 @@ describe('parseCliInvocation', () => {
     expect(() => parseCliInvocation([
       'tools', 'call', 'list_files', '--conversation', 'conversation-1', '--new-session',
     ])).toThrow();
-    expect(() => parseCliInvocation([
-      'tools', 'call', 'shell', '--project', 'project-1',
-    ])).toThrow();
+    // 命令不再经工具调用；不认识的工具名说明去哪里看，也说明命令怎么运行。
+    for (const name of ['shell', 'plugin_cli']) {
+      expect(() => parseCliInvocation(['tools', 'call', name, '--project', 'project-1']))
+        .toThrow(`There is no tool named ${name}; linnya tools list shows the tools. Commands such as linnya history or linnya base run directly`);
+    }
     expect(() => parseCliInvocation([
       'tools', 'call', 'read_file', '--args-json', '{}',
     ])).toThrow('tool call requires conversation_id or project_id');
@@ -378,7 +385,7 @@ describe('parseCliInvocation', () => {
     });
   });
 
-  it('只有 status watch，没有主动 pause 命令或破坏 JSONL 的 pretty watch', () => {
+  it('status --watch 输出 JSONL，不能和 --pretty 合用', () => {
     expect(parseCliInvocation([
       'status',
       'conversation-1',
@@ -386,7 +393,6 @@ describe('parseCliInvocation', () => {
       '--interval',
       '500',
     ])).toMatchObject({ kind: 'status', watch: true, intervalMs: 500 });
-    expect(() => parseCliInvocation(['pause', 'conversation-1'])).toThrow('Unknown command');
     expect(() => parseCliInvocation([
       'status', 'conversation-1', '--watch', '--pretty',
     ])).toThrow('--pretty cannot be combined');

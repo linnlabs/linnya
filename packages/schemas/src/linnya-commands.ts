@@ -1,31 +1,23 @@
 /**
  * `linnya` 的命令目录：外部终端里的对话控制命令，与 Linnya 对话 Shell 里的内建命令，同名同一棵树。
+ * 插件命令也在这棵树上（`linnya <插件 ID> …`），但装了哪些插件只有运行中的 App 知道，不写在这里。
  *
- * 两处入口各自实现自己的命令，但共用这一份目录：`linnya --help` 的总览两边一字不差，
- * 在错误的环境调用时也据此给出“该去哪里用”，而不是报未知命令。
+ * 两处入口共用这一份目录：`linnya --help` 按它列命令，在错误的环境调用时也据此给出“该去哪里用”，而不是报未知命令。
  * 新增或删除命令时在这里登记；两处入口各有一条测试核对目录与实际分发一致。
  */
 export type LinnyaCommandEnvironment = 'terminal' | 'agent_shell';
 
 export interface LinnyaCommandEntry {
   readonly name: string;
-  /** `both`：对话 Shell 的内建命令，外部终端也能用同样的参数直接运行。 */
+  /**
+   * `both`：对话 Shell 的内建命令，外部终端也能用同样的参数直接运行。这也是 Host 对外部调用的准入：
+   * 新增 Shell 命令不会自动开放，要先确认它不调用模型，并且对外部调用方的限制已经写进它自己的用例。
+   */
   readonly environment: LinnyaCommandEnvironment | 'both';
   readonly summary: string;
 }
 
-/**
- * 两边都能直接运行的命令。外部终端把参数原样交给 Host 执行，所以这份清单同时是 Host 对外部调用的准入：
- * 新增 Shell 命令不会自动开放，要先确认它不调用模型，并且对外部调用方的限制已经写进它自己的用例。
- */
-export const SHARED_LINNYA_COMMAND_NAMES = ['history', 'diff', 'restore', 'schedules'] as const;
-export type SharedLinnyaCommandName = (typeof SHARED_LINNYA_COMMAND_NAMES)[number];
-
-export function isSharedLinnyaCommand(name: string | undefined): name is SharedLinnyaCommandName {
-  return SHARED_LINNYA_COMMAND_NAMES.some(shared => shared === name);
-}
-
-export const LINNYA_COMMANDS: readonly LinnyaCommandEntry[] = [
+const COMMANDS = [
   { name: 'doctor', environment: 'terminal', summary: 'Check the CLI build, the App connection and its capabilities' },
   { name: 'agent-setup', environment: 'terminal', summary: 'Print or install the Linnya skill for external agents' },
   { name: 'runtime', environment: 'terminal', summary: 'Start a source Runtime without the desktop window' },
@@ -41,49 +33,79 @@ export const LINNYA_COMMANDS: readonly LinnyaCommandEntry[] = [
   { name: 'stop', environment: 'terminal', summary: 'Stop a run' },
   { name: 'list', environment: 'terminal', summary: 'List conversations' },
   { name: 'messages', environment: 'terminal', summary: 'Read the messages of a conversation' },
-  { name: 'tools', environment: 'terminal', summary: 'Call workspace tools and plugin commands without a model' },
-  { name: 'skills', environment: 'terminal', summary: 'Manage the skills Linnya agents can load' },
+  { name: 'tools', environment: 'terminal', summary: 'Read, write and search project files without a model' },
+  { name: 'skills', environment: 'terminal', summary: 'Read the guides for each document type, and manage the skills Linnya agents load' },
   { name: 'audit', environment: 'terminal', summary: 'Export or configure the execution audit (source builds)' },
-  { name: 'changes', environment: 'agent_shell', summary: 'List document changes kept for the current project' },
   { name: 'history', environment: 'both', summary: 'List retained committed versions of a document' },
   { name: 'diff', environment: 'both', summary: 'Diff two committed versions of a document' },
   { name: 'restore', environment: 'both', summary: 'Restore an earlier document version as a new version (--to ORDER --yes)' },
+  { name: 'schema', environment: 'both', summary: 'Read or change tags and their fields' },
+  { name: 'props', environment: 'both', summary: 'Read or set the tags and field values of a document' },
+  { name: 'query', environment: 'both', summary: 'Find documents by tags and field values' },
+  { name: 'links', environment: 'both', summary: 'Read references between documents' },
+  { name: 'changes', environment: 'both', summary: 'List who changed which documents of the project, and when' },
+  { name: 'schedules', environment: 'both', summary: 'Create, change, pause and run scheduled tasks, and read their results' },
   { name: 'conversations', environment: 'agent_shell', summary: 'Read other conversations of the current project' },
-  { name: 'schema', environment: 'agent_shell', summary: 'Read or change tags and their fields' },
-  { name: 'props', environment: 'agent_shell', summary: 'Read or set the tags and field values of a document' },
-  { name: 'query', environment: 'agent_shell', summary: 'Find documents by tags and field values' },
-  { name: 'links', environment: 'agent_shell', summary: 'Read references between documents' },
   { name: 'palette', environment: 'agent_shell', summary: 'Suggest, check and record colour palettes' },
   { name: 'image', environment: 'agent_shell', summary: 'Process images in the conversation directory' },
-  { name: 'schedules', environment: 'both', summary: 'Create, change, pause and run scheduled tasks, and read their results' },
-];
+] as const satisfies readonly LinnyaCommandEntry[];
 
-const ENVIRONMENT_LABEL: Readonly<Record<LinnyaCommandEntry['environment'], string>> = {
-  terminal: 'In a terminal outside Linnya (drives the running App)',
-  agent_shell: "Inside a Linnya conversation (the agent's shell)",
-  both: 'In both, with the same arguments; from a terminal add --project ID',
-};
+type CommandNameIn<Environment> = Extract<(typeof COMMANDS)[number], { readonly environment: Environment }>['name'];
+/** 终端自己执行的命令。 */
+export type TerminalLinnyaCommandName = CommandNameIn<'terminal'>;
+/** 两边都能直接运行的内建命令。 */
+export type SharedLinnyaCommandName = CommandNameIn<'both'>;
+
+export const LINNYA_COMMANDS: readonly LinnyaCommandEntry[] = COMMANDS;
 
 export function findLinnyaCommand(name: string): LinnyaCommandEntry | undefined {
   return LINNYA_COMMANDS.find(command => command.name === name);
 }
 
-/** 两处 `linnya --help` 共用的总览；`current` 只决定哪一组标成“这里可用”。 */
-export function formatLinnyaCommandOverview(current: LinnyaCommandEnvironment): string {
+export function isSharedLinnyaCommand(name: string): name is SharedLinnyaCommandName {
+  return findLinnyaCommand(name)?.environment === 'both';
+}
+
+export function isTerminalLinnyaCommand(name: string): name is TerminalLinnyaCommandName {
+  return findLinnyaCommand(name)?.environment === 'terminal';
+}
+
+/** 命令名后面的词是不是在问用法。写在哪一级子命令后面都算：Agent 常先问子命令怎么写。 */
+export function asksForLinnyaCommandHelp(args: readonly string[]): boolean {
+  return args[0] === 'help' || args.includes('--help') || args.includes('-h');
+}
+
+function describeCommands(environment: LinnyaCommandEntry['environment']): string {
   const width = Math.max(...LINNYA_COMMANDS.map(command => command.name.length));
-  const environments: readonly LinnyaCommandEntry['environment'][] = ['terminal', 'both', 'agent_shell'];
-  const sections = environments.map(environment => [
-    `  ${ENVIRONMENT_LABEL[environment]} - ${environment === current || environment === 'both' ? 'available here' : 'not available here'}:`,
-    ...LINNYA_COMMANDS
-      .filter(command => command.environment === environment)
-      .map(command => `    ${command.name.padEnd(width)}  ${command.summary}`),
-  ].join('\n'));
+  return LINNYA_COMMANDS
+    .filter(command => command.environment === environment)
+    .map(command => `  ${command.name.padEnd(width)}  ${command.summary}`)
+    .join('\n');
+}
+
+const namesIn = (environment: LinnyaCommandEnvironment) =>
+  LINNYA_COMMANDS.filter(command => command.environment === environment).map(command => command.name).join(', ');
+
+/** `linnya --help` 里的命令一览。`plugins` 是已启用插件的命令名；终端没连 App 时不知道，只举官方插件为例。 */
+export function formatLinnyaCommandOverview(
+  current: LinnyaCommandEnvironment,
+  plugins?: readonly string[],
+): string {
+  if (current === 'terminal') {
+    return [
+      `Commands that drive Linnya from this terminal:\n${describeCommands('terminal')}`,
+      `Commands that work on a project, written exactly as an agent inside Linnya writes them. Add --project ID; they use no model:\n${describeCommands('both')}`,
+      'Plugin commands, linnya <plugin> ..., work the same way. There is one for each plugin that is turned on, such as base (tables), slides, canvas, knowledge and decision.',
+      `Only inside a Linnya conversation: ${namesIn('agent_shell')}.`,
+    ].join('\n\n');
+  }
   return [
-    'All linnya commands:',
-    ...sections,
-    "  Plugin commands (linnya-<plugin>, for example linnya-slides) run in the agent's shell;",
-    '  from a terminal, run them with: linnya tools call plugin_cli',
-  ].join('\n');
+    `Commands in this shell:\n${describeCommands('both')}\n${describeCommands('agent_shell')}`,
+    plugins?.length
+      ? `Plugin commands, linnya <plugin> ...: ${plugins.join(', ')}.`
+      : 'No plugin that is turned on has a command.',
+    `Only in a terminal outside Linnya: ${namesIn('terminal')}.`,
+  ].join('\n\n');
 }
 
 /** 在错误的环境调用了另一边的命令时的指引。 */

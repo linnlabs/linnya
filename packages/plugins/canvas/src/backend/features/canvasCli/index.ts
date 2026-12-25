@@ -5,4 +5,4 @@ export {
 export { CanvasCliFailure } from './definitions/canvasCliCommand';
 export type { CanvasCliCommand, CanvasStandaloneReadCommand } from './definitions/canvasCliCommand';
 export { readCanvasInputFile } from './adapters/readCanvasInputFile';
-export { parseCanvasCli, CANVAS_CLI_HELP } from './functions/parseCanvasCli';
+export { parseCanvasCli } from './functions/parseCanvasCli';

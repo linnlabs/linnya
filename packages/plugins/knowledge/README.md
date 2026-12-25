@@ -129,7 +129,7 @@ Worker 依赖由 Host 固定 bootstrap 在已准入 artifact 范围解析，不�
 
 ## 项目 CLI
 
-[`src/backend/cli`](./src/backend/cli/README.md) 拥有 `linnya-knowledge` 的参数、项目授权和结果。
+[`src/backend/cli`](./src/backend/cli/README.md) 拥有 `linnya knowledge` 的参数、项目授权和结果。
 Agent 使用 [`knowledge-management`](./resources/skills/knowledge-management/SKILL.md)；Skill 随 artifact 装配与停用撤销。
 CLI 只管理当前项目已关联的库。导入与索引重建使用父 Shell 冻结的用途 ID，以及 Host 按本次 invocation
 授予的推理端口；这些主线程事实不进入 Worker payload、模型路由或持久化表。

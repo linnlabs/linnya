@@ -79,8 +79,7 @@ function createCommandScope(
     submitDataEntry: vi.fn(),
     scheduledCommand: { execute: vi.fn(), bind: vi.fn(), scriptFolder: vi.fn() },
     shellToolRuntime: { executeShell: vi.fn(), executeProcess: vi.fn() },
-    pluginCliToolRuntime: { invoke: vi.fn() },
-    coreCliToolRuntime: { invoke: vi.fn() },
+    linnyaCommandRuntime: { check: vi.fn(), invoke: vi.fn() },
     agentRunLifecycle: {
       endAgentRun: vi.fn().mockResolvedValue({ release: vi.fn() }),
     },

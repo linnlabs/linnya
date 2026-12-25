@@ -40,7 +40,7 @@ import {
   parsePluginCliBridgeFrame,
   startPluginCliShellBridgeRuntime,
   type PluginCliBridgeDiagnosticPort,
-  type PluginCliBridgeFrameV1,
+  type PluginCliBridgeFrame,
   type PluginCliShellBridgeRuntime,
 } from '..';
 import { createVisionForegroundMask } from '../../../adapters/foreground-mask';
@@ -127,7 +127,7 @@ function createLaunch(input: {
       protocol_version: 1,
       kind: 'shell_command_proposal',
       identity,
-      command: 'linnya-slides inspect --presentation deck-1',
+      command: 'linnya slides inspect --presentation deck-1',
       cwd: '/tmp/conversation-plugin-cli-bridge',
       permission,
     },
@@ -202,6 +202,7 @@ async function startBridge(input: {
   readonly createInferenceSession?: Parameters<typeof startPluginCliShellBridgeRuntime>[0]['createInferenceSession'];
   readonly createConversationInput?: Parameters<typeof startPluginCliShellBridgeRuntime>[0]['createConversationInput'];
   readonly registration: BackendPluginCliRegistration;
+  readonly coreCli?: BackendPluginCliContribution;
   readonly internalDataContext?: unknown;
   readonly readConversationProjectId?: (conversationId: string) => Promise<string | null | undefined>;
   readonly diagnostics?: PluginCliBridgeDiagnosticPort;
@@ -211,6 +212,7 @@ async function startBridge(input: {
     resolveCli: pluginId => (
       pluginId === input.registration.pluginId ? input.registration : undefined
     ),
+    ...(input.coreCli ? { coreCli: input.coreCli } : {}),
     internalDataContext: input.internalDataContext ?? Object.freeze({}),
     ...(input.createInferenceSession ? { createInferenceSession: input.createInferenceSession } : {}),
     ...(input.createConversationInput ? { createConversationInput: input.createConversationInput } : {}),
@@ -227,20 +229,16 @@ async function startBridge(input: {
 async function invoke(input: {
   readonly endpoint: string;
   readonly token: string;
+  /** `linnya` 后面的整行参数。 */
   readonly argv: readonly string[];
-  readonly core?: boolean;
-}): Promise<{ readonly status: number; readonly frames: PluginCliBridgeFrameV1[] }> {
+}): Promise<{ readonly status: number; readonly frames: PluginCliBridgeFrame[] }> {
   const response = await fetch(input.endpoint, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       'x-linnya-plugin-cli-token': input.token,
     },
-    body: JSON.stringify({
-      protocol_version: 1,
-      ...(input.core ? { kind: 'core_cli_invoke' } : { kind: 'plugin_cli_invoke', plugin_id: 'slides' }),
-      argv: input.argv,
-    }),
+    body: JSON.stringify({ protocol_version: 2, argv: input.argv }),
   });
   const body = await response.text();
   return {
@@ -347,7 +345,7 @@ describe('Plugin CLI Shell bridge', () => {
         const endpoint = scope.internalEnvironment[LINNYA_INTERNAL_PLUGIN_CLI_ENDPOINT_ENV];
         const token = scope.internalEnvironment[LINNYA_INTERNAL_PLUGIN_CLI_TOKEN_ENV];
         if (!endpoint || !token) throw new Error('Missing test execution scope');
-        const { frames } = await invoke({ endpoint, token, argv, core: true });
+        const { frames } = await invoke({ endpoint, token, argv });
         prepared.terminal.resolve(createTerminal(launch));
         await runtime.terminal;
         const stdout = frames.flatMap(frame => frame.kind === 'plugin_cli_output' && frame.channel === 'stdout'
@@ -400,12 +398,12 @@ describe('Plugin CLI Shell bridge', () => {
     const token = scope.internalEnvironment[LINNYA_INTERNAL_PLUGIN_CLI_TOKEN_ENV];
     if (!endpoint || !token) throw new Error('bridge environment was not prepared');
 
-    await expect(invoke({ endpoint, token, argv: ['inspect'] }))
+    await expect(invoke({ endpoint, token, argv: ['slides', 'inspect'] }))
       .resolves.toEqual({ status: 401, frames: [] });
 
     const runtime = scope.decorate(prepared.runtime);
     await expect(runtime.start()).resolves.toMatchObject({ status: 'running' });
-    await expect(invoke({ endpoint, token, argv: ['inspect', '--presentation', 'deck-1'] }))
+    await expect(invoke({ endpoint, token, argv: ['slides', 'inspect', '--presentation', 'deck-1'] }))
       .resolves.toEqual({
         status: 200,
         frames: [
@@ -425,8 +423,42 @@ describe('Plugin CLI Shell bridge', () => {
 
     prepared.terminal.resolve(createTerminal(launch));
     await runtime.terminal;
-    await expect(invoke({ endpoint, token, argv: ['inspect'] }))
+    await expect(invoke({ endpoint, token, argv: ['slides', 'inspect'] }))
       .resolves.toEqual({ status: 401, frames: [] });
+  });
+
+  it('第一个词决定由谁执行：内建命令和认不出的词归内建入口，插件只收到自己的参数；放不下时说明上限', async () => {
+    const seen: string[] = [];
+    const echo = (owner: string): BackendPluginCliContribution => ({
+      prepare: ({ argv }) => {
+        seen.push(`${owner}: ${argv.join(' ')}`);
+        return { status: 'completed', result: { exitCode: 0, stdout: '', stderr: '' } };
+      },
+    });
+    const bridge = await startBridge({ registration: registerCli(echo('slides')), coreCli: echo('core') });
+    const launch = createLaunch();
+    const prepared = createPreparedRuntime(launch);
+    const scope = bridge.prepareExecution(launch);
+    const runtime = scope.decorate(prepared.runtime);
+    await runtime.start();
+    const endpoint = scope.internalEnvironment[LINNYA_INTERNAL_PLUGIN_CLI_ENDPOINT_ENV];
+    const token = scope.internalEnvironment[LINNYA_INTERNAL_PLUGIN_CLI_TOKEN_ENV];
+    if (!endpoint || !token) throw new Error('bridge environment was not prepared');
+
+    for (const argv of [['slides', 'read', 'deck'], ['history', 'workspace:/a.md'], ['canvas', 'read'], []]) {
+      await expect(invoke({ endpoint, token, argv })).resolves.toMatchObject({ status: 200, frames: [{ exit_code: 0 }] });
+    }
+    expect(seen).toEqual(['slides: read deck', 'core: history workspace:/a.md', 'core: canvas read', 'core: ']);
+
+    await expect(invoke({ endpoint, token, argv: ['slides', 'x'.repeat(5_000)] })).resolves.toMatchObject({
+      frames: [{
+        kind: 'plugin_cli_failure', code: 'invalid_arguments', exit_code: 2,
+        message: 'One argument can have at most 4096 characters. Put long input in a file.',
+      }],
+    });
+    expect(seen).toHaveLength(4);
+    prepared.terminal.resolve(createTerminal(launch));
+    await runtime.terminal;
   });
 
   it('把超过旧字符上限的合法结果按 raw bytes 分帧且无损返回', async () => {
@@ -447,7 +479,7 @@ describe('Plugin CLI Shell bridge', () => {
     const token = scope.internalEnvironment[LINNYA_INTERNAL_PLUGIN_CLI_TOKEN_ENV];
     if (!endpoint || !token) throw new Error('bridge environment was not prepared');
 
-    const result = await invoke({ endpoint, token, argv: ['diagnose'] });
+    const result = await invoke({ endpoint, token, argv: ['slides', 'diagnose'] });
     const outputFrames = result.frames.filter(frame => frame.kind === 'plugin_cli_output');
     const output = Buffer.concat(outputFrames.map(frame => Buffer.from(frame.bytes_base64, 'base64')));
 
@@ -490,7 +522,7 @@ describe('Plugin CLI Shell bridge', () => {
     const token = scope.internalEnvironment[LINNYA_INTERNAL_PLUGIN_CLI_TOKEN_ENV];
     if (!endpoint || !token) throw new Error('bridge environment was not prepared');
 
-    await expect(invoke({ endpoint, token, argv: ['diagnose'] })).resolves.toEqual({
+    await expect(invoke({ endpoint, token, argv: ['slides', 'diagnose'] })).resolves.toEqual({
       status: 200,
       frames: [expect.objectContaining({
         kind: 'plugin_cli_failure',
@@ -532,7 +564,7 @@ describe('Plugin CLI Shell bridge', () => {
     const token = scope.internalEnvironment[LINNYA_INTERNAL_PLUGIN_CLI_TOKEN_ENV];
     if (!endpoint || !token) throw new Error('bridge environment was not prepared');
 
-    const result = await invoke({ endpoint, token, argv: ['render'] });
+    const result = await invoke({ endpoint, token, argv: ['slides', 'render'] });
     expect(result).toEqual({
       status: 200,
       frames: [expect.objectContaining({
@@ -577,7 +609,7 @@ describe('Plugin CLI Shell bridge', () => {
     const endpoint = scope.internalEnvironment[LINNYA_INTERNAL_PLUGIN_CLI_ENDPOINT_ENV];
     const token = scope.internalEnvironment[LINNYA_INTERNAL_PLUGIN_CLI_TOKEN_ENV];
     if (!endpoint || !token) throw new Error('bridge environment was not prepared');
-    const response = await invoke({ endpoint, token, argv: ['update'] });
+    const response = await invoke({ endpoint, token, argv: ['slides', 'update'] });
     if (permission.allowed) {
       expect(response.frames[response.frames.length - 1]).toMatchObject({ kind: 'plugin_cli_terminal', exit_code: 0 });
       expect(readConversationProjectId).toHaveBeenCalledExactlyOnceWith(launch.proposal.identity.conversation_id);
@@ -630,7 +662,7 @@ describe('Plugin CLI Shell bridge', () => {
       const endpoint = scope.internalEnvironment[LINNYA_INTERNAL_PLUGIN_CLI_ENDPOINT_ENV];
       const token = scope.internalEnvironment[LINNYA_INTERNAL_PLUGIN_CLI_TOKEN_ENV];
       if (!endpoint || !token) throw new Error('bridge environment was not prepared');
-      const response = await invoke({ endpoint, token, argv: ['import'] });
+      const response = await invoke({ endpoint, token, argv: ['slides', 'import'] });
       expect(response.frames[response.frames.length - 1]).toMatchObject({ kind: 'plugin_cli_terminal', exit_code: 0 });
       expect(createConversationInput).toHaveBeenCalledTimes(conversationFiles === 'read' ? 1 : 0);
       expect(close).toHaveBeenCalledTimes(conversationFiles === 'read' ? 1 : 0);
@@ -678,7 +710,7 @@ describe('Plugin CLI Shell bridge', () => {
     const endpoint = scope.internalEnvironment[LINNYA_INTERNAL_PLUGIN_CLI_ENDPOINT_ENV];
     const token = scope.internalEnvironment[LINNYA_INTERNAL_PLUGIN_CLI_TOKEN_ENV];
     if (!endpoint || !token) throw new Error('missing bridge');
-    const response = await invoke({ endpoint, token, argv: ['import'] });
+    const response = await invoke({ endpoint, token, argv: ['slides', 'import'] });
     expect(response.frames[response.frames.length - 1]).toMatchObject(mode.allowed
       ? { kind: 'plugin_cli_terminal', exit_code: 0 }
       : { kind: 'plugin_cli_failure', code: 'permission_denied', exit_code: 77 });
@@ -721,7 +753,7 @@ describe('Plugin CLI Shell bridge', () => {
     const token = scope.internalEnvironment[LINNYA_INTERNAL_PLUGIN_CLI_TOKEN_ENV];
     if (!endpoint || !token) throw new Error('bridge environment was not prepared');
 
-    const result = await invoke({ endpoint, token, argv: ['inspect'] });
+    const result = await invoke({ endpoint, token, argv: ['slides', 'inspect'] });
 
     expect(result).toEqual({
       status: 200,
@@ -782,7 +814,7 @@ describe('Plugin CLI Shell bridge', () => {
     const token = scope.internalEnvironment[LINNYA_INTERNAL_PLUGIN_CLI_TOKEN_ENV];
     if (!endpoint || !token) throw new Error('bridge environment was not prepared');
 
-    const invocation = invoke({ endpoint, token, argv: ['inspect'] });
+    const invocation = invoke({ endpoint, token, argv: ['slides', 'inspect'] });
     await executeStarted.promise;
     prepared.terminal.resolve(createTerminal(launch));
     let terminalSettled = false;
@@ -834,7 +866,7 @@ describe('Plugin CLI Shell bridge', () => {
         const endpoint = scope.internalEnvironment[LINNYA_INTERNAL_PLUGIN_CLI_ENDPOINT_ENV];
         const token = scope.internalEnvironment[LINNYA_INTERNAL_PLUGIN_CLI_TOKEN_ENV];
         if (!endpoint || !token) throw new Error('Missing test execution scope');
-        const { frames } = await invoke({ endpoint, token, argv: ['palette', ...argv], core: true });
+        const { frames } = await invoke({ endpoint, token, argv: ['palette', ...argv] });
         prepared.terminal.resolve(createTerminal(launch));
         await runtime.terminal;
         const text = (channel: 'stdout' | 'stderr') => frames.flatMap(frame => frame.kind === 'plugin_cli_output' && frame.channel === channel
@@ -982,7 +1014,7 @@ describe('Plugin CLI Shell bridge', () => {
         const endpoint = scope.internalEnvironment[LINNYA_INTERNAL_PLUGIN_CLI_ENDPOINT_ENV];
         const token = scope.internalEnvironment[LINNYA_INTERNAL_PLUGIN_CLI_TOKEN_ENV];
         if (!endpoint || !token) throw new Error('Missing test execution scope');
-        const { frames } = await invoke({ endpoint, token, argv: ['image', ...argv], core: true });
+        const { frames } = await invoke({ endpoint, token, argv: ['image', ...argv] });
         prepared.terminal.resolve(createTerminal(launch));
         await runtime.terminal;
         const stdout = frames.flatMap(frame => frame.kind === 'plugin_cli_output' && frame.channel === 'stdout'
@@ -1032,15 +1064,14 @@ describe('Plugin CLI Shell bridge', () => {
 
       const root = await fsp.mkdtemp(path.join(os.tmpdir(), 'linnya-plugin-cli-native-e2e-'));
       temporaryRoots.push(root);
-      const facadePath = path.join(root, process.platform === 'win32'
-        ? 'linnya-slides.exe'
-        : 'linnya-slides');
+      const facadePath = path.join(root, process.platform === 'win32' ? 'linnya.exe' : 'linnya');
       await fsp.copyFile(path.resolve(nativeClientPath), facadePath);
       if (process.platform !== 'win32') await fsp.chmod(facadePath, 0o700);
 
       const result = await runNativeFacade({
         executablePath: facadePath,
         argv: [
+          'slides',
           'inspect',
           '--presentation',
           'deck with spaces',

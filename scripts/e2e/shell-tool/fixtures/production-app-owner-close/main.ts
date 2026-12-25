@@ -120,7 +120,7 @@ void app.whenReady().then(async () => {
   const commandScope = await createElectronCommandProductionScope({
       credentialFilePath: path.resolve('credential-path-fixture/config/credentials.json'),
     db,
-    resolvePluginCli: () => undefined,
+    listPluginClis: () => [],
     conversationAdmission: lifecycle.workDirectoryAdmission,
     approvalHost: createCommandApprovalHost(),
     commandExecutionAudit: createCollectingCommandExecutionAuditPort(),

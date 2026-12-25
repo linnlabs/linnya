@@ -70,7 +70,7 @@ Agent 写入与新建由 Host 文件工具经 `recordDocumentChange` 交给插�
 - **独立 capability 合同**：`DocumentTypeBackendHook.versionDiff`（`DocumentVersionDiffCapability`，见 `@plugin/backend/documentVersionDiff`）与历史面板 `history` 正交，绝不改变 `DocumentVersionSummarySchema`。所有文档类型在单次事务或并发安全作用域内完成“列全量保留版本 -> 选定 `from`/`to` -> 投影两版文本”，并用专用 `DocumentVersionDiffError` 区分未实现、无可比较前序版本、版本已清理/越界/损坏与预算超限。
 - **已接入文档类型**：
   - **Markdown（内建）**：只读比较 `document_versions` 已提交块投影与 JSON，保留 `pending_revisions` 与历史隔离（通过 `hasPendingChanges` 显式提示而不混入未提交草稿）。
-  - **Slides（插件）**：通过 `@plugin/backend/documentVersionDiff` 复用 `RevisionScope` 单作用域重建源码，`normalized` 剥离 authoring markers（如 `/*@slides-id:...*/`），`raw` 保留原始源码，并保留既有 `manualEdits` 摘要与旧 `linnya-slides history/diff` 退场。
+  - **Slides（插件）**：通过 `@plugin/backend/documentVersionDiff` 复用 `RevisionScope` 单作用域重建源码，`normalized` 剥离 authoring markers（如 `/*@slides-id:...*/`），`raw` 保留原始源码，并保留既有 `manualEdits` 摘要。
   - **Canvas（插件）**：复用反向增量/锚点重建快照，`order = sequence + 1`，在 `normalized` 与 `raw` 中均对创建/修改者做跨会话脱敏，详见 [Canvas](../../../packages/plugins/canvas/README.md)。
 
 前端实现见 [历史面板](../../../apps/renderer/domains/document-history/README.md)，

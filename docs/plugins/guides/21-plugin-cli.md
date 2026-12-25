@@ -8,27 +8,29 @@
 
 ```text
 Agent
-  -> shell({ command: "linnya-slides ..." })
+  -> shell({ command: "linnya slides ..." })
   -> process（仅当父 Shell 返回 handle）
   -> read_file（读取 conversation locator 产物）
 ```
 
 严禁恢复 `plugin_command`、Hosted Command owner、插件专属 Agent 工具或按 plugin ID 写进通用 Shell
-逻辑。`linnya-<plugin>` 是 Shell 能找到的 CLI 命令，不是工具名。
+逻辑。`linnya <插件 ID> …` 是 Shell 能找到的 CLI 命令，不是工具名。插件 ID 就是命令名，不能与
+[内建命令](../../../packages/schemas/src/linnya-commands.ts)同名。
 
 ## 2. 两种宿主 adapter
 
-这里的“插件 CLI”不要与全局 `linnya` Conversation CLI 混淆。`linnya tools ...` 是连接当前 App 的外部控制面，开放平台五个 Workspace 工具和 `plugin_cli`；本章的 Agent facade 和 standalone command 则是插件自己拥有的领域命令，`plugin_cli` 只是让外部调用方以无模型运行进入同一个 App 内 adapter。Slides 的三个实际入口与使用方式见 [`presentationCli/README.md`](../../../packages/plugins/slides/src/backend/features/presentationCli/README.md)。
+插件命令是 `linnya` 命令树的一部分，写法只有一种：`linnya <插件 ID> …`。对话里的 Agent 和 Linnya 外的终端用同一行，
+终端另加 `--project ID`。Slides 的实际入口与使用方式见 [`presentationCli/README.md`](../../../packages/plugins/slides/src/backend/features/presentationCli/README.md)。
 
 同一个插件 parser 和领域 orchestration 可以有两个明确分离的宿主 adapter：
 
 | 入口 | 使用者 | 启动方式 | 数据与输出 |
 | --- | --- | --- | --- |
-| Agent facade | Agent | 父 Shell 启动极小 native client，再回到当前 App bridge | 继承父 Shell 权限；受管 conversation 输出 |
-| `plugin_cli` 工具 | 经 `linnya tools call` 的外部 Agent | 无模型 Flow 运行中的工具调用，回到同一份 App 内执行规则 | 取该运行冻结的权限；受管 conversation 输出；输入文件经 `input_files` 先写到 `conversation:/inputs/`；声明 `hostInference` 的命令拒绝 |
+| 对话 Shell | Linnya 里的 Agent | 父 Shell 启动极小 native client，再回到当前 App bridge | 继承父 Shell 权限；受管 conversation 输出 |
+| 外部终端 | Linnya 外的 Agent 和脚本 | `linnya` CLI 把整行参数交给 Host，在一次无模型 Flow 运行里执行 | 取该运行冻结的权限；受管 conversation 输出；要读的本机文件由终端送来，先写到 `conversation:/inputs/`；声明 `hostInference` 的命令拒绝 |
 | standalone `entry.command` | 人、开发脚本、CI | manifest command mode，可启动独立 Electron/Node host | 显式 DB/output；自己的只读 adapter |
 
-App 内的两个入口（Agent facade 与 `plugin_cli`）共用 Host 的同一份执行规则，插件的权限与行为不按调用方区分（`plugin_cli` 入口只多带一个供显示的执行者名称），见 [Plugin CLI bridge](../../../src/app-hosts/linnya/application/plugin-cli-shell-bridge/README.md#共享执行规则)。插件报告产物时把 `conversation:/` 定位符作为 JSON 报告里完整的字符串值，`linnya` CLI 只据此列出本机路径。
+前两个入口共用 Host 的同一份执行规则，插件的权限与行为不按调用方区分（外部终端只多带一个供显示的执行者名称），见 [Plugin CLI bridge](../../../src/app-hosts/linnya/application/plugin-cli-shell-bridge/README.md#共享执行规则)和[外部终端运行 linnya 命令](../../../src/app-hosts/linnya/application/linnya-command/README.md)。插件报告产物时把 `conversation:/` 定位符作为 JSON 报告里完整的字符串值，外部终端只据此给出本机路径。
 
 App 内与 standalone 两类 adapter 共享 argv parser、领域命令类型、exit code 和核心 orchestration；数据库/coordinator/worker 装配与默认
 输出策略属于各自 adapter。不要让 Agent 直接执行 `entry.command`，也不要让 standalone CLI 依赖当前 App
@@ -44,10 +46,12 @@ inspection、quality、截图等窄领域能力；数据库 projection 仍须沿
 只有宿主编译期认定的官方插件可以贡献 `pluginCli`：
 
 - `prepare({ argv, invocationId, conversationRoot })` 只解析参数、形成 completed 结果或返回 access plan；
-- prepare 阶段不得访问数据库、coordinator、worker、文件或网络；
+- prepare 阶段不得访问数据库、coordinator、worker、文件或网络；外部终端在建立对话之前也会调用它，核对参数；
+- 命令要读的文本文件写进 plan 的 `inputFiles: [{option, path}]`，`path` 与 argv 里的写法一致。Host 据此请外部终端
+  送来内容、换掉路径再重新 prepare；漏报的文件从外部终端运行时读不到；
 - `execute({ hostContext, signal })` 只在 Host 权限门禁通过后运行；
 - 插件必须用窄类型守卫读取 `hostContext: unknown`，不能用断言绕开边界；
-- `execute` 上下文的 `externalSender` 只在 `plugin_cli` 入口出现：入口与调用方自报名称，供插件在自己的改动记录里
+- `execute` 上下文的 `externalSender` 只在外部终端入口出现：入口与调用方自报名称，供插件在自己的改动记录里
   标出执行者；Shell 里的 Linnya Agent 调用时没有它。它是显示标签，插件不得据此放宽或收紧任何能力；
 - 申报 `internalDataAccess: write` 的命令，`execute` 上下文另有 `recordDocumentChange`：改了用户文档时在自己的
   提交事务里调用，写入 Host 的[操作记录](../../../src/domains/action-ledger/README.md)，项目概览与按运行查改动
@@ -70,7 +74,12 @@ v1 access plan：
 
 若未来确有新能力，先修改公共合同、威胁模型和端到端测试；不能在某个插件里加可选字段或 fallback。
 
-读取会话文件的命令显式声明 `read`，在 execute 使用 `stageConversationFile(conversation:/...)`。
+帮助与错误由插件自己写：
+
+- 参数里有 `--help`（写在哪一级后面都算，用 `asksForLinnyaCommandHelp` 判断）时只讲问到的那条命令，退出码 0；
+- 写错时退出码 2，说明里带上正确写法，不倒出整份帮助；只有用户能在界面做的操作用 77；其余业务失败用别的非 0 码。
+
+读取会话文件的命令显式声明 `read`，在 execute 使用 `stageConversationFile`，相对路径和 `conversation:/...` 都可以。
 Host 沿 Conversation admission 与正式文件检查复制到受管暂存区（50 MiB 上限），不给插件原件路径。
 任务正式接纳副本后调用 `acceptFile()` 转移清理责任；业务拒绝或取消前未接纳的副本由 Host 删除。
 metadata 查询声明 `none`，不会获得该文件能力。`write` 保留原有父 Shell 写权限要求。
@@ -83,22 +92,21 @@ Host 只在父 Shell 权限通过后交付本次执行的推理 port 和已冻�
 
 ## 4. Launcher 与 native client
 
-App 启动后根据 enabled `pluginCli` registrations 对账受管 launcher 目录，并把它放到冻结 Shell PATH 的
-最前面。每个 facade 是同一个极小原生 client 的可执行副本，文件名为 `linnya-<plugin>`（Windows 为
-`.exe`）；client 从文件名绑定 plugin ID，因此无需 wrapper script，也不会发生第二次 Shell argv 解析。
+App 启动后把一个极小原生 client 放进受管目录，文件名 `linnya`（Windows 为 `linnya.exe`），并把目录放到冻结
+Shell PATH 的最前面。所有命令都经过它，因此无需 wrapper script，也不会发生第二次 Shell argv 解析；启停插件
+不用重装，第一个词归哪个插件由 Host 判断。
 
 client 只能：
 
 1. 读取父 Shell 注入的内部 endpoint/token；
-2. 保留 argv 项边界并发送 versioned request；
+2. 保留 argv 项边界，把整行参数放进 versioned request；
 3. 将 bridge output frame 写回真实 stdout/stderr；
 4. 以插件 exit code 退出。
 
 client 禁止读取 DB、插件 manifest、用户配置或 Renderer token，禁止解析插件子命令，禁止启动 Electron。
 transport/协议失败使用独立错误 `plugin.cli.bridge_transport_failure` 和 exit code 70，不能伪造领域错误。
 
-launcher 对账只能删除自己 manifest 管理的 stale 文件。迁移旧 v1 launcher 时，只精准删除已知插件的
-`linnya-<plugin>` / `.cmd`，不得递归删除目录或触碰未知文件。
+安装时只删除受管目录里旧版本留下的 `linnya-<插件>` 文件和它们的清单，不得递归删除目录或触碰其他文件。
 
 ## 5. Execution-scoped bridge
 
@@ -129,7 +137,7 @@ Shell authorization/reservation/start
 
 ## 6. 权限与地址空间
 
-Agent facade 完整继承父 Shell 的权限事实。需要写 conversation 文件时，Skill 必须给 Shell 设置
+对话里的命令完整继承父 Shell 的权限事实。需要写 conversation 文件时，Skill 必须给 Shell 设置
 `requires_write_access: true`；`read_only` 未经批准时，bridge 在插件接触 DB/worker 前拒绝执行。内部数据
 访问也必须继承父 snapshot 的 `internal_data_access`。修改内部资料或关系的命令声明
 `internalDataAccess: write`，同样需要 Shell 的写入权限；不能假称写 conversation 文件来保护数据库写入。
@@ -145,12 +153,12 @@ standalone CLI 使用普通 OS `--output` 和 `file:` locator；它的权限与�
 
 Skill 是 CLI 用户手册，不授予权限、不注册工具。它至少说明：
 
-- facade 命令名和允许的子命令/参数；
+- 命令怎么写：`linnya <插件 ID> …`，有哪些子命令，每条的写法用 `--help` 查；
 - 哪些操作需要 `requires_write_access`；
 - Shell `completed` 不等于成功，必须检查 `data.terminal.process_exit`；
 - 长任务如何用 `process`；
 - stdout report、locator 和 `read_file` 的消费顺序；
-- 哪些参数只属于 standalone adapter，Agent facade 必须拒绝。
+- 哪些参数只属于 standalone adapter，App 内的命令必须拒绝。
 
 需要插件 CLI 的 AgentDefinition 只需包含 `shell`，长任务再包含 `process`；不得添加插件专属工具名。
 
@@ -161,7 +169,8 @@ Skill 是 CLI 用户手册，不授予权限、不注册工具。它至少说明
 | `pluginCli` 公共合同 | `packages/plugin-host-contract/backend/pluginCli.ts` |
 | 插件 parser/领域 orchestration | 插件自己的 `features/<domainCli>/` |
 | bridge use case | `src/app-hosts/linnya/application/plugin-cli-shell-bridge/` |
-| launcher adapter | `src/app-hosts/linnya/adapters/commands/plugin-cli-launcher/` |
+| 外部终端入口 | `src/app-hosts/linnya/application/linnya-command/` |
+| launcher adapter | `src/app-hosts/linnya/adapters/commands/linnya-shell-command/` |
 | native client | `src/infra/adapters/command-runtime/plugin-cli-client/native/` |
 | production composition | `src/electron-main/commands/production-runtime/` 与 routes composition root |
 | standalone command mode | Electron plugin loader / manifest `entry.command` |
@@ -176,14 +185,14 @@ bridge、Electron composition root 或 Commands 内部实现。
 ## 9. 验收清单
 
 1. Default/专用 Agent 工具集中没有 `plugin_command`，需要 CLI 的 Agent 保留 `shell`；
-2. facade 保留 argv 边界、stdout/stderr 和 0–255 exit code；
-3. facade 进程树不出现第二个 Electron；
+2. native client 保留 argv 边界、stdout/stderr 和 0–255 exit code；
+3. native client 的进程树不出现第二个 Electron；
 4. token start 前、terminal 后和其他 execution 中均不可用；
 5. read-only 写入和 internal-data denial 在插件接触 DB/worker 前失败；
 6. Shell cancel、hard timeout、Agent run stop、conversation deletion、App end 都会 abort 并等待 invocation；
 7. 插件 draining 等待 invocation 后再卸载 worker；
-8. launcher 对账保留未知用户文件并精准清除旧 v1 facade；
-9. Agent render report 产出 `conversation:` locator，standalone CLI report 产出 `file:` locator；
+8. launcher 安装保留未知用户文件，只清除旧版本留下的 `linnya-<插件>`；
+9. App 内的 render report 产出 `conversation:` locator，standalone CLI report 产出 `file:` locator；
 10. macOS arm64 与 Windows x64 packaged artifact 含正确 native client，签名/架构/路径可验证；
 11. 静态守卫阻止 Agent 工具、ToolContext、Hosted owner 和旧 contribution 命名复活。
 12. standalone 只读命令未装配完整 mutation coordinator，构建图与 raw byte budget 均有自动门禁。

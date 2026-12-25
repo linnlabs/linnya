@@ -1,11 +1,8 @@
 import { actionActorRun, type ActionActor } from 'src/domains/action-ledger';
 import { withPluginRecordActor } from '../../semantic-records/orchestration/pluginRecordActor';
-import type {
-  BackendPluginCliContribution,
-  BackendPluginDocumentChangeRecorder,
-} from '@linnya/plugin-host-contract/backend';
+import type { BackendPluginDocumentChangeRecorder } from '@linnya/plugin-host-contract/backend';
 
-import { acquireBackendPluginCliInvocation } from '../../../plugin-registry/pluginCliInvocationRuntime';
+import type { BackendPluginCliInvocationLease } from '../../../plugin-registry/pluginCliInvocationRuntime';
 import {
   PluginCliOutputLimitExceededError,
   parsePluginCliExecutionResult,
@@ -23,6 +20,7 @@ import type {
   PluginCliConversationInputSession,
 } from '../definitions/pluginCliShellBridgeRuntime';
 import { parsePluginCliAccessPlan } from '../functions/parsePluginCliAccessPlan';
+import { acquireCli } from './acquireCli';
 
 interface CombinedSignal {
   readonly signal: AbortSignal;
@@ -52,8 +50,8 @@ function combineAbortSignals(signals: readonly AbortSignal[]): CombinedSignal {
 }
 
 /**
- * 插件命令的唯一执行规则：解析插件 → prepare 只拿 argv → 按访问申报和调用方权限放行 →
- * execute。Shell 桥与 plugin_cli 工具都调用这里，权限判断不能在入口各写一份。
+ * 命令的唯一执行规则：取得 CLI → prepare 只拿 argv → 按访问申报和调用方权限放行 →
+ * execute。对话里的 Shell 与外部终端都调用这里，权限判断不能在入口各写一份。
  *
  * 宿主不解析插件参数；能否访问内部数据、写对话文件、调用模型，只看插件申报与调用方的
  * 冻结权限，拒绝发生在打开数据库或 worker 之前。
@@ -68,25 +66,14 @@ export async function invokePluginCliContribution(input: {
   const invocationId = `${scope.invocationIdPrefix}_cli_${dependencies.createInvocationId()}`;
   const pluginId = input.target.kind === 'plugin' ? input.target.pluginId : undefined;
   let stage: PluginCliBridgeUnexpectedFailureStage = 'resolve_plugin';
-  let pluginLease: ReturnType<typeof acquireBackendPluginCliInvocation>;
+  let pluginLease: BackendPluginCliInvocationLease | undefined;
   let signals: CombinedSignal | undefined;
   let fileInput: PluginCliConversationInputSession | undefined;
   let inferenceSession: ReturnType<NonNullable<PluginCliInvocationDependencies['createInferenceSession']>> | undefined;
   try {
-    let cli: BackendPluginCliContribution;
-    if (input.target.kind === 'core') {
-      if (!dependencies.coreCli) throw new PluginCliBridgeFailure('runtime_failure', 69, 'Core CLI is unavailable.');
-      cli = dependencies.coreCli;
-      signals = combineAbortSignals(scope.signals);
-    } else {
-      const registration = dependencies.resolveCli(input.target.pluginId);
-      if (!registration) throw new PluginCliBridgeFailure('plugin_unavailable', 69, 'Plugin CLI is unavailable.');
-      stage = 'acquire_plugin';
-      pluginLease = acquireBackendPluginCliInvocation(registration);
-      if (!pluginLease) throw new PluginCliBridgeFailure('plugin_unavailable', 69, 'Plugin CLI is not accepting work.');
-      cli = registration.cli;
-      signals = combineAbortSignals([...scope.signals, pluginLease.signal]);
-    }
+    const { cli, lease } = acquireCli(input.target, dependencies);
+    pluginLease = lease;
+    signals = combineAbortSignals(lease ? [...scope.signals, lease.signal] : scope.signals);
     signals.signal.throwIfAborted();
     stage = 'prepare';
     const preparation = cli.prepare({

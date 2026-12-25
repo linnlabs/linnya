@@ -13,7 +13,7 @@ import { baseWorkspace } from './baseProject';
 
 /**
  * 一张写稿任务表：状态（排队/写作中/校稿/定稿/弃稿）、提纲（说明）、执笔、交期、级别、依赖章节、稿件。
- * cli 以指定对话的身份跑 linnya-base，ui 以界面上的人的身份发任务请求。
+ * cli 以指定对话的身份跑 linnya base，ui 以界面上的人的身份发任务请求。
  */
 export async function taskTable(path?: string) {
   const p = await baseWorkspace(path),

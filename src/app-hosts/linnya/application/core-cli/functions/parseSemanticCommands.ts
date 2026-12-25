@@ -1,47 +1,6 @@
 import { parseArgs } from 'node:util';
 import { SEMANTIC_QUERY_MAX_LIMIT, SEMANTIC_VALUE_TYPES, type SemanticQueryOperator, type SemanticValueType } from 'src/domains/semantic-layer';
 
-export const SCHEMA_USAGE = [
-  'linnya schema [list] [--json]',
-  'linnya schema add-field 名称 --type text|number|date|datetime|checkbox|select|multi_select|url [--option 选项,...] [--allow-similar]',
-  'linnya schema add-tag 名称 [--field 字段[=默认值]]... [--allow-similar]',
-  'linnya schema set-fields 标签 [--field 字段[=默认值]]...   整体替换标签带的字段',
-  '  工作区裸名指向全局字段，文档专属标签里的局部字段请传字段 ID',
-  '管理（标签和字段整个工作区共用，改动影响所有项目；不加 --yes 只预览影响，加上才执行，执行后可整批撤回）：',
-  'linnya schema rename-tag 标签 新名 [--allow-similar] [--yes]',
-  'linnya schema merge-tags 来源标签 目标标签 [--yes]   来源的文档改带目标，目标补上来源的字段，来源删除',
-  'linnya schema delete-tag 标签 [--yes]   从文档上去掉并删除标签；字段值保留',
-  'linnya schema rename-field 字段 新名 [--allow-similar] [--yes]',
-  'linnya schema delete-field 字段 [--yes]',
-  'linnya schema retype-field 字段 --type 类型 [--yes]   转不了的值清除，原值记在改动里',
-  'linnya schema set-options 字段 --option 选项,... [--yes]   按给出的顺序；旧名=新名 改名，新名称新建，没列出的删除',
-  'linnya schema changes [--limit 1..50]   最近的标签和字段改动',
-  'linnya schema undo 改动编号 [--yes]   整批撤回，保存的筛选一起恢复',
-].join('\n');
-
-export const PROPS_USAGE = [
-  'linnya props get 路径 [--json | --json-by-id]',
-  '  --json-by-id 按字段 ID 列出字段和取值，可读取同名字段',
-  'linnya props tag 路径... --tag 标签,... [--rev 版本,...]',
-  'linnya props untag 路径... --tag 标签,... [--rev 版本,...]',
-  'linnya props set 路径... 字段=值... [--rev 版本,...]   值留空即清除；多选用逗号分隔',
-  'linnya props restore 路径 --to 版本 [--rev 版本]',
-  '路径是 workspace:/ 开头的文档路径。不给 --rev 时只预览，列出当前版本和将要发生的变化，不写入；',
-  '确认后按路径顺序给出各自的当前版本再执行。',
-].join('\n');
-
-export const QUERY_USAGE = [
-  'linnya query [--tag 标签]... [--where 条件]... [--sort [-]字段]... [--group 字段] [--limit 1..200] [--json | --json-by-id] [--save 名称 [--suggest]]',
-  '  局部字段用字段 ID 指定。--json-by-id 用字段 ID 作结果键，可读取同名字段',
-  '  --save 把条件存成项目概览文件页的筛选（用户明确要求时）；--suggest 只放进“Agent 建议”，用户点固定才上那一排',
-  '  一次性问题直接查完回答，不要保存；按单选字段 --group 时保存为看板',
-  '  条件：字段=值 字段!=值 字段>值 字段>=值 字段<值 字段<=值 字段~值（包含） 字段!~值（不包含）',
-  '        字段= 为空，字段!= 不为空；多选的 ~ 可给多个选项（逗号分隔），命中任一即算',
-  '  内建字段：name type created updated；--sort -年份 表示降序',
-].join('\n');
-
-export const LINKS_USAGE = 'linnya links 路径 [--limit 1..200]   列出引用这份文档的文档和它引用的文档';
-
 export type SchemaCommand =
   | { readonly kind: 'help' }
   | { readonly kind: 'list'; readonly json: boolean }

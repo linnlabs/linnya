@@ -117,8 +117,6 @@ async function createProject(root) {
     )
   );
   await copyFile(path.join(repositoryRoot, 'dist/main/plugin-cli-runtime/win32/x64/linnya-plugin-cli-client.exe'),
-    path.join(project, 'host-cli-fixtures/linnya-platform.exe'));
-  await copyFile(path.join(repositoryRoot, 'dist/main/plugin-cli-runtime/win32/x64/linnya-plugin-cli-client.exe'),
     path.join(project, 'host-cli-fixtures/linnya.exe'));
   const manifest = bindElectronVersion(
     JSON.parse(await readFile(path.join(fixtureDirectory, 'package.json'), 'utf8'))

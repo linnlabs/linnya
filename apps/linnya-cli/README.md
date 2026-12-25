@@ -8,7 +8,7 @@ Server 实现。两种入口都不让 CLI 直读 SQLite，也不创建每 Agent 
 
 当前适用场景：开发环境中脚本化发消息、查询会话与消息、观察运行状态、处理
 `awaiting_user`
-与 Shell 命令审批、终止运行、读取最终回答、调用基础 Workspace 工具及临时开放的 Web 工具、查询和恢复文档版本、管理定时任务，以及在没有 Electron 时启动可运行多个会话/Agent 的前台 Backend。
+与 Shell 命令审批、终止运行、读取最终回答、调用基础 Workspace 工具及临时开放的 Web 工具、运行项目与插件命令（文档版本、标签、定时任务、多维表格、演示稿、画布等），以及在没有 Electron 时启动可运行多个会话/Agent 的前台 Backend。
 
 新版研究使用
 `send --agent research_v1`，需显式项目和可用模型，与前端“研究”使用同一主 Agent 和通用子任务入口，普通请求允许开放查找资料。严格材料任务使用
@@ -319,11 +319,13 @@ Shell 审批与 `respond --approve` 无关。`status` 和 `status --watch` 返�
 | `stop <conversation-id>`           | 终止 foreground root run，并等待真实终态结算                      | `--run`、`--reason`、`--timeout`（毫秒，默认 60000）                                                   |
 | `result <conversation-id>`         | 读取指定或最近 terminal root run 的最终回答                       | `--run`                                                                                                |
 | `audit <conversation-id>`          | 只读导出统一 Audit Domain 的安全执行摘要；App 未启用审计时拒绝    | `--run`                                                                                                |
-| `tools list`                       | 列出 CLI 允许调用的 Workspace 工具名称与简介                      | 无                                                                                                     |
-| `tools describe <tool-name>`       | 查询一个 Workspace 工具的真实参数合同                             | 无                                                                                                     |
-| `tools call <tool-name>`           | 在绑定项目的会话中执行一次工具调用并等待结果。只给 `--project` 时按[工具调用的会话选择](#工具调用的会话选择)尝试续用，新会话标题为“调用方名称 · 时间” | `--conversation`、`--project`、`--new-session`、`--args-json` / `--args-file`、`--input-file`（仅 `plugin_cli`）、`--omit-args`、`--interval`、`--timeout`、`--executor` |
-| `schedules <子命令>`               | [管理项目的定时任务](#管理定时任务)：查看、新建、修改、暂停、立即运行，读运行结果 | `--project` 或 `--conversation`；其余见 `schedules --help` |
+| `tools list`                       | 列出 CLI 允许调用的 Workspace 工具名称与简介                      | 可带 `--project`，结果不变：工具在每个项目里都一样 |
+| `tools describe <tool-name>`       | 查询一个 Workspace 工具的真实参数合同                             | 可带 `--project`，结果不变：工具在每个项目里都一样 |
+| `tools call <tool-name>`           | 在绑定项目的会话中执行一次工具调用并等待结果。只给 `--project` 时按[工具调用的会话选择](#工具调用的会话选择)尝试续用，新会话标题为“调用方名称 · 时间” | `--conversation`、`--project`、`--new-session`、`--args-json` / `--args-file`、`--omit-args`、`--interval`、`--timeout`、`--executor` |
 | `history` / `diff` / `restore <文档路径>` | [查询、比较和恢复文档版本](#查询比较和恢复文档版本) | `--project` 或 `--conversation`；其余见各自的 `--help` |
+| `schema` / `props` / `query` / `links` / `changes` | [标签、字段、引用和改动记录](#标签字段引用和改动记录) | 同上 |
+| `schedules <子命令>`               | [管理项目的定时任务](#管理定时任务)：查看、新建、修改、暂停、立即运行，读运行结果 | 同上 |
+| `<插件> <子命令>`                  | [运行已启用插件的命令](#项目与插件命令)，例如 `base`、`slides`、`canvas` | 同上 |
 
 `messages` 的游标属于整个会话，所以不提供 `--run`
 过滤。按 run 精确读取结果应使用 `result --run`；客户端先分页再过滤会让
@@ -336,7 +338,7 @@ Shell 审批与 `respond --approve` 无关。`status` 和 `status --watch` 返�
 与 `stop --timeout`
 分别控制恢复接纳和停止结算等待。stop 未传 run 时先选择并固定一个活跃 foreground
 root
-run；网络响应丢失最多重试一次，始终使用同一 run、共用等待预算。重查已终止 run 会返回其真实终态，不会误停同会话的新 run。`status --watch` 与 `tools call` 的状态和消息查询在单次响应超时后继续轮询，直到总时限。工具接纳、状态和结果共用同一时限。应用断开时立即报错。写请求中只有指定运行的 stop 自动重试，工具调用本身不会重发。resume 的 fence 在首次接纳后即失效，响应丢失时应先用 exact
+run；网络响应丢失最多重试一次，始终使用同一 run、共用等待预算。重查已终止 run 会返回其真实终态，不会误停同会话的新 run。`status --watch`、`tools call` 与项目、插件命令的状态和消息查询在单次响应超时后继续轮询，直到总时限。工具接纳、状态和结果共用同一时限。应用断开时立即报错。写请求中只有指定运行的 stop 自动重试，工具调用本身不会重发。resume 的 fence 在首次接纳后即失效，响应丢失时应先用 exact
 status 确认新的 execution，不能重复发送或自动推进。超时仅表示结果尚未确认，不代表 App 没有执行；错误会给出精确重查命令。watch 超时也不会停止后端运行。
 
 CLI 与 Host 的控制协议版本以 [`CONVERSATION_CONTROL_PROTOCOL_VERSION`](../../packages/schemas/src/conversation-control/protocol.ts) 为准。
@@ -366,7 +368,7 @@ Agent 执行评审任务并保留会话，但普通评审文档不会自动进�
 ### 3.1 调用工具
 
 CLI 默认开放
-`list_files / read_file / grep / write_file / edit_file`、`plugin_cli`、`core_cli` 和 `tool_output_read`。联网工具需显式开启。它不会接受 Shell 或任意注册工具，插件能力只经 `plugin_cli` 调用插件自己的命令。`tools list`
+`list_files / read_file / grep / write_file / edit_file` 和 `tool_output_read`。联网工具需显式开启。它不会接受 Shell 或任意注册工具；插件能力由[插件自己的命令](#项目与插件命令)提供，不套 `tools call`。`tools list`
 只返回名称与简介；需要调用时再用 `tools describe`
 读取 App 当前注册的完整正式 schema，避免为发现工具反复传输全部参数合同：
 
@@ -389,7 +391,7 @@ pnpm linnya:cli tools call write_file \
 
 #### 标出是谁在调用
 
-`send` 和 `tools call` 通过可选字段 `executor_name` 传递调用方名称，用户在对话里能看到这条消息“来自 Claude Code · CLI”，在项目概览的“来源”“最近修改”里能分清同一份文档是哪个 Agent 改的。
+`send`、`tools call` 和项目、插件命令通过可选字段 `executor_name` 传递调用方名称，用户在对话里能看到这条消息“来自 Claude Code · CLI”，在项目概览的“来源”“最近修改”里能分清同一份文档是哪个 Agent 改的。
 
 - Claude Code 和 Codex 由运行环境自动识别（分别是它们给子进程设置的 `CLAUDECODE`、`CODEX_THREAD_ID`），不用传参数。
 - 其他 Agent 或脚本用 `--executor <名称>` 自己报，例如 `--executor "夜间整理脚本"`。显式指定优先于自动识别。
@@ -397,7 +399,7 @@ pnpm linnya:cli tools call write_file \
 - 一个 Agent 在另一个 Agent 里运行时（例如 Claude Code 启动的 Codex）两边的标记都在，CLI 分不清是谁，不猜；需要区分就显式传 `--executor`。
 - 识别不出也没有指定时不带名称，界面沿用“Linnya CLI”。
 - 名称是调用方自报的显示标签，Linnya 核实不了，也不据此给任何权限：报成别的名字，能做的事和不报完全一样。
-- `tools call` 只给 `--project` 时按名称分会话：每个调用方只续用自己创建的那段 CLI 会话，Claude Code 和 Codex 先后调用同一项目会各进各的会话；报了名称和没报名称的也不混用。用 `--conversation` 显式接着别人的会话调用可以，这不改变那段会话属于谁。
+- 只给 `--project` 时按名称分会话：每个调用方只续用自己创建的那段 CLI 会话，Claude Code 和 Codex 先后调用同一项目会各进各的会话；报了名称和没报名称的也不混用。用 `--conversation` 显式接着别人的会话调用可以，这不改变那段会话属于谁。
 
 `approval-reply`、`respond`、`stop` 等控制命令不带名称，它们不产生消息或文档改动。
 
@@ -418,17 +420,18 @@ pnpm linnya:cli tools call write_file \
 
 #### 工具调用的会话选择
 
-- 只传 `--project` 时，Host 先查看项目会话列表的前 50 条（含置顶会话），再从同一调用方创建、距上次活动不超过 30 分钟的 CLI 工具会话中选出最近活动的一段。该会话能接纳前台运行时就续用。找不到或该会话正忙时，直接新建一段前端可见的会话，不再向前找。
+`tools call` 与[项目、插件命令](#项目与插件命令)用同一套规则：
+
+- 只传 `--project` 时，Host 先查看项目会话列表的前 50 条（含置顶会话），再从同一调用方创建、距上次活动不超过 30 分钟的 CLI 工具会话中选出最近活动的一段。该会话能接纳前台运行时就续用。找不到或该会话正忙时，直接新建一段前端可见的会话，不再向前找；几条命令同时发来时，挤不进同一段的也各自新建。
 - `--project` 加 `--new-session` 总是新建。`--new-session` 不能与 `--conversation` 同用。
 - 传 `--conversation` 时只用指定会话，继承它绑定的项目。会话不存在、未绑定项目或同时传入的 `--project` 与绑定不符时拒绝执行。两者都不传也会拒绝。
 
-回执中的 `conversation_id` 是实际使用的会话。只有按项目自动续用时 `conversation_reused` 才为 `true`。需要接着读取同一目录里的文件时，用 `--conversation` 显式指定这次的 `conversation_id`。
+回执中的 `conversation_id` 是实际使用的会话。只有按项目自动续用时 `conversation_reused` 才为 `true`。需要接着读取同一目录里的文件时，用 `--conversation` 显式指定这次的 `conversation_id`。项目与插件命令的 stdout 没有这些字段，新建了会话时在 stderr 写出它的 ID。
 
 `--args-file <path>` 从 UTF-8 JSON 文件读取整个工具参数对象，与 `--args-json`
 互斥，适合大型 deck.js。所有 `--*-json` 选项都有对应的 `--*-file PATH`，两者互斥、解析规则相同；
 Windows PowerShell 会去掉内联 JSON 参数里的双引号，在那里一律用文件写法。`--omit-args`
-省略终端回显的 `tool.payload.args`，对 `plugin_cli` 和 `core_cli` 也省略 `tool.payload.data.argv`。
-这两个工具使用该选项时，若 `tool.content` 只是 `tool.payload.data.stdout` 去尾部空白后的文字，或与 `tool.payload.error` 相同，终端只给结构化字段。额外诊断照常保留。命令自身输出的文字不会脱敏。App 的工具卡和历史不变。结果含 error 级文档诊断时也返回退出码
+省略终端回显的 `tool.payload.args`，App 的工具卡和历史不变。结果含 error 级文档诊断时也返回退出码
 `8`，即使源码保存成功。
 
 `tools call`
@@ -439,44 +442,6 @@ Agent 使用同一工具时完全一致。CLI 会等待 run 和工具卡都完�
 `8` 结束。run 被取消（用户在界面停止、`linnya stop`，或插件正在安装/升级而取消了在途运行）时返回
 `run_cancelled`（退出码 6），`message` 是取消原因，`retryable` 沿用 Host 对这次取消的判断；
 插件升级取消的原因会说明可以重新发起。run 失败仍是 `internal_error`（退出码 8）。
-
-#### 调用插件命令（plugin_cli）
-
-`plugin_cli` 运行已启用插件自己的命令，与 Linnya Agent 在 Shell 里运行 `linnya-<plugin>` 走同一份执行规则
-（[Plugin CLI bridge](../../src/app-hosts/linnya/application/plugin-cli-shell-bridge/README.md)）：
-同一套命令合同、权限判断、内部数据访问开关和审计，结果进入该 Conversation 的工具记录。参数是
-`{"plugin_id": "...", "argv": [...]}`，`argv` 就是插件 CLI 的参数，例如 Slides 的
-`["export", "--presentation", "<presentation-id>"]`；先用 `["--help"]` 看插件支持的子命令。
-
-- 不调用 Linnya 的模型：声明需要 Host 推理的插件命令（例如 Knowledge 导入）以 `permission_denied` 拒绝，这类命令只能由 Linnya Agent 在 Shell 里运行。
-- 权限取本次运行冻结的权限：内部数据访问关闭时拒绝；需要写文件或写内部数据的命令在只读档位拒绝。
-  这个入口没有审批环节，需要写权限时调整运行权限，不能在 CLI 里批准。
-- `plugin_cli` 和 `core_cli` 的 CLI 回执都给出 `conversation_directory`（会话工作目录的本机路径）。
-  命令的 JSON 报告中有完整的 `conversation:/` 字符串值，且对应文件确实存在时，CLI 还会在 `conversation_files` 中列出定位符 `locator` 和本机路径 `path`。
-  文件名可以带空格，`--help` 等说明文字里提到的地址不算产物。外部 Agent 可直接用 `path` 查看截图或拿走导出文件。
-- 插件退出码非 0 时工具结果为 error，CLI 以退出码 `8` 结束，stderr 里有插件的错误码与说明。
-- 插件命令要读的输入文件用参数 `input_files: [{"name": "batch.json", "text": "..."}]` 交给 Linnya（最多 8 份 UTF-8 文本），
-  或用便捷写法 `--input-file PATH`：CLI 读本机这份文件，按文件名填进 `input_files`。Linnya 在命令运行前把它写到
-  会话目录 `inputs/<文件名>`（同名替换），argv 里按 `conversation:/inputs/<文件名>` 引用。写输入文件需要运行不是只读档位。
-  `tools call` 在终端回显 `tool.payload.args.input_files` 时，会把合规条目的 `text` 换成 UTF-8 字节数（`{ name, bytes }`），
-  避免整份输入文件刷屏；这只影响本次 CLI 输出，App 历史里持久化的工具卡不变，`--omit-args` 仍完全省略 `args`。
-  形状不合规的 `input_files` 原样保留作为错误证据。
-- 插件改动记录里的执行者就是 `--executor`（或自动识别）报的名称，例如画布改动组显示“Claude Code · CLI”。
-
-Slides 的无模型交稿流程：`write_file` 写 `.slides` 源码（回执带编译诊断）→ `plugin_cli` 运行
-`inspect` 拿诊断、`render` 拿每页截图 → `edit_file` 修改后重复 → `plugin_cli` 运行 `export`
-得到可在 PowerPoint 里编辑的 `.pptx`。用户在编辑器里调过之后，`linnya history` 找最近一次源码写入的版本，
-再用 `linnya diff --from <n>` 对比到当前版，报告逐项列出编辑器改了哪页哪个对象、改前改后的值。加 `--out` 后完整 diff 写成文件，stderr 给出它的本机路径。重复写回与当前正式版完全一致的源码返回 `data.changed: false`，不增加版本。`export` 导出最近一次构建成功的版本，
-源码还有未通过的草稿时拒绝并说明。Slides 子命令、报告与退出码见
-[`presentationCli/README.md`](../../packages/plugins/slides/src/backend/features/presentationCli/README.md)。
-
-画布的无模型流程：先 `skills read canvas` 读操作合同，`write_file` 新建 `.canvas`（只在新建时可用，已有画布不能整份覆盖），
-`plugin_cli` 运行 `read` / `show` / `find` 看结构，把操作数组写成本机文件后用
-`--input-file batch.json` 加 argv `["apply", "workspace:/x.canvas", "--ops-file", "conversation:/inputs/batch.json", "--request-id", "<稳定编号>"]`
-提交，`arrange` 排布，`render` 取截图（`conversation_files` 给出本机路径）。同一执行者在同一会话里的改动累计成一个改动组，
-画布里显示执行者、可整组或逐卡撤回；同一会话里换了执行者另开一组。删除 20 张以上用户的卡或大范围移动返回 `pending`，
-用户在画布里点“允许”之前不生效，CLI 没有批准入口；之后用 `groups` 或 `receipt` 查结果。子命令与合同见
-[Canvas README](../../packages/plugins/canvas/README.md#cli-与自动布局)。
 
 #### 临时开放 Web
 
@@ -512,23 +477,33 @@ CLI 的 `web_search` 只允许普通搜索，`deep_search=true` 明确拒绝，�
 不修改冻结的方法原文，也不把 OpenCode 等外部运行时接入生产 Agent 注册表。
 例如 OpenCode 使用 `~/.config/opencode/skills/deep-research/SKILL.md`；任务明确要求先加载
 `deep-research`，用其原生文件读取工具查看参考资源，再用 Linnya CLI 操作 Web 和 Workspace。
-不要用 `send` 代替外部推理：`send` 会启动 Linnya 的 Agent 和模型，`tools call` 才是无模型工具入口。
+不要用 `send` 代替外部推理：`send` 会启动 Linnya 的 Agent 和模型，`tools call` 和项目、插件命令才是无模型入口。
 `tools call` 不要求 Linnya 配置任何模型：新安装不预置模型，`linnya models` 为空时照样能读写文档。
 这时 `send` 会以 `capability_unavailable`（退出码 7）拒绝，并提示改用 `tools call` 或请用户在设置的“对话模型”里添加模型。
 
-### 与对话 Shell 共用的命令
+### 项目与插件命令
 
-`history`、`diff`、`restore` 和 `schedules` 在终端里直接运行，参数与 Linnya Agent 在对话 Shell 里用的完全相同，只多一个 `--project ID`（或 `--conversation ID`）：
+`history`、`diff`、`restore`、`schema`、`props`、`query`、`links`、`changes`、`schedules`，以及每个已启用插件的 `linnya <插件> …`，在终端里直接运行。写法、帮助和报错与 Linnya Agent 在对话 Shell 里用的完全相同，只多一个 `--project ID`（或 `--conversation ID`）：
 
 ```bash
-pnpm linnya:cli history workspace:/report.md --project <project-id>
-pnpm linnya:cli schedules list --project <project-id> --pretty
+linnya history workspace:/report.md --project <project-id>
+linnya base read rows workspace:/选题.base --limit 50 --project <project-id>
+linnya base write batch workspace:/选题.base --file rows.json --project <project-id>
 ```
 
-- stdout 只有命令自己的输出（一个 JSON 值），`--pretty` 只改缩进。输出里有 `conversation:/` 文件时，stderr 另给每个文件的本机路径。
-- 失败时 stdout 为空，stderr 是一个错误 JSON，退出码见 [§5](#5-输出与退出码)。
-- `<命令> --help` 不连接 App 也能看。终端自己的选项（`--project`、`--conversation`、`--new-session`、`--executor`、`--timeout`、`--interval`、`--pretty`）放在命令之后任意位置，其余参数原样交给命令。参数里有和这些同名的内容时，写成 `--arg=值`。
-- 执行仍是一次无模型的工具调用：会话选择、调用方名称和前端可见的历史与 [`tools call`](#31-调用工具) 相同。需要整条工具消息时，用 `tools call core_cli` 把同样的参数放进 `argv`（省略开头的 `linnya`），结果在 `tool.payload.data.stdout`。
+- **输出。** stdout 只有命令自己的输出，`--pretty` 只改 JSON 的缩进。输出里有 `conversation:/` 文件时，stderr 另给每个文件的本机路径；新建了会话时，stderr 写出它的 ID。
+- **没做成。** stdout 为空，stderr 原样给出命令自己的说明；只有命令没跑起来（连不上、文件读不到、等待超时）才是终端的错误 JSON。退出码见 [§5](#5-输出与退出码)。
+- **帮助。** 项目命令的 `--help` 不用打开 Linnya 也能看，插件命令的由运行中的 Linnya 回答。写错的参数当场得到正确写法，不建会话，也不留记录。
+- **文件。** 命令要读的文件直接写本机路径，相对路径从终端当前目录算起。终端读出内容交给 Linnya，写进会话目录的 `inputs/<文件名>`（同名替换）再运行。`conversation:/` 开头的指会话里已有的文件。一条命令最多 8 份 UTF-8 文本。
+- **终端自己的选项**（`--project`、`--conversation`、`--new-session`、`--executor`、`--timeout`、`--interval`、`--pretty`）放在命令之后任意位置，其余参数原样交给命令。参数里有和这些同名的内容时，写成 `--arg=值`。
+- **权限。** 不调用 Linnya 的模型：要用模型的插件命令（例如知识库导入）以退出码 7 拒绝，改由 Linnya Agent 运行。权限取本次运行冻结的权限，内部数据访问关闭或只读档位时拒绝相应的命令。这个入口没有审批环节，要用户决定的以退出码 9 结束。
+- **记录。** 执行仍是一次无模型的工具调用，[会话选择](#工具调用的会话选择)、调用方名称和前端可见的历史与 `tools call` 相同，对话里显示为一行命令。插件改动记录里的执行者就是 `--executor`（或自动识别）报的名称，例如画布改动组显示“Claude Code · CLI”。
+
+执行规则见[外部终端运行 linnya 命令](../../src/app-hosts/linnya/application/linnya-command/README.md)。
+
+演示稿的无模型流程：`tools call write_file` 写 `.slides` 源码（回执带编译诊断）→ `linnya slides inspect` 拿诊断、`linnya slides render` 拿每页截图 → `tools call edit_file` 修改后重复 → `linnya slides export` 得到可在 PowerPoint 里编辑的 `.pptx`。用户在编辑器里调过之后，`linnya history` 找最近一次源码写入的版本，再用 `linnya diff --from <n>` 对比到当前版，报告逐项列出编辑器改了哪页哪个对象、改前改后的值。加 `--out` 后完整 diff 写成文件，stderr 给出它的本机路径。重复写回与当前正式版完全一致的源码返回 `data.changed: false`，不增加版本。`export` 导出最近一次构建成功的版本，源码还有未通过的草稿时拒绝并说明。Slides 子命令、报告与退出码见 [`presentationCli/README.md`](../../packages/plugins/slides/src/backend/features/presentationCli/README.md)。
+
+画布的无模型流程：先 `skills read canvas` 读操作合同，`tools call write_file` 新建 `.canvas`（只在新建时可用，已有画布不能整份覆盖），`linnya canvas read / show / find` 看结构，把操作数组写成本机文件后用 `linnya canvas apply workspace:/x.canvas --ops-file batch.json --request-id <稳定编号>` 提交，`arrange` 排布，`render` 取截图。同一执行者在同一会话里的改动累计成一个改动组，画布里显示执行者、可整组或逐卡撤回；同一会话里换了执行者另开一组。删除 20 张以上用户的卡或大范围移动返回 `pending`，用户在画布里点“允许”之前不生效，CLI 没有批准入口；之后用 `groups` 或 `receipt` 查结果。子命令与合同见 [Canvas README](../../packages/plugins/canvas/README.md#cli-与自动布局)。
 
 ### 查询、比较和恢复文档版本
 
@@ -541,6 +516,14 @@ pnpm linnya:cli schedules list --project <project-id> --pretty
 演示稿恢复会清掉失败草稿。Markdown 只能恢复已提交正文，有待审修改时先请用户在应用中处理。画布沿用应用内的分组撤回和带编辑会话的恢复流程。保留策略不变，最近五版之外的版本可能被间隔清理。
 
 查不到文档、已删除或跨项目返回 `document_not_found`，目标不存在或已清理返回 `version_not_found`。目标就是当前版、恢复期间当前版已换或 Markdown 仍有待审修改时返回 `version_conflict`。停止写入并核对历史，不猜编号。具体失败码见 [Core CLI](../../src/app-hosts/linnya/application/core-cli/README.md#文档历史比较与恢复)。
+
+### 标签、字段、引用和改动记录
+
+- `schema` 查看和管理标签与字段。它们整个工作区共用，改名、合并、删除会影响所有项目，不加 `--yes` 只预览影响，执行后可用 `linnya schema undo` 整批撤回。
+- `props` 读写一份文档的标签和字段值，`query` 按标签和字段值找文档，`links` 查文档之间的引用。
+- `changes` 列出谁在什么时候改了项目里的哪些文档，外部调用方也在其中。
+
+参数见各自的 `--help`，规则见 [Core CLI](../../src/app-hosts/linnya/application/core-cli/README.md)。
 
 ### 管理定时任务
 
@@ -565,25 +548,20 @@ linnya schedules runs <task-id> --project <project-id>    # 退出码、错误�
 
 ### 与对话 Shell 里的 `linnya` 是同一棵命令树
 
-Linnya Agent 在对话的 Shell 里也有 `linnya`（见 [Agent Shell 内建 CLI](../../src/app-hosts/linnya/application/core-cli/README.md)）。两边命令集不同，但共用一份命令目录
-（`@app/schemas/linnya-commands`）：`linnya --help` 末尾的 “All linnya commands” 在两种环境一字不差，写明每条命令在哪里可用。
+Linnya Agent 在对话的 Shell 里也用 `linnya`（见 [Agent Shell 内建 CLI](../../src/app-hosts/linnya/application/core-cli/README.md)）。两边共用一份命令目录
+（`@app/schemas/linnya-commands`）：`linnya --help` 分别列出从终端驱动 Linnya 的命令、两边写法相同的项目命令和插件命令，并写明哪些只在对话里可用。
 
-在终端里调用仅限 Shell 的命令（例如 `linnya changes`）返回用法错误（退出码 2），`message` 说明它只在 Linnya 对话里可用，
+在终端里调用只在对话里可用的命令（例如 `linnya palette`）返回用法错误（退出码 2），说明它在哪里可用，
 并提示用 `linnya send` 请 Linnya Agent 去做。
 
-### 3.2 与 Slides CLI 的区别
+### 3.2 与独立 Slides CLI 的区别
 
-| 入口                                            | 适用调用方              | 当前职责                                                                            | 是否依赖正在运行的 Linnya                                            |
-| ----------------------------------------------- | ----------------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `linnya ...`                                    | 外部 Agent、脚本、人    | 启动源码 Runtime、Conversation 控制、五个 Workspace 工具、文档版本（`history / diff / restore`）、定时任务（`schedules`）与 `plugin_cli`；可读写 `.slides` 源码，并经 `plugin_cli` 运行 Slides `inspect / render / export / fonts` | 普通命令依赖 Desktop 或 CLI Runtime；`runtime start` 不依赖 Electron |
-| `linnya-slides ...`                             | Linnya Agent 的 `shell` | 通过当前 Shell 的临时 bridge 执行 Slides `inspect / render / export / fonts`        | 是，而且只能在受管 Shell execution 内使用                            |
-| `pnpm slides:cli -- ...` / 插件 `entry.command` | 外部 Agent、人、CI      | Standalone Slides 只读诊断、检查图与字体查询                                        | 否；自行提供数据库和输出目录                                         |
+| 入口 | 适用调用方 | 当前职责 | 是否依赖正在运行的 Linnya |
+| --- | --- | --- | --- |
+| `linnya slides ...` | 对话里的 Linnya Agent，终端里的外部 Agent、脚本、人 | 在 App 内执行 Slides `inspect / render / export / fonts`；`.slides` 源码用文件工具读写 | 是（Desktop 或 CLI Runtime） |
+| `pnpm slides:cli -- ...` / 插件 `entry.command` | 外部 Agent、人、CI | Standalone Slides 只读诊断、检查图与字体查询，不能导出 | 否；自行提供数据库和输出目录 |
 
-`linnya-slides`
-不是给外部进程直连 App 的通用命令：它依赖父 Shell 临时注入的 execution
-token。外部 Agent 编辑当前 Linnya 项目并检查、截图、导出时，应使用
-`linnya tools call`（Slides 命令走 `plugin_cli`，与 `linnya-slides` 是同一份插件命令）；若需要脱离 App
-做只读检查或渲染，应使用 Standalone Slides CLI，它不能导出。Slides CLI 的完整参数与运行环境见
+需要脱离 App 做只读检查或渲染时才用独立 Slides CLI。完整参数与运行环境见
 [`presentationCli/README.md`](../../packages/plugins/slides/src/backend/features/presentationCli/README.md)。
 
 `audit <conversation-id> [--run ID]`
@@ -673,7 +651,8 @@ contract，也不借此调整全局工具权限。
 
 普通成功命令向 stdout 写一个 JSON 值；`--pretty`
 只改变普通命令的缩进。`status --watch` 向 stdout 写 JSONL，不能与 `--pretty`
-组合。请求/传输失败向 stderr 写一个稳定 JSON 值；审批竞争的 `stale`
+组合。[项目与插件命令](#项目与插件命令)的 stdout 是命令自己的输出，没做成时 stderr 是它自己的说明。
+其余失败（参数、请求、传输）向 stderr 写一个稳定 JSON 值；审批竞争的 `stale`
 则保留 stdout 正式回执并退出 6：
 
 ```json
@@ -685,6 +664,8 @@ contract，也不借此调整全局工具权限。
 }
 ```
 
+终端自己的命令或选项写错时，`message` 第一行说明哪里不对，后面附上正确写法；认得出是哪个子命令就只附它那一种。
+
 退出码：
 
 |  码 | 含义                                            |
@@ -694,10 +675,12 @@ contract，也不借此调整全局工具权限。
 | `3` | App 未运行、目录不一致、连接描述过期、本地传输失败或连接被 Agent 沙箱拦截 |
 | `4` | CLI 与 App 协议不兼容                           |
 | `5` | 未授权                                          |
-| `6` | 目标或状态冲突，例如项目重名、不存在、busy、run/interaction 不匹配、`tools call` 等待的 run 被取消，或共用命令自己报的业务失败（`command_failed`） |
-| `7` | 当前 App 版本未提供请求的能力                   |
-| `8` | Host 或 CLI 内部错误                            |
+| `6` | 目标或状态冲突，例如项目重名、不存在、busy、run/interaction 不匹配、等待的 run 被取消，或项目、插件命令没做成 |
+| `7` | 当前 App 版本未提供请求的能力，或这条插件命令不能从终端运行（要用模型） |
+| `8` | Host 或 CLI 内部错误，或 `tools call` 的工具报错 |
 | `9` | 这一步只有用户本人能做（批准命令，启用或删除定时任务）；转告用户，不要重试 |
+
+项目与插件命令自己的退出码换成上面几个：2 仍是 2，69 是 7，70 是 8，77 是 9，其余非 0 的都是 6。具体错误码写在命令自己的说明里。
 
 Benchmark 应把 CLI 当作子进程，解析 stdout 的 JSON/JSONL，并用退出码分类失败；不要复制 CLI 的连接协议，也不要直接访问数据库。
 
@@ -782,7 +765,7 @@ diagnostics 与 build failure 判断，并在修复后重新写入。
 - **报错**：写错时给出正确写法；只有用户能做的事，写明用户去哪里做。
 - **验证**：让没有背景的 Agent 只靠帮助和技能完成一次真实任务，记下用错几次、错在哪里。
 
-`history`、`diff`、`restore` 和 `schedules` 的写法与结果已经符合。外部调用插件命令还要经 [`plugin_cli`](#调用插件命令plugin_cli) 传 JSON 参数。
+`palette` 和 `image` 还只能在对话里用，其余项目命令和插件命令已按这几条统一。
 
 ### 项目管理
 

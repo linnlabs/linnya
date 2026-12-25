@@ -202,7 +202,7 @@ Slides 的页面尺寸是文稿级物理事实。`DeckSpec.layout` 支持三个 
 | Slides Plugin CLI       | Agent bridge 与人/CI standalone adapter 共用 parser、领域 orchestration | [presentationCli](./src/backend/features/presentationCli/README.md)                 |
 
 Slides 不拥有通用进程执行、asset ledger、claim、conversation
-link 或 provider 转换。Agent 使用既有 `shell` 调用 `linnya-slides`
+link 或 provider 转换。Agent 使用既有 `shell` 运行 `linnya slides`
 薄 client；client 通过父 execution 的 bridge 复用主进程 SQLite、共享 coordinator 和 raster
 worker，不启动第二个 Electron。人、开发脚本和 CI 使用 manifest `entry.command`
 指向的 standalone command

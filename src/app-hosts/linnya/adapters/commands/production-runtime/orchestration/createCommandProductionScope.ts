@@ -68,8 +68,7 @@ import type {
 import {
   startPluginCliShellBridgeRuntime,
 } from 'src/app-hosts/linnya/application/plugin-cli-shell-bridge';
-import { createPluginCliToolRuntime } from 'src/app-hosts/linnya/application/plugin-cli-tool';
-import { createCoreCliToolRuntime } from 'src/app-hosts/linnya/application/core-cli-tool';
+import { createLinnyaCommandRuntime } from 'src/app-hosts/linnya/application/linnya-command';
 import { createVisionForegroundMask } from '../../../foreground-mask';
 
 const COMMAND_TEXT_PROJECTION_LIMITS = Object.freeze({
@@ -91,6 +90,15 @@ const DISABLED_RUNNER_PREWARM_METRICS: CommandRunnerPrewarmMetricsSnapshot = Obj
   warmUpTriggers: 0,
   slotState: 'disposed',
 });
+
+/** 日志里的未知异常：命令结果只给关联号，真实原因留在这里。 */
+function describeError(error: unknown) {
+  return {
+    errorName: error instanceof Error ? error.name : typeof error,
+    errorMessage: error instanceof Error ? error.message : 'Non-Error failure',
+    errorStack: error instanceof Error ? error.stack : undefined,
+  };
+}
 
 /**
  * App Host 的唯一命令组合根。这里汇合业务 owner、runner、artifact、审批和展示 port；
@@ -117,7 +125,8 @@ export async function createCommandProductionScope(input: {
     readonly conversationId: string;
     readonly instanceId: string;
   }): string;
-  readonly resolvePluginCli: (pluginId: string) => BackendPluginCliRegistration | undefined;
+  /** 已启用插件的命令。每次用到时再读：插件可以在运行中启停。 */
+  readonly listPluginClis: () => readonly BackendPluginCliRegistration[];
 }): Promise<CommandProductionScope> {
   const constructionPolicy = validateCommandConstructionPolicy(input.constructionPolicy);
   const owner = createLocalCommandExecutionOwner({
@@ -138,9 +147,9 @@ export async function createCommandProductionScope(input: {
     createHostProjectLocalFolders(input.db),
     path.join(pathManager.getAppDataPath(), 'scheduled-commands'),
   );
-  // Shell 桥与外部命令行的 plugin_cli 工具共用同一组插件命令依赖，权限规则只在执行核心里判断一次。
+  // 对话里的 Shell 桥与外部终端共用同一组依赖，权限规则只在执行核心里判断一次。
   const pluginCliInvocationDependencies = Object.freeze({
-    resolveCli: input.resolvePluginCli,
+    resolveCli: (pluginId: string) => input.listPluginClis().find(registration => registration.pluginId === pluginId),
     readConversationProjectId,
     internalDataContext: Object.freeze({
       databaseService: Object.freeze({
@@ -172,7 +181,6 @@ export async function createCommandProductionScope(input: {
         createSqliteActionLedger(input.db).recorderFor(actor, 'fine').record(entry),
     }),
   });
-  const externalSenderReader = createRunExternalSenderReader(input.db);
   // 外部终端和对话 Shell 各用一份。来源在这里定死，命令自己不用猜是谁在调用。
   const createCoreCliFor = (environment: LinnyaCommandEnvironment) => createCoreCli(
     input.db,
@@ -182,6 +190,7 @@ export async function createCommandProductionScope(input: {
     createConversationActivityPorts(input.db, input.approvalHost),
     {
       environment,
+      listPluginCommands: () => input.listPluginClis().map(registration => registration.pluginId),
       readScheduledTasks: input.readScheduledTasks,
       schemaExecution: {
         cli: (...args) => workspaceSchemaWorker(input.db).cli(...args),
@@ -189,47 +198,13 @@ export async function createCommandProductionScope(input: {
       },
     },
   );
-  const pluginCliToolRuntime = createPluginCliToolRuntime({
-    dependencies: pluginCliInvocationDependencies,
+  const linnyaCommandRuntime = createLinnyaCommandRuntime({
+    dependencies: { ...pluginCliInvocationDependencies, coreCli: createCoreCliFor('terminal') },
     conversationAdmission: input.conversationAdmission,
-    readExternalSender: externalSenderReader,
+    readExternalSender: createRunExternalSenderReader(input.db),
     diagnostics: {
-      recordUnexpectedFailure({ correlationId, stage, conversationId, agentRunId, toolCallId, pluginId, invocationId, error }) {
-        logger.error('plugin_cli 工具发生未知异常', {
-          correlationId,
-          stage,
-          conversationId,
-          agentRunId,
-          toolCallId,
-          pluginId,
-          invocationId,
-          errorName: error instanceof Error ? error.name : typeof error,
-          errorMessage: error instanceof Error ? error.message : 'Non-Error failure',
-          errorStack: error instanceof Error ? error.stack : undefined,
-        });
-      },
-    },
-  });
-  const coreCliToolRuntime = createCoreCliToolRuntime({
-    dependencies: {
-      ...pluginCliInvocationDependencies,
-      coreCli: createCoreCliFor('terminal'),
-    },
-    conversationAdmission: input.conversationAdmission,
-    readExternalSender: externalSenderReader,
-    diagnostics: {
-      recordUnexpectedFailure({ correlationId, stage, conversationId, agentRunId, toolCallId, invocationId, error }) {
-        logger.error('core_cli 工具发生未知异常', {
-          correlationId,
-          stage,
-          conversationId,
-          agentRunId,
-          toolCallId,
-          invocationId,
-          errorName: error instanceof Error ? error.name : typeof error,
-          errorMessage: error instanceof Error ? error.message : 'Non-Error failure',
-          errorStack: error instanceof Error ? error.stack : undefined,
-        });
+      recordUnexpectedFailure({ error, ...failure }) {
+        logger.error('外部终端运行的命令发生未知异常', { ...failure, ...describeError(error) });
       },
     },
   });
@@ -266,9 +241,7 @@ export async function createCommandProductionScope(input: {
           ownerGenerationId: identity.owner_generation_id,
           pluginId,
           invocationId,
-          errorName: error instanceof Error ? error.name : typeof error,
-          errorMessage: error instanceof Error ? error.message : 'Non-Error failure',
-          errorStack: error instanceof Error ? error.stack : undefined,
+          ...describeError(error),
         });
       },
     },
@@ -374,8 +347,7 @@ export async function createCommandProductionScope(input: {
       folders: scriptFolders, runtime: input.runtimeFacts,
     }),
     shellToolRuntime,
-    pluginCliToolRuntime,
-    coreCliToolRuntime,
+    linnyaCommandRuntime,
     agentRunLifecycle,
     conversationCleanupCommands: owner,
     conversationApprovalDeletion: approvals,

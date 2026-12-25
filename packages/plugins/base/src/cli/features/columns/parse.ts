@@ -1,8 +1,7 @@
 import { TASK_COLUMN_TYPES } from '../../../shared/definitions/taskColumns';
 import { parseArgs } from 'node:util';
-import { ConversationFileLocatorSchema } from '@app/schemas/file-locator';
 import { z } from 'zod';
-import { readFileContent, readOption, readPositionals } from '../arguments/readArguments';
+import { inputFilePath, readFileContent, readOption, readPositionals } from '../arguments/readArguments';
 import { BASE_CHOICE_DISPLAYS } from '../../../shared/definitions/columnOperations';
 import { BASE_COLUMN_TYPE_IDS } from '../../../shared/definitions/columnTypes';
 import {
@@ -100,7 +99,7 @@ export function parseColumnCommand(
       return {
         kind: 'columnAdd',
         table,
-        file: readOption('file', ConversationFileLocatorSchema, values.file),
+        file: readOption('file', inputFilePath, values.file),
         expectedLayoutRevision,
         allowSimilar: values['allow-similar'] === true,
       };
@@ -156,7 +155,7 @@ export function parseColumnCommand(
         z.tuple([id, id, revision]),
         positionals
       );
-      const file = readOption('file', ConversationFileLocatorSchema, values.file);
+      const file = readOption('file', inputFilePath, values.file);
       return {
         kind: 'column',
         table,
@@ -333,7 +332,7 @@ export function parseColumnCommand(
         command === 'structure column-options'
           ? readPositionals(z.tuple([id, id, revision]), positionals)
           : readPositionals(z.tuple([id, id, revision, type]), positionals);
-      const file = readOption('file', ConversationFileLocatorSchema, values.file);
+      const file = readOption('file', inputFilePath, values.file);
       return {
         kind: 'column',
         table,
@@ -362,6 +361,6 @@ export function parseColumnCommand(
       };
     }
     default:
-      throw new Error('未知列命令，请运行 linnya-base --help。');
+      throw new Error(`没有 ${command} 这条命令。`);
   }
 }

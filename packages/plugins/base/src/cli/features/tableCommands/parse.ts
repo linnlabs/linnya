@@ -4,13 +4,11 @@ import { parseTaskCommand } from '../tasks/parse';
 import { groupKey } from '../../../shared/features/rowWindow/messages';
 import { parseColumnCommand } from '../columns/parse';
 import { parseArgs } from 'node:util';
-import { ConversationFileLocatorSchema } from '@app/schemas/file-locator';
 import { z } from 'zod';
-import { readJson, readJsonOption, readOption, readPositionals } from '../arguments/readArguments';
+import { inputFilePath, readJson, readJsonOption, readOption, readPositionals } from '../arguments/readArguments';
 import type { BatchMode } from '../../../backend/features/recordWrites/batch';
 
-const id = z.string().min(1),
-  file = ConversationFileLocatorSchema;
+const id = z.string().min(1);
 const index = z.string().regex(/^\d+$/u).transform(Number).pipe(z.int().nonnegative());
 function readGroupKey(value?: string) {
   return value === undefined ? undefined : readJsonOption('group-key', groupKey, value);
@@ -49,7 +47,7 @@ export function parseBaseCommand(argv: readonly string[]) {
         },
       });
       const [table] = readPositionals(z.tuple([id]), positionals);
-      const input = readOption('file', file, values.file);
+      const input = readOption('file', inputFilePath, values.file);
       const fields =
         values.fields === undefined
           ? undefined
@@ -202,7 +200,7 @@ export function parseBaseCommand(argv: readonly string[]) {
     case 'structure view-reorder':
     case 'structure view-add': {
       const [table, revision, , locator] = readPositionals(
-        z.tuple([id, index, z.literal('--file'), file]),
+        z.tuple([id, index, z.literal('--file'), inputFilePath]),
         args
       );
       return {
@@ -215,7 +213,7 @@ export function parseBaseCommand(argv: readonly string[]) {
     case 'structure view-update': {
       const [table, viewId, revision, , locator] = readPositionals(
         z.union([
-          z.tuple([id, id, index, z.literal('--file'), file]),
+          z.tuple([id, id, index, z.literal('--file'), inputFilePath]),
           z.tuple([id, id, index, z.literal('--auto-cover')]),
         ]),
         args
@@ -232,17 +230,17 @@ export function parseBaseCommand(argv: readonly string[]) {
       });
       const [table] = readPositionals(z.tuple([id]), positionals);
       return { kind: 'upsert', table, key: readOption('key', id, values.key),
-        file: readOption('file', file, values.file),
+        file: readOption('file', inputFilePath, values.file),
         intent: readOption('idempotency-key', id.max(180).optional(), values['idempotency-key']),
       } as const;
     }
     case 'write add': {
-      const [table, , locator] = readPositionals(z.tuple([id, z.literal('--file'), file]), args);
+      const [table, , locator] = readPositionals(z.tuple([id, z.literal('--file'), inputFilePath]), args);
       return { kind: 'add', table, file: locator } as const;
     }
     case 'write set-column': {
       const [table, columnId, , locator] = readPositionals(
-        z.tuple([id, id, z.literal('--file'), file]),
+        z.tuple([id, id, z.literal('--file'), inputFilePath]),
         args
       );
       return { kind: 'setColumn', table, columnId, file: locator } as const;
@@ -302,13 +300,9 @@ export function parseBaseCommand(argv: readonly string[]) {
         z.enum(['auto', 'atomic', 'chunked']),
         values.mode ?? 'auto'
       );
-      return { kind: 'batch', table, file: readOption('file', file, values.file), mode } as const;
+      return { kind: 'batch', table, file: readOption('file', inputFilePath, values.file), mode } as const;
     }
     default:
-      // 从 Linnya 外调用时参数是一个数组，容易把两个词的子命令写进同一项。
-      if (group?.includes(' ')) {
-        throw new Error(`“${group}”要分开写，每个词是一个参数：${JSON.stringify(group.split(' '))}。`);
-      }
       throw new Error(`没有 ${argv.slice(0, 2).join(' ')} 这条命令。`);
   }
 }

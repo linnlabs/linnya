@@ -19,7 +19,7 @@ const scope = {
 };
 const documentPath = 'workspace:/T1.canvas';
 function sources(
-  command = `linnya-canvas apply ${documentPath} --ops-file ops.json --request-id actual | python summarize.py`,
+  command = `linnya canvas apply ${documentPath} --ops-file ops.json --request-id actual | python summarize.py`,
   runId = 'run'
 ) {
   const audit = {
@@ -191,12 +191,12 @@ it('拒绝跨run/文档/项目及无字面编号的回执，不把同会话另�
     })
   ).toThrow('another document');
   for (const command of [
-    `echo 'linnya-canvas apply ${documentPath} --request-id actual'`,
-    `cat > ops.json <<'EOF'\nlinnya-canvas apply ${documentPath} --request-id actual\nEOF`,
-    `for x in 1; do\nlinnya-canvas apply ${documentPath} --request-id actual\ndone`,
-    `example() {\nlinnya-canvas apply ${documentPath} --request-id actual\n}`,
-    `linnya-canvas apply ${documentPath} --request-id $ID`,
-    `linnya-canvas apply ${documentPath} --request-id actual --dry-run`,
+    `echo 'linnya canvas apply ${documentPath} --request-id actual'`,
+    `cat > ops.json <<'EOF'\nlinnya canvas apply ${documentPath} --request-id actual\nEOF`,
+    `for x in 1; do\nlinnya canvas apply ${documentPath} --request-id actual\ndone`,
+    `example() {\nlinnya canvas apply ${documentPath} --request-id actual\n}`,
+    `linnya canvas apply ${documentPath} --request-id $ID`,
+    `linnya canvas apply ${documentPath} --request-id actual --dry-run`,
   ])
     expect(sources(command).facts.requests).toEqual([]);
 });

@@ -361,8 +361,8 @@ describe('linnya schedules in the shell of a Linnya conversation', () => {
     const outside = (await f.outside(['create', '--help'])).stdout;
     expect(inside).toContain('each ask the user once');
     expect((await f.inside(['help'])).stdout).toBe(inside);
-    expect(inside).not.toContain('--project');
+    expect(inside).not.toContain('The user turns tasks on, not you');
     expect(outside).toContain('The user turns tasks on, not you');
-    expect(outside).toContain('--project <id>');
+    expect(outside).not.toContain('each ask the user once');
   });
 });

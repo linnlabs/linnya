@@ -10,7 +10,6 @@ import { OwnedPipeProcessStartupCleanupError } from '../../../../../shared/proce
 import { OwnedPtyCommandProcessStartupCleanupError } from '../../runner/definitions/ownedPtyCommandProcess';
 import { resolveCommandInvocationArguments } from '../../runner/functions/resolveCommandInvocationArguments';
 import { classifyCommandPlatformLaunchFailure } from '../functions/classifyCommandPlatformLaunchFailure';
-import { LINNYA_CONVERSATION_ROOT_ENV } from '../../../../../domains/commands/definitions/internalCommandMode';
 
 export interface CommandRunnerPlatformLaunchers {
   readonly launchOwnedPipeProcess: LaunchCommandRunnerOwnedPipeProcess;
@@ -72,9 +71,6 @@ export function createCommandLaunchInvocation(
     cwd: launch.proposal.cwd,
     environment: {
       ...launch.environment.entries,
-      // conversation_root 是 launch snapshot 的后端事实。注入子进程后，宿主 CLI
-      // 可以在任意对话子目录启动，同时不需要把绝对路径暴露给 Agent 或持久事件。
-      [LINNYA_CONVERSATION_ROOT_ENV]: launch.conversation_root,
       ...internalEnvironment,
     },
   };

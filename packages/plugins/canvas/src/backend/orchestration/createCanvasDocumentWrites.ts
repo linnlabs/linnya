@@ -28,7 +28,7 @@ export function createCanvasDocumentWrites(options: CanvasDocumentWriteDependenc
     if (input.content?.trim())
       throw new CanvasDocumentFailure(
         'projection_read_only',
-        '创建空画布后用 linnya-canvas apply 添加内容；不能把投影当文件覆写'
+        '创建空画布后用 linnya canvas apply 添加内容；不能把投影当文件覆写'
       );
     let documentId = '';
     database

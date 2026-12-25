@@ -26,8 +26,8 @@
 
 `entry.command` 只声明当前插件 artifact 内的相对入口，不代表插件获得任意进程执行权限，也不进入
 `PluginBackendContribution`。发布环境必须从当前 `active.json` 对应版本读取该 entry；插件停用、entry
-缺失或文件缺失时 standalone CLI 不可用。Agent 不直接调用该 entry；App 为 Agent Shell 安装的是独立的
-`linnya-<plugin>` 薄 client facade。
+缺失或文件缺失时 standalone CLI 不可用。Agent 不直接调用该 entry；对话和终端里写 `linnya <插件 ID> …`，
+由当前 App 执行。
 
 官方内置插件如需向 Agent 暴露 CLI，应通过 backend contribution 的 `pluginCli` 注册 opaque argv 能力。
 该能力不写进 manifest、不允许第三方插件贡献，并受父 Shell 权限、execution-scoped bridge 和 draining

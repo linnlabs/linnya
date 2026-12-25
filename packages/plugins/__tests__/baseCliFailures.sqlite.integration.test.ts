@@ -37,7 +37,7 @@ it('explains bad arguments and spec files by parameter and position instead of p
   const p = await attachProjectCli(await baseWorkspace());
   try {
     const usage =
-      '用法：linnya-base structure column-add TABLE 布局revision --file conversation:/column.json';
+      '用法：linnya base structure column-add TABLE 布局revision --file column.json';
     const empty = failure.parse(
       await p.command(['structure', 'column-add', p.tableId, '', '--file', p.locator], {}, 2)
     );
@@ -53,7 +53,7 @@ it('explains bad arguments and spec files by parameter and position instead of p
         2
       )
     );
-    expect(csv.message).toMatch(/^--revision（空）：应为非负整数\n用法：linnya-base csv import /u);
+    expect(csv.message).toMatch(/^--revision（空）：应为非负整数\n用法：linnya base csv import /u);
     const noFile = failure.parse(
       await p.command(['write', 'batch', p.tableId], undefined, 2)
     );
@@ -82,7 +82,7 @@ it('explains bad arguments and spec files by parameter and position instead of p
       ok: false,
       code: 'invalid_input',
       message: expect.stringMatching(
-        /^文件 conversation:\/input\.json 的 \[0\]\.name：缺少或不是文字\n用法：linnya-base structure column-options /u
+        /^文件 conversation:\/input\.json 的 \[0\]\.name：缺少或不是文字\n用法：linnya base structure column-options /u
       ),
     });
   } finally {

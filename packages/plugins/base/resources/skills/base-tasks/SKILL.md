@@ -9,11 +9,11 @@ metadata:
 
 # 在项目表中处理任务
 
-在当前项目的受管 Shell 运行 `linnya-base --help` 查看命令总览，在具体命令后加 `--help` 查看参数、文件格式和失败码，例如 `linnya-base task claim --help`。外部终端用法见 `base-tables` 技能。写入需要声明写权限。`.base` 文本是只读投影。`read structure` 的 `agentLockedColumns` 列出禁止 Agent 编辑的列，写入时省略这些列。
+运行 `linnya base --help` 查看命令总览，在具体命令后加 `--help` 查看参数、文件格式和失败码，例如 `linnya base task claim --help`。在 Linnya 外的终端里写法相同，每条命令另加 `--project 项目ID`，其余差别见 `base-tables` 技能。写入需要声明写权限。`.base` 文本是只读投影。`read structure` 的 `agentLockedColumns` 列出禁止 Agent 编辑的列，写入时省略这些列。
 
 ## 一条命令添加任务列
 
-新表先用 `write_file` 创建内容为空的 `.base` 文件。用 `linnya-base read structure TABLE` 取得 `revision`（下文的 `REV`）和各列的 `taskRole`。将以下数组写入 `conversation:/columns.json`，再运行一次 `linnya-base structure column-add TABLE REV --file conversation:/columns.json`。
+新表先用 `write_file` 创建内容为空的 `.base` 文件。用 `linnya base read structure TABLE` 取得 `revision`（下文的 `REV`）和各列的 `taskRole`。将以下数组写入 `columns.json`，再运行一次 `linnya base structure column-add TABLE REV --file columns.json`。
 
 `[{"type":"task_status"},{"type":"task_assignee"},{"type":"task_priority"},{"type":"task_due"},{"type":"task_brief"},{"type":"task_inputs"},{"type":"task_outputs"},{"type":"task_prerequisites"},{"type":"task_acceptance"}]`
 
@@ -30,15 +30,15 @@ metadata:
 
 ## 按视图领取并在原会话交付
 
-开始一项独立的新任务时，在首次 `linnya tools call --project` 调用中加 `--new-session`，否则会续用同名执行者的旧会话，其中可能还有未完成的任务。
+领取权归对话，从领取到交付要在同一段对话里。在 Linnya 的对话里本来就是。在外部终端里要自己指明：开始一项新任务的第一条命令加 `--project P --new-session`，stderr 会写出新对话的 ID（下文的 `C`），之后每条命令都改用 `--conversation C`。只给 `--project` 时，刚用过的旧对话会被续用，里面可能还有未完成的任务；隔了 30 分钟又会另开一段，领着的任务就交付不了。
 
-下例的 `T` 是表 ID，`V` 是 `read structure` 返回的视图 ID。先用 `task mine` 确认没有未完工作。外部终端用源码仓库启动时，先用 `node --version` 确认 Node.js `>=24.18.0 <25`，`pnpm -s linnya:cli` 启动失败却没输出时去掉 `-s` 看原因。安装版直接用 `linnya`。
+下例的 `T` 是表 ID，`V` 是 `read structure` 返回的视图 ID。先用 `task mine` 确认没有未完工作。
 
-1. 在受管 Shell 用 `linnya-base task next T --view V`。外部终端对应 `linnya tools call plugin_cli --project P --executor 编辑 --omit-args --args-json '{"plugin_id":"base","argv":["task","next","T","--view","V"]}'`，把 `P` 换成项目 ID。保存外层回执的 `conversation_id` 为 `C`，确认外层 `ok`，再解析 `tool.payload.data.stdout` 核对内层 `ok`。以下每次调用都要核对两层结果。
-2. 假设候选的 `rowId` 是 `R`，`version` 是 `1`。说明被截断时先照提示补读。领取用 `linnya-base task claim T R 1 pick-R-1`。外部终端用 `linnya tools call plugin_cli --conversation C --executor 编辑 --omit-args --args-json '{"plugin_id":"base","argv":["task","claim","T","R","1","pick-R-1"]}'`。每个占位符换成实际值，接下来始终用这个 `--conversation C`。
-3. 领取成功并完成工作后，用 `linnya-base read row T R` 重读。需要逐格来源时加 `--sources`。假如当前版本是 `3`，核对内容后用 `linnya-base task submit T R 3 send-R-3 "已校完第二章，请核对引用"`。外部终端沿用上一步的命令前缀，读取的 `argv` 为 `["read","row","T","R"]`，交付的为 `["task","submit","T","R","3","send-R-3","已校完第二章，请核对引用"]`。版本以实际回执为准，每次新操作用新幂等键。
+1. `linnya base task next T --view V` 取候选。外部终端是 `linnya base task next T --view V --project P --new-session`。每条命令都先核对 `ok`。
+2. 假设候选的 `rowId` 是 `R`，`version` 是 `1`。说明被截断时先照提示补读，再用 `linnya base task claim T R 1 pick-R-1` 领取。外部终端是 `linnya base task claim T R 1 pick-R-1 --conversation C`。
+3. 领取成功并完成工作后，用 `linnya base read row T R` 重读。需要逐格来源时加 `--sources`。假如当前版本是 `3`，核对内容后用 `linnya base task submit T R 3 send-R-3 "已校完第二章，请核对引用"`。版本以实际回执为准，每次新操作用新幂等键。
 
-`--executor` 是外部调用方自报的显示名，也用于自动续用会话。回执的 `agentId` 来自宿主运行登记，可能为 `default`。负责人列表示指派，外部执行者按外部身份匹配，不能用显示名冒充具名 Agent。实际领取权归对话，释放时保留指派。
+`--executor` 是外部调用方自报的显示名，也用于自动续用会话；Claude Code 和 Codex 不用报，会自动识别。回执的 `agentId` 来自宿主运行登记，可能为 `default`。负责人列表示指派，外部执行者按外部身份匹配，不能用显示名冒充具名 Agent。实际领取权归对话，释放时保留指派。
 
 ## 执行和交接
 
@@ -54,4 +54,4 @@ metadata:
 
 别的对话领着的行只能补任务说明或改普通列，同步时带上值没变的单元格不会被拒。同一对话也由持有任务的执行线改状态。进行中类别内换选项保留领取，离开进行中会结束领取，包括直接改成待审核。直接改状态不会代领、代交付，也不写验收结论。`result.strandedTasks` 的 `doing` 和 `review` 分别提示进行中无人领取和待审核无交付的行数。`write set-column` 的 `strandedTasks` 与 `result` 同层。提示时命令仍成功，退出码为 0。
 
-复制现有任务用 `write duplicate`，副本从待办开始（Agent 复制按登记规则落到待分诊选项），唯一列和不允许 Agent 编辑的列留空。任务编号列在 `read structure` 里标为 `unique: true` 时，遇到 `unique_conflict` 先按回执核对已有任务，避免重复登记。统一改标签或指派用 `write set-column`，每行须带当前版本。登记已有产出文档时，用关系值里的 `document` 目标；产出是目标表中的新记录时，`write link-new` 可一起创建和关联，新任务从待办开始（Agent 新建按登记规则落到待分诊选项）。改列、视图、筛选、统计及 CSV 映射见 `base-tables` 和 `linnya-base --help`。
+复制现有任务用 `write duplicate`，副本从待办开始（Agent 复制按登记规则落到待分诊选项），唯一列和不允许 Agent 编辑的列留空。任务编号列在 `read structure` 里标为 `unique: true` 时，遇到 `unique_conflict` 先按回执核对已有任务，避免重复登记。统一改标签或指派用 `write set-column`，每行须带当前版本。登记已有产出文档时，用关系值里的 `document` 目标；产出是目标表中的新记录时，`write link-new` 可一起创建和关联，新任务从待办开始（Agent 新建按登记规则落到待分诊选项）。改列、视图、筛选、统计及 CSV 映射见 `base-tables` 和 `linnya base --help`。

@@ -64,8 +64,7 @@ import type { ConversationCommandPermissionSelection } from '@app/schemas/comman
 import { resolveCommandRunPermissionContext } from 'src/app-hosts/linnya/adapters/context-injection/commandRunPermissionContextBinding';
 import { CommandAgentRunIdSchema, CommandConversationIdSchema } from '@app/schemas/commands';
 import type { ShellToolRuntimePort } from 'src/app-hosts/linnya/adapters/commands/shell-runtime/definitions';
-import type { CoreCliToolRuntimePort } from 'src/app-hosts/linnya/application/core-cli-tool';
-import type { PluginCliToolRuntimePort } from 'src/app-hosts/linnya/application/plugin-cli-tool';
+import type { LinnyaCommandRuntimePort } from 'src/app-hosts/linnya/application/linnya-command';
 import type { PhysicalFileReaderPort } from 'src/app-hosts/linnya/application/file-read';
 import type { ConversationWorkDirectoryAdmissionPort } from 'src/app-hosts/linnya/application/conversation-lifecycle';
 import type {
@@ -115,8 +114,7 @@ export interface AgentRunnerRuntimePort {
     | {
         readonly kind: 'enabled';
         readonly shellToolRuntime: ShellToolRuntimePort;
-        readonly pluginCliToolRuntime: PluginCliToolRuntimePort;
-        readonly coreCliToolRuntime: CoreCliToolRuntimePort;
+        readonly linnyaCommandRuntime: LinnyaCommandRuntimePort;
         readonly agentRunLifecycle: CommandAgentRunLifecyclePort;
       };
 }
@@ -447,13 +445,9 @@ export class AgentRunnerService {
                   this.runtime.commandRuntime.kind === 'enabled'
                     ? this.runtime.commandRuntime.shellToolRuntime
                     : undefined,
-                pluginCliToolRuntime:
+                linnyaCommandRuntime:
                   this.runtime.commandRuntime.kind === 'enabled'
-                    ? this.runtime.commandRuntime.pluginCliToolRuntime
-                    : undefined,
-                coreCliToolRuntime:
-                  this.runtime.commandRuntime.kind === 'enabled'
-                    ? this.runtime.commandRuntime.coreCliToolRuntime
+                    ? this.runtime.commandRuntime.linnyaCommandRuntime
                     : undefined,
                 physicalFileReader: this.runtime.physicalFileReader,
                 conversationWorkDirectoryAdmission: this.runtime.conversationWorkDirectoryAdmission,

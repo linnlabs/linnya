@@ -458,15 +458,13 @@ runtimeSuite('built CLI Runtime -> fixed Node App Server', () => {
     const { path: folder } = z.object({ path: z.string() }).parse(await succeeded('folder'));
     const create = ['create', '--name', '库存同步', '--cron', '*/30 * * * *', '--entry', '同步.mjs', '--arg=华东 仓'];
     const missing = await schedules(...create);
-    expect(missing.code).toBe(6);
-    expect(parseJson(missing.stderr)).toMatchObject({ error: { code: 'command_failed', message: expect.stringContaining('同步.mjs') } });
+    expect(missing).toMatchObject({ code: 6, stdout: '', stderr: expect.stringContaining('同步.mjs') });
     await fs.writeFile(path.join(folder, '同步.mjs'), "import { writeFileSync } from 'node:fs';\nwriteFileSync('结果.txt', process.argv[2]);\n");
     const { id } = z.object({ id: z.string(), state: z.literal('awaiting_enable'), enabled: z.literal(false) })
       .parse(await succeeded(...create));
     for (const command of ['run-now', 'resume', 'delete']) {
       const refused = await schedules(command, id);
-      expect(refused.code, command).toBe(9);
-      expect(parseJson(refused.stderr)).toMatchObject({ error: { code: 'approval_requires_user' } });
+      expect(refused, command).toMatchObject({ code: 9, stdout: '', stderr: expect.stringContaining('Scheduled tasks') });
     }
 
     // 这个运行时没有界面，直接在库里写成用户已经启用。

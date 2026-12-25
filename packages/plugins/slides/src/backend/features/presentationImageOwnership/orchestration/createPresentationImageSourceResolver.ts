@@ -37,8 +37,6 @@ import {
   type PresentationFailureLogger,
 } from '../../presentationBuildFailure';
 
-const CONVERSATION_ROOT_ENV = 'LINNYA_CONVERSATION_ROOT';
-
 export interface ConversationAwarePresentationImageSourceResolver extends ImageSourceResolverPort {
   bindConversationFilePathResolver(resolver: PluginConversationFilePathResolverPort): void;
 }
@@ -119,22 +117,6 @@ function requireDocumentId(context?: ImageSourceResolveContext): string {
     );
   }
   return documentId;
-}
-
-function resolveConversationRelativeImagePath(value: string): string | null {
-  const conversationRoot = process.env[CONVERSATION_ROOT_ENV]?.trim();
-  if (!conversationRoot || path.isAbsolute(value)) return null;
-
-  const root = path.resolve(conversationRoot);
-  const candidate = path.resolve(root, value);
-  const relative = path.relative(root, candidate);
-  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
-    failImageResolution(
-      'slides.asset.local_source_unavailable',
-      'The conversation image path escapes the admitted conversation workspace.'
-    );
-  }
-  return candidate;
 }
 
 function decodeImageDataUri(dataUri: string): DataUriImageCandidate {
@@ -438,8 +420,6 @@ async function resolveConversationImagePath(
       relativePath,
     });
   }
-  const sourcePath = resolveConversationRelativeImagePath(relativePath);
-  if (sourcePath) return sourcePath;
   failImageResolution(
     'slides.environment.workspace_unavailable',
     'No conversation file resolver is available for the referenced image.'

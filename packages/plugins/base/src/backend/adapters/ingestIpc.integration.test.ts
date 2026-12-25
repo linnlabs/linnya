@@ -58,7 +58,7 @@ describe('Base 数据接入与列锁插件 IPC 集成', () => {
     expect(await notifications(() => cli('source-pause', fx.tableId, 'wms'))).toEqual([fx.tableId]);
     expect(
       await notifications(() =>
-        fx.cli(['ingest', 'source-unbind', fx.tableId, 'wms'], { expectedExitCode: 1 })
+        fx.cli(['ingest', 'source-unbind', fx.tableId, 'wms'], { expectedExitCode: 77 })
       )
     ).toEqual([]);
     expect(

@@ -1,7 +1,7 @@
 # 对话工作目录的子文件夹
 
-App Server 代替 Agent 往对话工作目录的子文件夹写文件（`linnya image` 的结果写进 `assets/`，`plugin_cli`
-的输入文件写进 `inputs/`）之前，用 `ensureConversationSubdirectory(root, name)` 取得这个子文件夹。
+App Server 代替 Agent 往对话工作目录的子文件夹写文件（`linnya image` 的结果写进 `assets/`，外部终端
+送来的输入文件写进 `inputs/`）之前，用 `ensureConversationSubdirectory(root, name)` 取得这个子文件夹。
 
 - `root` 必须是已经过[会话目录准入](../../application/conversation-lifecycle/README.md)的路径；这里不做准入。
 - 子文件夹不存在就建，并发首次创建遇到 `EEXIST` 不算错；建好后 `lstat`，是符号链接或不是文件夹就抛

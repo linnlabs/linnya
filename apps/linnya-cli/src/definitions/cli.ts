@@ -1,16 +1,18 @@
 import type { AgentSkillScope, AgentSkillTarget } from '@app/schemas/agent-skill';
-import type { SharedLinnyaCommandName } from '@app/schemas/linnya-commands';
+import type { SharedLinnyaCommandName, TerminalLinnyaCommandName } from '@app/schemas/linnya-commands';
 import type {
   ConversationControlCapability,
   ConversationControlConnectionContext,
   ConversationControlCommandRequest,
   ConversationControlCommandResponse,
+  ConversationControlCommandsRequest,
   ConversationControlConnectionDescriptor,
   ConversationControlErrorCode,
   ConversationControlHandshakeResponse,
   ConversationControlStatusRequest,
   ConversationControlStopRequest,
   ConversationControlToolsRequest,
+  ConversationUiMessage,
 } from '@app/schemas';
 import packageManifest from '../../package.json';
 
@@ -75,18 +77,24 @@ export interface ConversationControlConnectionPort {
   connect(): Promise<ConversationControlClient>;
 }
 
-/** 请 Host 调用一次工具并等到结果。 */
-export interface ToolCallInvocation {
-  readonly request: Extract<ConversationControlToolsRequest, { action: 'call' }>;
+export type ToolMessage = Extract<ConversationUiMessage, { message_type: 'tool_calls' }>;
+
+/** 请 Host 执行一次并等到结果：调用一个工具，或运行一条 `linnya` 命令。 */
+export interface HostInvocation<Request> {
+  readonly request: Request;
   readonly intervalMs: number;
   readonly timeoutMs: number;
   readonly pretty: boolean;
 }
+export type ToolCallInvocation = HostInvocation<Extract<ConversationControlToolsRequest, { action: 'call' }>>;
+export type HostCommandInvocation = HostInvocation<ConversationControlCommandsRequest>;
 
 export type LinnyaCliInvocation =
   | { readonly kind: 'help' }
-  | { readonly kind: 'shared-command-help'; readonly command: SharedLinnyaCommandName }
-  | ({ readonly kind: 'shared-command' } & ToolCallInvocation)
+  /** 终端自己就有的帮助，不用连接 App。 */
+  | { readonly kind: 'command-help'; readonly command: TerminalLinnyaCommandName | SharedLinnyaCommandName }
+  /** 在 Linnya 里执行的命令：两边共用的内建命令，和插件自己的命令。 */
+  | ({ readonly kind: 'host-command' } & HostCommandInvocation)
   | { readonly kind: 'version' }
   | { readonly kind: 'skill-write'; readonly name: string; readonly path: string;
       readonly file: string; readonly create: boolean; readonly pretty: boolean }
@@ -123,6 +131,7 @@ export type LinnyaCliInvocation =
         | ConversationControlStopRequest
         | Extract<ConversationControlCommandRequest, { command: 'resume' }>
         | Extract<ConversationControlToolsRequest, { action: 'call' }>
+        | ConversationControlCommandsRequest
       >;
       readonly pretty: boolean;
     }

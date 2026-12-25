@@ -1555,7 +1555,7 @@ it('lists tasks with their titles and option names and shortens long titles and 
   const instructions = listed.result[0].roles.instructions;
   expect(instructions).toBe(`${'序'.repeat(300)}…（已截断）`);
   expect(listed.result[0].roles.status).toBe(p.todo);
-  const readMore = expect.stringContaining(`linnya-base read row ${p.table} ${rowId}`);
+  const readMore = expect.stringContaining(`linnya base read row ${p.table} ${rowId}`);
   expect(await p.cli(['task', 'next', p.table])).toMatchObject({
     result: { title: readMore, roles: { instructions: readMore } },
   });

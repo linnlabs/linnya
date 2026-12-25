@@ -164,7 +164,6 @@ describe('createPresentationImageSourceResolver', () => {
   });
 
   it('conversation admission 缺失时保留环境错误，不伪装成本地来源缺失', async () => {
-    vi.stubEnv('LINNYA_CONVERSATION_ROOT', '');
     const resolver = createPresentationImageSourceResolver({
       bindingRepository: createBindingRepository(),
       documentImageAssets,

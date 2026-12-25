@@ -11,7 +11,8 @@ export default defineConfig({
   splitting: false,
   tsconfig: 'tsconfig.json',
   external: ['@app/schemas', /^@plugin\/backend\//],
-  noExternal: ['zod'],
+  // 命令行共用的小函数宿主不提供，随包带上。
+  noExternal: ['zod', '@app/schemas/linnya-commands'],
   esbuildPlugins: [zodLocalePlugin()],
   outExtension: () => ({ js: '.cjs' }),
 });

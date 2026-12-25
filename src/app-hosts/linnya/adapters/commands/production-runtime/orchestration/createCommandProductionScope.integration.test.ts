@@ -219,7 +219,7 @@ function openScope(input: {
     ...(input.runnerPrewarm === undefined ? {} : { runnerPrewarm: input.runnerPrewarm }),
     artifactStorageRoot: path.join(input.root, 'artifacts'),
     resolveToolOutputBlobsDirectory: () => path.join(input.root, 'blobs'),
-    resolvePluginCli: () => undefined,
+    listPluginClis: () => [],
   });
 }
 
