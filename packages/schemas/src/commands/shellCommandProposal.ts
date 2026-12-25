@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema } from '../scalar-schemas';
 
 import {
   COMMAND_RUNTIME_PROTOCOL_VERSION,
@@ -13,7 +14,7 @@ export function countShellCommandCharacters(value: string): number {
   return Array.from(value).length;
 }
 
-export const ShellCommandTextSchema = z.string().min(1).refine(
+export const ShellCommandTextSchema = NonEmptyStringSchema.refine(
   value => !value.includes('\0'),
   'shell command must not contain NUL',
 ).refine(
@@ -21,7 +22,7 @@ export const ShellCommandTextSchema = z.string().min(1).refine(
   `shell command must not exceed ${SHELL_COMMAND_MAX_LENGTH} Unicode characters`,
 );
 
-export const ShellWorkingDirectorySchema = z.string().min(1).refine(
+export const ShellWorkingDirectorySchema = NonEmptyStringSchema.refine(
   value => value.trim().length > 0 && !value.includes('\0'),
   'shell cwd must not be blank or contain NUL',
 );

@@ -1,3 +1,4 @@
+import type { PopoverInset } from '../../popover';
 import type { CustomSelectOption, CustomSelectOptionValue } from '../../select-menu';
 
 /** 坐标属于调用方的定位容器；组件不读取业务选区或改变滚动布局。 */
@@ -46,4 +47,6 @@ export interface ToolbarMenuButtonProps<Value extends CustomSelectOptionValue = 
   readonly align?: ToolbarMenuAlign;
   /** 图标本身已表示“更多”时不画下拉箭头。 */
   readonly arrow?: boolean;
+  /** panel 插槽的外沿档位；放 `ColorPickerPanel` 这类自带内边距的组件时不传。 */
+  readonly panelInset?: PopoverInset;
 }

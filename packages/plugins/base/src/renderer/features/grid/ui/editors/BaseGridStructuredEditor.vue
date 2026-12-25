@@ -5,6 +5,10 @@ import {
   BaseButton,
   CustomTextInput,
   MonthCalendar,
+  PopoverFooter,
+  PopoverList,
+  PopoverRow,
+  PopoverText,
   RecurrenceFields,
   TagChip,
   localDateTimeToDate,
@@ -444,7 +448,6 @@ onMounted(() => {
     </div>
 
     <CustomTextInput
-
       control-class="base-table-text-control"
       ref="searchInputRef"
       type="search"
@@ -459,96 +462,99 @@ onMounted(() => {
       <template #icon><SearchIcon /></template>
     </CustomTextInput>
 
-    <div v-if="!canSearchRelation" class="base-grid__popover-empty">
+    <PopoverText v-if="!canSearchRelation" kind="empty">
       {{ tGrid('base.grid.relation.unavailable') }}
-    </div>
-    <div v-else-if="relationLoading" class="base-grid__popover-empty">
+    </PopoverText>
+    <PopoverText v-else-if="relationLoading" kind="empty">
       {{ tGrid('base.grid.relation.loading') }}
-    </div>
-    <p v-else-if="relationCandidatesError" class="base-grid__popover-error" role="alert">
+    </PopoverText>
+    <PopoverText
+      v-else-if="relationCandidatesError"
+      kind="note"
+      as="p"
+      class="base-grid__popover-error"
+      role="alert"
+    >
       {{ relationCandidatesError }}
-    </p>
-    <div
+    </PopoverText>
+    <PopoverList
       v-else-if="relationCandidates.length === 0 && creatableRelationTitle"
       ref="optionListRef"
       class="base-grid__choice-scroll"
+      role="listbox"
       data-linnya-scrollbar="small"
     >
-      <div class="base-grid__choice-create-section base-grid__choice-create-section--solo">
-        <div class="base-grid__picker-list" role="listbox">
-          <button
-            v-for="(targetTable, index) in relationTargetTables"
-            :key="targetTable.id"
-            type="button"
-            role="option"
-            class="base-grid__picker-option"
-            :class="{ 'base-grid__picker-option--highlighted': index === highlightedIndex }"
-            :disabled="isRelationBusy"
-            aria-selected="false"
-            data-relation-create-row="true"
-            :data-relation-create-table-id="targetTable.id"
-            @mousemove="highlightedIndex = index"
-            @mousedown.prevent
-            @click="triggerCreateLinkedRow(targetTable)"
-          >
-            <span class="base-grid__picker-option-icon" aria-hidden="true">
-              <AddIcon />
-            </span>
-            <span class="base-grid__choice-create-label">
-              <span class="base-grid__picker-option-label">
-                {{ formatCreateLinkedRowLabel(targetTable, creatableRelationTitle) }}
-              </span>
-            </span>
-          </button>
-        </div>
-      </div>
-    </div>
-    <div v-else-if="relationCandidates.length === 0" class="base-grid__popover-empty">
+      <PopoverRow
+        v-for="(targetTable, index) in relationTargetTables"
+        :key="targetTable.id"
+        role="option"
+        :label="formatCreateLinkedRowLabel(targetTable, creatableRelationTitle)"
+        :highlighted="index === highlightedIndex"
+        :disabled="isRelationBusy"
+        aria-selected="false"
+        :data-highlighted="index === highlightedIndex"
+        data-relation-create-row="true"
+        :data-relation-create-table-id="targetTable.id"
+        @mousemove="highlightedIndex = index"
+        @mousedown.prevent
+        @click="triggerCreateLinkedRow(targetTable)"
+      >
+        <template #leading><AddIcon /></template>
+      </PopoverRow>
+    </PopoverList>
+    <PopoverText v-else-if="relationCandidates.length === 0" kind="empty">
       {{ tGrid('base.grid.relation.empty') }}
-    </div>
-    <div v-else ref="optionListRef" class="base-grid__choice-scroll" data-linnya-scrollbar="small">
-      <div class="base-grid__picker-list" role="listbox" aria-multiselectable="true">
-        <button
-          v-for="(candidate, index) in relationCandidates"
-          :key="`${candidate.kind}:${candidate.id}`"
-          type="button"
-          role="option"
-          class="base-grid__picker-option"
-          :class="{
-            'base-grid__picker-option--highlighted': index === highlightedIndex,
-            'base-grid__picker-option--selected': isRelationTargetSelected(
-              candidate.kind,
-              candidate.id
-            ),
-          }"
-          :aria-selected="isRelationTargetSelected(candidate.kind, candidate.id) ? 'true' : 'false'"
-          :data-relation-candidate-id="candidate.id"
-          :data-in-trash="candidate.inTrash ? 'true' : undefined"
-          @mousemove="highlightedIndex = index"
-          @mousedown.prevent
-          @click="toggleRelationTarget(candidate)"
+    </PopoverText>
+    <PopoverList
+      v-else
+      ref="optionListRef"
+      class="base-grid__choice-scroll"
+      role="listbox"
+      aria-multiselectable="true"
+      data-linnya-scrollbar="small"
+    >
+      <PopoverRow
+        v-for="(candidate, index) in relationCandidates"
+        :key="`${candidate.kind}:${candidate.id}`"
+        role="option"
+        :label="candidate.title"
+        :highlighted="index === highlightedIndex"
+        :selected="isRelationTargetSelected(candidate.kind, candidate.id)"
+        :aria-selected="isRelationTargetSelected(candidate.kind, candidate.id) ? 'true' : 'false'"
+        :data-highlighted="index === highlightedIndex"
+        :data-relation-candidate-id="candidate.id"
+        :data-in-trash="candidate.inTrash ? 'true' : undefined"
+        @mousemove="highlightedIndex = index"
+        @mousedown.prevent
+        @click="toggleRelationTarget(candidate)"
+      >
+        <template #leading><LinkIcon /></template>
+        <template
+          v-if="candidate.inTrash || isRelationTargetSelected(candidate.kind, candidate.id)"
+          #trailing
         >
-          <span class="base-grid__picker-option-icon" aria-hidden="true">
-            <LinkIcon />
+          <span v-if="candidate.inTrash" class="base-grid__relation-trash-tag">
+            {{ tGrid('base.grid.relation.inTrash') }}
           </span>
-          <span class="base-grid__relation-option-label">
-            <span class="base-grid__picker-option-label">{{ candidate.title }}</span>
-            <span v-if="candidate.inTrash" class="base-grid__relation-trash-tag">
-              {{ tGrid('base.grid.relation.inTrash') }}
-            </span>
-          </span>
-          <span class="base-grid__picker-option-check" aria-hidden="true">
-            <CheckmarkIcon v-if="isRelationTargetSelected(candidate.kind, candidate.id)" />
-          </span>
-        </button>
-      </div>
-    </div>
+          <CheckmarkIcon
+            v-if="isRelationTargetSelected(candidate.kind, candidate.id)"
+            aria-hidden="true"
+          />
+        </template>
+      </PopoverRow>
+    </PopoverList>
 
-    <p v-if="relationTablesError" class="base-grid__popover-error" role="alert">
+    <PopoverText
+      v-if="relationTablesError"
+      kind="note"
+      as="p"
+      class="base-grid__popover-error"
+      role="alert"
+    >
       {{ relationTablesError }}
-    </p>
+    </PopoverText>
 
-    <div class="base-grid__popover-footer">
+    <PopoverFooter align="between" divided>
       <BaseButton
         variant="plain"
         size="sm"
@@ -567,7 +573,7 @@ onMounted(() => {
       >
         {{ tGrid('base.grid.action.done') }}
       </BaseButton>
-    </div>
+    </PopoverFooter>
   </div>
 
   <!-- 交给谁编辑器 -->
@@ -592,44 +598,46 @@ onMounted(() => {
       <template #icon><SearchIcon /></template>
     </CustomTextInput>
 
-    <p v-if="assigneeError" class="base-grid__popover-error" role="alert">
+    <PopoverText
+      v-if="assigneeError"
+      kind="note"
+      as="p"
+      class="base-grid__popover-error"
+      role="alert"
+    >
       {{ assigneeError }}
-    </p>
-    <div v-else-if="filteredAssignees.length === 0" class="base-grid__popover-empty">
+    </PopoverText>
+    <PopoverText v-else-if="filteredAssignees.length === 0" kind="empty">
       {{ tGrid('base.grid.assignee.empty') }}
-    </div>
-    <div v-else ref="optionListRef" class="base-grid__choice-scroll" data-linnya-scrollbar="small">
-      <div class="base-grid__picker-list" role="listbox">
-        <button
-          v-for="(candidate, index) in filteredAssignees"
-          :key="actorIdentityKey(candidate.actor)"
-          type="button"
-          role="option"
-          class="base-grid__picker-option"
-          :class="{
-            'base-grid__picker-option--highlighted': index === highlightedIndex,
-            'base-grid__picker-option--selected':
-              actorIdentityKey(candidate.actor) === currentActorKey,
-          }"
-          :aria-selected="
-            actorIdentityKey(candidate.actor) === currentActorKey ? 'true' : 'false'
-          "
-          :data-assignee-key="actorIdentityKey(candidate.actor)"
-          @mousemove="highlightedIndex = index"
-          @click="selectAssignee(candidate)"
-        >
-          <span class="base-grid__picker-option-icon" aria-hidden="true">
-            <component :is="actorIcon(candidate.actor.kind)" />
-          </span>
-          <span class="base-grid__picker-option-label">{{ candidate.label }}</span>
-          <span class="base-grid__picker-option-check" aria-hidden="true">
-            <CheckmarkIcon v-if="actorIdentityKey(candidate.actor) === currentActorKey" />
-          </span>
-        </button>
-      </div>
-    </div>
+    </PopoverText>
+    <PopoverList
+      v-else
+      ref="optionListRef"
+      class="base-grid__choice-scroll"
+      role="listbox"
+      data-linnya-scrollbar="small"
+    >
+      <PopoverRow
+        v-for="(candidate, index) in filteredAssignees"
+        :key="actorIdentityKey(candidate.actor)"
+        role="option"
+        :label="candidate.label"
+        :highlighted="index === highlightedIndex"
+        :selected="actorIdentityKey(candidate.actor) === currentActorKey"
+        :aria-selected="actorIdentityKey(candidate.actor) === currentActorKey ? 'true' : 'false'"
+        :data-highlighted="index === highlightedIndex"
+        :data-assignee-key="actorIdentityKey(candidate.actor)"
+        @mousemove="highlightedIndex = index"
+        @click="selectAssignee(candidate)"
+      >
+        <template #leading><component :is="actorIcon(candidate.actor.kind)" /></template>
+        <template v-if="actorIdentityKey(candidate.actor) === currentActorKey" #trailing>
+          <CheckmarkIcon aria-hidden="true" />
+        </template>
+      </PopoverRow>
+    </PopoverList>
 
-    <div class="base-grid__popover-footer">
+    <PopoverFooter align="between" divided>
       <BaseButton
         variant="plain"
         size="sm"
@@ -638,13 +646,13 @@ onMounted(() => {
       >
         {{ tGrid('base.grid.assignee.clear') }}
       </BaseButton>
-    </div>
+    </PopoverFooter>
   </div>
 
   <!-- 周期编辑器（复用 @linnya/renderer-ui 的 RecurrenceFields） -->
   <div
     v-else-if="session.columnType === 'recurrence'"
-    class="base-grid__popover-body"
+    class="base-grid__popover-body base-grid__popover-body--content"
     data-editor-type="recurrence"
   >
     <RecurrenceFields
@@ -660,7 +668,7 @@ onMounted(() => {
       @update:model-value="onOnceDateSelect"
     />
 
-    <div class="base-grid__popover-footer">
+    <PopoverFooter align="between" divided>
       <BaseButton
         variant="plain"
         size="sm"
@@ -679,7 +687,7 @@ onMounted(() => {
       >
         {{ tGrid('base.grid.action.done') }}
       </BaseButton>
-    </div>
+    </PopoverFooter>
   </div>
 
   <!-- 图片编辑器（独立组件，支持空格加图、项目图库、切封面与移除） -->

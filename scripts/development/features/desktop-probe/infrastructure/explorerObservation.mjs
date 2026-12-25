@@ -28,8 +28,9 @@ function horizontalOverflow(element) {
     if (element.matches('.deck-filmstrip__viewport')) return;
     if (element.matches('.slide-stage-scroll-viewport') &&
       document.querySelector('#app')?.__vue_app__?.config.globalProperties.$pinia?._s.get('slides-ui')?.zoomMode !== 'fit') return;
-    // DataGrid 按内容定列宽，固定首尾列并为中间列专设横向滚动区。
-    if (element.matches('.linnya-ui-data-grid__scroll') || table?.matches('.project-conversations__table')) return;
+    // DataGrid 按内容定列宽，固定首尾列并为中间列专设横向滚动区；多维表格网格与看板泳道同样专设横向滚动区。
+    if (element.matches('.linnya-ui-data-grid__scroll,.base-grid__viewport,.base-board__scroll-host,.base-grid__summary-track') ||
+      table?.matches('.project-conversations__table')) return;
     if (table?.matches('.project-overview__table') && innerWidth < 1280) return;
   }
   const clipped = child => {
@@ -81,11 +82,12 @@ function inspectScene(within, geometryWithin, checkOverflow) {
   const chat = geometryWithin === '.conversation-chat-surface';
   const editor = geometryWithin === '.document-pane';
   const slides = geometryWithin === '.slides-view';
+  const base = geometryWithin === '.base-document';
   const slidesSubmissionPending = () => {
     const manual = document.querySelector('#app')?.__vue_app__?.config.globalProperties.$pinia?._s.get('slides-manual-submission');
     return manual && (manual.submission.phase !== 'idle' || manual.queue.length > 0 || manual.pendingPresentationRevision !== null);
   };
-  const layerSelector = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]' + (editor ? ',.draggable-panel,.sdp-panel' : '');
+  const layerSelector = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]' + (editor ? ',.draggable-panel,.sdp-panel' : base ? ',.base-document__csv-menu,[data-base-toolbar-panel],.base-grid-editor-popover' : '');
   const layers = [...document.querySelectorAll(layerSelector)].filter(visible);
   const separatePanels = chat ? '.app-header-right,.sidebar-chat-list,.citation-popover,.conversation-reference-hover' : '.project-overview__peek';
   const overlaySelector = '.modal-overlay,.settings-modal-overlay,.asset-preview-backdrop';
@@ -155,6 +157,7 @@ function inspectScene(within, geometryWithin, checkOverflow) {
       // 移除键覆盖渐隐的标签尾部，图片悬浮操作覆盖预览，无模型引导覆盖整个输入区。保留同层按钮间的检查，另验证实际命中和改序。
       // 展开的审阅详情会临时盖住状态栏和边缘提示。常驻审阅条仍要与方向按钮比较，收起详情也不会移走它。
       const plane = geometryWithin === '.linnya-canvas' ? element.closest('.canvas-agent-review-panel') :
+        base ? (element.closest('.base-agent-review__panel,.base-grid__bottom-overlay,.base-record-detail--floating,.base-record-detail--expanded,.base-grid__floating-editor,.base-grid__cell--frozen-left,.base-grid__header-cell--frozen-left,.base-grid__cell--row-number,.base-grid__header-cell--row-number') ? (element.closest('.base-grid__cell--frozen-left,.base-grid__header-cell--frozen-left,.base-grid__cell--row-number,.base-grid__header-cell--row-number') ? 'base-frozen' : element.closest('.base-agent-review__panel,.base-grid__bottom-overlay,.base-record-detail--floating,.base-record-detail--expanded,.base-grid__floating-editor')) : null) :
         chat ? element.closest('.ai-assistant-quote-preview__pill-close,.ai-assistant-input__model-setup-overlay,.conversation-image-edit__preview,.conversation-image-draft-item__preview') : editor && element.closest('.outline-sidebar,.outline-toggle-button,.code-block-controls,.document-pane__footer-end,.editor-command-bar,[data-editor-floating-toolbar]');
       // 斜杠刚插入的空标题只有占位换行，文字范围宽度为零，需要量承接输入的标题本身。
       if (!editor || element.matches('button') || !element.textContent.trim()) return { element, plane, box: bounds(element) };
@@ -237,6 +240,31 @@ function inspectScene(within, geometryWithin, checkOverflow) {
         collapsed: ui?.filmstripCollapsed, selection: (stores?.get('slides-manual-selection')?.selectedTargets ?? []).length,
         text: stores?.get('slides-editing-interaction')?.textSession.phase, canvas: (hash >>> 0).toString(16),
         status: document.querySelector('.slides-editing-command-bar__status')?.innerText,
+      };
+    })() : undefined,
+    // 多维表格采用虚拟行列与多视图切换，记录当前视图、选区、编辑态、详情面板与滚动位置，保证整窗状态去重准确。
+    base: base && !within ? (() => {
+      const doc = document.querySelector('.base-document');
+      if (!doc) return null;
+      const activeTab = doc.querySelector('[data-view-tab-active="true"]');
+      const activeCell = doc.querySelector('[role="gridcell"][data-active="true"]');
+      const viewport = doc.querySelector('.base-grid__viewport');
+      const board = doc.querySelector('.base-board__scroll-host');
+      const detail = doc.querySelector('.base-record-detail');
+      return {
+        viewId: activeTab?.getAttribute('data-view-tab') ?? null,
+        viewType: activeTab?.getAttribute('data-view-tab-type') ?? null,
+        recordCount: doc.querySelector('[data-grid-record-count]')?.getAttribute('data-record-count') ?? null,
+        visibleRows: doc.querySelectorAll('.base-grid__row[data-row-id]').length,
+        groups: doc.querySelectorAll('[data-group-header]').length,
+        activeCell: activeCell ? [activeCell.getAttribute('data-row-id'), activeCell.getAttribute('data-column-id')] : null,
+        selectedCount: doc.querySelectorAll('[role="gridcell"][data-selected="true"]').length,
+        editing: Boolean(doc.querySelector('.base-grid__cell--editing,.base-grid__cell--popover-editing') || document.querySelector('.base-grid-editor-popover')),
+        detailOpen: Boolean(detail && visible(detail)),
+        detailRow: detail?.getAttribute('data-detail-row-id') ?? null,
+        reviewOpen: Boolean(doc.querySelector('.base-agent-review')),
+        scroll: viewport ? [Math.round(viewport.scrollLeft), Math.round(viewport.scrollTop)] :
+          board ? [Math.round(board.scrollLeft), Math.round(board.scrollTop)] : null,
       };
     })() : undefined,
     theme: document.documentElement.dataset.linnyaUiTheme,

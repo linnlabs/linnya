@@ -15,7 +15,6 @@
 @import './block-history/HistoryTimeline.css';
 @import './ai-writing/AiWriting.css';
 @import './table-ai-mode/TableAiComposerContext.css';
-@import './document-settings/EditorAiInteractionSettingsSection.css';
 @import './citation/CitationPanel.css';
 @import './citation/CitationEditPanel.css';
 @import './citation/CitationKbTab.css';

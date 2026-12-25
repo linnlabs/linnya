@@ -30,18 +30,19 @@ export async function exerciseEditorTransitions(run, seed, check) {
     run.check('round-trip', '块引用跳转后返回原文档', restored);
     run.verify(back, restored);
   });
-  for (const [name, picker] of [['文字颜色', '.inline-color-picker'], ['文字高亮', '.inline-highlight-picker']]) {
+  for (const name of ['文字颜色', '文字高亮']) {
     await check(`${name}应用与清除`, async () => {
       await open(docs.article, name);
       await selectParagraph(run);
       const button = `.text-selection-toolbar [aria-label="${name}"]`;
+      const picker = `.text-selection-color-panel [role="radiogroup"][aria-label="${name}"]`;
       const marks = () => run.evaluate(`document.querySelector('${paragraph} .editor-block').innerHTML`);
       const initial = await marks();
       await click(`打开${name}`, button);
-      const applied = await click(`选用第二种${name}`, `${picker} .color-cell:nth-child(2)`);
+      const applied = await click(`选用第二种${name}`, `${picker} [role="radio"]:nth-child(3)`);
       const changed = await marks();
       await click(`重开${name}`, button);
-      const cleared = await click(`清除${name}`, `${picker} .picker-footer button`);
+      const cleared = await click(`清除${name}`, `${picker} [role="radio"]:first-child`);
       const restored = await marks();
       run.check('round-trip', `${name}应用后可清除`, initial !== changed && initial === restored, { initial, changed, restored });
       run.verify(applied, initial !== changed);

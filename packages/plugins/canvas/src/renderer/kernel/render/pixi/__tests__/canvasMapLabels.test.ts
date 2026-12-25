@@ -5,7 +5,7 @@ import { CanvasMapLabels } from '../CanvasMapLabels';
 vi.mock('pixi.js', () => ({
   CanvasSource: class {},
   Texture: class {
-    source = { update: vi.fn() };
+    source = { update: vi.fn(), resource: { width: 1, height: 1 } };
     destroy = vi.fn();
   },
   Sprite: class {

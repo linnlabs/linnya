@@ -40,7 +40,6 @@
                 :rows="filterRows"
                 :labels="filterPanelLabels"
                 @change="setFilterField"
-                @clear="clearFilterField"
                 @clear-all="clearFilterConditions"
               />
               <ToolbarMenuButton
@@ -247,7 +246,6 @@ import {
 } from '../functions/projectConversationRows';
 import {
   clearProjectConversationFilterConditions,
-  clearProjectConversationFilterField,
   countProjectConversationFilterConditions,
   isDefaultProjectConversationSort,
   isProjectConversationFilterFieldSet,
@@ -353,7 +351,6 @@ function clearFilters(): void {
 // “筛选”弹层：Agent、最近活动、改过的文档各一行。
 const filterCount = computed(() => countProjectConversationFilterConditions(filters.value));
 const filterPanelLabels = computed<ProjectOverviewFilterPanelLabels>(() => ({
-  clearRow: label => message('workspace.projectOverview.filterPanel.clearRow', { label }),
   clearCondition: text => message('workspace.projectOverview.filterPanel.clearCondition', { text }),
   fixedHeading: message('workspace.projectOverview.filterPanel.fixedHeading'),
   clearAll: message('workspace.projectOverview.filterPanel.clearAll'),
@@ -390,9 +387,6 @@ function setFilterField(field: ProjectConversationFilterField, value: string): v
 }
 function clearFilterConditions(): void {
   filters.value = clearProjectConversationFilterConditions(filters.value);
-}
-function clearFilterField(field: ProjectConversationFilterField): void {
-  filters.value = clearProjectConversationFilterField(filters.value, field);
 }
 
 const agentOptions = computed<CustomSelectOption<string>[]>(() => {

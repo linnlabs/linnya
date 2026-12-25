@@ -35,97 +35,27 @@
   background-color: var(--color-bg-subtle);
 }
 
-.project-overview-suggestions {
-  box-sizing: border-box;
-  width: 340px;
-  min-width: 0;
-  max-width: calc(100vw - 16px);
-  max-height: none;
-  padding: var(--space-1-5);
-  overflow: visible;
-}
-
+/* 建议列表与保存条件的小弹层：表面和外沿来自共用浮层，这里只管尺寸和层级。 */
 .project-overview-suggestions.linnya-dropdown-surface,
 .project-overview-save.linnya-dropdown-surface {
   position: fixed;
   z-index: var(--linnya-ui-layer-popover);
   min-width: 0;
-  max-height: none;
-  overflow: visible;
-}
-
-/* 共享浮层的 panel 变体把内边距清零，这里按内容补回。 */
-.project-overview-suggestions.linnya-dropdown-surface--panel {
-  padding: var(--space-1-5);
-}
-
-.project-overview-save.linnya-dropdown-surface--panel {
-  padding: var(--space-3);
-}
-
-.project-overview-suggestions__item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-1) var(--space-1) 0;
-  border-radius: var(--radius-md);
-}
-
-.project-overview-suggestions__item:hover,
-.project-overview-suggestions__item.is-active {
-  background-color: var(--color-bg-hover);
-}
-
-.project-overview-suggestions__open {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--space-0-5);
-  min-width: 0;
-  padding: var(--space-1) var(--space-2);
-  border: 0;
-  background: transparent;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.project-overview-suggestions__name {
-  font-size: var(--font-size-body);
-  color: var(--color-text-primary);
-}
-
-.project-overview-suggestions__meta {
-  overflow: hidden;
-  font-size: var(--font-size-footnote);
-  color: var(--color-text-tertiary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.project-overview-suggestions__foot {
-  margin: var(--space-1-5) var(--space-2) var(--space-1);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-relaxed);
-  color: var(--color-text-tertiary);
-}
-
-/* 保存筛选条件 / 重命名的小弹层 */
-.project-overview-save {
-  box-sizing: border-box;
-  width: 300px;
-  min-width: 0;
   max-width: calc(100vw - 16px);
   max-height: none;
-  padding: var(--space-3);
   overflow: visible;
+}
+
+.project-overview-suggestions.linnya-dropdown-surface {
+  width: 340px;
+}
+
+.project-overview-save.linnya-dropdown-surface {
+  width: 300px;
 }
 
 .project-overview-save__title {
-  margin: 0 0 var(--space-2-5);
-  font-size: var(--font-size-body);
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text-primary);
+  margin-bottom: var(--space-2-5);
 }
 
 .project-overview-save__hint,

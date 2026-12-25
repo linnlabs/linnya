@@ -123,7 +123,7 @@ const engineOptions = computed<readonly SettingsChoiceOption[]>(() => (
     label: settingsMessage(option.nameKey),
     description: settingsMessage(option.descriptionKey),
     badge: option.experimental
-      ? settingsMessage('settings.webSearch.engine.experimental')
+      ? settingsMessage('settings.badge.experimental')
       : undefined,
   }))
 ));

@@ -53,39 +53,44 @@
       <DropdownPanel
         :show="listOpen"
         ref="listPanel"
+        inset="list"
         class="document-tab-strip__list"
         :style="listStyle"
         @keydown.escape="listOpen = false"
       >
-        <input
+        <CustomTextInput
           ref="filterEl"
           v-model="listQuery"
-          class="document-tab-strip__filter"
+          type="search"
+          size="compact"
           :placeholder="layoutMessage('layout.tabs.filter')"
           :aria-label="layoutMessage('layout.tabs.filter')"
         />
-        <div class="document-tab-strip__list-caption">{{ layoutMessage('layout.tabs.recentCaption') }}</div>
-        <div
-          v-for="tab in listedTabs"
-          :key="tab.id"
-          class="document-tab-strip__list-item"
-          :class="{ 'is-active': tab.id === activeId }"
-          @click="activate(tab); listOpen = false"
-        >
-          <component :is="tabIcon(tab)" class="document-tab__icon" />
-          <span class="document-tab__title"><MiddleTruncateText :text="tabLabel(tab)" /></span>
-          <button
-            type="button"
-            class="document-tab__close"
-            :aria-label="layoutMessage('layout.tabs.close')"
-            @click.stop="close([tab.id])"
+        <PopoverText kind="label">{{ layoutMessage('layout.tabs.recentCaption') }}</PopoverText>
+        <PopoverList v-if="listedTabs.length">
+          <PopoverRow
+            v-for="tab in listedTabs"
+            :key="tab.id"
+            split
+            class="document-tab-strip__list-item"
+            :selected="tab.id === activeId"
+            @activate="activate(tab); listOpen = false"
           >
-            <CloseIcon />
-          </button>
-        </div>
-        <div v-if="!listedTabs.length" class="document-tab-strip__list-empty">
-          {{ layoutMessage('layout.tabs.noMatch') }}
-        </div>
+            <template #leading><component :is="tabIcon(tab)" /></template>
+            <template #label><MiddleTruncateText :text="tabLabel(tab)" /></template>
+            <template #trailing>
+              <button
+                type="button"
+                class="document-tab__close"
+                :aria-label="layoutMessage('layout.tabs.close')"
+                @click="close([tab.id])"
+              >
+                <CloseIcon />
+              </button>
+            </template>
+          </PopoverRow>
+        </PopoverList>
+        <PopoverText v-else kind="empty">{{ layoutMessage('layout.tabs.noMatch') }}</PopoverText>
       </DropdownPanel>
     </Teleport>
 
@@ -110,7 +115,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
-import { createPointAnchor, CustomSelect, DropdownPanel, DropdownTransition, useAnchoredPosition, type AnchoredAnchor, type CustomSelectOption, MiddleTruncateText } from '@linnya/renderer-ui';
+import { createPointAnchor, CustomSelect, CustomTextInput, DropdownPanel, DropdownTransition, PopoverList, PopoverRow, PopoverText, useAnchoredPosition, type AnchoredAnchor, type CustomSelectOption, MiddleTruncateText } from '@linnya/renderer-ui';
 import { ChevronIcon, CloseIcon, DocumentIcon } from '@linnya/renderer-ui/icons';
 import { useDocumentTabsStore, type DocumentTab } from '@/app/document-tabs';
 import { useLayoutStore } from '@/app/layout/store/layoutStore';
@@ -203,7 +208,7 @@ watch(() => [activeId.value, tabsState.value.tabs.length] as const, () => void n
 const listQuery = ref('');
 const listOpen = ref(false);
 const allButtonEl = ref<HTMLButtonElement | null>(null);
-const filterEl = ref<HTMLInputElement | null>(null);
+const filterEl = ref<InstanceType<typeof CustomTextInput> | null>(null);
 const listPanel = ref<{ element: HTMLDivElement | null } | null>(null);
 const { style: listStyle } = useAnchoredPosition({
   anchor: allButtonEl,

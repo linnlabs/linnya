@@ -115,6 +115,7 @@ function mockKernel(previewCleared = vi.fn(), drag: FakeDrag = { ids: [], positi
       setRasterScope() {},
       finishRasterFade() {},
       readSettledRaster: () => null,
+      closeRasterSource() {},
       invalidateBitmaps() {},
       setAppearance() {},
       resize() {},

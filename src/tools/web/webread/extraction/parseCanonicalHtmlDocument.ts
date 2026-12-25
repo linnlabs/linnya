@@ -1,5 +1,4 @@
-import { load } from 'cheerio';
-import { parseHTML } from 'linkedom';
+import { parseHtmlDocument } from 'src/shared/text/parseHtmlDocument';
 import { WebFailureError } from '../../shared/webFailure';
 
 function isElement(node: Node): node is Element {
@@ -31,8 +30,7 @@ function assertCanonicalDocument(document: Document): void {
  */
 export function parseCanonicalHtmlDocument(html: string): Document {
   try {
-    const canonicalHtml = load(html).html();
-    const { document } = parseHTML(canonicalHtml);
+    const document = parseHtmlDocument(html);
     assertCanonicalDocument(document);
     return document;
   } catch (cause: unknown) {

@@ -7,6 +7,16 @@ export interface ParsedColor {
   readonly alpha: number
 }
 
+/** 取色面板用的坐标；感知不均匀，判断颜色关系用 OKLCH。 */
+export interface Hsv {
+  /** 色相角，0–360°。 */
+  readonly h: number
+  /** 饱和度，0–1。 */
+  readonly s: number
+  /** 明度，0–1。 */
+  readonly v: number
+}
+
 export interface Oklab {
   /** 明度，0（黑）– 1（白）。 */
   readonly l: number

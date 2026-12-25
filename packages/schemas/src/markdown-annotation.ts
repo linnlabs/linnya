@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema } from './scalar-schemas';
 import { DocumentCommentQuoteSchema, type DocumentCommentQuote } from './document-comment-quote';
 
 const IsoTimestampSchema = z.string().datetime({ offset: true });
@@ -9,22 +10,22 @@ export const ManualMarkdownAnnotationMetaSchema = z.object({
 
 export const ReviewMarkdownAnnotationMetaSchema = z.object({
   source: z.literal('review'),
-  reviewRunId: z.string().min(1).optional(),
-  agentId: z.string().min(1).optional(),
-  chunkIndex: z.number().int().nonnegative().optional(),
+  reviewRunId: NonEmptyStringSchema.optional(),
+  agentId: NonEmptyStringSchema.optional(),
+  chunkIndex: NonNegativeIntegerSchema.optional(),
 }).strict();
 
 export const AgentMarkdownAnnotationMetaSchema = z.object({
   source: z.literal('agent'),
-  runId: z.string().min(1).optional(),
-  agentId: z.string().min(1).optional(),
-  conversationId: z.string().min(1).optional(),
+  runId: NonEmptyStringSchema.optional(),
+  agentId: NonEmptyStringSchema.optional(),
+  conversationId: NonEmptyStringSchema.optional(),
 }).strict();
 
 /** 经命令行写入的外部调用方；名字由对方自报，写在 `author` 里。 */
 export const ExternalMarkdownAnnotationMetaSchema = z.object({
   source: z.literal('external'),
-  conversationId: z.string().min(1).optional(),
+  conversationId: NonEmptyStringSchema.optional(),
 }).strict();
 
 const MarkdownAnnotationMetaSchema = z.discriminatedUnion('source', [
@@ -35,18 +36,18 @@ const MarkdownAnnotationMetaSchema = z.discriminatedUnion('source', [
 ]);
 
 export const MarkdownAnnotationReplySchema = z.object({
-  id: z.string().min(1),
-  content: z.string().min(1),
-  author: z.string().min(1),
+  id: NonEmptyStringSchema,
+  content: NonEmptyStringSchema,
+  author: NonEmptyStringSchema,
   createdAt: IsoTimestampSchema,
   /** 谁写的，含义与批注本身的 `meta` 相同。 */
   meta: MarkdownAnnotationMetaSchema.optional(),
 }).strict();
 
 export const MarkdownAnnotationSchema = z.object({
-  id: z.string().min(1),
-  content: z.string().min(1),
-  author: z.string().min(1),
+  id: NonEmptyStringSchema,
+  content: NonEmptyStringSchema,
+  author: NonEmptyStringSchema,
   state: z.enum(['confirmed', 'resolved']),
   createdAt: IsoTimestampSchema,
   updatedAt: IsoTimestampSchema,

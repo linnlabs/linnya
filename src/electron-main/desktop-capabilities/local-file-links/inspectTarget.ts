@@ -1,4 +1,5 @@
-import { hostFileLocatorPath, type HostFileLocator, type LocalFileStatus } from '@app/schemas';
+import { hostFileLocatorPath, type HostFileLocator } from '@app/schemas/file-locator';
+import type { LocalFileStatus } from '@app/schemas/local-file-links';
 import type { GrantSnapshot } from './grants';
 import { createPathPolicy, revealOnlyReason, unreachable, type Unavailable } from './pathPolicy';
 

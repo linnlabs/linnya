@@ -7,7 +7,21 @@ import ImageBlockView from './ui/ImageBlockView.vue'
 import { selectInsertedImageNode } from './imageSelection'
 import { resolveCurrentEditorMessage } from '../../functions/resolveCurrentEditorMessage'
 import { estimateImageBlockHeight } from './functions/estimateImageBlockHeight'
+import {
+  isManagedImageBlockSrc,
+  parsePositiveImageDimension,
+  transformPastedHtmlImages,
+} from './functions/pastedHtmlImages'
 import { remapPastedImageIdentities } from './functions/remapPastedImageIdentities'
+
+function resolveInnerImageElement(element) {
+  return element?.tagName === 'IMG' ? element : element?.querySelector?.('img') ?? null;
+}
+
+function readParsedImageSrc(element) {
+  const img = resolveInnerImageElement(element);
+  return (img?.getAttribute('src') || element?.getAttribute?.('data-src') || '').trim();
+}
 
 /**
  * ImageBlock 扩展
@@ -59,11 +73,7 @@ export const ImageBlock = Node.create({
       // 图片源地址
       src: {
         default: '',
-        parseHTML: element => {
-          // 尝试从内层img元素获取src
-          const img = element.querySelector('img');
-          return img ? img.getAttribute('src') : element.getAttribute('data-src') || '';
-        },
+        parseHTML: element => readParsedImageSrc(element),
         renderHTML: attributes => ({
           'data-src': attributes.src,
         })
@@ -72,8 +82,8 @@ export const ImageBlock = Node.create({
       alt: {
         default: '',
         parseHTML: element => {
-          const img = element.querySelector('img');
-          return img ? img.getAttribute('alt') : element.getAttribute('data-alt') || '';
+          const img = resolveInnerImageElement(element);
+          return img?.getAttribute('alt') || element.getAttribute('data-alt') || '';
         },
         renderHTML: attributes => ({
           'data-alt': attributes.alt,
@@ -82,7 +92,10 @@ export const ImageBlock = Node.create({
       // 图片标题
       caption: {
         default: '',
-        parseHTML: element => element.getAttribute('data-caption') || '',
+        parseHTML: element =>
+          element.getAttribute('data-caption') ||
+          element.querySelector?.('figcaption')?.textContent?.trim() ||
+          '',
         renderHTML: attributes => ({ 'data-caption': attributes.caption }),
       },
       assetId: {
@@ -93,8 +106,8 @@ export const ImageBlock = Node.create({
       title: {
         default: '',
         parseHTML: element => {
-          const img = element.querySelector('img');
-          return img ? img.getAttribute('title') : element.getAttribute('data-title') || '';
+          const img = resolveInnerImageElement(element);
+          return img?.getAttribute('title') || element.getAttribute('data-title') || '';
         },
         renderHTML: attributes => ({
           'data-title': attributes.title,
@@ -104,8 +117,8 @@ export const ImageBlock = Node.create({
       width: {
         default: null,
         parseHTML: element => {
-          const img = element.querySelector('img');
-          return img && img.hasAttribute('width') ? parseInt(img.getAttribute('width'), 10) : null;
+          const img = resolveInnerImageElement(element);
+          return parsePositiveImageDimension(img?.getAttribute('width') ?? element.getAttribute('data-width'));
         },
         renderHTML: attributes => attributes.width ? { 'data-width': attributes.width } : {}
       },
@@ -113,8 +126,8 @@ export const ImageBlock = Node.create({
       height: {
         default: null,
         parseHTML: element => {
-          const img = element.querySelector('img');
-          return img && img.hasAttribute('height') ? parseInt(img.getAttribute('height'), 10) : null;
+          const img = resolveInnerImageElement(element);
+          return parsePositiveImageDimension(img?.getAttribute('height') ?? element.getAttribute('data-height'));
         },
         renderHTML: attributes => attributes.height ? { 'data-height': attributes.height } : {}
       },
@@ -149,31 +162,24 @@ export const ImageBlock = Node.create({
     })
   },
 
-  // 从HTML解析节点
+  // 从HTML解析节点：仅允许已受管的 Linnya 图片地址生成 imageBlock，避免外部/空地址产生空图块
   parseHTML() {
+    const matchManagedImage = (dom) => (isManagedImageBlockSrc(readParsedImageSrc(dom)) ? {} : false);
     return [
-      { tag: 'figure[data-type="image-block"]', priority: 52 },
-      {
-        tag: 'div[data-node-type="imageBlock"]',
-        priority: 51,
-      },
-      {
-        tag: 'div[data-type="image-block"]',
-        priority: 51,
-      },
-      // 也可以直接解析img标签
+      { tag: 'figure[data-type="image-block"]', getAttrs: matchManagedImage, priority: 52 },
+      { tag: 'div[data-node-type="imageBlock"]', getAttrs: matchManagedImage, priority: 51 },
+      { tag: 'div[data-type="image-block"]', getAttrs: matchManagedImage, priority: 51 },
       {
         tag: 'img',
         getAttrs: (dom) => {
-          // 确保不是嵌套在其他结构内的img
-          const isStandaloneImage = !dom.parentElement ||
-                                    (dom.parentElement.tagName !== 'DIV' &&
-                                     !dom.parentElement.hasAttribute('data-node-type'));
-          return isStandaloneImage ? {} : false;
+          if (dom.closest?.('figure[data-type="image-block"], div[data-node-type="imageBlock"], div[data-type="image-block"]')) {
+            return false;
+          }
+          return matchManagedImage(dom);
         },
         priority: 50,
-      }
-    ]
+      },
+    ];
   },
 
   // 添加命令
@@ -242,6 +248,7 @@ export const ImageBlock = Node.create({
       new Plugin({
         key: new PluginKey('imageBlockClickHandler'),
         props: {
+          transformPastedHTML: transformPastedHtmlImages,
           transformPasted: remapPastedImageIdentities,
           handleClickOn: (view, pos, node, nodePos) => {
             if (node.type.name !== this.name) {

@@ -387,17 +387,11 @@
   min-width: 240px;
   max-width: min(340px, calc(100vw - var(--space-4)));
   max-height: min(480px, calc(100vh - var(--space-4)));
-  overflow: auto;
+  /* 错误和冲突说明接在底部操作下面：内容档的操作行向下伸出一截，要把这一截让出来才不会叠上。 */
+  gap: calc(var(--popover-list-inset) + var(--linnya-popover-footer-bleed));
   font-family: var(--font-family-default);
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
-}
-
-.base-grid__floating-editor-inner {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-2);
 }
 
 .base-grid__offscreen-bar {
@@ -417,133 +411,21 @@
   min-width: 0;
 }
 
+/* 外沿、行、小标题、底部操作都来自 renderer-ui 的浮层组件；这里只管块与块的排布和列表最高多高。 */
 .base-grid__popover-body {
   display: flex;
+  min-width: 0;
   flex-direction: column;
+  gap: var(--popover-list-inset);
+}
+
+/* 颜色、日期、周期是一块内容，不是一行行的列表，块之间比列表松一档。 */
+.base-grid__popover-body--content {
   gap: var(--space-2);
 }
 
 .base-grid__choice-scroll {
   max-height: 320px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-0-5);
-}
-
-.base-grid__picker-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-0-5);
-}
-
-.base-grid__picker-group-title {
-  flex-shrink: 0;
-  padding: var(--space-2) var(--space-1-5) var(--space-0-5);
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
-  font-weight: var(--font-weight-regular);
-  cursor: default;
-}
-
-.base-grid__picker-option {
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: 100%;
-  min-height: 26px;
-  padding: var(--space-0-5) var(--space-2-5) var(--space-0-5) var(--space-1-5);
-  border: none;
-  border-radius: var(--radius-sm);
-  background-color: transparent;
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--font-size-body);
-  line-height: var(--line-height-body);
-  text-align: left;
-  white-space: nowrap;
-  cursor: pointer;
-  appearance: none;
-  transition: background-color var(--duration-micro) var(--ease-standard);
-}
-
-.base-grid__picker-option--media {
-  padding-top: var(--space-1);
-  padding-bottom: var(--space-1);
-}
-
-/* 不写 :hover：鼠标一移动高亮就跟过去；指针停着而列表自己打开或刷新时，再画悬停底色会有两行一模一样。 */
-.base-grid__picker-option:focus-visible,
-.base-grid__picker-option--highlighted {
-  outline: none;
-  background-color: var(--color-bg-hover);
-}
-
-/* 图片库没有跟着鼠标走的高亮，悬停底色要自己画。 */
-.base-grid__picker-option--media:hover {
-  background-color: var(--color-bg-hover);
-}
-
-.base-grid__picker-option--selected {
-  color: var(--color-accent);
-  font-weight: var(--font-weight-medium);
-  background-color: var(--color-accent-bg);
-}
-
-.base-grid__picker-option--selected:focus-visible,
-.base-grid__picker-option--selected.base-grid__picker-option--media:hover,
-.base-grid__picker-option--selected.base-grid__picker-option--highlighted {
-  background-color: var(--color-accent-bg-hover);
-}
-
-.base-grid__picker-option:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-.base-grid__picker-option-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: var(--space-4);
-  height: var(--space-4);
-  color: inherit;
-}
-
-.base-grid__picker-option-icon > svg {
-  display: block;
-  width: var(--space-4);
-  height: var(--space-4);
-  /* Linnya 标识默认是品牌绿，候选列表里跟着文字走，只有选中项是绿的。 */
-  color: inherit;
-}
-
-.base-grid__picker-option-label {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.base-grid__picker-option-check {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: var(--space-4);
-  height: var(--space-4);
-  margin-left: var(--space-2);
-  color: inherit;
-}
-
-.base-grid__picker-option-check > svg {
-  display: block;
-  width: var(--space-4);
-  height: var(--space-4);
 }
 
 .base-grid__choice-check {
@@ -559,46 +441,13 @@
   border-radius: var(--radius-full);
 }
 
-.base-grid__choice-create-section {
-  border-top: var(--border-width-hairline) solid var(--color-border-light);
-  margin-top: var(--space-1);
-  padding-top: var(--space-1);
+.base-grid__option-dot--inline {
+  margin-inline-end: var(--space-1);
 }
 
-.base-grid__choice-create-section--solo {
-  border-top: none;
-  margin-top: 0;
-  padding-top: 0;
-}
-
-.base-grid__choice-create-label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  min-width: 0;
-}
-
-.base-grid__popover-empty {
-  padding: var(--space-3) var(--space-2);
-  text-align: center;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
-}
-
-.base-grid__popover-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding-top: var(--space-1);
-  border-top: var(--border-width-hairline) solid var(--color-border-light);
-}
-
+/* 还没有内容时，唯一的操作跟着空状态文字居中。 */
 .base-grid__popover-footer--bare {
   justify-content: center;
-  padding-top: 0;
-  border-top: none;
 }
 
 .base-grid__popover-footer-left {
@@ -627,13 +476,6 @@
   gap: var(--space-1);
 }
 
-.base-grid__relation-option-label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  min-width: 0;
-}
-
 .base-grid__relation-trash-tag {
   padding: 0 var(--space-1);
   border-radius: var(--radius-sm);
@@ -648,7 +490,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1-5);
+  min-width: 0;
   max-height: 220px;
+  overflow-x: hidden;
   overflow-y: auto;
 }
 
@@ -656,10 +500,12 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
+  width: 100%;
 }
 
 .base-grid__image-popover-id {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -669,11 +515,19 @@
   line-height: var(--line-height-footnote);
 }
 
+.base-grid__image-popover-id--placeholder {
+  color: var(--color-text-tertiary);
+}
+
+.base-grid__image-popover-action {
+  flex-shrink: 0;
+}
+
 .base-grid__image-library {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1-5);
-  padding-top: var(--space-1-5);
+  gap: var(--popover-list-inset);
+  padding-top: var(--popover-list-inset);
   border-top: var(--border-width-hairline) solid var(--color-border-light);
 }
 
@@ -681,16 +535,13 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  margin: 0;
   color: var(--color-error-text);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-caption);
 }
 
 .base-grid__popover-conflict {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1-5);
+  gap: var(--space-2);
   padding-top: var(--space-2);
   border-top: var(--border-width-hairline) solid var(--color-border-light);
 }
@@ -775,6 +626,16 @@
   box-shadow: inset 0 0 0 1px light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.32));
 }
 
+/* 没有颜色：与共用色板的“无”同一种斜线。 */
+.base-grid__color-swatch--none {
+  background: linear-gradient(
+    to top right,
+    transparent calc(50% - 0.5px),
+    var(--color-text-tertiary) 50%,
+    transparent calc(50% + 0.5px)
+  );
+}
+
 .base-grid__color-text {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -789,24 +650,7 @@
 }
 
 .base-grid__cell-copy {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  max-width: 100%;
-  min-width: 0;
-  padding: 0;
-  border: none;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
   cursor: copy;
-}
-
-.base-grid__cell-copy-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .base-grid__cell-copy-icon {
@@ -822,80 +666,22 @@
   opacity: 1;
 }
 
-/* 颜色编辑器：色块本身就是取色器入口，原生取色控件盖在上面但不可见。 */
+/* 颜色编辑器：一种颜色一行，左边色块打开自定义颜色，中间色号框占满剩余宽度。 */
 .base-grid__color-editor-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-0-5);
+  gap: var(--space-1);
   max-height: 200px;
   overflow-y: auto;
 }
 
-.base-grid__color-editor-item {
-  display: flex;
+.base-grid__color-editor-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
   align-items: center;
   gap: var(--space-1);
 }
 
-.base-grid__color-editor-pick,
-.base-grid__color-editor-add {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  min-width: 0;
-  padding: var(--space-1) var(--space-1-5);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-.base-grid__color-editor-pick {
-  flex: 1 1 auto;
-}
-
-.base-grid__color-editor-pick:hover,
-.base-grid__color-editor-add:hover {
-  background-color: var(--color-bg-hover);
-}
-
-.base-grid__color-editor-add {
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-footnote);
-}
-
-.base-grid__color-editor-add > svg {
-  width: var(--space-3);
-  height: var(--space-3);
-}
-
-.base-grid__color-editor-native {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.base-grid__color-editor-remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--space-5);
-  height: var(--space-5);
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-text-muted);
-  cursor: pointer;
-}
-
-.base-grid__color-editor-remove:hover {
-  background-color: var(--color-bg-hover);
-  color: var(--color-text-primary);
-}
-
-.base-grid__color-editor-remove > svg {
-  width: var(--space-3);
-  height: var(--space-3);
+.base-grid__color-picker {
+  outline: none;
 }

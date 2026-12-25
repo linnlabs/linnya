@@ -1,0 +1,30 @@
+.linnya-popover-footer {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-1);
+  align-items: center;
+  margin: 0 calc(var(--linnya-popover-footer-bleed) * -1) calc(var(--linnya-popover-footer-bleed) * -1);
+}
+
+.linnya-popover-footer--end {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.linnya-popover-footer--between {
+  justify-content: space-between;
+}
+
+.linnya-popover-footer--divided {
+  padding-top: var(--popover-list-inset);
+  border-top: var(--border-width-hairline) solid var(--color-border-light);
+}
+
+/* 底色伸到离浮层边 4px，里面的文字补回同样的距离，仍落在上面内容（或选项文字）的左右边线上。 */
+.linnya-popover-footer .linnya-ui-button--plain {
+  padding-inline: var(--linnya-popover-footer-text-inset);
+}
+
+:is(.linnya-popover-inset--content, .linnya-dropdown-surface--content) .linnya-popover-footer > .linnya-popover-row {
+  padding-inline: var(--linnya-popover-footer-text-inset);
+}

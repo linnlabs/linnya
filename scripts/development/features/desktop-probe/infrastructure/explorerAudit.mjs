@@ -48,7 +48,7 @@ export function createExplorerAudit(root, pilot) {
     screenshots: () => [...states.values()],
     artifacts(actions) {
       const images = [...states.values()];
-      if (['editor', 'chat', 'slides', 'canvas'].includes(pilot) && images.length) {
+      if (['editor', 'chat', 'slides', 'canvas', 'base'].includes(pilot) && images.length) {
         const manifest = stateAuditManifest(images, actions);
         writeFileSync(join(folder, 'manifest.json'), JSON.stringify(manifest, null, 2), { mode: 0o600 });
       }

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TrimmedStringSchema } from '../scalar-schemas';
 import {
   COMMAND_APPROVAL_DENY_REASON_MAX_LENGTH,
   CommandApprovalChoiceSchema,
@@ -10,8 +11,8 @@ import { CONVERSATION_CONTROL_SCHEMA_VERSION } from './protocol';
 const ScopeFields = {
   schema_version: z.literal(CONVERSATION_CONTROL_SCHEMA_VERSION),
   command: z.literal('command_approvals'),
-  conversation_id: z.string().trim().min(1),
-  run_id: z.string().trim().min(1),
+  conversation_id: TrimmedStringSchema,
+  run_id: TrimmedStringSchema,
 } as const;
 
 /**
@@ -20,7 +21,7 @@ const ScopeFields = {
  */
 export const ConversationControlExternalApprovalSchema = z.discriminatedUnion('permitted', [
   z.object({ permitted: z.literal(true) }).strict(),
-  z.object({ permitted: z.literal(false), message: z.string().trim().min(1) }).strict(),
+  z.object({ permitted: z.literal(false), message: TrimmedStringSchema }).strict(),
 ]);
 export type ConversationControlExternalApproval = z.infer<
   typeof ConversationControlExternalApprovalSchema
@@ -35,7 +36,7 @@ export const ConversationControlCommandApprovalsRequestSchema = z.discriminatedU
     approval_request_id: CommandApprovalRequestIdSchema,
     choice: CommandApprovalChoiceSchema,
     /** 只随 deny 提交：写进被拒命令的结果，让发起命令的 Agent 知道为什么、换个做法。 */
-    deny_reason: z.string().trim().min(1).max(COMMAND_APPROVAL_DENY_REASON_MAX_LENGTH).optional(),
+    deny_reason: TrimmedStringSchema.max(COMMAND_APPROVAL_DENY_REASON_MAX_LENGTH).optional(),
   }).strict(),
 ]).superRefine((request, context) => {
   if (request.action === 'reply' && request.deny_reason !== undefined && request.choice !== 'deny') {

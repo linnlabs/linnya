@@ -258,7 +258,7 @@ describe('定时任务编辑表单', () => {
     expect(host.querySelector('.scheduled-task-editor__error')?.textContent).toContain('任务刚在别处被改过');
   });
 
-  it('模型在模型管理里被隐藏时显示它的名字，真删了才说已删除', async () => {
+  it('模型在“对话模型”页里被隐藏时显示它的名字，真删了才说已删除', async () => {
     mocks.catalogModels.push({ id: 'hidden-model', display_name: 'Hidden Model' });
     mount({ task: task({ model_config_id: 'hidden-model' }), defaultProjectId: 'p1' });
     await flush();

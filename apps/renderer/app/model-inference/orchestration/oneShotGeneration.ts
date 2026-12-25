@@ -8,7 +8,6 @@ import {
 import type { ServerSentEventFrame } from '@linnlabs/linnkit/contracts';
 import { errorToString } from '@linnya/foundation';
 import {
-  ModelPurposeDefaultStrategy,
   readAuxiliaryPurposeExecutionBinding,
 } from '@/domains/model-configuration';
 import { apiFetch, getApiBaseUrl } from '../../../shared/services/aiService/common';
@@ -42,15 +41,11 @@ type OneShotFailureEvent = Extract<OneShotGenerationEvent, { type: 'failure' }>;
 export function resolveOneShotModelConfig(purpose: OneShotPurpose): ResolvedOneShotModelConfig {
   const binding = readAuxiliaryPurposeExecutionBinding(purpose);
   if (!binding.modelId) {
-    const messageKey =
-      binding.defaultStrategy === ModelPurposeDefaultStrategy.FIXED_MODEL
-        ? 'modelInference.oneShot.dedicatedModelUnavailable'
-        : 'modelInference.oneShot.modelUnavailable';
-    throw new OneShotGenerationError(resolveCurrentModelInferenceMessage(messageKey), {
-      kind: 'model_unavailable',
-      code: 'one_shot.model_not_configured',
-      purpose,
-    });
+    // 各用途默认都跟随主模型，解析不出模型就是一个可用的对话模型都没有。
+    throw new OneShotGenerationError(
+      resolveCurrentModelInferenceMessage('modelInference.oneShot.modelUnavailable'),
+      { kind: 'model_unavailable', code: 'one_shot.model_not_configured', purpose },
+    );
   }
 
   return binding.reasoningEffort === null

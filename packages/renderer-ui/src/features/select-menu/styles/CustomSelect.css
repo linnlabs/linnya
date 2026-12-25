@@ -117,12 +117,12 @@
   z-index: var(--linnya-ui-layer-inline-menu);
   display: flex;
   flex-direction: column;
-  gap: var(--space-0-5);
+  gap: var(--popover-row-gap);
   width: 100%;
   min-width: 100%;
   max-width: none;
   max-height: 240px;
-  padding: var(--space-1);
+  padding: var(--popover-list-inset);
   overflow-x: hidden;
   overflow-y: auto;
   font-size: var(--font-size-body);
@@ -151,6 +151,12 @@
 .custom-select__options.select-options--panel,
 .linnya-dropdown-surface.linnya-dropdown-surface--panel {
   padding: 0;
+}
+
+/* 自绘内容的外沿；不带这个类、也不带 --panel 的表面就是列表档（4px）。文字缩进与底部伸出量在 Popover.css。 */
+.linnya-dropdown-surface.linnya-dropdown-surface--content {
+  gap: 0;
+  padding: var(--popover-inset);
 }
 
 .custom-select.linnya-ui-manual-mode .custom-select__options.select-options--panel {
@@ -200,7 +206,7 @@
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: var(--space-0-5);
+  gap: var(--popover-row-gap);
   min-height: 0;
   overflow-y: auto;
 }
@@ -225,8 +231,8 @@
   width: 100%;
   display: flex;
   align-items: center;
-  height: 28px;
-  padding: var(--space-1-5) var(--space-2-5);
+  height: var(--popover-row-height);
+  padding: var(--space-1-5) var(--popover-row-inset);
   font: inherit;
   font-size: var(--font-size-body);
   color: var(--color-text-primary);
@@ -236,7 +242,7 @@
   appearance: none;
   background: transparent;
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: var(--popover-row-radius);
   transition: background-color var(--duration-micro) var(--ease-standard);
 }
 
@@ -246,7 +252,7 @@
  */
 .custom-select__options .select-option:has(> .select-option__main > .option-icon),
 .custom-select__submenu .select-option:has(> .select-option__main > .option-icon) {
-  padding-inline-start: var(--space-1-5);
+  padding-inline-start: var(--popover-row-inset-with-icon);
 }
 
 .custom-select__options .select-option__main,
@@ -504,7 +510,7 @@
 .custom-select__options .select-group-title,
 .custom-select__submenu .select-group-title {
   flex-shrink: 0;
-  padding: var(--space-2) var(--space-1-5) var(--space-0-5);
+  padding: var(--space-2) var(--popover-row-inset) var(--space-0-5);
   font-size: var(--font-size-footnote);
   font-weight: var(--font-weight-regular);
   color: var(--color-text-tertiary);
@@ -526,10 +532,10 @@
   position: fixed;
   display: flex;
   flex-direction: column;
-  gap: var(--space-0-5);
+  gap: var(--popover-row-gap);
   min-width: 180px;
   max-width: 320px;
-  padding: var(--space-1);
+  padding: var(--popover-list-inset);
   background-color: var(--color-bg-surface);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-floating-panel);
@@ -549,7 +555,7 @@
 .custom-select__submenu.select-submenu--minimal {
   min-width: 0;
   max-width: min(320px, calc(100vw - 16px));
-  padding: var(--space-1);
+  padding: var(--popover-list-inset);
   font-size: var(--font-size-body);
 }
 
@@ -565,7 +571,7 @@
 
 .custom-select__submenu.linnya-ui-is-panel {
   min-width: 240px;
-  padding: var(--space-3);
+  padding: var(--popover-inset);
 }
 
 .custom-select__submenu.linnya-ui-is-custom-component {

@@ -6,6 +6,7 @@ import {
   BaseButton,
   CustomSelect,
   IconButton,
+  PopoverText,
   useEscapeLayer,
   type CustomSelectOption,
   type CustomSelectOptionValue,
@@ -135,9 +136,9 @@ function clearSorts(): void {
     class="base-grid-toolbar__popover--sort"
     data-toolbar-popover="sort"
   >
-    <p v-if="sorts.length === 0" class="base-toolbar-panel__empty">
+    <PopoverText v-if="sorts.length === 0" kind="empty" as="p">
       {{ tGrid('base.grid.sort.empty') }}
-    </p>
+    </PopoverText>
 
     <div v-else class="base-grid-toolbar__sort-list">
       <div
@@ -184,9 +185,9 @@ function clearSorts(): void {
         <template #icon><AddIcon /></template>
         {{ tGrid('base.grid.sort.add') }}
       </BaseButton>
-      <span v-if="sorts.length >= MAX_VIEW_SORTS" class="base-toolbar-panel__note">
+      <PopoverText v-if="sorts.length >= MAX_VIEW_SORTS" kind="note" as="span">
         {{ tGrid('base.grid.sort.limitHint') }}
-      </span>
+      </PopoverText>
       <BaseButton
         v-else-if="sorts.length > 0"
         size="sm"

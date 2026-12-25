@@ -1,31 +1,49 @@
 import type { CustomCapabilityApiFormat } from '@app/schemas/custom-api-onboarding';
+import type { SettingsMessageKey } from '@/domains/settings/public';
 
-export function getCustomCapabilityAddressPresentation(format: CustomCapabilityApiFormat) {
+export interface CustomCapabilityAddressPresentation {
+  readonly example: string;
+  readonly hintKey: SettingsMessageKey;
+}
+
+export function getCustomCapabilityAddressPresentation(
+  format: CustomCapabilityApiFormat
+): CustomCapabilityAddressPresentation {
   switch (format) {
     case 'openai_embeddings':
       return {
         example: 'https://api.example.com/v1',
-        hint: '填写基础地址，调用时追加 /embeddings；不要重复填写接口路径。',
+        hintKey: 'settings.addModel.capability.addressHint.embeddings',
       };
     case 'cohere_rerank':
       return {
         example: 'https://api.cohere.com/v2',
-        hint: '填写基础地址，调用时追加 /rerank；兼容网关请填写它实际使用的 /v1 或 /v2 地址。',
+        hintKey: 'settings.addModel.capability.addressHint.rerank',
       };
     case 'openai_images_generations':
       return {
         example: 'https://api.example.com/v1',
-        hint: '填写基础地址，调用时追加 /images/generations；服务需支持 b64_json 图片响应。',
+        hintKey: 'settings.addModel.capability.addressHint.images',
       };
     case 'paddle_layout_parsing':
       return {
         example: 'https://example.com/layout-parsing',
-        hint: '填写完整的 layout-parsing 接口地址，不会追加路径；使用 token 鉴权。',
+        hintKey: 'settings.addModel.capability.addressHint.paddleLayoutParsing',
       };
     case 'paddle_ocr_jobs':
       return {
         example: 'https://example.com',
-        hint: '填写服务基础地址，调用时追加 /api/v2/ocr/jobs；使用 Bearer 鉴权。',
+        hintKey: 'settings.addModel.capability.addressHint.paddleOcrJobs',
+      };
+    case 'openai_audio_transcriptions':
+      return {
+        example: 'https://api.example.com/v1',
+        hintKey: 'settings.addModel.capability.addressHint.audioTranscriptions',
+      };
+    case 'dashscope_audio_chat_completions':
+      return {
+        example: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+        hintKey: 'settings.addModel.capability.addressHint.dashscopeAsr',
       };
   }
 }

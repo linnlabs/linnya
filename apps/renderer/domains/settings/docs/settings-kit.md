@@ -2,7 +2,7 @@
 
 设置页的版式基元。**新建任何设置 tab 都从这里开始**，不要再手写 `.form-row` / `.control-area` / `.toggle-switch`。
 
-想直接看效果：开发模式下打开 设置 → 文档与插件 → **设置组件示例**（`LINNYA_DEV_MODE=true` 时才注册），那一页把每个基元的所有状态都铺开了，代码在 [`ui/tabs/KitGalleryTab.vue`](../ui/tabs/KitGalleryTab.vue)。
+想直接看效果：开发模式下打开 设置 → 开发 → **设置组件示例**（`LINNYA_DEV_MODE=true` 时才注册），那一页把每个基元的所有状态都铺开了，代码在 [`ui/tabs/KitGalleryTab.vue`](../ui/tabs/KitGalleryTab.vue)。
 
 ```ts
 import {
@@ -12,6 +12,7 @@ import {
   SettingsSwitchRow,
   SettingsChoiceGroup,
   SettingsActions,
+  SettingsAddButton,
   SettingsFeedback,
   SettingsState,
   SettingsList,
@@ -68,6 +69,8 @@ import {
 默认页面标题由设置壳层渲染，tab 不再放同名分区标题。需要标题与页面操作同排时，contribution 声明
 `headerMode: 'page'`，并向公开 `SettingsPage` 传入 `title` 和 `actions` 插槽；壳层此时不再重复显示标题。
 
+页面有未保存内容、需要接收打开参数，或在同一页里切换列表与编辑时，按 [Settings README](../README.md#页面与设置壳的约定) 登记，不自己监听关闭或 Escape。
+
 ---
 
 ## 基元速查
@@ -80,6 +83,7 @@ import {
 |---|---|---|
 | `title` | `string?` | 页面拥有页头时的唯一标题，contribution 需声明 `headerMode: 'page'` |
 | `description` | `string?` | 页面导语，放在第一个分区之前 |
+| `backLabel` / `@back` | `string?` | 同一页的二级视图（例如添加表单）传上一级名称，标题上方出现返回链接 |
 | slot `actions` | | 与页面标题同排的操作入口 |
 
 ### `SettingsSection`
@@ -89,6 +93,7 @@ import {
 | prop / slot | 类型 | 说明 |
 |---|---|---|
 | `title` | `string?` | 分区标题（14px / 600） |
+| `badge` | `string?` | 标题旁的小标签，用于标明「实验性」这类状态 |
 | `description` | `string?` | 分区说明，标题下方 |
 | slot `actions` | | 标题右侧的操作入口（如「刷新」） |
 | slot default | | 分区内容 |
@@ -149,7 +154,11 @@ import {
 | `disabled` | `boolean?` | 整组禁用 |
 | `busy` | `boolean?` | 读取中，输出 `aria-busy` |
 
-`badge` 用于「实验性」这类小标记。
+`badge` 用于「实验性」这类小标签，与 `SettingsSection` 的 `badge` 都由 `@linnya/renderer-ui` 的 `StatusBadge` 绘制。
+
+### `SettingsAddButton`
+
+新增一项的入口（添加供应商、添加嵌入模型）。放在 `SettingsPage` 或 `SettingsSection` 的 `actions` 插槽，只有 `label` 一个 prop。各页不要另选按钮的大小、颜色或圆角。
 
 ### `SettingsActions` / `SettingsFeedback`
 
@@ -209,7 +218,7 @@ import {
 
 ## 迁移状态
 
-已迁移到件套的 tab：对话、外观、命令权限、网络搜索 / 网页解析、文本文档、存储空间、添加模型、模型管理、模型配置、关于。
+已迁移到件套的 tab：外观与语言、存储空间、对话模型、图片生成、知识库检索、文件识别、AI 功能、网络搜索 / 网页解析、命令权限、文本文档、关于。
 
 旧的 `.form-row` / `.form-label` / `.control-area` 仍留在 [`styles/setting-content.css`](../styles/setting-content.css) 里，只供现有弹窗表单消费。布尔项已统一使用 `@linnya/renderer-ui` 的 `Switch` 或 `SettingsSwitchRow`，不再维护手写 `.toggle-switch`。`ModelDetailsModal` 已由 `model-configuration` domain 拥有；新 Settings 代码不要继续使用这些全局表单类。
 

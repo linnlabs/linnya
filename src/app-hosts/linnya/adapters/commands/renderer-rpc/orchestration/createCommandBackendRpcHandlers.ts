@@ -2,7 +2,7 @@ import type {
   AppServerRpcHandler,
   AppServerRpcHandlerRegistry,
 } from 'src/app-hosts/linnya/app-server-rpc';
-import { JsonValueSchema } from '@app/schemas';
+import { JsonValueSchema } from '@app/schemas/json-value';
 import type { CommandApprovalRendererPagePort } from '../../approval-host';
 import type { CommandCardRendererControlPort } from '../../command-card-control-host';
 import type { CommandPermissionSettingsRendererGatewayPort } from '../../permission-settings-authority';

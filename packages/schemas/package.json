@@ -93,11 +93,53 @@
       "require": "./dist/file-locator.js",
       "default": "./dist/esm/file-locator.js"
     },
+    "./local-file-links": {
+      "types": "./dist/local-file-links.d.ts",
+      "import": "./dist/esm/local-file-links.js",
+      "require": "./dist/local-file-links.js",
+      "default": "./dist/esm/local-file-links.js"
+    },
+    "./window-paste": {
+      "types": "./dist/window-paste.d.ts",
+      "import": "./dist/esm/window-paste.js",
+      "require": "./dist/window-paste.js",
+      "default": "./dist/esm/window-paste.js"
+    },
+    "./workspace-mutation-events": {
+      "types": "./dist/workspace-mutation-events.d.ts",
+      "import": "./dist/esm/workspace-mutation-events.js",
+      "require": "./dist/workspace-mutation-events.js",
+      "default": "./dist/esm/workspace-mutation-events.js"
+    },
+    "./user-facing-message": {
+      "types": "./dist/user-facing-message.d.ts",
+      "import": "./dist/esm/user-facing-message.js",
+      "require": "./dist/user-facing-message.js",
+      "default": "./dist/esm/user-facing-message.js"
+    },
+    "./json-value": {
+      "types": "./dist/json-value.d.ts",
+      "import": "./dist/esm/json-value.js",
+      "require": "./dist/json-value.js",
+      "default": "./dist/esm/json-value.js"
+    },
+    "./tools/web-common": {
+      "types": "./dist/tools/web-common.d.ts",
+      "import": "./dist/esm/tools/web-common.js",
+      "require": "./dist/tools/web-common.js",
+      "default": "./dist/esm/tools/web-common.js"
+    },
     "./document-view": {
       "types": "./dist/document-view.d.ts",
       "import": "./dist/esm/document-view.js",
       "require": "./dist/document-view.js",
       "default": "./dist/esm/document-view.js"
+    },
+    "./document-history": {
+      "types": "./dist/document-history.d.ts",
+      "import": "./dist/esm/document-history.js",
+      "require": "./dist/document-history.js",
+      "default": "./dist/esm/document-history.js"
     },
     "./document-version-diff": {
       "types": "./dist/document-version-diff.d.ts",
@@ -122,6 +164,24 @@
       "import": "./dist/esm/plugins/manifest.js",
       "require": "./dist/plugins/manifest.js",
       "default": "./dist/esm/plugins/manifest.js"
+    },
+    "./plugins/plugin-version": {
+      "types": "./dist/plugins/plugin-version.d.ts",
+      "import": "./dist/esm/plugins/plugin-version.js",
+      "require": "./dist/plugins/plugin-version.js",
+      "default": "./dist/esm/plugins/plugin-version.js"
+    },
+    "./plugins/install-progress": {
+      "types": "./dist/plugins/install-progress.d.ts",
+      "import": "./dist/esm/plugins/install-progress.js",
+      "require": "./dist/plugins/install-progress.js",
+      "default": "./dist/esm/plugins/install-progress.js"
+    },
+    "./plugin-generation-confirmation": {
+      "types": "./dist/plugin-generation-confirmation.d.ts",
+      "import": "./dist/esm/plugin-generation-confirmation.js",
+      "require": "./dist/plugin-generation-confirmation.js",
+      "default": "./dist/esm/plugin-generation-confirmation.js"
     },
     "./plugins/catalog": {
       "types": "./dist/plugins/catalog.d.ts",

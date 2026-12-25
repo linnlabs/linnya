@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createApp, effectScope, h, nextTick } from 'vue';
+import { createApp, effectScope, h, nextTick, shallowRef } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import { expect, it, vi } from 'vitest';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
@@ -307,16 +307,16 @@ it('renders CsvTransfer match controls, multi-issue same cell, unlisted count, u
 
   const hostEl = document.createElement('div');
   document.body.appendChild(hostEl);
-  const app = createApp({ render: () => h(CsvTransfer, { containerId: 'tbl_1' }) });
+  const transfer = shallowRef<InstanceType<typeof CsvTransfer> | null>(null);
+  const app = createApp({ render: () => h(CsvTransfer, { ref: transfer, containerId: 'tbl_1' }) });
   app.use(pinia);
   app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_k, fb) => fb });
   try {
     app.mount(hostEl);
     await nextTick();
 
-    // 打开导入弹窗并选择一个文件，触发首次预检。
-    const openBtn = hostEl.querySelectorAll('button')[0];
-    openBtn.click();
+    // 入口在表格页的“更多”菜单里，这里直接打开导入弹窗，选一个文件触发首次预检。
+    transfer.value?.openImport();
     await nextTick();
     const input = document.body.querySelector<HTMLInputElement>('.base-csv__file-input');
     if (!input) throw new Error('未找到文件输入框');
@@ -428,13 +428,14 @@ it('shows the localized cannot-undo hint in preview only when records to import 
 
   const hostEl = document.createElement('div');
   document.body.appendChild(hostEl);
-  const app = createApp({ render: () => h(CsvTransfer, { containerId: 'tbl_limit' }) });
+  const transfer = shallowRef<InstanceType<typeof CsvTransfer> | null>(null);
+  const app = createApp({ render: () => h(CsvTransfer, { ref: transfer, containerId: 'tbl_limit' }) });
   app.use(pinia);
   app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_k, fb) => fb });
   try {
     app.mount(hostEl);
     await nextTick();
-    hostEl.querySelectorAll('button')[0].click();
+    transfer.value?.openImport();
     await nextTick();
 
     const pickFile = async (name: string) => {

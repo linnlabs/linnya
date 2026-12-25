@@ -1,4 +1,5 @@
 import type { ConversationActivity } from '@app/schemas';
+import { APPLICATION_EXIT_PAUSE_REASON, APPLICATION_RESTART_PAUSE_REASON, USER_PAUSE_REASON } from '../../run-resumption';
 
 /** 由 Host 发起的一次运行现在怎么样。`missing` 是运行记录已经不在。 */
 export type RunExecutionState =
@@ -17,9 +18,14 @@ export type RunExecutionState =
 export function classifyRunExecution(activity: ConversationActivity | undefined): RunExecutionState {
   if (!activity?.run_id) return 'missing';
   if (activity.run_status === 'completed' || activity.run_status === 'failed') return activity.run_status;
-  // Flow 会保留可恢复的 Provider/工具错误给交互式会话；由 Host 发起的运行应把这次尝试算作失败。
-  const pauseReason = activity.pause?.reason;
-  if (activity.pause?.settled && (pauseReason?.startsWith('llm.') || pauseReason?.startsWith('tool.'))) return 'failed';
+  // Flow 保留可继续的错误。只有用户暂停和应用退出、恢复造成的中断不算本次执行失败。
+  const pause = activity.pause;
+  if (
+    pause?.settled
+    && pause.reason !== USER_PAUSE_REASON
+    && pause.reason !== APPLICATION_EXIT_PAUSE_REASON
+    && pause.reason !== APPLICATION_RESTART_PAUSE_REASON
+  ) return 'failed';
   return activity.state === 'awaiting_approval' || activity.state === 'awaiting_answer' || activity.state === 'interrupted'
     ? activity.state : 'running';
 }

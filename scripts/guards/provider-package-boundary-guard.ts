@@ -25,10 +25,12 @@ const EMBEDDING_OWNER =
   'src/app-hosts/linnya/adapters/inference/capabilities/ai-sdk/orchestration/embedWithAiSdk.ts';
 const RERANKING_OWNER =
   'src/app-hosts/linnya/adapters/inference/capabilities/ai-sdk/orchestration/rerankWithAiSdk.ts';
+const TRANSCRIPTION_OWNER =
+  'src/app-hosts/linnya/adapters/transcription/capabilities/ai-sdk/orchestration/transcribeWithAiSdk.ts';
 
 /**
  * Language 推理的 Provider package 一律归 adapter package。Host 只为自己拥有的非 Language 能力
- * （Image Generation、Embedding、Reranking；adapter package 明确不拥有它们）直接导入少数官方 package，
+ * （Image Generation、Embedding、Reranking、Transcription；adapter package 明确不拥有它们）直接导入少数官方 package，
  * 且只准在登记的 owner 文件里导入。这些 package 由根 package.json 声明；与 adapter package
  * 同名时版本必须一致，否则同一 Provider 会装两份，语言与图片两条路径的协议行为悄悄分叉。
  */
@@ -37,7 +39,8 @@ const HOST_NON_LANGUAGE_AI_SDK_IMPORTS: ReadonlyMap<
   { readonly owners: readonly string[]; readonly purpose: string }
 > = new Map([
   ['@ai-sdk/openai-compatible', { owners: [IMAGE_MODEL_REGISTRY_OWNER, EMBEDDING_OWNER], purpose: 'Image Generation/Embedding' }],
-  ['@ai-sdk/openai', { owners: [IMAGE_MODEL_REGISTRY_OWNER], purpose: 'Image Generation' }],
+  ['@ai-sdk/openai', { owners: [IMAGE_MODEL_REGISTRY_OWNER, TRANSCRIPTION_OWNER], purpose: 'Image Generation/Transcription' }],
+  ['@ai-sdk/alibaba', { owners: [TRANSCRIPTION_OWNER], purpose: 'Transcription' }],
   ['@ai-sdk/google', { owners: [IMAGE_MODEL_REGISTRY_OWNER], purpose: 'Image Generation' }],
   ['@ai-sdk/xai', { owners: [IMAGE_MODEL_REGISTRY_OWNER], purpose: 'Image Generation' }],
   ['@ai-sdk/cohere', { owners: [RERANKING_OWNER], purpose: 'Reranking' }],

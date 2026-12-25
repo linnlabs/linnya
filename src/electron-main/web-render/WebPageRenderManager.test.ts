@@ -55,6 +55,61 @@ afterEach(() => {
 });
 
 describe('WebPageRenderManager', () => {
+  describe('默认 worker 按需加载', () => {
+    afterEach(() => {
+      vi.doUnmock('./WebPageRenderWorker');
+    });
+
+    it('已取消或已退出的请求直接拒绝，不加载渲染实现', async () => {
+      const loaded = vi.fn();
+      vi.doMock(import('./WebPageRenderWorker'), async importOriginal => {
+        loaded();
+        return importOriginal();
+      });
+      const manager = new WebPageRenderManager();
+      const url = 'https://example.com/';
+      await expect(manager.render({ url, signal: AbortSignal.abort() })).rejects.toMatchObject({ kind: 'aborted' });
+      await manager.dispose();
+      await expect(manager.render({ url })).rejects.toMatchObject({ kind: 'unavailable' });
+      expect(loaded).not.toHaveBeenCalled();
+    });
+
+    it('加载期间退出先拒绝排队请求，加载完成后不再创建 session 或 worker', async () => {
+      const started = deferred<void>();
+      const resume = deferred<void>();
+      vi.doMock(import('./WebPageRenderWorker'), async importOriginal => {
+        started.resolve();
+        await resume.promise;
+        return importOriginal();
+      });
+      const runtime: WebPageRenderRuntime = { createSession: vi.fn(), createWindow: vi.fn() };
+      const manager = new WebPageRenderManager({ runtime });
+      const first = manager.render({ url: 'https://example.com/first' });
+      await started.promise;
+      const queued = manager.render({ url: 'https://example.com/queued' });
+      await manager.dispose();
+      await expect(queued).rejects.toMatchObject({ kind: 'unavailable' });
+      resume.resolve();
+      await expect(first).rejects.toMatchObject({ kind: 'unavailable' });
+      expect(runtime.createSession).not.toHaveBeenCalled();
+      expect(runtime.createWindow).not.toHaveBeenCalled();
+    });
+  });
+
+  it('创建 worker 失败也归还槽位并唤醒队首', async () => {
+    const worker = new ControlledWorker();
+    const failure = new Error('创建渲染窗口失败');
+    const createWorker = vi.fn(() => worker).mockImplementationOnce(() => { throw failure; });
+    const manager = new WebPageRenderManager({ createWorker });
+    const first = manager.render({ url: 'https://example.com/first' });
+    const next = manager.render({ url: 'https://example.com/next' });
+    await expect(first).rejects.toBe(failure);
+    await vi.waitFor(() => expect(worker.calls).toEqual([{ url: 'https://example.com/next' }]));
+    worker.pending[0]?.resolve(rendered('next', 'https://example.com/next'));
+    await expect(next).resolves.toMatchObject({ html: 'next' });
+    await manager.dispose();
+  });
+
   it('默认单并发：第二个任务等待首个任务释放同一 worker', async () => {
     const worker = new ControlledWorker();
     const manager = new WebPageRenderManager({ createWorker: () => worker });

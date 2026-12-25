@@ -191,7 +191,7 @@ describe('choiceDisplay switching and rendering across grid, board, and detail',
       document.querySelector<HTMLElement>('.base-grid__menu-opt--action-edit')?.click();
       await flushUi();
       const statusDisplayTabs = Array.from(
-        document.querySelectorAll<HTMLButtonElement>('[data-edit-col-choice-display="true"] [role="tab"]')
+        document.querySelectorAll<HTMLButtonElement>('[data-edit-col-choice-display="true"] [role="radio"]')
       );
       const tagTab = statusDisplayTabs.find(tab => tab.textContent?.trim() === '标签');
       expect(tagTab).toBeDefined();
@@ -235,7 +235,7 @@ describe('choiceDisplay switching and rendering across grid, board, and detail',
       document.querySelector<HTMLElement>('.base-grid__menu-opt--action-edit')?.click();
       await flushUi();
       const prioDisplayTabs = Array.from(
-        document.querySelectorAll<HTMLButtonElement>('[data-edit-col-choice-display="true"] [role="tab"]')
+        document.querySelectorAll<HTMLButtonElement>('[data-edit-col-choice-display="true"] [role="radio"]')
       );
       const symbolTab = prioDisplayTabs.find(tab => tab.textContent?.trim() === '图形加文字');
       expect(symbolTab).toBeDefined();

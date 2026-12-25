@@ -6,6 +6,8 @@ import {
   CustomCheckbox,
   CustomTextarea,
   DropdownPanel,
+  PopoverFooter,
+  PopoverText,
   anchoredMotionDirection,
   rendererUiOverlayLayer,
   useAnchoredPosition,
@@ -176,16 +178,13 @@ useEscapeLayer({
       ref="returnPanelCompRef"
       :show="true"
       :direction="returnDirection"
+      inset="content"
       class="base-grid-task__return-popover"
       :style="returnPanelStyle"
       data-task-return-popover="true"
       @mousedown.stop
     >
-      <div class="base-grid-task__return-header">
-        <span class="base-grid-task__return-title">
-          {{ tTask('base.grid.task.returnNoteLabel') }}
-        </span>
-      </div>
+      <PopoverText kind="title">{{ tTask('base.grid.task.returnNoteLabel') }}</PopoverText>
       <CustomTextarea
         control-class="base-table-text-control"
         size="compact"
@@ -198,18 +197,18 @@ useEscapeLayer({
         @update:model-value="emit('update:returnDraft', $event)"
         @keydown="handleReturnKeydown"
       />
-      <p class="base-grid-task__return-hint">
-        {{ tTask('base.grid.task.returnNoteHint') }}
-      </p>
-      <p
+      <PopoverText kind="note" as="p">{{ tTask('base.grid.task.returnNoteHint') }}</PopoverText>
+      <PopoverText
         v-if="pendingReturn.error"
+        kind="note"
+        as="p"
         class="base-grid-task__return-error"
         role="alert"
         data-task-return-error="true"
       >
         {{ pendingReturn.error }}
-      </p>
-      <div class="base-grid-task__return-actions">
+      </PopoverText>
+      <PopoverFooter align="end">
         <BaseButton
           size="sm"
           variant="ghost"
@@ -228,7 +227,7 @@ useEscapeLayer({
         >
           {{ tTask('base.grid.task.returnConfirm') }}
         </BaseButton>
-      </div>
+      </PopoverFooter>
     </DropdownPanel>
   </Teleport>
 </template>

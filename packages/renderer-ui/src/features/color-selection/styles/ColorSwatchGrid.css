@@ -1,0 +1,74 @@
+.linnya-color-swatch-grid {
+  --linnya-color-swatch-size: 22px;
+  --linnya-color-swatch-columns: 8;
+
+  display: grid;
+  grid-template-columns: repeat(var(--linnya-color-swatch-columns), var(--linnya-color-swatch-size));
+  gap: var(--space-2);
+  width: fit-content;
+}
+
+.linnya-color-swatch {
+  --linnya-color-swatch-color: transparent;
+  --linnya-color-swatch-edge: color-mix(in srgb, var(--color-text-primary) 14%, transparent);
+
+  position: relative;
+  width: var(--linnya-color-swatch-size);
+  height: var(--linnya-color-swatch-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background-color: var(--linnya-color-swatch-color);
+  /* 细线画在色块里面：白、近黑这类和面板底色接近的颜色也有轮廓，又不改变色块大小。 */
+  box-shadow: inset 0 0 0 1px var(--linnya-color-swatch-edge);
+  outline: none;
+  cursor: pointer;
+  transition: transform var(--duration-micro) var(--ease-standard);
+}
+
+.linnya-color-swatch-grid--round .linnya-color-swatch {
+  border-radius: var(--radius-full);
+}
+
+.linnya-color-swatch:hover:not(:disabled) {
+  transform: scale(1.08);
+}
+
+/* 当前项与键盘焦点都用色块外的环表示，不遮颜色；当前项用中性深色，任何颜色旁边都看得清。 */
+.linnya-color-swatch::after {
+  position: absolute;
+  inset: -3.5px;
+  border: 1.5px solid transparent;
+  border-radius: calc(var(--radius-md) + 3.5px); /* scale-exempt: 描环与色块同心 */
+  pointer-events: none;
+  content: '';
+}
+
+.linnya-color-swatch-grid--round .linnya-color-swatch::after {
+  border-radius: var(--radius-full);
+}
+
+.linnya-color-swatch:focus-visible::after {
+  border-color: var(--color-accent);
+}
+
+/* 写在焦点之后：面板打开时焦点就落在当前项，仍显示中性环，方向键走到别的色块才出现强调色。 */
+.linnya-color-swatch.linnya-ui-is-current::after {
+  border-color: var(--color-text-secondary);
+}
+
+/* 没有颜色：空底加一条斜线，和浅灰色分得开。 */
+.linnya-color-swatch--none {
+  background: linear-gradient(
+    to top right,
+    transparent calc(50% - 0.75px),
+    var(--color-text-tertiary) calc(50% - 0.5px),
+    var(--color-text-tertiary) calc(50% + 0.5px),
+    transparent calc(50% + 0.75px)
+  );
+}
+
+.linnya-color-swatch:disabled {
+  opacity: 0.55;
+  cursor: default;
+}

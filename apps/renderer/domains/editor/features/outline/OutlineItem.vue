@@ -18,9 +18,10 @@
         @click.stop="toggleCollapse"
         :class="{ 'is-collapsed': isCollapsed }"
       >
-        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="chevron-icon">
-          <polyline points="6 9 12 15 18 9"></polyline>
-        </svg>
+        <ChevronIcon
+          :direction="isCollapsed ? 'right' : 'down'"
+          class="chevron-icon"
+        />
       </button>
       <span v-else class="bullet-indicator outline-indicator">·</span>
       
@@ -30,6 +31,7 @@
 </template>
 
 <script setup>
+import { ChevronIcon } from '@linnya/renderer-ui/icons';
 
 const props = defineProps({
   item: {

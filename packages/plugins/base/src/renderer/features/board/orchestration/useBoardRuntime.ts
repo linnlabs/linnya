@@ -12,6 +12,7 @@ import {
   cloneUndoJsonValue,
   countFilterConditions,
   formatGridWriteFailure,
+  resolveManualPredecessor,
   type BaseGridColumn,
   type BaseGridTableSource,
   type GridGroupBucket,
@@ -331,12 +332,6 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
     }
 
     const beforeValue = cloneUndoJsonValue(params.row.cells[col.id]);
-    const sourceCache = laneCaches.get(params.sourceLaneKeyId);
-    const previousAfterRowId =
-      params.sourceIndex !== undefined && params.sourceIndex > 0
-        ? (sourceCache?.getRow(params.sourceIndex - 1)?.rowId ?? null)
-        : null;
-
     const moveBoardCard = options.table.value.source.operations?.moveBoardCard;
     const useAtomicPlacement = isManualOrder.value && Boolean(moveBoardCard);
     let atomicAfterRowId: string | null | undefined;
@@ -385,6 +380,15 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
       }
 
       const usedAtomicMove = Boolean(useAtomicPlacement && moveBoardCard && atomicAfterRowId !== undefined);
+      const previousAfterRowId = usedAtomicMove
+        ? await resolveManualPredecessor({
+            source: options.table.value.source,
+            containerId: options.table.value.containerId,
+            columnId: col.id,
+            rowId: params.row.rowId,
+            translate: options.translate.value,
+          })
+        : null;
       const receipt =
         usedAtomicMove && moveBoardCard && atomicAfterRowId !== undefined
           ? await moveBoardCard({
@@ -475,10 +479,6 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
       return false;
     }
     const cache = laneCaches.get(params.laneKeyId);
-    const previousAfterRowId =
-      params.sourceIndex !== undefined && params.sourceIndex > 0
-        ? (cache?.getRow(params.sourceIndex - 1)?.rowId ?? null)
-        : null;
     const afterRowId = computeBoardIntraLaneAfterRowId({
       draggedRowId: params.row.rowId,
       targetIndex: params.targetIndex,
@@ -497,6 +497,13 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
     });
     notice.value = null;
     try {
+      const previousAfterRowId = await resolveManualPredecessor({
+        source: options.table.value.source,
+        containerId: options.table.value.containerId,
+        columnId: activeGroupColumn.value?.id ?? options.columns.value[0]?.id,
+        rowId: params.row.rowId,
+        translate: options.translate.value,
+      });
       const receipt = await moveRows({
         containerId: options.table.value.containerId,
         rows: [{ rowId: params.row.rowId, expectedVersion: params.row.version }],

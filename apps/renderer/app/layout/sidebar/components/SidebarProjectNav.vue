@@ -15,28 +15,14 @@
         <MiddleTruncateText :text="projectName" />
       </div>
 
-      <div class="project-nav-tabs" role="group" :aria-label="layoutMessage('layout.sidebar.project.viewGroup')">
-        <button
-          class="project-nav-tab"
-          :class="{ 'is-selected': sidebarMode === 'chat' }"
-          type="button"
-          :data-linnya-tooltip="layoutMessage('layout.sidebar.project.chat')"
-          :aria-label="layoutMessage('layout.sidebar.project.chat')"
-          @click="$emit('set-mode', 'chat')"
-        >
-          <ChatIcon class="project-nav-tab-icon" />
-        </button>
-        <button
-          class="project-nav-tab"
-          :class="{ 'is-selected': sidebarMode === 'files' }"
-          type="button"
-          :data-linnya-tooltip="layoutMessage('layout.sidebar.project.files')"
-          :aria-label="layoutMessage('layout.sidebar.project.files')"
-          @click="$emit('set-mode', 'files')"
-        >
-          <FolderIcon class="project-nav-tab-icon" />
-        </button>
-      </div>
+      <OptionGroup
+        icon-only
+        class="project-nav-tabs"
+        :model-value="sidebarMode"
+        :options="modeOptions"
+        :label="layoutMessage('layout.sidebar.project.viewGroup')"
+        @update:model-value="mode => $emit('set-mode', mode)"
+      />
     </div>
 
     <NavListItem
@@ -146,7 +132,7 @@ import { FolderIcon } from '@linnya/renderer-ui/icons';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
 import { SearchIcon } from '@linnya/renderer-ui/icons';
 import { ClockIcon, GlanceIcon } from '@linnya/renderer-ui/icons';
-import { CustomSelect, DropdownTransition, HoverTooltip, IconButton, NavListItem, useAnchoredPosition, MiddleTruncateText, type NavListItemExposed } from '@linnya/renderer-ui';
+import { CustomSelect, DropdownTransition, HoverTooltip, IconButton, NavListItem, OptionGroup, useAnchoredPosition, MiddleTruncateText, type NavListItemExposed, type OptionGroupItem } from '@linnya/renderer-ui';
 import { useLayoutLocalization } from '@/app/layout/composables/useLayoutLocalization';
 
 export type WorkspaceSidebarMode = 'chat' | 'files';
@@ -185,6 +171,10 @@ const emit = defineEmits<{
 }>();
 
 const { layoutMessage } = useLayoutLocalization();
+const modeOptions = computed<readonly OptionGroupItem<WorkspaceSidebarMode>[]>(() => [
+  { value: 'chat', label: layoutMessage('layout.sidebar.project.chat'), icon: ChatIcon },
+  { value: 'files', label: layoutMessage('layout.sidebar.project.files'), icon: FolderIcon },
+]);
 // “新建”入口打开一个锚在它下面的菜单，锚点和外部触发器都用条目里的原生按钮。
 const projectCreateItemRef = ref<NavListItemExposed | null>(null);
 const projectCreateButtonRef = computed(() => projectCreateItemRef.value?.element ?? null);

@@ -47,22 +47,22 @@ function readTargetUrl(href: string): string | undefined {
 }
 
 async function parseDuckDuckGoHtml(html: string): Promise<DuckDuckGoSearchItem[]> {
-  const { load } = await import('cheerio');
-  const $ = load(html);
-  const challenged = $('#challenge-form, .anomaly-modal, [data-testid="anomaly-modal"]').length > 0
-    || /complete the following challenge|unusual traffic|bots use duckduckgo/i.test($.root().text());
+  const { parseHtmlDocument } = await import('src/shared/text/parseHtmlDocument');
+  const document = parseHtmlDocument(html, 'text');
+  const challenged = document.querySelector('#challenge-form, .anomaly-modal, [data-testid="anomaly-modal"]')
+    || /complete the following challenge|unusual traffic|bots use duckduckgo/i.test(document.documentElement.textContent);
   if (challenged) {
     throw new WebHttpError('invalid_response', 'DuckDuckGo 返回了机器人挑战页。');
   }
 
   const items: DuckDuckGoSearchItem[] = [];
-  $('.result').each((_index, element) => {
-    const link = $(element).find('a.result__a').first();
-    const url = readTargetUrl(link.attr('href') ?? '');
-    const title = link.text().replace(/\s+/g, ' ').trim();
-    const snippet = $(element).find('.result__snippet').first().text().replace(/\s+/g, ' ').trim();
+  for (const element of document.querySelectorAll('.result')) {
+    const link = element.querySelector('a.result__a');
+    const url = readTargetUrl(link?.getAttribute('href') ?? '');
+    const title = (link?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    const snippet = (element.querySelector('.result__snippet')?.textContent ?? '').replace(/\s+/g, ' ').trim();
     if (url && title) items.push({ url, title, snippet });
-  });
+  }
   if (items.length === 0) {
     throw new WebHttpError(
       'invalid_response',

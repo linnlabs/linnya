@@ -24,7 +24,7 @@ function slidesSurfaces(run, seed) {
     ['幻灯片列表与缩放', 'deck', '.deck-navigator,.stage-zoom-controls,[role=menu]', () => openSlide(run, 2)],
     ['缩略图菜单', 'deck', '[role=menu]', () => run.action('右键第 2 页缩略图', 'click',
       { selector: '.deck-navigator [draggable=true][aria-label="第 2 页"]' }, { button: 'right', retains: true })],
-    ['平铺视图', 'deck', '.slide-grid,.deck-navigator', () => click('切到平铺视图', '.deck-navigator__view[aria-label=平铺视图]')],
+    ['平铺视图', 'deck', '.slide-grid,.deck-navigator', () => click('切到平铺视图', '.deck-navigator__views [data-option-value=grid]')],
     ['文字元素', 'deck', elementLayers, element({ kind: 'text', text: '海岸潮位观测汇报' }, '选中封面标题')],
     ['文字编辑', 'deck', elementLayers, async () => {
       await openSlideWith(run, { kind: 'text', text: '两组测站' });
@@ -63,7 +63,7 @@ function slidesSurfaces(run, seed) {
       document.querySelector("#app").__vue_app__.config.globalProperties.$pinia._s.get('slides-ui'))`, '演示稿界面挂载');
     // 上一个界面可能停在平铺视图、放大倍数或折叠列表，统一回到单页适应窗口再进入下一层。
     if (document !== 'draft') {
-      if (await visible('.deck-navigator__view[aria-label=单页视图][aria-pressed=false]')) await click('回到单页视图', '.deck-navigator__view[aria-label=单页视图]');
+      if (await visible('.deck-navigator__views [data-option-value=slide][aria-checked=false]')) await click('回到单页视图', '.deck-navigator__views [data-option-value=slide]');
       if (await visible('.deck-navigator__collapse[aria-expanded=false]')) await click('展开幻灯片列表', '.deck-navigator__collapse');
       if (!await run.evaluate(`document.querySelector("#app").__vue_app__.config.globalProperties.$pinia._s.get('slides-ui').zoomMode === 'fit'`)) {
         await click('打开缩放菜单', '.stage-zoom-controls__menu');

@@ -53,7 +53,7 @@ describe('INFERENCE-28 不记用量的原始端口只能在宿主适配器与登
     ['createRerankingPort({ recordUsage })', 'inference'],
     ['createImageGenerationPort({ recordUsage })', 'image-generation'],
     ['createDocumentOcrPort({ recordUsage })', 'document-ocr'],
-    ['new TranscriptionEngine(meter)', 'transcription'],
+    ['transcribeWithAiSdk(route, request)', 'transcription'],
   ])('%s 只能在自己的宿主适配器里创建', (create, adapter) => {
     const content = `export const port = ${create};`;
     expect(ruleIds(`src/app-hosts/linnya/adapters/${adapter}/orchestration/example.ts`, content)).toEqual([]);
@@ -192,11 +192,6 @@ describe('INFERENCE-30 业务代码不得直接 fetch 供应商模型接口', ()
     )).toEqual([]);
 
     expect(ruleIds(
-      'src/features/transcription/adapters/example.ts',
-      'export async function run() { return fetch("https://speech.example/v1/audio/transcriptions", { method: "POST" }); }',
-    )).toEqual([]);
-
-    expect(ruleIds(
       'src/app-hosts/linnya/adapters/provider-model-discovery/orchestration/example.ts',
       'export async function run() { return fetch("https://ollama.example/api/tags"); }',
     )).toEqual([]);
@@ -242,6 +237,15 @@ describe('INFERENCE-04 Provider SDK 导入扫描覆盖 packages', () => {
       'src/app-hosts/linnya/adapters/inference/capabilities/ai-sdk/orchestration/example.ts',
       "import { streamText } from 'ai';\n",
     )).toEqual([]);
+    expect(findAiSdkImportViolations(
+      'src/app-hosts/linnya/adapters/transcription/capabilities/ai-sdk/orchestration/example.ts',
+      "import { transcribe } from 'ai';\n",
+    )).toEqual([]);
+    // 转写功能本身不接触供应商，只有 Host 适配器可以。
+    expect(findAiSdkImportViolations(
+      'src/features/transcription/example.ts',
+      "import { transcribe } from 'ai';\n",
+    ).map(violation => violation.rule)).toEqual(['INFERENCE-04']);
   });
 
   it('注释和字符串里的 import 说明不误报', () => {

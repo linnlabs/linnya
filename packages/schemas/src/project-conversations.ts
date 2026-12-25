@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import {
+  NonEmptyStringSchema,
+  NonNegativeIntegerSchema,
+  PositiveIntegerSchema,
+  TrimmedStringSchema,
+} from './scalar-schemas';
 import { ConversationActivitySchema } from './conversation-activity';
 import { ConversationOriginSchema } from './conversation/history';
 
@@ -14,14 +20,13 @@ export const PROJECT_CONVERSATIONS_SEARCH_LIMIT = 200;
 /** 详情里“第一个问题”“最后的答复”的最大字符数，超出截断。 */
 export const PROJECT_CONVERSATIONS_EXCERPT_MAX_CHARS = 600;
 
-const Id = z.string().trim().min(1);
-const NonNegativeInt = z.number().int().nonnegative();
+const Id = TrimmedStringSchema;
 
 export const ProjectConversationsRequestSchema = z.object({ project_id: Id }).strict();
 export const ProjectConversationDetailRequestSchema = z.object({ project_id: Id, conversation_id: Id }).strict();
 export const ProjectConversationsSearchRequestSchema = z.object({
   project_id: Id,
-  query: z.string().trim().min(1).max(200),
+  query: TrimmedStringSchema.max(200),
 }).strict();
 export const ProjectConversationsMeasureRequestSchema = z.object({
   project_id: Id,
@@ -34,18 +39,18 @@ export const ProjectConversationsMeasureRequestSchema = z.object({
  * 附件是它引用的资产（被多个对话共用时每个对话都计入），过程文件是对话工作目录。
  */
 export const ProjectConversationStorageSchema = z.object({
-  record_bytes: NonNegativeInt,
-  attachment_bytes: NonNegativeInt,
+  record_bytes: NonNegativeIntegerSchema,
+  attachment_bytes: NonNegativeIntegerSchema,
   /** 共用附件：同一资产也被别的对话引用。 */
   has_shared_attachments: z.boolean(),
   /** 工作目录不可读时为 null，不伪装成 0。 */
-  work_file_bytes: NonNegativeInt.nullable(),
+  work_file_bytes: NonNegativeIntegerSchema.nullable(),
   work_files_state: z.enum(['not_created', 'previous_files_unavailable', 'available', 'unavailable']),
-  measured_at: NonNegativeInt,
+  measured_at: NonNegativeIntegerSchema,
 }).strict();
 
 /** 读取合同里的 Agent：注册表 ID，默认 Agent 为 null（见 `toReadModelAgentId`）。显示名由 Renderer 从注册表取。 */
-const ReadModelAgentId = z.string().min(1).nullable();
+const ReadModelAgentId = NonEmptyStringSchema.nullable();
 
 export const ProjectConversationRowSchema = z.object({
   conversation_id: Id,
@@ -60,11 +65,11 @@ export const ProjectConversationRowSchema = z.object({
   /** 发起入口；只有 Linnya CLI 工具调用创建的对话带此字段，没有即普通对话。取值与对话历史合同的 `origin` 相同。 */
   origin: ConversationOriginSchema.optional(),
   /** 用户发了几条消息。 */
-  turn_count: NonNegativeInt,
+  turn_count: NonNegativeIntegerSchema,
   /** 账本里这个对话在本项目改过的文档数（去重）。 */
-  changed_document_count: NonNegativeInt,
-  created_at: NonNegativeInt,
-  last_event_at: NonNegativeInt,
+  changed_document_count: NonNegativeIntegerSchema,
+  created_at: NonNegativeIntegerSchema,
+  last_event_at: NonNegativeIntegerSchema,
   is_pinned: z.boolean(),
   /** 最近一次测量的结果；没有测过，或测量后对话又有新活动时为 null，需要重新测量。 */
   storage: ProjectConversationStorageSchema.nullable(),
@@ -114,20 +119,20 @@ export type ProjectConversationsQuery = z.infer<typeof ProjectConversationsQuery
 
 export const ProjectConversationChangedDocumentSchema = z.object({
   document_id: Id,
-  node_type: z.string().min(1),
+  node_type: NonEmptyStringSchema,
   title: z.string(),
-  parent_id: z.string().min(1).nullable(),
+  parent_id: NonEmptyStringSchema.nullable(),
   /** 文档已删除（含在回收站）时为 true，界面不可打开。 */
   deleted: z.boolean(),
-  last_changed_at: NonNegativeInt,
+  last_changed_at: NonNegativeIntegerSchema,
   /** 只对内建 Markdown 给出当前待审阅修订数；其他类型为 null。 */
-  pending_revision_count: NonNegativeInt.nullable(),
+  pending_revision_count: NonNegativeIntegerSchema.nullable(),
 }).strict();
 
 /** 对话里派出的一种子 Agent 与它的子运行次数。 */
 export const ProjectConversationSubagentSchema = z.object({
   agent_id: ReadModelAgentId,
-  run_count: z.number().int().positive(),
+  run_count: PositiveIntegerSchema,
 }).strict();
 
 export const ProjectConversationDetailSchema = z.object({

@@ -1,24 +1,27 @@
 /* apps/renderer/domains/editor/styles/features/document-settings/EditorAiInteractionSettingsSection.css */
 /* 设置页只拥有标签与布局；滑块交互和视觉由 Renderer UI CustomSlider 拥有。 */
 
+/* 当前值、滑轨与左侧行标签在同一条水平线上，两端刻度另起一行，不参与对齐。 */
 .editor-ai-range-control {
   display: flex;
-  align-items: center;
+  gap: var(--space-3);
+  align-items: flex-start;
   width: 100%;
 }
 
+/* 列宽按最长的英文取值留，换语言时滑轨起点不变；左缘与下方说明对齐。 */
 .editor-ai-range-value {
   flex-shrink: 0;
-  width: 40px;
-  margin-right: 15px;
+  width: 56px;
   font-size: var(--font-size-sm);
+  line-height: var(--control-height-md);
   color: var(--color-text-primary);
-  text-align: right;
 }
 
 .editor-ai-range-track {
   flex-grow: 1;
   min-width: 0;
+  padding-top: var(--space-1);
 }
 
 .editor-ai-range-labels {

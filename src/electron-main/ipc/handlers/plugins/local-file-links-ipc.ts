@@ -1,7 +1,7 @@
 import { realpath } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron';
-import { LOCAL_FILE_LINKS_ADMISSION, LOCAL_FILE_LINKS_CHANNEL, LocalFileLinksAdmissionSchema } from '@app/schemas';
+import { LOCAL_FILE_LINKS_ADMISSION, LOCAL_FILE_LINKS_CHANNEL, LocalFileLinksAdmissionSchema } from '@app/schemas/local-file-links';
 import type { BackendRendererRequestRpcGatewayPort } from '../../../../app-hosts/linnya/adapters/backend-renderer-requests';
 import type { RuntimePathRoots } from '../../../../shared/runtime-paths';
 import { createElectronFileRevealPort } from '../../../desktop-capabilities/file-reveal';

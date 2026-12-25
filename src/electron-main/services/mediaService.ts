@@ -23,7 +23,6 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
-import mime from 'mime-types';
 import type { UserFacingMessage } from '@app/schemas';
 import {
   getAudioRecordingsPath,
@@ -262,7 +261,6 @@ export async function saveAudioFile(
   console.log(`[MediaService] 使用音频录音目录: ${audioDir}`);
 
   // 根据MIME类型确定文件扩展名，优先使用自定义映射
-  let extension: string;
   const mimeTypeLower = (clientMimeType || '').toLowerCase().split(';')[0].trim();
 
   // 自定义扩展名映射（优先使用更通用的扩展名）
@@ -278,7 +276,9 @@ export async function saveAudioFile(
     'audio/x-m4a': 'm4a',
   };
 
-  extension = customExtensionMap[mimeTypeLower] || mime.extension(clientMimeType || '') || 'webm';
+  const extension = customExtensionMap[mimeTypeLower]
+    || (await import('mime-types')).default.extension(clientMimeType || '')
+    || 'webm';
 
   // 生成一个唯一的文件名
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -309,6 +309,7 @@ export async function saveAudioFile(
  */
 export async function loadAudioFileAsDataUrl(filePath: string): Promise<LoadDataUrlResult> {
   const fileBuffer = await fs.readFile(filePath);
+  const { default: mime } = await import('mime-types');
   const mimeType = mime.lookup(filePath) || 'application/octet-stream';
 
   const dataUrl = `data:${mimeType};base64,${fileBuffer.toString('base64')}`;

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PositiveIntegerSchema, TrimmedStringSchema } from '../scalar-schemas';
 
 export const TASK_STATE_MAX_SERIALIZED_CHARS = 8_000;
 export const TASK_STATE_GOAL_MAX_LENGTH = 500;
@@ -10,11 +11,10 @@ export const TASK_STATE_PLAN_MAX_ITEMS = 7;
 export const TASK_STATE_NEXT_STEPS_MAX_ITEMS = 6;
 export const TASK_STATE_REFERENCES_MAX_ITEMS = 20;
 
-const NonEmptyStringSchema = z.string().trim().min(1);
-const GoalSchema = NonEmptyStringSchema.max(TASK_STATE_GOAL_MAX_LENGTH);
-const ItemSchema = NonEmptyStringSchema.max(TASK_STATE_ITEM_MAX_LENGTH);
-const ProgressSchema = NonEmptyStringSchema.max(TASK_STATE_PROGRESS_MAX_LENGTH);
-const ReferenceSchema = NonEmptyStringSchema.max(TASK_STATE_REFERENCE_MAX_LENGTH);
+const GoalSchema = TrimmedStringSchema.max(TASK_STATE_GOAL_MAX_LENGTH);
+const ItemSchema = TrimmedStringSchema.max(TASK_STATE_ITEM_MAX_LENGTH);
+const ProgressSchema = TrimmedStringSchema.max(TASK_STATE_PROGRESS_MAX_LENGTH);
+const ReferenceSchema = TrimmedStringSchema.max(TASK_STATE_REFERENCE_MAX_LENGTH);
 
 export const TaskStatePhaseSchema = z.enum(['plan', 'execute', 'verify', 'recover']);
 export type TaskStatePhase = z.infer<typeof TaskStatePhaseSchema>;
@@ -80,13 +80,13 @@ export type TaskState = z.infer<typeof TaskStateSchema>;
 
 /** 仅用于旧事件回放；历史事实不受新增 live 预算反向约束。 */
 export const HistoricalTaskStateSchema = z.object({
-  goal: NonEmptyStringSchema,
-  constraints: z.array(NonEmptyStringSchema).superRefine(requireUniqueItems),
+  goal: TrimmedStringSchema,
+  constraints: z.array(TrimmedStringSchema).superRefine(requireUniqueItems),
   current_phase: TaskStatePhaseSchema,
-  current_plan: z.array(NonEmptyStringSchema).min(1).superRefine(requireUniqueItems),
-  progress: NonEmptyStringSchema,
-  next_steps: z.array(NonEmptyStringSchema).min(1).superRefine(requireUniqueItems),
-  references: z.array(NonEmptyStringSchema).min(1).superRefine(requireUniqueItems),
+  current_plan: z.array(TrimmedStringSchema).min(1).superRefine(requireUniqueItems),
+  progress: TrimmedStringSchema,
+  next_steps: z.array(TrimmedStringSchema).min(1).superRefine(requireUniqueItems),
+  references: z.array(TrimmedStringSchema).min(1).superRefine(requireUniqueItems),
 }).strict();
 
 export const TaskStateWriteArgsSchema = z.object({
@@ -111,7 +111,7 @@ export type TaskStateToolArgs = z.infer<typeof TaskStateToolArgsSchema>;
 
 export const TaskStateWriteDataSchema = z.object({
   operation: z.enum(['create', 'update']),
-  version: z.number().int().positive(),
+  version: PositiveIntegerSchema,
   taskstate: TaskStateSchema,
 }).strict();
 
@@ -121,13 +121,13 @@ export const TaskStateReadMissingDataSchema = z.object({
 
 export const TaskStateReadExistingDataSchema = z.object({
   exists: z.literal(true),
-  version: z.number().int().positive(),
+  version: PositiveIntegerSchema,
   taskstate: TaskStateSchema,
 }).strict();
 
 export const TaskStateWriteResultSchema = z.object({
   data: TaskStateWriteDataSchema,
-  observation: NonEmptyStringSchema,
+  observation: TrimmedStringSchema,
 }).strict();
 
 export const TaskStateReadResultSchema = z.object({
@@ -135,7 +135,7 @@ export const TaskStateReadResultSchema = z.object({
     TaskStateReadMissingDataSchema,
     TaskStateReadExistingDataSchema,
   ]),
-  observation: NonEmptyStringSchema,
+  observation: TrimmedStringSchema,
 }).strict();
 
 export const TaskStateToolResultSchema = z.union([
@@ -144,8 +144,8 @@ export const TaskStateToolResultSchema = z.union([
 ]);
 
 const HistoricalTaskStateLocationFields = {
-  conversation_id: NonEmptyStringSchema,
-  instance_id: NonEmptyStringSchema,
+  conversation_id: TrimmedStringSchema,
+  instance_id: TrimmedStringSchema,
   doc_name: z.literal('TaskState'),
 } as const;
 
@@ -154,11 +154,11 @@ export const HistoricalTaskStateWriteResultSchema = z.object({
     source: z.literal('shared_memory'),
     operation: z.enum(['create', 'update']),
     ...HistoricalTaskStateLocationFields,
-    uri: NonEmptyStringSchema,
-    version: z.number().int().positive(),
+    uri: TrimmedStringSchema,
+    version: PositiveIntegerSchema,
     taskstate: HistoricalTaskStateSchema,
   }).strict(),
-  observation: NonEmptyStringSchema,
+  observation: TrimmedStringSchema,
 }).strict();
 
 export const HistoricalTaskStateReadResultSchema = z.object({
@@ -170,12 +170,12 @@ export const HistoricalTaskStateReadResultSchema = z.object({
     z.object({
       exists: z.literal(true),
       ...HistoricalTaskStateLocationFields,
-      uri: NonEmptyStringSchema,
-      version: z.number().int().positive(),
+      uri: TrimmedStringSchema,
+      version: PositiveIntegerSchema,
       taskstate: HistoricalTaskStateSchema,
     }).strict(),
   ]),
-  observation: NonEmptyStringSchema,
+  observation: TrimmedStringSchema,
 }).strict();
 
 export type HistoricalTaskStateWriteResult = z.infer<typeof HistoricalTaskStateWriteResultSchema>;

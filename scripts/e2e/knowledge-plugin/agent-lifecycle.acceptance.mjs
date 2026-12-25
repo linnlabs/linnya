@@ -146,7 +146,7 @@ async function clickUninstall(deleteData = false) {
     await run('click', '--selector', `${dedicated} label`);
   }
   await run('shot');
-  await run('click', await uiRef(deleteData ? '卸载并删除' : hasData ? '卸载' : '确定', 'button', modal));
+  await run('click', await uiRef(deleteData ? '卸载并删除' : '卸载', 'button', modal));
 }
 
 let db;
@@ -227,7 +227,7 @@ try {
   await run('reload');
   await run('wait', '--selector', sidebar);
   await run('click', '--selector', '[data-linnya-tooltip="设置"]');
-  await run('click', 'text=对话');
+  await run('click', '--selector', '[data-tab-id="ai-features"]');
   await run('click', 'text=自动生成对话标题');
   await run('click', await uiRef('关闭设置'));
   await run('click', 'text=管理知识库');

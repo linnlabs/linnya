@@ -1,13 +1,30 @@
 import type { ModelCatalogGateway } from '../features/model-catalog';
-import type { ModelPickerGateway } from '../features/model-picker';
+import type { CustomApiProviderRemovalGateway } from '../features/custom-model-registration';
+import { useModelPickerReadModel, type ModelPickerGateway } from '../features/model-picker';
+import { findConnectionEmptiedByModelRemoval } from '../functions/findConnectionEmptiedByModelRemoval';
+import { removeCustomApiProviderModels } from './removeCustomApiProviderModels';
 import { removeModelSource } from './removeModelSource';
 
 /** 单模型与整组共享提交边界：只将真正的删除失败抛给详情界面。 */
 export async function deleteConfiguredModel(
   modelId: string,
   gateway?: ModelCatalogGateway,
-  modelPickerGateway?: ModelPickerGateway
+  modelPickerGateway?: ModelPickerGateway,
+  removalGateway?: CustomApiProviderRemovalGateway
 ): Promise<void> {
+  const emptiedConnection = findConnectionEmptiedByModelRemoval(
+    useModelPickerReadModel().snapshot.value,
+    modelId
+  );
+  if (emptiedConnection) {
+    await removeCustomApiProviderModels(
+      emptiedConnection,
+      removalGateway,
+      gateway,
+      modelPickerGateway
+    );
+    return;
+  }
   const result = await removeModelSource(
     { modelConfigIds: [modelId], unadmittedModelConfigIds: [] },
     gateway,

@@ -33,7 +33,7 @@ function assertUniqueIds(ids: readonly string[]): void {
   }
 }
 
-/** 官方列表决定成员资格；缺资料的真实新 ID 仍需在模型管理中可见。 */
+/** 官方列表决定成员资格；缺资料的真实新 ID 仍需在“对话模型”页中可见。 */
 export function readDeepSeekModels(value: unknown): readonly ProviderDiscoveredModel[] {
   const list = z.object({ data: z.array(z.unknown()) }).safeParse(value);
   if (!list.success) throw new ProviderModelDiscoveryError('DeepSeek 模型列表格式无效', 502);

@@ -1,10 +1,11 @@
 import { z } from 'zod';
+import { NonNegativeIntegerSchema } from './scalar-schemas';
 
 /** 字符按 Unicode code point 计，包含空白和标点；汉字按 Unicode Script=Han 计。 */
 export const TextCharacterMetricsSchema = z
   .object({
-    characters: z.number().int().nonnegative(),
-    han_characters: z.number().int().nonnegative(),
+    characters: NonNegativeIntegerSchema,
+    han_characters: NonNegativeIntegerSchema,
   })
   .strict()
   .superRefine((metrics, context) => {

@@ -1,77 +1,12 @@
 .shared-color-picker-panel {
-  --linnya-ui-color-picker-cell-border-color: transparent;
-
-  position: relative;
-  /* 宽度跟着色块走：行距与列距相同，右对齐的“清除颜色”与最后一列对齐。 */
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  /* 宽度跟着色块走，放进更宽的容器时列距不被拉开。 */
   width: fit-content;
-  padding: var(--space-3);
-  outline: none;
-  background-color: transparent;
   user-select: none;
-}
-
-.shared-color-picker-panel--no-padding {
-  padding: 0;
-}
-
-.shared-color-picker-panel__section {
-  margin-bottom: var(--space-3);
-}
-
-.shared-color-picker-panel__section:last-child {
-  margin-bottom: 0;
 }
 
 .shared-color-picker-panel__title {
   margin-bottom: var(--space-2);
-  color: var(--color-text-secondary);
-  font-weight: var(--font-weight-medium);
-  font-size: var(--font-size-footnote);
-}
-
-.shared-color-picker-panel__grid {
-  display: grid;
-  grid-template-columns: repeat(5, 32px);
-  gap: var(--space-2);
-}
-
-.shared-color-picker-panel__cell {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--linnya-ui-color-picker-cell-border-color);
-  border-radius: var(--radius-md);
-  box-shadow: 0 0.75px 0.5px var(--shadow-color-xs);
-  cursor: pointer;
-  transition:
-    border-color var(--duration-short) var(--ease-standard),
-    box-shadow var(--duration-short) var(--ease-standard),
-    transform var(--duration-short) var(--ease-standard);
-}
-
-.shared-color-picker-panel__cell:hover {
-  transform: scale(1.08);
-}
-
-.shared-color-picker-panel__cell.linnya-ui-is-current {
-  border-color: transparent;
-  box-shadow:
-    0 0 0 1.5px var(--color-accent),
-    0 3px 6px var(--shadow-color-md);
-}
-
-.shared-color-picker-panel__cell--text {
-  background-color: var(--color-bg-surface);
-}
-
-.shared-color-picker-panel__sample {
-  font-weight: var(--font-weight-semibold);
-  font-size: 20px; /* scale-exempt: 取色样本字形尺寸 */
-}
-
-.shared-color-picker-panel__footer {
-  display: flex;
-  justify-content: flex-end;
 }

@@ -1,19 +1,20 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema, PositiveIntegerSchema } from '../scalar-schemas';
 
 /** 可回放的运行通知只保存安全诊断身份；供应商 body、stack 和凭据不进入 UI read model。 */
 export const ConversationExecutionNoticePayloadSchema = z.object({
-  execution_id: z.string().min(1).optional(),
-  error_code: z.string().min(1).optional(),
+  execution_id: NonEmptyStringSchema.optional(),
+  error_code: NonEmptyStringSchema.optional(),
   retryable: z.boolean().optional(),
-  compatible_model_ids: z.array(z.string().min(1)).optional(),
+  compatible_model_ids: z.array(NonEmptyStringSchema).optional(),
   required_placements: z.array(z.enum(['user_image', 'tool_result_image'])).optional(),
   retry: z.object({
-    retry_id: z.string().min(1),
+    retry_id: NonEmptyStringSchema,
     status: z.enum(['waiting', 'retrying', 'succeeded', 'exhausted', 'failed', 'cancelled']),
     category: z.enum(['transport', 'output', 'rate_limit', 'other']),
-    attempt: z.number().int().nonnegative(),
-    max_retries: z.number().int().nonnegative(),
-    total_attempts: z.number().int().positive(),
+    attempt: NonNegativeIntegerSchema,
+    max_retries: NonNegativeIntegerSchema,
+    total_attempts: PositiveIntegerSchema,
     started_at: z.number().finite(),
     updated_at: z.number().finite(),
     next_retry_at: z.number().finite().optional(),
@@ -22,10 +23,10 @@ export const ConversationExecutionNoticePayloadSchema = z.object({
 export type ConversationExecutionNoticePayload = z.infer<typeof ConversationExecutionNoticePayloadSchema>;
 
 export const ConversationExecutionNoticeMetadataSchema = ConversationExecutionNoticePayloadSchema.extend({
-  turn_id: z.string().min(1),
-  run_id: z.string().min(1),
-  execution_id: z.string().min(1).optional(),
-  merge_key: z.string().min(1).optional(),
+  turn_id: NonEmptyStringSchema,
+  run_id: NonEmptyStringSchema,
+  execution_id: NonEmptyStringSchema.optional(),
+  merge_key: NonEmptyStringSchema.optional(),
 }).strict();
 export type ConversationExecutionNoticeMetadata = z.infer<typeof ConversationExecutionNoticeMetadataSchema>;
 

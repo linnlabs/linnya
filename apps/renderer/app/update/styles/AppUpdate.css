@@ -100,14 +100,10 @@
   z-index: var(--linnya-ui-layer-popover);
   box-sizing: border-box;
   max-height: none;
-  padding: var(--space-3);
 }
 
 .app-update-panel__title {
-  margin: 0 0 var(--space-0-5);
-  font-size: var(--font-size-body);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-primary);
+  margin-bottom: var(--space-0-5);
 }
 
 .app-update-panel__subtitle {

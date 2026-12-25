@@ -22,7 +22,6 @@ import {
   TranscriptionServiceUnavailableError,
 } from '../definitions/transcriptionErrors';
 import { createTranscriptionOperationFailure } from '../definitions/transcriptionOperationFailure';
-import { TranscriptionOptionsSchema, type TranscriptionOptions } from '../schemas';
 import type { TranscriptionProgressPublisher } from '../definitions/transcriptionProgressPublisher';
 
 const logger = new Logger('TranscriptionRouter');
@@ -235,8 +234,6 @@ export function createTranscriptionRouter(
         // 提取请求参数
         const audioBuffer = file.buffer;
         const filename = file.originalname;
-        const rawOptions: unknown = req.body.options ? JSON.parse(req.body.options) : {};
-        const options: TranscriptionOptions = TranscriptionOptionsSchema.parse(rawOptions);
         const modelId = req.body.modelId || req.query.modelId as string;
         const duration = parseFloat(req.body.duration || req.query.duration || '0');
         const fileSizeMB = audioBuffer.length / (1024 * 1024);
@@ -261,12 +258,6 @@ export function createTranscriptionRouter(
             filename,
             {
               modelId,
-              transcriptionParams: {
-                language: options.language || 'zh',
-                prompt: options.prompt,
-                responseFormat: 'verbose_json',
-                temperature: options.temperature,
-              },
               // 不传递 segmentationParams，使用 DEFAULT_CONFIG
               mergeParams: {
                 useTimestampMerging: true,
@@ -297,8 +288,6 @@ export function createTranscriptionRouter(
           // 短音频转录（直接转录）
           const result = await transcriptionService.transcribe(
             new Uint8Array(audioBuffer),
-            filename,
-            options,
             modelId
           );
           

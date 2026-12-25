@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema, PositiveIntegerSchema } from '../scalar-schemas';
 
 import { CommandRuntimeFailureCodeSchema } from './commandOutcome';
 import { CommandProcessHandleSchema } from './commandIdentity';
@@ -10,8 +11,8 @@ import {
 } from './commandPresentationFacts';
 
 export const PtyTerminalColorSchema = z.discriminatedUnion('mode', [
-  z.object({ mode: z.literal('palette'), index: z.number().int().nonnegative() }).strict(),
-  z.object({ mode: z.literal('rgb'), value: z.number().int().nonnegative() }).strict(),
+  z.object({ mode: z.literal('palette'), index: NonNegativeIntegerSchema }).strict(),
+  z.object({ mode: z.literal('rgb'), value: NonNegativeIntegerSchema }).strict(),
 ]);
 
 export const PtyTerminalCellStyleSchema = z.object({
@@ -29,15 +30,15 @@ export const PtyTerminalCellStyleSchema = z.object({
 }).strict();
 
 export const PtyTerminalCellMetricSchema = z.object({
-  column: z.number().int().nonnegative(),
-  text_offset: z.number().int().nonnegative(),
-  text_length: z.number().int().nonnegative(),
-  display_width: z.number().int().nonnegative(),
+  column: NonNegativeIntegerSchema,
+  text_offset: NonNegativeIntegerSchema,
+  text_length: NonNegativeIntegerSchema,
+  display_width: NonNegativeIntegerSchema,
 }).strict();
 
 export const PtyTerminalStyleRunSchema = z.object({
-  start_column: z.number().int().nonnegative(),
-  end_column: z.number().int().nonnegative(),
+  start_column: NonNegativeIntegerSchema,
+  end_column: NonNegativeIntegerSchema,
   style: PtyTerminalCellStyleSchema,
 }).strict();
 
@@ -55,18 +56,18 @@ export const PtyTerminalScreenLineSchema = z.object({
 export const PtyTerminalScreenProjectionSchema = z.object({
   mode: z.literal('pty'),
   scope: z.enum(['viewport', 'terminal_window']),
-  revision: z.number().int().nonnegative(),
-  columns: z.number().int().positive(),
-  rows: z.number().int().positive(),
+  revision: NonNegativeIntegerSchema,
+  columns: PositiveIntegerSchema,
+  rows: PositiveIntegerSchema,
   active_buffer: z.enum(['normal', 'alternate']),
-  total_buffer_lines: z.number().int().nonnegative(),
-  window_start_line: z.number().int().nonnegative(),
-  viewport_start_line: z.number().int().nonnegative(),
-  scrollback_lines: z.number().int().nonnegative(),
-  omitted_before_lines: z.number().int().nonnegative(),
+  total_buffer_lines: NonNegativeIntegerSchema,
+  window_start_line: NonNegativeIntegerSchema,
+  viewport_start_line: NonNegativeIntegerSchema,
+  scrollback_lines: NonNegativeIntegerSchema,
+  omitted_before_lines: NonNegativeIntegerSchema,
   cursor: z.object({
-    column: z.number().int().nonnegative(),
-    row: z.number().int().nonnegative(),
+    column: NonNegativeIntegerSchema,
+    row: NonNegativeIntegerSchema,
   }).strict(),
   lines: z.array(PtyTerminalScreenLineSchema).readonly(),
 }).strict();
@@ -98,8 +99,8 @@ const CommandOutputTextStoreResourceSchema = z.discriminatedUnion('status', [
     status: z.literal('published'),
     completeness: z.enum(['complete', 'incomplete']),
     blob_id: ToolOutputBlobIdSchema,
-    persisted_characters: z.number().int().nonnegative(),
-    persisted_lines: z.number().int().positive(),
+    persisted_characters: NonNegativeIntegerSchema,
+    persisted_lines: PositiveIntegerSchema,
   }).strict(),
   z.object({
     status: z.literal('not_created'),
@@ -124,13 +125,13 @@ export const ShellToolTerminalSummarySchema = z.discriminatedUnion('outcome', [
   z.object({
     outcome: z.literal('exited'),
     exitCode: z.number().int().safe().nullable(),
-    signal: z.string().min(1).max(128).nullable(),
+    signal: NonEmptyStringSchema.max(128).nullable(),
   }).strict(),
   z.object({
     outcome: z.literal('terminated'),
     reason: z.enum(['cancelled', 'timed_out', 'owner_ended']),
     exitCode: z.number().int().safe().nullable(),
-    signal: z.string().min(1).max(128).nullable(),
+    signal: NonEmptyStringSchema.max(128).nullable(),
   }).strict(),
   z.object({
     outcome: z.literal('runtime_failure'),
@@ -165,7 +166,7 @@ export const ProcessToolPublicRejectionCodeSchema = z.enum([
   'interaction_failed',
 ]);
 
-const ToolObservationSchema = z.string().min(1);
+const ToolObservationSchema = NonEmptyStringSchema;
 const ToolResultPresentationShape = {
   presentationText: ToolObservationSchema,
   tool_output_store: z.object({

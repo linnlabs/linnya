@@ -21,9 +21,10 @@ const geometryScopes = {
   settings: '.settings-modal-overlay',
   slides: '.slides-view',
   canvas: '.linnya-canvas',
+  base: '.base-document',
 };
 // 文档类试点按打开的文档和当前界面命名截图，并在目标消失时记为前置阻塞而不是产品报错。
-const documentPilots = ['editor', 'chat', 'slides', 'canvas'];
+const documentPilots = ['editor', 'chat', 'slides', 'canvas', 'base'];
 
 export async function createProbeExplorerRun({ cdp, session, pilot, record, budget, branch }) {
   const { coverage, actions, audit, comparisons, checkpoints, visibleNames } = record;
@@ -37,7 +38,7 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
 
   async function scene(options = {}) {
     const observed = await observeExplorerScene(cdp, options.within, geometryScopes[pilot]);
-    const scan = await discoverProbeEntries(cdp, phase === 'regression' && !['editor', 'canvas'].includes(pilot) ? options : { ...options, pilot, [pilot + 'Region']: region });
+    const scan = await discoverProbeEntries(cdp, phase === 'regression' && !['editor', 'canvas', 'base'].includes(pilot) ? options : { ...options, pilot, [pilot + 'Region']: region });
     for (const entry of [...scan.entries, ...scan.hovers.flatMap(hover => hover.revealed)]) {
       coverage.see(entry);
       if (entry.visible && !entry.disabled && entry.inView && (entry.listeners.length || entry.nativeControl) && entry.name) {
@@ -109,7 +110,7 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
       }
       throw error;
     }
-    if (['editor', 'slides', 'canvas'].includes(pilot) && result.opened) step.label = `打开 ${result.opened.title} · ${label}`;
+    if (['editor', 'slides', 'canvas', 'base'].includes(pilot) && result.opened) step.label = `打开 ${result.opened.title} · ${label}`;
     if (quiet) await sleep(quiet);
     let after = await scene();
     if (after.pending) {
@@ -150,6 +151,11 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
       Object.assign(measured, { focus: after.focus, canvas: after.canvas, at: target?.point ?? result.at });
       if (result.from) measured.drag = { from: result.from, to: result.to, baseline: result.baseline, samples: result.samples };
       trace('%d %s %s %j %j', actions.length, step.label, measured.outcome, after.focus?.slice(0, 2), after.canvas?.selection);
+    }
+    if (pilot === 'base') {
+      Object.assign(measured, { focus: after.focus, base: after.base, at: target?.point ?? result.at });
+      if (result.from) measured.drag = { from: result.from, to: result.to, baseline: result.baseline, samples: result.samples };
+      trace('%d %s %s %j %j', actions.length, step.label, measured.outcome, after.focus?.slice(0, 2), after.base?.viewId);
     }
     actions.push(measured);
     measured.screenshot = await photo(after, label, { finding });

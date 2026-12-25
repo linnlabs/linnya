@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import {
+  NonEmptyStringSchema,
+  NonNegativeIntegerSchema,
+  PositiveIntegerSchema,
+  TrimmedStringSchema,
+} from './scalar-schemas';
 import { MarkdownRevisionCommitSchema } from './markdown-revisions';
 
 /**
@@ -6,9 +12,9 @@ import { MarkdownRevisionCommitSchema } from './markdown-revisions';
  * 范围规则与段落/小节引用相同。Host 内部合同，只给编辑器的块菜单用。
  */
 export const MarkdownBlockExtractionRequestSchema = z.object({
-  projectId: z.string().min(1),
-  documentId: z.string().min(1),
-  blockId: z.string().min(1),
+  projectId: NonEmptyStringSchema,
+  documentId: NonEmptyStringSchema,
+  blockId: NonEmptyStringSchema,
 }).strict();
 
 /**
@@ -33,21 +39,21 @@ export const MarkdownBlockExtractionPreviewSchema = z.discriminatedUnion('status
     label: z.string(),
     // 抽到哪一块之前（它的标题文字或段首）；抽到文末时为 null。
     endBefore: z.string().nullable(),
-    blockCount: z.number().int().positive(),
+    blockCount: PositiveIntegerSchema,
     // 一起抽走的下级小节标题。
     subsections: z.array(z.string()),
     suggestedName: z.string(),
     // 抽走部分以外（别的文档、原文其他段落）指向这一节或其中段落的引用数，抽出后改为指向新笔记。
-    referenceCount: z.number().int().nonnegative(),
-    annotationCount: z.number().int().nonnegative(),
+    referenceCount: NonNegativeIntegerSchema,
+    annotationCount: NonNegativeIntegerSchema,
   }).merge(ExpectedSourceSchema).strict(),
   z.object({ status: z.literal('blocked'), blocker: MarkdownBlockExtractionBlockerSchema }).strict(),
   z.object({ status: z.literal('unavailable') }).strict(),
 ]);
 
 export const MarkdownBlockExtractionCommitSchema = MarkdownBlockExtractionRequestSchema.extend({
-  name: z.string().trim().min(1).max(255),
-  parentFolderId: z.string().min(1).nullable(),
+  name: TrimmedStringSchema.max(255),
+  parentFolderId: NonEmptyStringSchema.nullable(),
   // reference：原处留一段指向新笔记的引用；nothing：原处什么都不留。
   keep: z.enum(['reference', 'nothing']),
 }).merge(ExpectedSourceSchema).strict();

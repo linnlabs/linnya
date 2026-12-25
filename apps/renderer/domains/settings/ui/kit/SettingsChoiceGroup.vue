@@ -24,10 +24,10 @@
       <span class="settings-choice-copy">
         <span class="settings-choice-name-row">
           <span class="settings-choice-name">{{ option.label }}</span>
-          <span
+          <StatusBadge
             v-if="option.badge"
-            class="settings-choice-badge"
-          >{{ option.badge }}</span>
+            :label="option.badge"
+          />
         </span>
         <span
           v-if="option.description"
@@ -39,7 +39,7 @@
 </template>
 
 <script setup lang="ts">
-import { CustomRadio, type CustomRadioClassNames } from '@linnya/renderer-ui';
+import { CustomRadio, StatusBadge, type CustomRadioClassNames } from '@linnya/renderer-ui';
 import type { SettingsChoiceOption } from '../../definitions/settingsKit';
 
 defineProps<{

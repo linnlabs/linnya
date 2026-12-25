@@ -45,7 +45,7 @@ Provider body、不改写请求/响应、不选择具体备用模型，也不拥
 
 ### `adapters/transcription/`
 
-为 `features/transcription` 创建记用量的 `TranscriptionPort`，把转写失败归类成日志用的错误码，并向 `TranscriptionEngine` 注入默认转写模型的解析函数。协议和音频处理归 [Transcription](../../features/transcription/README.md)。
+实现 `features/transcription` 的 `TranscriptionPort`：选模型、取凭据、通过官方 AI SDK package 请求供应商、归类失败并记用量；详见 `adapters/transcription/README.md`。录音切分、合并和展示格式归 [Transcription](../../features/transcription/README.md)。
 
 ### `adapters/foreground-mask/`
 

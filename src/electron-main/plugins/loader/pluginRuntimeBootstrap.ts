@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { parsePluginManifest, pluginMetaFromManifest, type PluginId, type PluginMeta } from '@app/schemas';
+import { parsePluginManifest, pluginMetaFromManifest, type PluginId, type PluginMeta } from '@app/schemas/plugins/manifest';
+import { compareDottedVersions } from '@app/schemas/plugins/plugin-version';
 import { isPluginUserRemoved } from '../../../features/plugins/install/functions/pluginRemovalMarker';
 import { assertBundledPluginArtifactIntegrity, readPluginArtifactIdentity } from '../../../features/plugins/install/functions/readPluginArtifactIdentity';
-import { compareDottedVersions } from '@app/schemas';
 import { readJsonFile, readPluginManifestSummary } from './pluginLayout';
 import { isRecord, errorToString as readErrorMessage } from '@linnya/foundation';
 import { PluginOperationError } from '../../../features/plugins/install/definitions/pluginOperationError';

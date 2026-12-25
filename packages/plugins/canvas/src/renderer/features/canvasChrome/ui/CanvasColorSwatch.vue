@@ -1,5 +1,10 @@
 <template>
-  <span class="canvas-color-swatch" :style="swatch" aria-hidden="true" />
+  <span
+    class="canvas-color-swatch"
+    :class="`canvas-color-swatch--${kind}`"
+    :style="swatch"
+    aria-hidden="true"
+  />
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, shallowRef } from 'vue';

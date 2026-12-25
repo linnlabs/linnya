@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonNegativeIntegerSchema, TrimmedStringSchema } from '../scalar-schemas';
 import { JsonRecordSchema, JsonValueSchema, type JsonValue } from '../json-value';
 import { ConversationActivityBindingSchema } from './message-metadata';
 
@@ -20,10 +21,10 @@ export const TOOL_RUN_CANCELLED_ERROR_CODE = 'tool.run_cancelled' as const;
 /** 仍可恢复的交互卡。恢复凭证只允许存在于 active variant。 */
 export const ConversationActiveToolInteractionSchema = z.object({
   status: z.literal('active'),
-  interactionId: z.string().trim().min(1),
-  runId: z.string().trim().min(1),
-  checkpointRevision: z.number().int().nonnegative(),
-  resumeToken: z.string().trim().min(1),
+  interactionId: TrimmedStringSchema,
+  runId: TrimmedStringSchema,
+  checkpointRevision: NonNegativeIntegerSchema,
+  resumeToken: TrimmedStringSchema,
 }).strict();
 
 /** 已结算的交互卡。它只描述展示结果，不再承载 run 恢复身份。 */
@@ -55,8 +56,8 @@ export type ConversationInteractionResponseToolMetadata = z.infer<
 >;
 
 const ConversationSubrunTraceSummarySchema = z.object({
-  subrun_ids: z.array(z.string().trim().min(1)),
-  event_counts: z.record(z.string(), z.number().int().nonnegative()),
+  subrun_ids: z.array(TrimmedStringSchema),
+  event_counts: z.record(z.string(), NonNegativeIntegerSchema),
 }).strict();
 
 /**
@@ -64,11 +65,11 @@ const ConversationSubrunTraceSummarySchema = z.object({
  * Host/live adapter 显式投影已接纳的计量，不把具体工具的分页状态混入这里。
  */
 export const ConversationToolObservationTruncationSchema = z.object({
-  blobId: z.string().trim().min(1).optional(),
-  originalChars: z.number().int().nonnegative(),
-  previewChars: z.number().int().nonnegative(),
-  originalLines: z.number().int().nonnegative().optional(),
-  previewLines: z.number().int().nonnegative().optional(),
+  blobId: TrimmedStringSchema.optional(),
+  originalChars: NonNegativeIntegerSchema,
+  previewChars: NonNegativeIntegerSchema,
+  originalLines: NonNegativeIntegerSchema.optional(),
+  previewLines: NonNegativeIntegerSchema.optional(),
 }).strict();
 
 /**
@@ -81,17 +82,17 @@ export const ConversationToolObservationTruncationSchema = z.object({
  * 禁止在 durable row 中再次保存 `{ data, observation }` 包装层。
  */
 const ConversationToolMessagePayloadFields = {
-  tool_call_id: z.string().trim().min(1),
-  tool_name: z.string().trim().min(1),
+  tool_call_id: TrimmedStringSchema,
+  tool_name: TrimmedStringSchema,
   status: ConversationToolMessageStatusSchema,
   phase: ConversationToolMessagePhaseSchema,
   args: JsonRecordSchema.optional(),
   data: JsonValueSchema.optional(),
   /** 缺省只表示未记录截断事实，不能推断正文完整；旧事实可能没有 blob 身份。 */
   observation_truncation: ConversationToolObservationTruncationSchema.optional(),
-  error: z.string().trim().min(1).optional(),
+  error: TrimmedStringSchema.optional(),
   /** 工具 owner 的稳定业务错误码，仅用于失败展示与可观察性。 */
-  error_code: z.string().trim().min(1).optional(),
+  error_code: TrimmedStringSchema.optional(),
   /** 仅保存工具声明的展示补充信息，例如图片宽高；不是 timeline presentation。 */
   presentation: JsonRecordSchema.optional(),
   interaction: ConversationToolInteractionSchema.optional(),
@@ -181,12 +182,12 @@ export type ConversationToolMessagePayload = z.infer<typeof ConversationToolMess
  */
 export const ConversationToolMessageMetadataSchema = z.object({
   ...ConversationToolMessagePayloadFields,
-  turn_id: z.string().trim().min(1),
-  run_id: z.string().trim().min(1),
-  execution_id: z.string().trim().min(1).optional(),
-  merge_key: z.string().trim().min(1).optional(),
+  turn_id: TrimmedStringSchema,
+  run_id: TrimmedStringSchema,
+  execution_id: TrimmedStringSchema.optional(),
+  merge_key: TrimmedStringSchema.optional(),
   subrunTrace: z.record(z.string(), z.unknown()).optional(),
-  subrunTraceVersion: z.number().int().nonnegative().optional(),
+  subrunTraceVersion: NonNegativeIntegerSchema.optional(),
 }).strict().superRefine(requireCompletedAt);
 
 export type ConversationToolMessageMetadata = z.infer<typeof ConversationToolMessageMetadataSchema>;

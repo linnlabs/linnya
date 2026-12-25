@@ -142,7 +142,7 @@ export function mountShapeTextEditingSmoke(withCommands = false, textWidthMode?:
   const app = createApp({ setup() {
     const submission = useManualEditQueue({
       readPresentedRevision: () => useSlidesDocumentRuntime().presentedRevision.value,
-      readSnapshot: () => ({ documentId: slides.currentDeckId, presentationError: render.renderError, buildState: slides.documentBuildState, renderVersion: render.renderModel?.version ?? null }),
+      readSnapshot: () => ({ documentId: slides.currentDeckId, presentationError: render.renderError?.detail ?? null, buildState: slides.documentBuildState, renderVersion: render.renderModel?.version ?? null }),
       createCommandId: () => crypto.randomUUID(), message: key => key,
       submit: command => new Promise(resolve => commands.push({ command, resolve })),
       // 测试驱动器显式调用 present 控制完整快照到达，刷新不伪造部分已加载状态。

@@ -168,7 +168,7 @@ try {
       `({ text:document.querySelector('${modal}').innerText, dedicated:Boolean(document.querySelector('.plugin-store-uninstall-dialog')) })`
     );
     await run('shot');
-    await click('button', confirmation.dedicated ? '卸载' : '确定', modal);
+    await click('button', '卸载', modal);
     await run('wait', '--selector', '.notification-content');
     const { value: notifications } = await run(
       'eval',

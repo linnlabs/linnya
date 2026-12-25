@@ -46,7 +46,7 @@ export async function runConversationCommandPermissionsScenario({
   const readSettingsModal = () => page(`(async () => {
     const { useUIStore } = await import('/apps/renderer/shared/stores/ui.ts');
     const ui = useUIStore();
-    return { visible: ui.settingsModalVisible, tab: ui.settingsInitialTabId };
+    return { visible: ui.settingsModalVisible, tab: ui.settingsRequest?.tabId };
   })()`);
   const closeSettingsModal = () => page(`(async () => {
     const { useUIStore } = await import('/apps/renderer/shared/stores/ui.ts');
@@ -116,7 +116,7 @@ export async function runConversationCommandPermissionsScenario({
       await pressAt(covered);
       await waitFor(async () => {
         const modal = await readSettingsModal();
-        return modal.visible && modal.tab === 'model';
+        return modal.visible && modal.tab === 'chat-models';
       }, '点底栏位置打开模型设置');
       await closeSettingsModal();
       await registerFixtureModel();

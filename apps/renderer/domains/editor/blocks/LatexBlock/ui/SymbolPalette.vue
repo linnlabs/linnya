@@ -19,16 +19,7 @@
 -->
 <template>
   <div class="symbol-palette">
-    <div class="palette-tabs">
-      <button
-        v-for="category in symbolCategories"
-        :key="category.id"
-        :class="['tab-button', { active: activeTab === category.id }]"
-        @click="activeTab = category.id"
-      >
-        {{ categoryLabel(category.id) }}
-      </button>
-    </div>
+    <SegmentedTabs v-model="activeTab" :tabs="tabs" />
     <div class="palette-content" data-linnya-scrollbar="medium">
       <div
         v-for="category in symbolCategories"
@@ -52,7 +43,8 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
+import { SegmentedTabs } from '@linnya/renderer-ui';
 import { symbolCategories } from './symbols.js';
 import KatexRenderer from './KatexRenderer.vue';
 import { useEditorLocalization } from '../../../ui/useEditorLocalization';
@@ -76,6 +68,8 @@ const categoryLabel = (categoryId) => {
       return editorMessage('editor.latexBlock.symbolCategory.greekLetters');
   }
 };
+
+const tabs = computed(() => symbolCategories.map(({ id }) => ({ id, label: categoryLabel(id) })));
 
 const handleSymbolClick = (symbol) => {
   emit('insert-symbol', {

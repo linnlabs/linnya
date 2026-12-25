@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import sharp from 'sharp';
 import {
   ImageInspectionError,
   type ImageInspectionResult,
@@ -67,6 +66,8 @@ async function inspect(params: ImageInspectionInput, mode: 'full' | 'identity'):
     );
   }
 
+  // 原生库加载失败要直接上报，不能在解码错误分支里归为图片损坏。
+  const { default: sharp } = await import('sharp');
   try {
     const pipeline = sharp(params.bytes, {
       failOn: 'error',

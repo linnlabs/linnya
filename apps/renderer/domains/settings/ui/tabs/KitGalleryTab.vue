@@ -124,8 +124,11 @@
 
     <SettingsSection
       title="SettingsList / SettingsListRow"
-      description="条目列表。interactive 时整行渲染成 button，带 hover 与焦点环。"
+      description="条目列表。interactive 时整行渲染成 button，带 hover 与焦点环。右侧是 SettingsAddButton。"
     >
+      <template #actions>
+        <SettingsAddButton label="添加一项" />
+      </template>
       <SettingsList>
         <SettingsListRow
           title="可点击条目"
@@ -185,6 +188,7 @@ import { BaseButton, CustomTextInput, SecretInput } from '@linnya/renderer-ui';
 import { CustomSelect } from '@linnya/renderer-ui';
 import {
   SettingsActions,
+  SettingsAddButton,
   SettingsChoiceGroup,
   SettingsFeedback,
   SettingsList,

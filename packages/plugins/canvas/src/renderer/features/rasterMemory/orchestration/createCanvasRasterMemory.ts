@@ -8,8 +8,8 @@ import { createCanvasRasterCapture } from './createCanvasRasterCapture';
 import { createCanvasRasterRecall } from './createCanvasRasterRecall';
 
 /**
- * 记住每张卡上次显示的画面，下次打开时先画它，正式内容出好再替换。
- * 记住的画面只是过渡：正式内容总会重新出图，所以这里不判断画面是否过期，
+ * 记住每张卡上次显示的画面，下次打开时先画它。引用了外部文档的卡，正式内容出好再替换；
+ * 自包含的卡由出图编排核对内容与采样，一致就直接当正式图用。这里不判断画面是否过期，
  * 只保证环境变了（主题、尺寸等）或引用的文档不可见时不给出。
  */
 export function createCanvasRasterMemory(options: {
@@ -27,7 +27,6 @@ export function createCanvasRasterMemory(options: {
     records: recall.records,
     forget: recall.forget,
     readPorts: () => ports,
-    // 到这时可见的卡都已换上正式图。
     idle: recall.releaseUnused,
   });
   return {
@@ -36,7 +35,13 @@ export function createCanvasRasterMemory(options: {
       ports = next;
     },
     remembers: recall.remembers,
-    recall: recall.recall,
+    recall(id, base, authorized) {
+      const remembered = recall.recall(id, base, authorized);
+      // 切回时看得见的卡可能全部直接用上次的画面，一张都不用写：给出过就排一轮，没用上的才放得掉。
+      // 不从打开画布算起：内容读得慢时，画面还没来得及用就先放掉了。
+      if (remembered && remembered !== 'pending') capture.schedule();
+      return remembered;
+    },
     forget: recall.forget,
     dismiss: recall.dismiss,
     settled(id, stamp) {

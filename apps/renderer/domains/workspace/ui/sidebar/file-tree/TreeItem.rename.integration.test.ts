@@ -2,7 +2,7 @@
 
 import Database from 'better-sqlite3';
 import { createPinia, setActivePinia } from 'pinia';
-import { computed, createApp, defineComponent, h, nextTick, ref, type App } from 'vue';
+import { createApp, defineComponent, h, nextTick, type App } from 'vue';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createWorkspaceOperationFailure } from 'src/electron-main/ipc/handlers/workspace/workspace-operation-failure';
 import { WorkspaceService } from 'src/electron-main/services/workspace/workspace';
@@ -12,7 +12,6 @@ import { useNotificationStore } from '@/app/notification';
 import { ensureWorkspaceLocalizationRegistered } from '../../../orchestration/ensureWorkspaceLocalizationRegistered';
 import { useWorkspaceProjectsStore } from '../../../store/WorkspaceProjectsStore';
 import { useWorkspaceTree } from '../../../tree';
-import { provideFileTreeKeyboard } from '../composables/useFileTreeKeyboard';
 
 const backend = vi.hoisted(() => ({
   listNodes: vi.fn(),
@@ -25,7 +24,7 @@ vi.mock('@/shared/ipc/workspaceGateway', () => ({
   },
 }));
 
-import TreeItem from './TreeItem.vue';
+import FileTreeView from './FileTreeView.vue';
 
 let db: Database.Database;
 let workspace: WorkspaceService;
@@ -65,15 +64,10 @@ async function mountTree(): Promise<void> {
   useWorkspaceProjectsStore().markActiveProject('p');
   const tree = useWorkspaceTree();
   await tree.loadProjectTree('p');
-  const Root = defineComponent(() => {
-    provideFileTreeKeyboard({
-      treeElement: ref(host),
-      projectTree: computed(() => tree.projectTree),
-      selectedNodeIds: ref(new Set<string>()),
-    });
-    return () => tree.projectTree.map((node, index) =>
-      h(TreeItem, { key: node.id, node, position: index + 1, setSize: tree.projectTree.length }));
-  });
+  const Root = defineComponent(() => () => h(FileTreeView, {
+    projectTree: tree.projectTree,
+    currentProjectName: '项目',
+  }));
   app = createApp(Root);
   app.mount(host);
   await nextTick();

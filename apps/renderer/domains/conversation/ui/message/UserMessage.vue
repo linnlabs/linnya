@@ -169,10 +169,7 @@
               :data-linnya-tooltip="conversationMessage('conversation.userMessage.action.save')"
               :aria-label="conversationMessage('conversation.userMessage.action.save')"
             >
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="9 10 4 15 9 20"></polyline>
-                <path d="M20 4v7a4 4 0 0 1-4 4H4"></path>
-              </svg>
+              <EnterIcon class="edit-button-icon" />
             </button>
           </div>
         </div>
@@ -185,10 +182,7 @@
 import { ref, nextTick, watch, computed } from 'vue';
 import { onClickOutside } from '@vueuse/core';
 import type { UserMessage as UserMessageModel } from '../../types';
-import { EditIcon } from '@linnya/renderer-ui/icons';
-import { RefreshIcon } from '@linnya/renderer-ui/icons';
-import { CopyIcon } from '@linnya/renderer-ui/icons';
-import { CloseIcon } from '@linnya/renderer-ui/icons';
+import { CloseIcon, CopyIcon, EditIcon, EnterIcon, RefreshIcon } from '@linnya/renderer-ui/icons';
 import {
   formatUserMessageTimestamp,
   formatUserMessageTimestampTitle,

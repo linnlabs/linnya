@@ -13,6 +13,6 @@ export class KnowledgeSearchRerankError extends Error {
   constructor(failure: RerankingFailure) {
     super(`检索时重排模型调用失败（${failure.code}）：${failure.message}`, { cause: failure });
     this.name = 'KnowledgeSearchRerankError';
-    this.toolMessage = `Knowledge search failed: the reranking model did not succeed (${failure.code}). Retrying will not help. Tell the user to check the reranking model and the API key of its provider in Settings › Models.`;
+    this.toolMessage = `Knowledge search failed: the reranking model did not succeed (${failure.code}). Retrying will not help. Tell the user to check the reranking model and the API key of its provider in Settings › Knowledge Retrieval.`;
   }
 }

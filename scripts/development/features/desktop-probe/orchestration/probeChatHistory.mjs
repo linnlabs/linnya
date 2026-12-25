@@ -202,7 +202,7 @@ export async function exerciseChatHistory({ run, seed, check }) {
       await hover('悬停合成项目', '.sidebar-project-group:first-child .project-row');
       await click('打开项目侧栏', '.sidebar-project-group:first-child .project-row-actions button:first-child');
     }
-    await click('项目侧栏对话页', '.project-nav-tab:first-child', { retains: true });
+    await click('项目侧栏对话页', '.project-nav-tabs [data-option-value="chat"]', { retains: true });
     const search = '.project-nav-search-input';
     await run.fill('无结果查询', { selector: search }, '没有这个标题');
     await run.fill('按标题查找', { selector: search }, '核对');

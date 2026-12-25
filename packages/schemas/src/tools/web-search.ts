@@ -1,10 +1,8 @@
 import { z } from 'zod';
+import { NonBlankStringSchema, NonNegativeIntegerSchema, PositiveIntegerSchema } from '../scalar-schemas';
 import { CitationRefSchema, HttpCitationUrlSchema } from '../citation';
 import { WebCacheStatusSchema } from './web-common';
 
-const NonEmptyStringSchema = z
-  .string()
-  .refine(value => value.trim().length > 0, 'String must contain non-whitespace content');
 const boundedNonEmptyString = (max: number) =>
   z
     .string()
@@ -17,14 +15,14 @@ export const WEB_SEARCH_MAX_TOP_K = 50;
 
 export const ShallowWebSearchArgsSchema = z
   .object({
-    query: NonEmptyStringSchema,
+    query: NonBlankStringSchema,
     top_k: z
       .number()
       .int()
       .min(WEB_SEARCH_MIN_TOP_K)
       .max(WEB_SEARCH_MAX_TOP_K)
       .default(WEB_SEARCH_DEFAULT_TOP_K),
-    recency_days: z.number().int().positive().optional(),
+    recency_days: PositiveIntegerSchema.optional(),
     /** 单个域名，不带协议和路径。 */
     site: z
       .string()
@@ -47,12 +45,12 @@ export const WebSearchCitationSchema = z
   .object({
     sourceType: z.literal('web'),
     ref: CitationRefSchema,
-    index: z.number().int().positive(),
+    index: PositiveIntegerSchema,
     url: HttpCitationUrlSchema,
     docTitle: z.string(),
     snippet: z.string(),
-    siteName: NonEmptyStringSchema.optional(),
-    publishedAt: NonEmptyStringSchema.optional(),
+    siteName: NonBlankStringSchema.optional(),
+    publishedAt: NonBlankStringSchema.optional(),
   })
   .strict();
 
@@ -69,7 +67,7 @@ export const DeepWebExcerptSchema = z
   .object({
     located: z.enum(['anchor', 'start']),
     anchor: boundedNonEmptyString(DEEP_WEB_ANCHOR_MAX_CHARS).optional(),
-    page: z.number().int().positive().optional(),
+    page: PositiveIntegerSchema.optional(),
   })
   .strict();
 
@@ -77,8 +75,8 @@ export const DeepWebExcerptSchema = z
 export const DeepWebSourceNoteSchema = z
   .object({
     ref: CitationRefSchema,
-    source_call_id: NonEmptyStringSchema,
-    bundle_id: NonEmptyStringSchema,
+    source_call_id: NonBlankStringSchema,
+    bundle_id: NonBlankStringSchema,
     capture_kind: z.enum(['search_snippet', 'page_content', 'metadata_only', 'file_download']),
     truncated: z.boolean(),
     warnings: z.array(z.string()).max(8),
@@ -101,14 +99,14 @@ export const DeepWebResearchNotesSchema = z
     failures: z.array(
       z
         .object({
-          tool: NonEmptyStringSchema,
-          call_id: NonEmptyStringSchema,
+          tool: NonBlankStringSchema,
+          call_id: NonBlankStringSchema,
           error: boundedNonEmptyString(1000),
         })
         .strict()
     ),
-    search_count: z.number().int().nonnegative(),
-    read_attempt_count: z.number().int().nonnegative(),
+    search_count: NonNegativeIntegerSchema,
+    read_attempt_count: NonNegativeIntegerSchema,
   })
   .strict();
 
@@ -116,23 +114,23 @@ export const WebSearchResultSchema = z
   .object({
     data: z
       .object({
-        query: NonEmptyStringSchema,
-        resultCount: z.number().int().nonnegative(),
+        query: NonBlankStringSchema,
+        resultCount: NonNegativeIntegerSchema,
         citations: z
           .object({
-            query: NonEmptyStringSchema,
+            query: NonBlankStringSchema,
             searchMode: z.literal('web'),
             citations: z.array(WebSearchCitationSchema),
           })
           .strict(),
         evidence_store: z
           .object({
-            bundle_id: NonEmptyStringSchema,
+            bundle_id: NonBlankStringSchema,
           })
           .strict(),
         cacheStatus: WebCacheStatusSchema.optional(),
         search_strategy: z.enum(['shallow', 'deep']).optional(),
-        subrun_ids: z.array(NonEmptyStringSchema).length(1).optional(),
+        subrun_ids: z.array(NonBlankStringSchema).length(1).optional(),
         research: DeepWebResearchNotesSchema.optional(),
         downgrade_reason: z.literal('deep_search_limit').optional(),
       })
@@ -202,7 +200,7 @@ export const WebSearchResultSchema = z
           }
         });
       }),
-    observation: NonEmptyStringSchema,
+    observation: NonBlankStringSchema,
   })
   .strict();
 
@@ -234,11 +232,11 @@ export const AssembleWebSourcesArgsSchema = z
 export const DeepWebMaterialsSchema = DeepWebResearchNotesSchema.omit({ source_notes: true })
   .extend({
     sources: z.array(DeepWebSourceSchema).max(WEB_SEARCH_MAX_TOP_K),
-    evidence_store: z.object({ bundle_id: NonEmptyStringSchema }).strict(),
+    evidence_store: z.object({ bundle_id: NonBlankStringSchema }).strict(),
   })
   .strict();
 export const AssembleWebSourcesResultSchema = z
-  .object({ data: DeepWebMaterialsSchema, observation: NonEmptyStringSchema })
+  .object({ data: DeepWebMaterialsSchema, observation: NonBlankStringSchema })
   .strict();
 /** control 只在工具执行边界消费，持久 tool_output 仅保存 data / observation。 */
 export const AssembleWebSourcesToolOutputSchema = AssembleWebSourcesResultSchema.extend({

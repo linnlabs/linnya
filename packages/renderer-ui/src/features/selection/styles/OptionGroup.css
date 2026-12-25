@@ -1,0 +1,104 @@
+/* 单选的一组选项：一条浅底轨道，当前项下面一块浮起的底，在各格之间滑动。各格等宽，位置只用序号算，不必测量。 */
+.linnya-option-group {
+  --linnya-option-group-count: 1;
+  --linnya-option-group-index: 0;
+  --linnya-option-group-gap: var(--space-0-5);
+
+  position: relative;
+  box-sizing: border-box;
+  display: inline-grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--linnya-option-group-gap);
+  max-width: 100%;
+  height: var(--control-height-sm);
+  padding: var(--space-0-5);
+  background-color: var(--linnya-option-group-track);
+  border-radius: var(--radius-md);
+}
+
+.linnya-option-group--stretch {
+  display: grid;
+  width: 100%;
+}
+
+.linnya-option-group__thumb {
+  position: absolute;
+  top: var(--space-0-5);
+  bottom: var(--space-0-5);
+  left: var(--space-0-5);
+  width: calc(
+    (100% - 2 * var(--space-0-5) - (var(--linnya-option-group-count) - 1) * var(--linnya-option-group-gap)) /
+      var(--linnya-option-group-count)
+  );
+  pointer-events: none;
+  background-color: var(--linnya-option-group-thumb);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 1px 2px var(--shadow-color-sm);
+  transform: translateX(calc(var(--linnya-option-group-index) * (100% + var(--linnya-option-group-gap))));
+  transition: transform var(--duration-medium) var(--ease-enter);
+}
+
+.linnya-option-group__option {
+  position: relative;
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  margin: 0;
+  padding: 0 var(--space-2-5);
+  font: inherit;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  user-select: none;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  transition: color var(--duration-micro) var(--ease-standard);
+}
+
+.linnya-option-group__option:hover:not(:disabled),
+.linnya-option-group__option[aria-checked='true'] {
+  color: var(--color-text-primary);
+}
+
+.linnya-option-group__option:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(var(--focus-ring-width) * -1);
+}
+
+.linnya-option-group__option:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.linnya-option-group__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.linnya-option-group__icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+/* 只有图标时整组高 26px，放进 28px 的标题行和底栏里不顶边。 */
+.linnya-option-group--icon-only {
+  grid-auto-columns: 22px;
+  height: 26px;
+}
+
+.linnya-option-group--icon-only .linnya-option-group__option {
+  padding: 0;
+}
+
+.linnya-option-group--icon-only .linnya-option-group__icon {
+  width: 18px;
+  height: 18px;
+}

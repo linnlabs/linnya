@@ -1,7 +1,7 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema } from '../scalar-schemas';
 
-const CommandIdentityPartSchema = z.string()
-  .min(1)
+const CommandIdentityPartSchema = NonEmptyStringSchema
   .refine(value => value === value.trim(), 'command identity must not contain surrounding whitespace');
 
 /**

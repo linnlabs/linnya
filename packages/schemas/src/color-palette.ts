@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema } from './scalar-schemas';
 
 const HEX_COLOR_ERROR = '颜色须为十六进制，如 #1f3a5f';
 const OutputHexSchema = z.string().regex(/^#[0-9a-f]{6}$/iu);
@@ -24,16 +25,16 @@ export type ColorPaletteHueRange = z.infer<typeof ColorPaletteHueRangeSchema>;
 
 export const ColorPaletteSubjectSchema = z.strictObject({
   hex: OutputHexSchema,
-  name: z.string().min(1),
+  name: NonEmptyStringSchema,
   share: z.number().min(0).max(1),
-  images: z.number().int().nonnegative(),
+  images: NonNegativeIntegerSchema,
   spot: z.boolean(),
   pinned: z.boolean(),
 });
 export type ColorPaletteSubject = z.infer<typeof ColorPaletteSubjectSchema>;
 
 export const ColorPaletteSchema = z.strictObject({
-  id: z.string().min(1),
+  id: NonEmptyStringSchema,
   relation: ColorPaletteRelationSchema,
   base: ColorPaletteBaseSchema,
   tone: ColorPaletteToneSchema,
@@ -47,7 +48,7 @@ export const ColorPaletteSchema = z.strictObject({
 export type ColorPalette = z.infer<typeof ColorPaletteSchema>;
 
 export const ColorPaletteSuggestionSchema = z.strictObject({
-  id: z.string().min(1),
+  id: NonEmptyStringSchema,
   subject: z.array(ColorPaletteSubjectSchema),
   excludedHues: z.array(ColorPaletteHueRangeSchema),
   palettes: z.array(ColorPaletteSchema).min(1),
@@ -62,7 +63,7 @@ export const ColorPaletteSuggestOptionsSchema = z.strictObject({
   accentCount: z.number().int().min(1, { error: '强调色数量须为 1–6' })
     .max(COLOR_PALETTE_MAX_ACCENTS, { error: '强调色数量须为 1–6' }).optional(),
   avoidColors: z.array(InputHexSchema).optional(),
-  rng: z.string().min(1).optional(),
+  rng: NonEmptyStringSchema.optional(),
 });
 export type ColorPaletteSuggestOptions = z.infer<typeof ColorPaletteSuggestOptionsSchema>;
 
@@ -81,7 +82,7 @@ export type ColorPaletteErrorCode = z.infer<typeof ColorPaletteErrorCodeSchema>;
 const ColorPaletteFailureSchema = z.strictObject({
   status: z.literal('failed'),
   code: ColorPaletteErrorCodeSchema,
-  message: z.string().min(1),
+  message: NonEmptyStringSchema,
 });
 export type ColorPaletteFailure = z.infer<typeof ColorPaletteFailureSchema>;
 
@@ -90,7 +91,7 @@ export const ColorPaletteSuggestOutcomeSchema = z.discriminatedUnion('status', [
     status: z.literal('ok'),
     suggestion: ColorPaletteSuggestionSchema,
     /** 读不出来、被跳过的图片在入参里的下标。 */
-    skippedImages: z.array(z.number().int().nonnegative()),
+    skippedImages: z.array(NonNegativeIntegerSchema),
   }),
   ColorPaletteFailureSchema,
 ]);
@@ -101,10 +102,10 @@ export const ColorPaletteUseOutcomeSchema = z.discriminatedUnion('status', [
   z.strictObject({
     status: z.literal('ok'),
     used: z.strictObject({
-      id: z.string().min(1),
+      id: NonEmptyStringSchema,
       base: ColorPaletteBaseSchema,
       /** 这套用到的色系名（如 绿、褐），按名称排序；没有色系的灰阶配色为空。 */
-      families: z.array(z.string().min(1)),
+      families: z.array(NonEmptyStringSchema),
     }),
   }),
   ColorPaletteFailureSchema,
@@ -136,7 +137,7 @@ export type ColorPaletteCheckRule = z.infer<typeof ColorPaletteCheckRuleSchema>;
 
 export const ColorPaletteFindingSchema = z.strictObject({
   rule: ColorPaletteCheckRuleSchema,
-  role: z.string().min(1),
+  role: NonEmptyStringSchema,
   value: z.string(),
   measured: z.number().optional(),
   required: z.number().optional(),

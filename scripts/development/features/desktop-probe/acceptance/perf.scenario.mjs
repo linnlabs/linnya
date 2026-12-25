@@ -106,8 +106,8 @@ export async function perfScenario(test, evidence, { up, attachReport } = {}) {
         );
         const projectEnterStartMs = (await run('eval', 'performance.now()')).value;
         await run('dblclick', `text=${fixture.projectName}`);
-        await run('wait', '--selector', '.project-nav-tab[aria-label="文件"]');
-        await run('click', '--selector', '.project-nav-tab[aria-label="文件"]');
+        await run('wait', '--selector', '.project-nav-tabs [data-option-value="files"]');
+        await run('click', '--selector', '.project-nav-tabs [data-option-value="files"]');
         await run(
           'wait',
           '--expr',

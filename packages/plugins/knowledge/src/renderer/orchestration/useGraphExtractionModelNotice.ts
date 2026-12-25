@@ -18,5 +18,6 @@ export function useGraphExtractionModelNotice(graphEnabled: Ref<boolean>) {
   const graphExtractionModelMissing = computed(() => graphExtractionModelId.value === null);
   const showGraphExtractionModelNotice = computed(() =>
     needsGraphExtractionModel(graphEnabled.value, graphExtractionModelId.value));
-  return { graphExtractionModelMissing, showGraphExtractionModelNotice, openModelConfiguration };
+  const openKnowledgeModelSettings = () => openModelConfiguration('knowledge_retrieval');
+  return { graphExtractionModelMissing, showGraphExtractionModelNotice, openKnowledgeModelSettings };
 }

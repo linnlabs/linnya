@@ -1,16 +1,11 @@
 import { z } from 'zod';
+import { NonBlankStringSchema, NonNegativeIntegerSchema, PositiveIntegerSchema } from '../scalar-schemas';
 import { KnowledgeSearchCitationMetadataSchema } from './knowledge-search';
 import { HistoricalResourceReadArgsSchema } from './resource-read';
 
-const NonEmptyStringSchema = z
-  .string()
-  .refine(value => value.trim().length > 0, 'String must contain non-whitespace content');
-const PositiveIntegerSchema = z.number().int().positive();
-const NonNegativeIntegerSchema = z.number().int().nonnegative();
-
 export const KnowledgeReadArgsSchema = z
   .object({
-    doc_id: NonEmptyStringSchema,
+    doc_id: NonBlankStringSchema,
     mode: z.enum(['full', 'glance']).default('full'),
     start_chunk: PositiveIntegerSchema.default(1),
     end_chunk: PositiveIntegerSchema.optional(),
@@ -40,7 +35,7 @@ export const KnowledgeDocumentChunkSchema = z
 const KnowledgeReadDataObjectSchema = z
   .object({
     chunks: z.array(KnowledgeDocumentChunkSchema).min(1),
-    filename: NonEmptyStringSchema,
+    filename: NonBlankStringSchema,
     total_chunks: PositiveIntegerSchema,
     start_chunk: PositiveIntegerSchema,
     end_chunk: PositiveIntegerSchema,
@@ -100,14 +95,14 @@ export const KnowledgeReadDataSchema =
 
 const ObservationPreviewMetaSchema = z
   .object({
-    filename: NonEmptyStringSchema,
+    filename: NonBlankStringSchema,
   })
   .strict();
 
 export const KnowledgeReadResultSchema = z
   .object({
     data: KnowledgeReadDataSchema,
-    observation: NonEmptyStringSchema,
+    observation: NonBlankStringSchema,
     observationPreviewMeta: ObservationPreviewMetaSchema.optional(),
   })
   .strict();
@@ -117,7 +112,7 @@ const HistoricalKnowledgeBaseResourceReadV2DataObjectSchema = z
     uri: z.string().regex(/^kb:\/\/documents\/.+$/),
     source: z.literal('knowledge_base'),
     chunks: z.array(KnowledgeDocumentChunkSchema).min(1),
-    filename: NonEmptyStringSchema,
+    filename: NonBlankStringSchema,
     total_chunks: PositiveIntegerSchema,
     offset: NonNegativeIntegerSchema,
     limit: PositiveIntegerSchema,
@@ -174,7 +169,7 @@ const HistoricalKnowledgeBaseResourceReadV2DataSchema =
 const HistoricalKnowledgeBaseResourceReadV2ResultSchema = z
   .object({
     data: HistoricalKnowledgeBaseResourceReadV2DataSchema,
-    observation: NonEmptyStringSchema,
+    observation: NonBlankStringSchema,
     observationPreviewMeta: ObservationPreviewMetaSchema.optional(),
   })
   .strict();
@@ -193,7 +188,7 @@ export const HistoricalKnowledgeBaseResourceReadArgsSchema = HistoricalResourceR
 const HistoricalKnowledgeBaseResourceReadDataSchema = z
   .object({
     chunks: z.array(KnowledgeDocumentChunkSchema).min(1),
-    filename: NonEmptyStringSchema,
+    filename: NonBlankStringSchema,
     total_chunks: PositiveIntegerSchema,
     mode: z.enum(['full', 'glance']),
     has_more: z.boolean(),
@@ -222,7 +217,7 @@ const HistoricalKnowledgeBaseResourceReadDataSchema = z
 export const HistoricalKnowledgeBaseResourceReadResultSchema = z
   .object({
     data: HistoricalKnowledgeBaseResourceReadDataSchema,
-    observation: NonEmptyStringSchema,
+    observation: NonBlankStringSchema,
   })
   .strict();
 

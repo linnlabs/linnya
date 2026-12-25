@@ -22,6 +22,11 @@
   gap: var(--space-3);
 }
 
+/* 快捷键只在焦点位于卡片里时有效，提示也只在那时出现；保留占位，按钮不会挪动。 */
+.ask-questions-card:not(:focus-within) .keyboard-hints {
+  visibility: hidden;
+}
+
 .ask-question-actions .hint-item {
   display: flex;
   gap: 3px;
