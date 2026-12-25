@@ -18,6 +18,7 @@ export const SCHEDULED_TASKS_CREATE_CHANNEL = 'scheduled-tasks:create' as const;
 export const SCHEDULED_TASKS_UPDATE_CHANNEL = 'scheduled-tasks:update' as const;
 export const SCHEDULED_TASKS_SET_ENABLED_CHANNEL = 'scheduled-tasks:set-enabled' as const;
 export const SCHEDULED_TASKS_RUN_NOW_CHANNEL = 'scheduled-tasks:run-now' as const;
+export const SCHEDULED_TASKS_COMMAND_CONTROL_CHANNEL = 'scheduled-tasks:command-control' as const;
 export const SCHEDULED_TASKS_DELETE_CHANNEL = 'scheduled-tasks:delete' as const;
 export const SCHEDULED_TASKS_MARK_VIEWED_CHANNEL = 'scheduled-tasks:mark-viewed' as const;
 export const SCHEDULED_TASKS_PREVIEW_SCHEDULE_CHANNEL = 'scheduled-tasks:preview-schedule' as const;
@@ -38,6 +39,7 @@ export const SCHEDULED_TASKS_NOTIFY_CHANNEL = 'scheduled-tasks:notify' as const;
 // ---- 产品限制 ----
 /** 任意相邻两次运行的最短间隔；界面、CLI 与自定义 cron 共用。 */
 export const SCHEDULED_TASK_MIN_INTERVAL_MS = 60 * 60 * 1000;
+export const SCHEDULED_COMMAND_MIN_INTERVAL_MS = 5 * 60 * 1000;
 /** 错过的运行只补最近一次，且计划时刻在这个窗口内。 */
 export const SCHEDULED_TASK_CATCH_UP_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 /** 定时器检查延迟在此范围内不算错过。 */
@@ -162,6 +164,28 @@ export const ScheduledTaskRunReasonSchema = z.enum([
 
 export const ScheduledTaskRunTriggerSchema = z.enum(['schedule', 'catch_up', 'manual']);
 
+const ProcessArgument = z.string().refine(value => !value.includes('\0'), 'Invalid process argument');
+const ProcessPath = TrimmedStringSchema.pipe(ProcessArgument);
+
+/** 本机程序和参数分别传递。入口及相对路径以创建时选定的物理目录为准。 */
+export const ScheduledCommandSchema = z.object({
+  program: ProcessPath,
+  entry: ProcessPath.optional(),
+  cwd: ProcessPath,
+  args: z.array(ProcessArgument),
+  timeout_seconds: z.number().int().min(1).max(600),
+}).strict();
+export type ScheduledCommand = z.infer<typeof ScheduledCommandSchema>;
+
+export const ScheduledCommandResultSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('exited'), exit_code: z.number().int(), stderr: z.string().max(2048).optional() }).strict(),
+  z.object({ kind: z.enum([
+    'directory_unavailable', 'program_unavailable', 'entry_unavailable', 'permission_denied',
+    'timed_out', 'output_limit_exceeded', 'launch_failed', 'interrupted',
+  ]) }).strict(),
+]);
+export type ScheduledCommandResult = z.infer<typeof ScheduledCommandResultSchema>;
+
 export const ScheduledTaskRunSchema = z.object({
   id: Id,
   task_id: Id,
@@ -187,13 +211,16 @@ export const ScheduledTaskRunSchema = z.object({
   total_tokens: NonNegativeIntegerSchema.nullable(),
   /** 完成后还没打开过这次的对话。 */
   unread: z.boolean(),
+  command_result: ScheduledCommandResultSchema.optional(),
+  pending_command: ScheduledCommandSchema.optional(),
 }).strict();
 
 export const ScheduledTaskSchema = z.object({
   id: Id,
   project_id: Id,
   name: NonEmptyStringSchema.max(SCHEDULED_TASK_NAME_MAX_CHARS),
-  prompt: NonEmptyStringSchema.max(SCHEDULED_TASK_PROMPT_MAX_CHARS),
+  prompt: z.string().max(SCHEDULED_TASK_PROMPT_MAX_CHARS),
+  command: ScheduledCommandSchema.optional(),
   agent: ScheduledTaskAgentSchema,
   /** null：每次运行时取设置里的默认模型。 */
   model_config_id: Id.nullable(),
@@ -217,7 +244,9 @@ export const ScheduledTaskSchema = z.object({
   updated_at: EpochMs,
   /** 乐观并发：修改时带上读到的值。 */
   revision: NonNegativeIntegerSchema,
-}).strict();
+}).strict().refine(task => task.command
+  ? task.model_config_id === null && task.prompt === ''
+  : task.prompt.length > 0, 'Expected either a local command or an Agent prompt');
 
 export const ScheduledTaskSettingsSchema = z.object({
   max_concurrent_runs: z.number().int().min(SCHEDULED_TASK_CONCURRENCY_MIN).max(SCHEDULED_TASK_CONCURRENCY_MAX),
@@ -264,10 +293,11 @@ const ScheduledTaskEditableFields = {
   permission_level: CommandPermissionLevelSchema,
 };
 
-export const ScheduledTaskCreateRequestSchema = z.object({
-  project_id: Id,
-  ...ScheduledTaskEditableFields,
-}).strict();
+const AgentTaskInput = z.object({ project_id: Id, ...ScheduledTaskEditableFields }).strict();
+const CommandTaskInput = AgentTaskInput.pick({
+  project_id: true, name: true, schedule: true, missed_policy: true, permission_level: true,
+}).extend({ command: ScheduledCommandSchema }).strict();
+export const ScheduledTaskCreateRequestSchema = z.union([AgentTaskInput, CommandTaskInput]);
 
 /** 修改从下一次运行生效；正在运行的这次按原设置跑完。 */
 export const ScheduledTaskUpdateRequestSchema = z.object({
@@ -275,6 +305,7 @@ export const ScheduledTaskUpdateRequestSchema = z.object({
   expected_revision: NonNegativeIntegerSchema,
   name: ScheduledTaskEditableFields.name.optional(),
   prompt: ScheduledTaskEditableFields.prompt.optional(),
+  command: ScheduledCommandSchema.optional(),
   agent: ScheduledTaskEditableFields.agent.optional(),
   model_config_id: ScheduledTaskEditableFields.model_config_id.optional(),
   schedule: ScheduledTaskEditableFields.schedule.optional(),
@@ -290,6 +321,14 @@ export const ScheduledTaskSetEnabledRequestSchema = z.object({
 
 /** 立即运行一次：占名额，名额满时排到队首。 */
 export const ScheduledTaskRunNowRequestSchema = z.object({ task_id: Id }).strict();
+
+/** 只操作这一条运行，审批不授予下一次执行。 */
+export const ScheduledCommandControlSchema = z.object({
+  task_id: Id,
+  run_id: Id,
+  action: z.enum(['allow_once', 'reject', 'stop']),
+}).strict();
+export type ScheduledCommandControl = z.infer<typeof ScheduledCommandControlSchema>;
 
 /** 删除只能由用户在界面上做；对话保留。 */
 export const ScheduledTaskDeleteRequestSchema = z.object({
@@ -320,6 +359,7 @@ export const ScheduledTaskRunDaysRangeSchema = z.object({ from: LocalDateSchema,
   }, `range must cover 1 to ${SCHEDULED_TASK_RUN_DAYS_MAX_RANGE} days`);
 
 export const ScheduledTaskPreviewScheduleRequestSchema = z.object({
+  execution: z.enum(['agent', 'command']).optional(),
   schedule: ScheduledTaskScheduleSchema,
   /** 另外要这段日期里会运行的日子，供月历标注；不传就不算。 */
   run_days_in: ScheduledTaskRunDaysRangeSchema.optional(),
@@ -344,6 +384,7 @@ export const ScheduledTaskMutationErrorCodeSchema = z.enum([
   'task_not_found',
   'project_not_found',
   'revision_conflict',
+  'invalid_execution',
   'invalid_schedule',
   'model_unavailable',
 ]);

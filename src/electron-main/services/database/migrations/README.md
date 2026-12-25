@@ -19,7 +19,7 @@ v73→v74 将行动记录的保留归属改为文档。已存在的账本保留�
 
 v74→v75 删除 `workspace_nodes.tags`。这一列只存过资源库角色标记；资源库投影早已删除，生产代码不再写入，2026-11 各开发库没有带角色的节点。用户可见的标签由语义层的独立表承载，不复用这个列名。
 
-v75→v76 为行动账本加 `agent_id`，从仍在的运行记录回填，运行已删除的记录留空。对话删除会级联删掉运行记录，账本自己存 Agent 才能回答“这份文档是哪个 Agent 改的”。
+v75→v76 为操作记录加 `agent_id`，从仍在的运行记录回填，运行已删除的记录留空。对话删除会级联删掉运行记录，操作记录中保留 Agent 才能回答“这份文档是哪个 Agent 改的”。
 
 v76→v77 建立可读对话的全文索引（FTS5 trigram，外部内容指向可读消息视图，合同见 [06 Read model §8](../../../../../docs/conversation-platform/06-read-model.md#8-可读对话)），并从已有 UI 消息整体重建一次。同一版本新增 `conversation_storage_usage`（对话占用的测量缓存，随对话级联删除），表由 schema provider 建立，不需要迁移步骤。索引只是投影，丢失或损坏时可用 `rebuild` 恢复。
 
@@ -35,9 +35,9 @@ v79→v80 为 `knowledge_bases` 加可空的 `embedding_space_id`。它记录实
 
 [定时任务](../../../../app-hosts/linnya/application/scheduled-tasks/README.md)的任务和运行记录由 schema provider 在 v80 内创建。
 
-v80→v81 给行动账本加 `root_agent_id`、语义层改动批次加 `root_agent_id`、标签加 `created_root_agent_id`，记下用户这次请求的根运行 Agent，子运行的改动据此显示“XX 的子任务”（见[行动账本](../../../../domains/action-ledger/README.md#执行者与作者)）。只加列并回填空值：账本按根运行编号查仍在的运行记录，运行已随对话删除时取根运行自己账本行里的 Agent；主运行的根运行 Agent 就是它自己的 Agent；语义层改动批次沿运行记录的父运行链找根。运行记录已删除的子运行和不记运行编号的子任务标签留空，界面显示“子任务”。
+v80→v81 给操作记录加 `root_agent_id`、语义层改动批次加 `root_agent_id`、标签加 `created_root_agent_id`，记下用户这次请求的根运行 Agent，子运行的改动据此显示“XX 的子任务”（见[操作记录](../../../../domains/action-ledger/README.md#执行者与作者)）。只加列并回填空值：按根运行编号查仍在的运行记录，运行已随对话删除时取根运行自身操作记录里的 Agent；主运行的根运行 Agent 就是它自己的 Agent；语义层改动批次沿运行记录的父运行链找根。运行记录已删除的子运行和不记运行编号的子任务标签留空，界面显示“子任务”。
 
-v81→v82 给行动账本加可空的 `external_executor`，存外部调用方自报的名称（见[行动账本](../../../../domains/action-ledger/README.md#执行者与作者)）。只加列，不回填：升级前的记录没有名称，界面照旧显示 Linnya CLI。
+v81→v82 给操作记录加可空的 `external_executor`，存外部调用方自报的名称（见[操作记录](../../../../domains/action-ledger/README.md#执行者与作者)）。只加列，不回填：升级前的记录没有名称，界面照旧显示 Linnya CLI。
 
 UI read model 重建失败记录 `conversation_ui_projection_failures`（见 [UI projection](../../../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/README.md#重建失败)）由 conversation schema provider 在 v82 内创建，已有库启动时补建空表，不提升版本、没有迁移步骤。
 

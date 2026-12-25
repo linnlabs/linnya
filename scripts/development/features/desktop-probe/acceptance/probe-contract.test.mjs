@@ -637,6 +637,7 @@ test('标题栏不变量报出重叠、热区、遮挡、拖动区、截断与�
   const control = (key, group, left, right, extra = {}) => ({ key, group, rect: at(left, right), appRegion: 'no-drag', missedHits: [], ...extra });
   const clean = {
     viewport: { width: 1400, height: 900 }, header,
+    headerRegion: 'drag', overlay: { rect: header, appRegion: 'none' },
     dividers: [{ key: '侧栏分隔线', rect: { left: 256, right: 264, top: 0, bottom: 900 } }],
     trafficLights: trafficLightsRect({ x: 12, y: 11 }, header),
     elements: [
@@ -647,6 +648,14 @@ test('标题栏不变量报出重叠、热区、遮挡、拖动区、截断与�
     ],
   };
   assert.deepEqual(checkHeaderInvariants(clean), []);
+
+  // DOM 的三点命中和按钮自身的 no-drag 都正确时，仍可能被透明层拦截。
+  const covered = { ...clean, overlay: { rect: header, appRegion: 'drag' } };
+  assert.deepEqual(checkHeaderInvariants(covered).map(v => [v.invariant, ...v.elements]), [
+    ['drag-overlay', 'settings'], ['drag-overlay', 'update-entry'],
+  ]);
+  const immovable = { ...clean, overlay: { rect: header, appRegion: 'no-drag' } };
+  assert.deepEqual(checkHeaderInvariants(immovable).map(v => v.invariant), ['window-drag']);
 
   const broken = structuredClone(clean);
   broken.elements[0] = control('settings', 'left', 50, 74, { appRegion: 'drag' });

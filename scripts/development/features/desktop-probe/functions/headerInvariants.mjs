@@ -19,9 +19,13 @@ const span = rect => `${round(rect.left)}–${round(rect.right)}`;
  * dividers 是落在标题栏里的分隔线拖动热区。
  * 返回违例列表，每条写明不变量、涉及元素和像素事实，供场景按条件组报告。
  */
-export function checkHeaderInvariants({ viewport, header, dividers = [], trafficLights, elements }) {
+export function checkHeaderInvariants({ viewport, header, headerRegion, overlay, dividers = [], trafficLights, elements }) {
   const violations = [];
   const add = (invariant, keys, detail) => violations.push({ invariant, elements: keys, detail });
+
+  if (headerRegion !== 'drag' || overlay.appRegion === 'no-drag') {
+    add('window-drag', ['header'], '标题栏空白处失去窗口拖动区');
+  }
 
   for (let i = 0; i < elements.length; i += 1) {
     for (let j = i + 1; j < elements.length; j += 1) {
@@ -33,6 +37,11 @@ export function checkHeaderInvariants({ viewport, header, dividers = [], traffic
 
   for (const element of elements) {
     const { key, rect } = element;
+    // 右侧层后绘制，继承的 drag 会把左侧按钮已排除的区域重新变成可拖动区。
+    if ((element.group === 'left' || element.group === 'update')
+      && overlay.appRegion === 'drag' && intersection(rect, overlay.rect)) {
+      add('drag-overlay', [key], `${key} 被右侧覆盖层重新划入窗口拖动区`);
+    }
     for (const divider of dividers) {
       const overlap = intersection(rect, divider.rect);
       if (overlap) add('divider', [key, divider.key], `${key} ${span(rect)} 伸进${divider.key}拖动热区 ${span(divider.rect)}`);

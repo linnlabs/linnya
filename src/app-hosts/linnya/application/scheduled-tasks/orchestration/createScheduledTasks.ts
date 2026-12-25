@@ -15,6 +15,8 @@ import { createScheduledRun, skipReasonForActiveRun } from '../functions/schedul
 import { createScheduledTaskScheduler } from './createScheduledTaskScheduler';
 
 const MISSING = { ok: false, code: 'task_not_found', message: 'Scheduled task not found.' } as const;
+const INVALID_DIRECTORY = { ok: false, code: 'invalid_execution', message: 'Choose an available working directory inside the project folder.' } as const;
+const INVALID_EXECUTION = { ok: false, code: 'invalid_execution', message: 'Choose an available command or Agent when creating the task. Its type cannot change.' } as const;
 const INVALID_MODEL = { ok: false, code: 'model_unavailable', message: 'The selected model is unavailable.' } as const;
 
 function checkCliPermission(level: CommandPermissionLevel, actor: TaskChangeActor | undefined): void {
@@ -47,9 +49,9 @@ export function createScheduledTasks(ports: ScheduledTaskPorts) {
     const task = visible(id);
     return task ? { ok: true, task: projectScheduledTask(ports, task, pending, facts, calendar()) } : MISSING;
   };
-  const preview = (schedule: ScheduledTaskSchedule, runDaysIn?: ScheduledTaskRunDaysRange): ScheduledTaskPreviewScheduleResult => {
+  const preview = (schedule: ScheduledTaskSchedule, runDaysIn?: ScheduledTaskRunDaysRange, execution: 'agent' | 'command' = 'agent'): ScheduledTaskPreviewScheduleResult => {
     const { now, timezone, clockAnomalous } = calendar();
-    const result = previewSchedule(schedule, now, timezone.name, clockAnomalous);
+    const result = previewSchedule(schedule, now, timezone.name, clockAnomalous, execution);
     return result.ok && runDaysIn
       ? { ...result, run_days: scheduledRunDays(schedule, runDaysIn, now, timezone.name) }
       : result;
@@ -69,6 +71,7 @@ export function createScheduledTasks(ports: ScheduledTaskPorts) {
     recheck: scheduler.recheck,
     poke: scheduler.poke,
     deferApproval: scheduler.deferApproval,
+    controlCommand: scheduler.controlCommand,
     preview,
     async list(projectId?: string): Promise<ScheduledTasksListResult> {
       const { pending, facts } = await live();
@@ -91,12 +94,19 @@ export function createScheduledTasks(ports: ScheduledTaskPorts) {
       return scheduler.serialize(async () => {
         checkCliPermission(input.permission_level, actor);
         if (!ports.projectExists(input.project_id)) return { ok: false, code: 'project_not_found', message: 'Project not found.' };
-        const validation = preview(input.schedule);
+        if ('command' in input && !ports.command) return INVALID_EXECUTION;
+        const validation = preview(input.schedule, undefined, 'command' in input ? 'command' : 'agent');
         if (!validation.ok) return { ok: false, code: 'invalid_schedule', message: validation.message };
-        if (input.model_config_id !== null && !ports.modelAvailable(input.model_config_id)) return INVALID_MODEL;
+        if ('model_config_id' in input && input.model_config_id !== null && !ports.modelAvailable(input.model_config_id)) return INVALID_MODEL;
+        if ('command' in input) {
+          const cwd = await ports.command?.bindDirectory(input.project_id, input.command.cwd);
+          if (!cwd) return INVALID_DIRECTORY;
+          input = { ...input, command: { ...input.command, cwd } };
+        }
         const now = ports.now();
         const id = randomUUID();
-        save({ ...input, id, clock: compileSchedule(input.schedule), enabled: true, paused_reason: null,
+        // 旧任务的三列不可空，命令不需要模型或对话。
+        save({ prompt: '', agent: 'default', model_config_id: null, ...input, id, clock: compileSchedule(input.schedule), enabled: true, paused_reason: null,
           consecutive_failures: 0, last_viewed_at: null, unviewed_since_at: now, ...checkPoint(),
           schedule_generation: 0, created_by_kind: actor ? 'agent' : 'user', created_conversation_id: actor?.conversationId ?? null,
           created_run_id: actor?.rootRunId ?? null, updated_run_id: null, revision: 0, created_at: now, updated_at: now, deleted_at: null }, actor, 'created');
@@ -110,11 +120,19 @@ export function createScheduledTasks(ports: ScheduledTaskPorts) {
         checkCliPermission(fields.permission_level ?? task.permission_level, actor);
         if (task.revision !== expected_revision) return { ok: false, code: 'revision_conflict', message: 'Scheduled task changed. Refresh it and try again.' };
         const now = ports.now();
+        if (task.command
+          ? fields.prompt !== undefined || fields.agent !== undefined || fields.model_config_id !== undefined
+          : fields.command !== undefined) return INVALID_EXECUTION;
+        if (fields.command) {
+          const cwd = await ports.command?.bindDirectory(task.project_id, fields.command.cwd);
+          if (!cwd) return INVALID_DIRECTORY;
+          fields.command = { ...fields.command, cwd };
+        }
         if (fields.model_config_id != null && fields.model_config_id !== task.model_config_id && !ports.modelAvailable(fields.model_config_id)) return INVALID_MODEL;
         const changedSchedule = fields.schedule !== undefined && JSON.stringify(fields.schedule) !== JSON.stringify(task.schedule);
         const schedule = fields.schedule ?? task.schedule;
         if (changedSchedule) {
-          const validation = preview(schedule);
+          const validation = preview(schedule, undefined, task.command ? 'command' : 'agent');
           if (!validation.ok) return { ok: false, code: 'invalid_schedule', message: validation.message };
         }
         store.transaction(() => {
@@ -136,7 +154,7 @@ export function createScheduledTasks(ports: ScheduledTaskPorts) {
         if (task.enabled === enabled) return mutation(id);
         if (enabled && task.schedule.kind === 'once') {
           if (task.paused_reason === 'one_shot_done') return { ok: false, code: 'invalid_schedule', message: 'Choose a new one-time schedule before enabling this task.' };
-          const validation = preview(task.schedule);
+          const validation = preview(task.schedule, undefined, task.command ? 'command' : 'agent');
           if (!validation.ok) return { ok: false, code: 'invalid_schedule', message: validation.message };
         }
         const now = ports.now();
@@ -172,11 +190,12 @@ export function createScheduledTasks(ports: ScheduledTaskPorts) {
       return scheduler.serialize(async () => {
         const task = visible(task_id);
         if (!task) return MISSING;
-        const stopped_runs = stop_running ? await scheduler.stopRuns(task_id, 'task_deleted') : 0;
+        // 尚在等待批准的程序没有启动，任务删除后也没有可用的批准入口。
+        const stopped_runs = await scheduler.stopRuns(task_id, 'task_deleted', !stop_running);
         const now = ports.now();
         store.transaction(() => {
           // 历史卡片依赖任务名，保留墓碑；已发出的对话由 Conversation 自己持有。
-          store.write({ ...task, prompt: '', deleted_at: now, enabled: false, updated_at: now, revision: task.revision + 1 });
+          store.write({ ...task, prompt: '', command: undefined, deleted_at: now, enabled: false, updated_at: now, revision: task.revision + 1 });
           store.clearHistory(task_id);
         });
         ports.publish();
@@ -226,6 +245,7 @@ export function createScheduledTasks(ports: ScheduledTaskPorts) {
     countModels(ids: ReadonlySet<string>): number {
       const defaultModel = ports.defaultModel();
       return store.list().filter(task => {
+        if (task.command) return false;
         const modelId = task.model_config_id ?? defaultModel;
         return modelId !== null && ids.has(modelId);
       }).length;

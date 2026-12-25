@@ -1,5 +1,9 @@
 # Commands Production Runtime
 
+### 无对话命令
+
+生产组合根向定时任务提供独立的单次命令端口。宿主用项目的实际文件夹固定工作目录，已有绑定失效时不改用其他目录。未绑定项目用应用数据目录中的项目专属工作位置。启动程序接受随包 Node 或指定的绝对路径。参数逐项传递。权限沿用任务档位、固定风险规则和平台文件边界，批准仅交付给当前等待的运行。宿主使用与 Shell 相同的平台进程树底座，取消和超时要等到树停止，进程退出信息不代表外部接收方已写入。
+
 本目录是 Commands 的 App Host 唯一组合根。它拥有唯一 command execution owner、Shell/process runtime、
 output artifact、审批/卡片持久化和 App end 收口顺序，但不依赖 Electron、Renderer page 或具体进程载体。
 Shell/环境冻结、Plugin CLI client 路径与已验证的产品容量/超时策略也属于这里，不再以 `Electron*`

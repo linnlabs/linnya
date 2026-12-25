@@ -32,7 +32,7 @@ Core 拥有统一的历史选择、保留规则与文档类型分发；不读取
 
 后端通过内建 Markdown 能力与文档类型 hook 的可选 `history` 能力分发 `document-history:list/restore`。
 面板 list 只返回选中的元数据；restore 携带 expectedCurrentVersionId，插件负责在编译前和提交事务中校验。
-历史面板的恢复沿用 Host 绑定的用户身份。Slides 和 Canvas 在新版本提交事务内，把实际改前、改后的版本 ID 登记为一次文档更新。账本写入失败会回滚恢复；画布重试已提交的请求或恢复前后内容相同时不重复登记。
+历史面板的恢复沿用 Host 绑定的用户身份。Slides 和 Canvas 在新版本提交事务内，把实际改前、改后的版本 ID 登记为一次文档更新。操作记录写入失败会回滚恢复；画布重试已提交的请求或恢复前后内容相同时不重复登记。
 停用、缺失和版本冲突使用标准错误码，不能转发到其他文档类型或覆盖新版本。
 
 插件通过 `@plugin/backend/documentHistory` 消费纯保留计划，通过 `@plugin/backend/documentAssetOwnership`
@@ -54,13 +54,13 @@ Slides 复用源码恢复；[Markdown](../markdown/README.md#整篇历史恢复)
 - **改了什么**（`change`）：文档类型在提交这一版时自己记下，放在版本摘要里。目前有新建共几页、改了/新增了/移动了哪几页与删了几页、
   不落在具体页的整体改动三种；`moved` 是后加的可选项，早先记录的版本没有。说明相对**提交当时的上一版**；历史清理后列表里相邻两版可能不再是提交时的父子，
   说明仍按提交时讲，界面不据此重算。早于记录的版本没有这一项。
-- **谁改的**（`author`）：Host 按版本身份查[行动账本](../action-ledger/README.md)里登记到这一版（`afterRef`）的记录，
+- **谁改的**（`author`）：Host 按版本身份查[操作记录](../action-ledger/README.md)里登记到这一版（`afterRef`）的记录，
   合上对话标题后放进列表回应，文档类型不能提供。执行者种类、Agent 与子任务发起者的约定与项目概览一致；
-  对话标题只给 Agent 运行，经命令行的改动落在工具会话里，不给标题。账本没有这一版的记录时省略，界面只显示时间。
+  对话标题只给 Agent 运行，经命令行的改动落在工具会话里，不给标题。找不到这一版的操作记录时省略，界面只显示时间。
   装配在 [`document-version-authors`](../../app-hosts/linnya/application/document-version-authors/)，
-  经 `createDocumentHistoryOperations` 的 `readVersionAuthors` 端口接入，本 domain 不直接依赖账本。
+  经 `createDocumentHistoryOperations` 的 `readVersionAuthors` 端口接入，本 domain 不直接依赖操作记录。
 
-要让历史说得出“谁改的”，文档类型须在每个产生版本的提交事务里登记细账，`afterRef` 用版本身份：
+要让历史说得出“谁改的”，文档类型须在每个产生版本的提交事务里登记操作明细，`afterRef` 用版本身份：
 Agent 写入与新建由 Host 文件工具经 `recordDocumentChange` 交给插件（见[文档类型](../../../docs/plugins/guides/05-document-types.md)），
 插件界面里的人工编辑用界面请求的登记口，历史面板恢复用 restore 的登记口。Slides 已全部接入；Canvas 的界面编辑与恢复已接入。
 

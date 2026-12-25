@@ -7,7 +7,7 @@ import { getScheduledTaskSchemaProviders } from '../../../adapters/persistence/s
 import { createSqliteScheduledTasks } from '../../../adapters/persistence/scheduled-tasks/sqliteScheduledTasks';
 import { SQLiteEventStore } from '../../../adapters/persistence/event-store';
 import { getConversationSchemaProviders } from '../../../adapters/persistence/event-store/schema-providers';
-import { createScheduledTasks, type ScheduledExecutionFact } from '..';
+import { createScheduledTasks, type ScheduledCommandPort, type ScheduledExecutionFact } from '..';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -15,7 +15,7 @@ const START = Date.parse('2026-11-01T00:00:00Z');
 const closers: Array<() => void> = [];
 afterEach(() => { for (const close of closers.splice(0)) close(); });
 
-function fixture(databasePath = ':memory:', buildTime?: number) {
+function fixture(databasePath = ':memory:', buildTime?: number, command?: Pick<ScheduledCommandPort, 'execute'>) {
   const db = new Database(databasePath);
   closers.push(() => db.close());
   db.exec('CREATE TABLE projects(id TEXT PRIMARY KEY); CREATE TABLE assets(id TEXT PRIMARY KEY); INSERT INTO projects VALUES (\'project\')');
@@ -35,6 +35,7 @@ function fixture(databasePath = ':memory:', buildTime?: number) {
   let modelAvailable = true;
   function owner(enabled = true, connection = db) {
     return createScheduledTasks({ store: createSqliteScheduledTasks(connection), schedulerEnabled: enabled, buildTime,
+      command: command && { bindDirectory: async (_project, cwd) => cwd, ...command },
       now: () => wallClock, timezone: () => timezone,
       projectExists: id => id === 'project', defaultModel: () => 'model', modelAvailable: () => modelAvailable,
       execution: {
@@ -75,6 +76,125 @@ function fixture(databasePath = ':memory:', buildTime?: number) {
     clearFlow: () => facts.clear(),
     setModelAvailable: (value: boolean) => { modelAvailable = value; } };
 }
+
+async function createCommand(f: ReturnType<typeof fixture>, expression = '*/5 * * * *') {
+  const result = await f.tasks.create({
+    name: '库存', project_id: 'project', schedule: { kind: 'cron', expression },
+    missed_policy: 'run_latest', permission_level: 'standard',
+    command: { program: 'node', entry: '库存.mjs', cwd: '/inventory', args: ['华 东'], timeout_seconds: 60 },
+  });
+  if (!result.ok) throw new Error(result.message);
+  return result.task;
+}
+
+describe('scheduled programs without a conversation', () => {
+  it('runs at five minute intervals without a model, preserves the command across restarts and never marks it unread', async () => {
+    const execute = vi.fn<ScheduledCommandPort['execute']>(async () => ({ kind: 'exited', exit_code: 0 }));
+    const f = fixture(':memory:', undefined, { execute });
+    f.setModelAvailable(false);
+    const task = await createCommand(f);
+    expect(task.model_unavailable).toBe(false);
+    expect(f.tasks.preview(task.schedule)).toMatchObject({ ok: false, code: 'too_frequent' });
+    expect(f.tasks.preview({ kind: 'cron', expression: '*/4 * * * *' }, undefined, 'command')).toMatchObject({ ok: false, code: 'too_frequent' });
+    expect(f.tasks.preview({ kind: 'cron', expression: '*/7 * * * *' }, undefined, 'command')).toMatchObject({ ok: false, code: 'too_frequent' });
+    expect(await f.tasks.update({ task_id: task.id, expected_revision: 0, prompt: 'mix' })).toMatchObject({ ok: false, code: 'invalid_execution' });
+    await f.start();
+    await f.at(300_000);
+    await f.tasks.runNow(task.id);
+    await f.tasks.tick();
+    await f.tasks.lifecycle.stop();
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(execute).toHaveBeenCalledWith(expect.objectContaining({ taskId: task.id, projectId: 'project', command: task.command }));
+    expect(f.admitted).toEqual([]);
+    const restarted = f.owner();
+    expect(await restarted.show(task.id, 'project')).toMatchObject({ task: { command: task.command, unread_count: 0, run_count: 2 } });
+    const { runs } = await restarted.runs(task.id, 10);
+    expect(runs.map(run => run.trigger)).toEqual(['manual', 'schedule']);
+    for (const run of runs) expect(run).toMatchObject({ command_result: { kind: 'exited', exit_code: 0 },
+      conversation_id: null, model_config_id: null, unread: false, status: 'completed' });
+  });
+  it.each(['quit', 'project', 'task'])('skips overlap and waits for process shutdown on %s', async mode => {
+    const stopped: string[] = [];
+    const f = fixture(':memory:', undefined, { execute: ({ signal, runId }) => new Promise(resolve => {
+      signal.addEventListener('abort', () => { stopped.push(runId); resolve({ kind: 'interrupted' }); });
+    }) });
+    const task = await createCommand(f, '0 * * * *');
+    await f.start();
+    await f.tasks.runNow(task.id);
+    const [run] = f.store.pendingRuns();
+    await f.at(HOUR);
+    expect(await f.tasks.lifecycle.activeCount()).toBe(1);
+    expect(f.store.readRuns(task.id, 1)[0]).toMatchObject({ status: 'skipped', reason: 'previous_still_running' });
+    if (mode === 'project') await f.tasks.withProjectDeletion('project', async stop => { await stop(); expect(stopped).toEqual([run.id]); });
+    if (mode === 'task') expect(await f.tasks.delete({ task_id: task.id, stop_running: true })).toEqual({ ok: true, stopped_runs: 1 });
+    await f.tasks.lifecycle.stop();
+    expect(stopped).toEqual([run.id]);
+    expect(f.stopped).toEqual([]);
+    if (mode === 'quit') expect(f.store.readRuns(task.id, 2)[1]).toMatchObject({
+      status: 'interrupted', reason: 'app_quit', command_result: { kind: 'interrupted' } });
+  });
+  it('reserves no slot during approval, resumes only after capacity is free and never reuses an approval', async () => {
+    const launched: string[] = [];
+    const f = fixture(':memory:', undefined, { execute: async ({ runId, requestApproval }) => {
+      if (!await requestApproval()) return { kind: 'permission_denied' };
+      launched.push(runId);
+      return { kind: 'exited', exit_code: 0 };
+    } });
+    const task = await createCommand(f);
+    const other = await f.create('Agent');
+    await f.start();
+    await f.tasks.runNow(task.id);
+    await f.tasks.tick();
+    const [run] = (await f.tasks.runs(task.id, 1)).runs;
+    expect(run).toMatchObject({ status: 'awaiting_approval', pending_command: task.command });
+    await f.tasks.runNow(other);
+    expect(f.admitted).toEqual(['Agent']);
+    const decision = { task_id: task.id, run_id: run.id, action: 'allow_once' } as const;
+    expect(await f.tasks.controlCommand({ ...decision, task_id: other })).toBe(false);
+    expect(await f.tasks.controlCommand(decision)).toBe(true);
+    expect(launched).toEqual([]);
+    f.transition(other, 'completed');
+    await f.tasks.tick();
+    await f.tasks.tick();
+    expect(launched).toEqual([run.id]);
+    await f.at(300_000);
+    expect(await f.tasks.controlCommand(decision)).toBe(false);
+    const [later] = (await f.tasks.runs(task.id, 1)).runs;
+    expect(later.status).toBe('awaiting_approval');
+    expect(await f.tasks.controlCommand({ ...decision, run_id: later.id, action: 'stop' })).toBe(true);
+    expect(f.store.readRuns(task.id, 1)[0]).toMatchObject({ status: 'interrupted', reason: 'stopped_by_user' });
+    expect(f.store.read(task.id)?.consecutive_failures).toBe(0);
+    await f.tasks.lifecycle.stop();
+  });
+
+  it('drops a pending approval when a task is deleted even if running processes may finish', async () => {
+    const f = fixture(':memory:', undefined, { execute: async ({ requestApproval }) => {
+      await requestApproval();
+      return { kind: 'interrupted' };
+    } });
+    const task = await createCommand(f);
+    await f.start();
+    await f.tasks.runNow(task.id);
+    await f.tasks.tick();
+    const [run] = f.store.pendingRuns();
+    expect(run.approval_pending).toBe(1);
+    await f.tasks.delete({ task_id: task.id, stop_running: false });
+    expect(f.store.pendingRuns()).toEqual([]);
+    expect(await f.tasks.controlCommand({ task_id: task.id, run_id: run.id, action: 'allow_once' })).toBe(false);
+    await f.tasks.lifecycle.stop();
+  });
+
+  it('pauses after three failed launches and reports the specific cause', async () => {
+    const f = fixture(':memory:', undefined, { execute: async () => ({ kind: 'entry_unavailable' }) });
+    const task = await createCommand(f, '0 * * * *');
+    await f.start();
+    for (let i = 1; i <= 3; i++) await f.at(i * HOUR);
+    await f.tasks.tick();
+    expect(await f.tasks.show(task.id, 'project')).toMatchObject({ task: { state: 'paused_after_failures',
+      last_run: { status: 'failed', command_result: { kind: 'entry_unavailable' } } } });
+    await f.tasks.lifecycle.stop();
+  });
+});
 
 // 每个用例都开真实 SQLite 并推进假定时器；本机 0.4–1.2 秒，GitHub macOS runner 慢约 4 倍，会越过 5 秒默认超时。
 describe('scheduled tasks with a wall clock and real SQLite', () => {

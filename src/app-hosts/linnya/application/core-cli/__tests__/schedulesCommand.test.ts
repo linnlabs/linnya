@@ -9,6 +9,15 @@ const db = new Database(':memory:');
 afterAll(() => db.close());
 
 describe('linnya schedules arguments', () => {
+  it('keeps command arguments separate and requires a complete replacement on update', () => {
+    const { fields } = parseSchedulesCommand('create', ['--name', '库存', '--program', 'node', '--cwd', '/库存 同步',
+      '--entry', '同步.mjs', '--arg=--region', '--arg=华 东', '--cron', '*/5 * * * *']);
+    expect(ScheduledTaskCreateRequestSchema.parse({ ...fields, project_id: 'p', missed_policy: 'skip', permission_level: 'standard' }))
+      .toMatchObject({ command: { cwd: '/库存 同步', entry: '同步.mjs', args: ['--region', '华 东'], timeout_seconds: 60 } });
+    expect(() => parseSchedulesCommand('update', ['id', '--arg=a'])).toThrow(/--program/u);
+    expect(() => parseSchedulesCommand('create', ['--program', 'node', '--cwd', '/', '--prompt', 'mix'])).toThrow(/--prompt/u);
+  });
+
   it('accepts a one-time schedule without any quotes', () => {
     const parsed = parseSchedulesCommand('create', ['--name', 'Reminder', '--prompt', 'Check the draft', '--once', '2027-01-01T09:00']);
     expect(parsed.fields.schedule).toEqual({ kind: 'once', date: '2027-01-01', time: '09:00' });

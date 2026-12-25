@@ -12,6 +12,8 @@ export function projectScheduledRun(run: ScheduledRunRecord, fact: ScheduledExec
     reason: run.reason, skipped_count: run.skipped_count, started_at: run.started_at, ended_at: run.ended_at,
     conversation_id: run.conversation_id, run_id: run.run_id, permission_level: run.permission_level,
     model_config_id: run.model_config_id, total_tokens: totalTokens,
+    ...(fact?.pendingCommand && { pending_command: fact.pendingCommand }),
+    ...(run.command_result && { command_result: run.command_result }),
     unread: run.status === 'completed' && run.conversation_id !== null && run.viewed_at === null,
   };
 }
@@ -38,7 +40,7 @@ export function projectScheduledTask(
   const { run_count, unread_count } = ports.store.runFacts(task.id);
   const { id, project_id, name, prompt, agent, model_config_id, schedule, missed_policy, permission_level,
     consecutive_failures, revision, created_at, updated_at } = task;
-  const model = model_config_id ?? ports.defaultModel();
+  const model = task.command ? null : model_config_id ?? ports.defaultModel();
   let next = task.enabled && !calendar.clockAnomalous ? nextScheduledTime(task.clock, calendar.now, calendar.timezone.name) : null;
   while (next !== null && (ports.store.readRunAt(id, next) || ports.store.hasLocalOccurrence(id, calendar.timezone.localMinute(next)))) {
     next = nextScheduledTime(task.clock, next, calendar.timezone.name);
@@ -46,11 +48,12 @@ export function projectScheduledTask(
   return {
     id, project_id, name, prompt, agent, model_config_id, schedule, missed_policy, permission_level,
     consecutive_failures, revision, created_at, updated_at, run_count, unread_count,
+    ...(task.command && { command: task.command }),
     state: taskState(task, active, active && facts.get(active.id)),
-    model_unavailable: model === null || !ports.modelAvailable(model),
+    model_unavailable: !task.command && (model === null || !ports.modelAvailable(model)),
     next_run_at: next,
-    last_run: lastRun ? projectScheduledRun(lastRun, facts.get(lastRun.id), ports.usage(lastRun)) : null,
-    storage_bytes: ports.storage(task.id),
+    last_run: lastRun ? projectScheduledRun(lastRun, facts.get(lastRun.id), task.command ? null : ports.usage(lastRun)) : null,
+    storage_bytes: task.command ? null : ports.storage(task.id),
     source: task.created_by_kind === 'agent' && task.created_conversation_id && task.created_run_id
       ? { kind: 'agent', conversation_id: task.created_conversation_id,
           conversation_title: ports.store.conversationTitle(task.created_conversation_id), run_id: task.created_run_id }

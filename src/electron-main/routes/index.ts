@@ -988,6 +988,7 @@ export async function configureRoutes(
         defaultModel: () => settings.read().default_model_config_id ?? null,
         modelAvailable: createScheduledChatModelAvailability(modelCatalog, providerAccountRegistry, Boolean(modelsFailure)),
         execution: taskExecution,
+        command: commandScope.scheduledCommand,
         settings,
         usage: run => run.run_id ? usage.tokens(run.run_id) : null,
         storage: usage.storage,

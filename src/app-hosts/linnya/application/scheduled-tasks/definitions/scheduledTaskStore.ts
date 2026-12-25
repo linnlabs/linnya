@@ -1,6 +1,6 @@
 import type { CommandPermissionLevel } from '@app/schemas';
 import type {
-  ScheduledTaskCreateRequest, ScheduledTaskRunReason, ScheduledTaskRunStatus, ScheduledTaskRunTrigger,
+  ScheduledCommand, ScheduledCommandResult, ScheduledTaskAgent, ScheduledTaskCreateRequest, ScheduledTaskRunReason, ScheduledTaskRunStatus, ScheduledTaskRunTrigger,
 } from '@app/schemas/scheduled-tasks';
 import type { CompiledSchedule } from '../functions/scheduleTime';
 
@@ -13,7 +13,12 @@ export interface TaskChangeActor {
   readonly permission: CommandPermissionLevel;
 }
 
-export interface ScheduledTaskRecord extends ScheduledTaskCreateRequest {
+export interface ScheduledTaskRecord extends Pick<ScheduledTaskCreateRequest,
+  'project_id' | 'name' | 'schedule' | 'missed_policy' | 'permission_level'> {
+  command?: ScheduledCommand;
+  prompt: string;
+  agent: ScheduledTaskAgent;
+  model_config_id: string | null;
   id: string;
   clock: CompiledSchedule;
   enabled: boolean;
@@ -57,6 +62,7 @@ export interface ScheduledRunRecord {
   viewed_at: number | null;
   approval_notified_at: number | null;
   approval_pending: 0 | 1;
+  command_result?: ScheduledCommandResult;
 }
 
 export interface ScheduledTaskStore {

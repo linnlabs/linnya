@@ -76,6 +76,7 @@ function createCommandScope(
   endOwnerAndWait = vi.fn().mockResolvedValue(undefined),
 ): CommandProductionScope {
   return {
+    scheduledCommand: { execute: vi.fn(), bindDirectory: vi.fn() },
     shellToolRuntime: { executeShell: vi.fn(), executeProcess: vi.fn() },
     pluginCliToolRuntime: { invoke: vi.fn() },
     coreCliToolRuntime: { invoke: vi.fn() },

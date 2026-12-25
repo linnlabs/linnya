@@ -29,13 +29,8 @@ const measureSource = `() => {
   const describe = element => element
     ? element.getAttribute?.('aria-label') || element.className?.toString().split(' ')[0] || element.tagName
     : '空白';
-  const region = element => {
-    for (let node = element; node && node !== document.documentElement; node = node.parentElement) {
-      const value = getComputedStyle(node).getPropertyValue('-webkit-app-region');
-      if (value === 'drag' || value === 'no-drag') return value;
-    }
-    return 'none';
-  };
+  // 读取实际继承结果。沿祖先查找会把显式恢复初始值的层误判成拖动区。
+  const region = element => getComputedStyle(element).getPropertyValue('-webkit-app-region');
   // 左、中、右三点都要点到自己：只查中心点会漏掉被遮住一半的按钮。
   // 唯一的例外是禁用的控件：它被自己的 HoverTooltip 外壳接住算命中正确。renderer-ui 的 HoverTooltip.css
   // 对 .tooltip-trigger > :disabled 设了 pointer-events: none，让外层 .tooltip-trigger 接住悬停去显示
@@ -90,6 +85,8 @@ const measureSource = `() => {
     control('document-tab:' + describe(tab), 'tab', tab, [...tab.querySelectorAll('.document-tab__title')].map(text));
   }
   const headerBox = box(header);
+  // 透明覆盖层不参与 elementFromPoint，却仍参与 Electron 的原生窗口命中。
+  const overlay = header.querySelector('.app-header-right');
   // 不参与判定，只用来看有没有停稳：没有标题的页面里，窗格还在移动时其他测量项可以完全不变。
   const panes = [...header.querySelectorAll('.header-pane')].filter(shown).map(box);
   const dividers = [...document.querySelectorAll('.pane-divider__resize-hit-area')]
@@ -97,6 +94,7 @@ const measureSource = `() => {
     .filter(({ rect }) => rect.top < headerBox.bottom && rect.bottom > headerBox.top);
   return {
     viewport: { width: innerWidth, height: innerHeight }, header: headerBox, panes, dividers, elements,
+    headerRegion: region(header), overlay: { rect: box(overlay), appRegion: region(overlay) },
     entry: pill ? (pill.classList.contains('is-compact') ? 'pill-compact' : 'pill') : elements.some(e => e.group === 'update') ? 'icon' : 'none',
   };
 }`;

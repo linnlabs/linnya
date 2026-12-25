@@ -1,3 +1,4 @@
+import { createScheduledCommandPort } from './createScheduledCommandPort';
 import { workspaceSchemaWorker } from '../../../semantic-schema-worker/schemaWorker';
 import type { ScheduledTasks } from '../../../../application/scheduled-tasks';
 import { createCoreCli } from '../../../../application/core-cli';
@@ -347,6 +348,9 @@ export async function createCommandProductionScope(input: {
   }
 
   return Object.freeze({
+    scheduledCommand: createScheduledCommandPort({
+      folders: localFolders, runtime: input.runtimeFacts, managedRoot: path.join(pathManager.getAppDataPath(), 'scheduled-commands'),
+    }),
     shellToolRuntime,
     pluginCliToolRuntime,
     coreCliToolRuntime,

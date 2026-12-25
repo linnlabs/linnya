@@ -1,5 +1,7 @@
 # Agent Shell 内建 CLI
 
+定时任务通过 schedules create 或 update 接收独立的程序、工作目录、可选入口、逐个参数和超时。更新命令时完整替换这些选项，不能与 Agent 指令、模型混用。项目归属与权限上限仍取自创建对话。命令最短五分钟，Agent 最短一小时。
+
 `linnya changes` 查询当前对话所属项目里保留的文档改动，`linnya conversations` 读同一项目里别的对话，`linnya palette` 出配色，`linnya image` 处理素材图片，`linnya schema`、`props`、`query`、`links` 读写标签与字段并按它们查文档。它与 `linnya-<插件>` 共用 Shell 的原生客户端、权限、取消和输出通道。Core 命令由 Host 注册，无需启用插件。项目由 Host 查询已授权对话的归属。
 
 - `linnya changes --day yesterday` 按宿主当地日历列出昨天的记录。也接受 `today` 或具体日期。
@@ -7,7 +9,7 @@
 - `linnya changes --run ROOT_RUN_ID --limit 20` 包含该根运行及其子运行。日期和运行可以组合。
 - 默认返回最近 30 项，最多 200 项。超过条数或 Shell 展示预算时，完整 JSON 中的 `truncated` 和 `notice` 明确说明截断。时间以带时区的 ISO 格式输出。隐藏或已入回收站的节点没有活动路径。
 
-运行改的项另给 `agent`（Agent 注册表 ID）。每项是同一执行者对同一文档的保留记录。覆盖范围、精简与跨项目的可见规则见[行动账本](../../../../domains/action-ledger/README.md)。这里只开放只读查询。外部脚本用的 Conversation CLI 见 [Linnya CLI](../../../../../apps/linnya-cli/README.md)。
+运行改的项另给 `agent`（Agent 注册表 ID）。每项是同一执行者对同一文档的保留记录。覆盖范围、精简与跨项目的可见规则见[操作记录](../../../../domains/action-ledger/README.md)。这里只开放只读查询。外部脚本用的 Conversation CLI 见 [Linnya CLI](../../../../../apps/linnya-cli/README.md)。
 
 ## 与外部命令行是同一棵命令树
 
@@ -21,7 +23,7 @@
 
 `linnya conversations` 让 Agent 读同一项目里别的对话，只给可读内容（用户的话、AI 的答复、工具前言和被中断的答复），不给思考和工具过程。口径见[可读对话](../../../../../docs/conversation-platform/06-read-model.md#8-可读对话)。
 
-- `linnya conversations list [--query 文字] [--agent ID] [--activity any|today|week|month] [--documents any|changed|unchanged] [--sort activity|title|turns|documents|storage] [--direction asc|desc] [--limit 1..200]`：与项目对话面板共用 Host 查询，默认 30 个。每个对话含执行者（`agents`：Linnya CLI 创建的对话先给 `linnya_cli`，其后是回复过的 Agent，最近的在前）、当前选用的 Agent（`selectedAgent`）、当前执行状态（`activity`）、轮次、改过的文档数和时间。Agent 筛选的值就是 `agents` 里的值：`default` 为默认 Agent，`linnya_cli` 为 Linnya CLI 创建的对话；当前选用但从未回复的不计。活动窗口按宿主本地日历，week/month 含今天共七/三十天；文档按行动账本去重计数。
+- `linnya conversations list [--query 文字] [--agent ID] [--activity any|today|week|month] [--documents any|changed|unchanged] [--sort activity|title|turns|documents|storage] [--direction asc|desc] [--limit 1..200]`：与项目对话面板共用 Host 查询，默认 30 个。每个对话含执行者（`agents`：Linnya CLI 创建的对话先给 `linnya_cli`，其后是回复过的 Agent，最近的在前）、当前选用的 Agent（`selectedAgent`）、当前执行状态（`activity`）、轮次、改过的文档数和时间。Agent 筛选的值就是 `agents` 里的值：`default` 为默认 Agent，`linnya_cli` 为 Linnya CLI 创建的对话；当前选用但从未回复的不计。活动窗口按宿主本地日历，week/month 含今天共七/三十天；文档按操作记录去重计数。
   置顶始终在前，默认最近活动降序，标题默认升序，其余默认降序；未测量占用排组内末尾。`--query` 搜标题与可读内容，结构化筛选先于搜索截断，并给命中片段。Agent 本地化显示名仅由 Renderer 贡献，因此 CLI 本轮不开放 `--sort agent`，不拿 ID 冒用显示名排序；未知排序返回参数错误。未开放按具体文档筛选，查哪些文档被改用 `linnya changes`。
 - `linnya conversations read 对话ID [--after 序号] [--limit 1..200]`：按顺序读一个对话的可读消息，默认 50 条。没读完时输出 `nextAfterSeq`，作为下一次的 `--after`。一条消息超过输出预算时截短并标 `textTruncated`。
 
@@ -83,12 +85,12 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 - `linnya props tag|untag 路径... --tag 标签,...`、`set 路径... 字段=值...`、`restore 路径 --to 版本`。`set` 里值留空即清除，多选用逗号分隔，勾选写 `true`/`false`。
 - `linnya query [--tag 标签]... [--where 条件]... [--sort [-]字段]... [--group 字段] [--limit 1..200] [--json]`：条件写成 `字段=值`、`!=`、`>`、`>=`、`<`、`<=`、`~`（包含）、`!~`（不包含）；`字段=` 为空、`字段!=` 不为空。内建字段 `name`、`type`、`created`、`updated`。默认 50 份，超过时首行给出总数。
 - `query --json-by-id` 用字段 ID 作每行 `values` 的键。默认 `--json` 要求本次结果里输出的每个规范化名称只指向一个字段 ID。`props get` 检查可见字段（含未填字段），`query` 检查这一页实际返回的已填字段；同一字段出现在多行可以正常输出。遇到歧义时整次报 `name_conflict`、列出候选 ID，随查询请求的保存筛选也在输出检查通过后才执行。
-- `linnya query ... --save 名称 [--suggest]`：查询成功后把条件存成项目概览文件页的“保存的筛选”。标签、字段和选项存 ID，改名不失效；按单选字段 `--group` 时存成按它分列的看板。用户明确要求时直接固定到文件页那一排，`--suggest` 只放进“Agent 建议”，用户点“固定”才上去，30 天没打开会自动清理。用户要保存（不带 `--suggest`）时，同名或条件相同的 Agent 建议会被固定并换成这次的条件，不并排出现两个；其余条件相同的不重复保存、输出它的名称，同名的已有筛选不覆盖。一次性问题直接查完回答，不要保存。保存需要 Shell 写权限，不进行动账本。
+- `linnya query ... --save 名称 [--suggest]`：查询成功后把条件存成项目概览文件页的“保存的筛选”。标签、字段和选项存 ID，改名不失效；按单选字段 `--group` 时存成按它分列的看板。用户明确要求时直接固定到文件页那一排，`--suggest` 只放进“Agent 建议”，用户点“固定”才上去，30 天没打开会自动清理。用户要保存（不带 `--suggest`）时，同名或条件相同的 Agent 建议会被固定并换成这次的条件，不并排出现两个；其余条件相同的不重复保存、输出它的名称，同名的已有筛选不覆盖。一次性问题直接查完回答，不要保存。保存需要 Shell 写权限，不计入操作记录。
 - `linnya links 路径`：引用这份文档的文档和它引用的文档，同项目、不在回收站。
 
 **写入要给期望版本。** 写命令不带 `--rev` 时只预览：在事务里按真实写入试一遍再回滚，列出每份文档的当前版本和将要发生的变化，最后一行是加好 `--rev` 的完整命令。带 `--rev`（按路径顺序，逗号分隔）才写入；版本不符时报 `revision_conflict` 并给出当前版本，避免覆盖用户刚在界面上做的修改。批量写入全部成功才提交，任一份失败整体回滚，错误带出是哪份文档。
 
-预览和读命令只要内部数据权限；写入与新建定义还需要 Shell 写权限。属性改动按 Host 冻结的运行编号查出运行、父运行和根运行记入[行动账本](../../../../domains/action-ledger/README.md)；找不到运行记录时记为外部入口。
+预览和读命令只要内部数据权限；写入与新建定义还需要 Shell 写权限。属性改动按 Host 冻结的运行编号查出运行、父运行和根运行记入[操作记录](../../../../domains/action-ledger/README.md)；找不到运行记录时记为外部入口。
 
 退出码：0 成功，1 业务失败（stderr 首行是 `错误码 一句原因`，随后是可用字段、相近名称或当前版本），2 用法错误。
 

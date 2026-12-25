@@ -2,7 +2,9 @@
 
 ## 定位
 
-这是 Plugin CLI 的一次性 Node 进程执行边界。它维护固定 argv、cwd 和错误合同，不是 Shell/process runtime，也不提供 PTY、长期 handle、Windows Job accounting 或 raw byte artifact。
+这里提供两种一次性执行入口。无对话程序由 Host 核准命令和权限，使用平台进程树端口执行，统一收集有限的错误摘要、退出码、超时和停止结果。它没有交互式终端、会话和长驻句柄。
+
+原有 Plugin CLI 入口是一次性 Node 进程执行边界。它维护固定 argv、cwd 和错误合同，不是 Shell/process runtime，也不提供 PTY、长期 handle、Windows Job accounting 或 raw byte artifact。
 
 ## 允许的调用链
 

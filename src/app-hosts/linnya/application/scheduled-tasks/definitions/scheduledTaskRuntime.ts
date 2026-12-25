@@ -1,4 +1,4 @@
-import type { ScheduledTaskNotification, ScheduledTaskSettings, ScheduledTaskSettingsSetRequest } from '@app/schemas/scheduled-tasks';
+import type { ScheduledCommand, ScheduledCommandResult, ScheduledTaskNotification, ScheduledTaskSettings, ScheduledTaskSettingsSetRequest } from '@app/schemas/scheduled-tasks';
 import type { ScheduledRunRecord, ScheduledTaskRecord, ScheduledTaskStore } from './scheduledTaskStore';
 
 export type ScheduledExecutionState = 'running' | 'awaiting_approval' | 'awaiting_answer' | 'completed' | 'failed' | 'interrupted' | 'missing';
@@ -6,6 +6,21 @@ export type ScheduledExecutionState = 'running' | 'awaiting_approval' | 'awaitin
 export interface ScheduledExecutionFact {
   readonly state: ScheduledExecutionState;
   readonly runId: string | null;
+  readonly pendingCommand?: ScheduledCommand;
+}
+
+export interface ScheduledCommandPort {
+  /** 保存时把相对目录固定为项目下的绝对目录。 */
+  bindDirectory(projectId: string, cwd: string): Promise<string | undefined>;
+  execute(input: {
+    readonly command: ScheduledCommand;
+    readonly projectId: string;
+    readonly taskId: string;
+    readonly runId: string;
+    readonly permission: ScheduledTaskRecord['permission_level'];
+    readonly signal: AbortSignal;
+    readonly requestApproval: () => Promise<boolean>;
+  }): Promise<ScheduledCommandResult>;
 }
 
 export interface ScheduledTaskExecutionPort {
@@ -33,6 +48,7 @@ export interface ScheduledTaskPorts {
   readonly defaultModel: () => string | null;
   readonly modelAvailable: (id: string) => boolean;
   readonly execution: ScheduledTaskExecutionPort;
+  readonly command?: ScheduledCommandPort;
   readonly settings: {
     read(): ScheduledTaskSettings;
     write(settings: ScheduledTaskSettingsSetRequest): void;

@@ -23,6 +23,8 @@ export function registerScheduledTaskRequests(tasks: ScheduledTasks, registry: B
   registry.handle(contract.SCHEDULED_TASKS_RUN_NOW_CHANNEL, async request => contract.ScheduledTaskMutationResultSchema.parse(
     await tasks.runNow(contract.ScheduledTaskRunNowRequestSchema.parse(request).task_id),
   ));
+  registry.handle(contract.SCHEDULED_TASKS_COMMAND_CONTROL_CHANNEL, request =>
+    tasks.controlCommand(contract.ScheduledCommandControlSchema.parse(request)));
   registry.handle(contract.SCHEDULED_TASKS_DELETE_CHANNEL, async request => contract.ScheduledTaskDeleteResultSchema.parse(
     await tasks.delete(contract.ScheduledTaskDeleteRequestSchema.parse(request)),
   ));
@@ -31,8 +33,8 @@ export function registerScheduledTaskRequests(tasks: ScheduledTasks, registry: B
     return null;
   });
   registry.handle(contract.SCHEDULED_TASKS_PREVIEW_SCHEDULE_CHANNEL, request => {
-    const { schedule, run_days_in } = contract.ScheduledTaskPreviewScheduleRequestSchema.parse(request);
-    return contract.ScheduledTaskPreviewScheduleResultSchema.parse(tasks.preview(schedule, run_days_in));
+    const { schedule, run_days_in, execution } = contract.ScheduledTaskPreviewScheduleRequestSchema.parse(request);
+    return contract.ScheduledTaskPreviewScheduleResultSchema.parse(tasks.preview(schedule, run_days_in, execution));
   });
   registry.handle(contract.SCHEDULED_TASKS_SETTINGS_GET_CHANNEL, () => contract.ScheduledTaskSettingsSchema.parse(tasks.getSettings()));
   registry.handle(contract.SCHEDULED_TASKS_SETTINGS_SET_CHANNEL, async request => contract.ScheduledTaskSettingsSchema.parse(
