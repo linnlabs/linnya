@@ -295,6 +295,8 @@ Header 只根据响应式文档类型贡献挂载 [历史面板](../../domains/d
 - 中间 Header pane：跟随主 pane，显示主 pane 的标题和操作；
 - 右侧 Header pane：跟随右 pane，显示右 pane 的标题和操作。
 
+标题栏空白处负责拖动窗口，按钮和更新入口各自排除拖动。右侧透明层横跨整个标题栏，必须阻断拖动属性的继承，同时保留底层的拖动区。Electron 在页面收到鼠标事件之前判定窗口拖动，因此只看按钮是否被 DOM 遮挡会漏掉这类问题。验收见 [标题栏扫描](../../../../scripts/development/features/desktop-probe/README.md)。
+
 Header 只拥有 pane 几何和标题 segments 的摆放，不拥有具体业务 surface 的导航状态。文档标题由
 workspace 投影为 `项目 / 文档路径`；Conversation 标题由 Conversation 域投影：普通对话显示
 `对话标题`，Subrun 详情显示 `父对话标题 / Subrun 标题`。Subrun 的临时 scope 归
