@@ -15,14 +15,18 @@ export function formatScheduledTaskNotification(
   switch (notification.kind) {
     case 'completed':
       return { text: message('scheduledTasks.notify.completed', { name: notification.task_name }), type: 'success' };
-    case 'awaiting_approval':
-      // 重启后原审批已失效：这次运行不会再继续，提示用户回原对话看。
+    case 'awaiting_approval': {
+      // 重启后原审批已失效：这次运行不会再继续，提示用户回原对话看；命令任务没有对话，改看任务。
+      const interrupted = notification.conversation_id === null
+        ? 'scheduledTasks.notify.commandApprovalInterrupted'
+        : 'scheduledTasks.notify.approvalInterrupted';
       return {
-        text: message(notification.interrupted ? 'scheduledTasks.notify.approvalInterrupted' : 'scheduledTasks.notify.awaitingApproval', {
+        text: message(notification.interrupted ? interrupted : 'scheduledTasks.notify.awaitingApproval', {
           name: notification.task_name,
         }),
         type: 'warning',
       };
+    }
     case 'failed':
       return {
         text: message('scheduledTasks.notify.failed', {

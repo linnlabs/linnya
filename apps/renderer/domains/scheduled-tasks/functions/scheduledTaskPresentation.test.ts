@@ -123,6 +123,10 @@ describe('前台通知文案', () => {
     expect(formatScheduledTaskNotification({ ...base, interrupted: true }, message)).toEqual({
       text: '定时任务“每日简报”的待审批请求因应用重启已失效，请打开对话查看。', type: 'warning',
     });
+    // 命令任务没有对话，不能让用户去找一个不存在的对话。
+    expect(formatScheduledTaskNotification({ ...base, conversation_id: null }, message).text).toBe('定时任务“每日简报”正在等待你批准命令。');
+    expect(formatScheduledTaskNotification({ ...base, conversation_id: null, interrupted: true }, message).text)
+      .toBe('定时任务“每日简报”的待审批请求因应用重启已失效，请在定时任务中查看。');
   });
 });
 
@@ -237,6 +241,7 @@ describe('本地命令草稿、周期与呈现', () => {
 
     const failures: readonly [ScheduledCommandResult, string][] = [
       [{ kind: 'exited', exit_code: 7, stderr: 'missing module' }, '失败：进程退出码 7'],
+      [{ kind: 'killed_by_signal', signal: 'SIGKILL', stderr: 'out of memory' }, '失败：进程异常终止（SIGKILL）'],
       [{ kind: 'timed_out' }, '失败：执行超时'],
       [{ kind: 'directory_unavailable' }, '失败：工作目录不可用'],
       [{ kind: 'program_unavailable' }, '失败：程序不可用'],

@@ -105,7 +105,7 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
       else if (fact) {
         const waiting = fact.state === 'awaiting_approval';
         const approval_pending: ScheduledRunRecord['approval_pending'] = waiting ? 1 : 0;
-        if (waiting && run.approval_notified_at === null && run.conversation_id) {
+        if (waiting && run.approval_notified_at === null) {
           const task = store.read(run.task_id);
           if (!task || task.deleted_at !== null) continue;
           store.writeRun({ ...run, approval_pending, approval_notified_at: ports.now() });
@@ -129,7 +129,7 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
         const interrupted = finish(run, 'interrupted', 'app_quit');
         const task = store.read(run.task_id);
         if (interrupted && (fact?.state === 'awaiting_approval' || run.approval_pending === 1)
-          && run.conversation_id && task?.deleted_at === null) {
+          && task?.deleted_at === null) {
           notify({ kind: 'awaiting_approval', interrupted: true, task_id: task.id,
             task_name: task.name, conversation_id: run.conversation_id });
         }

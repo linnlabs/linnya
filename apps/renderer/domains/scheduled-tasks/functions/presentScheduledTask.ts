@@ -167,9 +167,10 @@ const COMMAND_RESULT_KEYS = {
   output_limit_exceeded: 'scheduledTasks.commandResult.outputLimitExceeded',
   launch_failed: 'scheduledTasks.commandResult.launchFailed',
   interrupted: 'scheduledTasks.commandResult.interrupted',
-} as const satisfies Record<Exclude<ScheduledCommandResult['kind'], 'exited'>, ScheduledTaskMessageKey>;
+} as const satisfies Record<Exclude<ScheduledCommandResult['kind'], 'exited' | 'killed_by_signal'>, ScheduledTaskMessageKey>;
 
 const COMMAND_RESULT_DESCRIPTION_KEYS = {
+  killed_by_signal: 'scheduledTasks.inspector.desc.killedBySignal',
   directory_unavailable: 'scheduledTasks.inspector.desc.directoryUnavailable',
   program_unavailable: 'scheduledTasks.inspector.desc.programUnavailable',
   entry_unavailable: 'scheduledTasks.inspector.desc.entryUnavailable',
@@ -188,6 +189,9 @@ export function commandResultText(
     return result.exit_code === 0
       ? message('scheduledTasks.commandResult.succeeded')
       : message('scheduledTasks.commandResult.exitedNonZero', { code: result.exit_code });
+  }
+  if (result.kind === 'killed_by_signal') {
+    return message('scheduledTasks.commandResult.killedBySignal', { signal: result.signal });
   }
   return message(COMMAND_RESULT_KEYS[result.kind]);
 }

@@ -180,6 +180,8 @@ export type ScheduledCommand = z.infer<typeof ScheduledCommandSchema>;
 
 export const ScheduledCommandResultSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('exited'), exit_code: z.number().int(), stderr: z.string().max(2048).optional() }).strict(),
+  /** 脚本自己崩溃，或被系统、别的程序结束。由 Linnya 停下的记 interrupted、timed_out 或 output_limit_exceeded。 */
+  z.object({ kind: z.literal('killed_by_signal'), signal: NonEmptyStringSchema.max(32), stderr: z.string().max(2048).optional() }).strict(),
   z.object({ kind: z.enum([
     'directory_unavailable', 'program_unavailable', 'entry_unavailable', 'permission_denied',
     'timed_out', 'output_limit_exceeded', 'launch_failed', 'interrupted',
@@ -443,8 +445,10 @@ export { ScheduledConversationFoldSchema, type ScheduledConversationFold } from 
  */
 export const ScheduledTaskNotificationSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('completed'), task_id: Id, task_name: NonEmptyStringSchema, conversation_id: Id }).strict(),
-  z.object({ kind: z.literal('awaiting_approval'), task_id: Id, task_name: NonEmptyStringSchema, conversation_id: Id,
-    /** 重启后原审批已失效；点击仍打开原对话。 */
+  z.object({ kind: z.literal('awaiting_approval'), task_id: Id, task_name: NonEmptyStringSchema,
+    /** 命令任务没有对话，点击打开任务详情处理。 */
+    conversation_id: Id.nullable(),
+    /** 重启后原审批已失效；点击仍打开原对话或任务。 */
     interrupted: z.literal(true).optional(),
   }).strict(),
   z.object({

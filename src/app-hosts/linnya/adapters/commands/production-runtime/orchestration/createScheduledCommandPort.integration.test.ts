@@ -143,6 +143,21 @@ describe.runIf(process.platform === 'darwin')('one local command in a project fo
 
     await f.script("process.stderr.write('warning'); process.stdout.write('written')");
     expect(await f.port.execute(f.input)).toEqual({ kind: 'exited', exit_code: 0 });
+
+    // 一个汉字被拆在两次输出里，摘要里仍要是完整的字。
+    await f.script([
+      "import fs from 'node:fs'; const text = Buffer.from('缺少依赖'); process.exitCode = 3;",
+      'fs.writeSync(2, text.subarray(0, 4)); setTimeout(() => fs.writeSync(2, text.subarray(4)), 100);',
+    ].join('\n'));
+    expect(await f.port.execute(f.input)).toEqual({ kind: 'exited', exit_code: 3, stderr: '缺少依赖' });
+  });
+
+  it('reports a process that died without being stopped here as its own failure, with the signal and error tail', async () => {
+    const f = await prepare();
+    await f.script("import fs from 'node:fs'; fs.writeSync(2, '内存不足'); process.kill(process.pid, 'SIGKILL')");
+    expect(await f.port.execute(f.input)).toEqual({
+      kind: 'killed_by_signal', signal: 'SIGKILL', stderr: '内存不足',
+    });
   });
 
   it('does not launch without permission and stops an actual process on timeout or cancellation', async () => {

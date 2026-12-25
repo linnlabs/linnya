@@ -123,6 +123,7 @@ export const SCHEDULED_TASK_MESSAGE_FALLBACKS = {
 
   'scheduledTasks.commandResult.succeeded': '进程已正常退出（退出码 0）',
   'scheduledTasks.commandResult.exitedNonZero': '进程退出码 {code}',
+  'scheduledTasks.commandResult.killedBySignal': '进程异常终止（{signal}）',
   'scheduledTasks.commandResult.directoryUnavailable': '工作目录不可用',
   'scheduledTasks.commandResult.programUnavailable': '程序不可用',
   'scheduledTasks.commandResult.entryUnavailable': '入口脚本不可用',
@@ -167,6 +168,7 @@ export const SCHEDULED_TASK_MESSAGE_FALLBACKS = {
   'scheduledTasks.inspector.desc.launchFailed': '未能启动本地进程，请检查命令配置与运行环境。',
   'scheduledTasks.inspector.desc.interrupted': '进程在完成前被中断。',
   'scheduledTasks.inspector.desc.exitedNonZero': '进程以非零退出码 {code} 结束。',
+  'scheduledTasks.inspector.desc.killedBySignal': '进程没有正常退出就被终止，可能是脚本崩溃、内存不足，或被系统及其他程序结束。',
   'scheduledTasks.inspector.editTaskAction': '编辑任务',
 
   'scheduledTasks.editor.titleNew': '新建定时任务',
@@ -241,6 +243,7 @@ export const SCHEDULED_TASK_MESSAGE_FALLBACKS = {
   'scheduledTasks.notify.completed': '定时任务“{name}”已完成。',
   'scheduledTasks.notify.awaitingApproval': '定时任务“{name}”正在等待你批准命令。',
   'scheduledTasks.notify.approvalInterrupted': '定时任务“{name}”的待审批请求因应用重启已失效，请打开对话查看。',
+  'scheduledTasks.notify.commandApprovalInterrupted': '定时任务“{name}”的待审批请求因应用重启已失效，请在定时任务中查看。',
   'scheduledTasks.notify.failed': '定时任务“{name}”未完成：{reason}。',
   'scheduledTasks.notify.autoPausedFailures': '定时任务“{name}”连续失败，已自动暂停。',
   'scheduledTasks.notify.autoPausedUnviewed': '定时任务“{name}”连续 14 天未查看结果，已自动暂停。',
@@ -375,6 +378,7 @@ const EN: Readonly<Record<ScheduledTaskMessageKey, string>> = {
 
   'scheduledTasks.commandResult.succeeded': 'Process exited cleanly (code 0)',
   'scheduledTasks.commandResult.exitedNonZero': 'Process exited with code {code}',
+  'scheduledTasks.commandResult.killedBySignal': 'Process ended abnormally ({signal})',
   'scheduledTasks.commandResult.directoryUnavailable': 'Working directory unavailable',
   'scheduledTasks.commandResult.programUnavailable': 'Program unavailable',
   'scheduledTasks.commandResult.entryUnavailable': 'Entry script unavailable',
@@ -419,6 +423,7 @@ const EN: Readonly<Record<ScheduledTaskMessageKey, string>> = {
   'scheduledTasks.inspector.desc.launchFailed': 'Could not launch the local process. Check the command configuration and environment.',
   'scheduledTasks.inspector.desc.interrupted': 'The process was interrupted before completing.',
   'scheduledTasks.inspector.desc.exitedNonZero': 'The process exited with non-zero code {code}.',
+  'scheduledTasks.inspector.desc.killedBySignal': 'The process was terminated before it could exit. The script may have crashed, run out of memory, or been stopped by the system or another program.',
   'scheduledTasks.inspector.editTaskAction': 'Edit task',
 
   'scheduledTasks.editor.titleNew': 'New scheduled task',
@@ -493,6 +498,7 @@ const EN: Readonly<Record<ScheduledTaskMessageKey, string>> = {
   'scheduledTasks.notify.completed': 'Scheduled task “{name}” finished.',
   'scheduledTasks.notify.awaitingApproval': 'Scheduled task “{name}” is awaiting your approval.',
   'scheduledTasks.notify.approvalInterrupted': 'The approval scheduled task “{name}” was waiting for expired when the app restarted. Open the conversation to review.',
+  'scheduledTasks.notify.commandApprovalInterrupted': 'The approval scheduled task “{name}” was waiting for expired when the app restarted. Open the task to review.',
   'scheduledTasks.notify.failed': 'Scheduled task “{name}” did not complete: {reason}.',
   'scheduledTasks.notify.autoPausedFailures': 'Scheduled task “{name}” failed several times in a row and was paused.',
   'scheduledTasks.notify.autoPausedUnviewed': 'Scheduled task “{name}” was paused because its results went unread for 14 days.',

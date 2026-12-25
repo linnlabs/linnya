@@ -296,11 +296,10 @@ const reasonSummary = computed(() => {
     : text;
 });
 
-const stderrText = computed(() => (
-  props.run.command_result?.kind === 'exited' && props.run.command_result.stderr
-    ? props.run.command_result.stderr
-    : null
-));
+const stderrText = computed(() => {
+  const result = props.run.command_result;
+  return result && 'stderr' in result && result.stderr ? result.stderr : null;
+});
 
 async function copyStderr(): Promise<void> {
   if (stderrText.value === null) return;

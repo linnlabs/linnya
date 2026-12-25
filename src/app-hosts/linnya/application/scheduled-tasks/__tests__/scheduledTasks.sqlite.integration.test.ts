@@ -238,6 +238,45 @@ describe('scheduled programs without a conversation', () => {
     await f.tasks.lifecycle.stop();
   });
 
+  it('tells the user once that a command waits for approval, and again when a restart drops that request', async () => {
+    const f = fixture(':memory:', undefined, { execute: async ({ requestApproval }) =>
+      await requestApproval() ? { kind: 'exited', exit_code: 0 } : { kind: 'permission_denied' } });
+    const task = await createCommand(f);
+    await f.start();
+    for (let i = 1; i <= 3; i++) await f.at(i * 300_000);
+    expect(f.store.readRuns(task.id, 3)).toMatchObject([
+      { status: 'skipped', reason: 'previous_awaiting_approval' }, { status: 'skipped', reason: 'previous_awaiting_approval' },
+      { status: 'admitted', approval_pending: 1 },
+    ]);
+    const request = { kind: 'awaiting_approval', task_id: task.id, task_name: '库存', conversation_id: null };
+    expect(f.notifications).toEqual([request]);
+    // 新进程里没有原来的审批请求，只能告诉用户它已经失效。
+    const restarted = f.owner();
+    await f.start(restarted);
+    await restarted.tick();
+    expect(f.notifications).toEqual([request, { ...request, interrupted: true }]);
+    await restarted.lifecycle.stop();
+    await f.tasks.lifecycle.stop();
+  });
+
+  it('treats a script that crashed on its own as a failure: notifies, keeps the cause and pauses after three', async () => {
+    const f = fixture(':memory:', undefined, {
+      execute: async () => ({ kind: 'killed_by_signal', signal: 'SIGKILL', stderr: '内存不足' }),
+    });
+    const task = await createCommand(f);
+    await f.start();
+    for (let i = 1; i <= 4; i++) await f.at(i * 300_000);
+    await f.tasks.tick();
+    const failed = { kind: 'failed', task_id: task.id, task_name: '库存', conversation_id: null, reason: 'run_failed' };
+    expect(f.notifications).toEqual([
+      failed, failed, failed, { kind: 'auto_paused', task_id: task.id, task_name: '库存', cause: 'failures' },
+    ]);
+    expect(await f.tasks.show(task.id, 'project')).toMatchObject({ task: { state: 'paused_after_failures', run_count: 3,
+      last_run: { status: 'failed', reason: 'run_failed',
+        command_result: { kind: 'killed_by_signal', signal: 'SIGKILL', stderr: '内存不足' } } } });
+    await f.tasks.lifecycle.stop();
+  });
+
   it('pauses after three failed launches and reports the specific cause', async () => {
     const f = fixture(':memory:', undefined, { execute: async () => ({ kind: 'entry_unavailable' }) });
     const task = await createCommand(f, '0 * * * *');
