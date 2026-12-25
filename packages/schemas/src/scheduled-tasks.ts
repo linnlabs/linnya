@@ -183,7 +183,11 @@ export const ScheduledCommandResultSchema = z.discriminatedUnion('kind', [
   /** 脚本自己崩溃，或被系统、别的程序结束。由 Linnya 停下的记 interrupted、timed_out 或 output_limit_exceeded。 */
   z.object({ kind: z.literal('killed_by_signal'), signal: NonEmptyStringSchema.max(32), stderr: z.string().max(2048).optional() }).strict(),
   z.object({ kind: z.enum([
-    'directory_unavailable', 'program_unavailable', 'entry_unavailable', 'permission_denied',
+    'directory_unavailable', 'program_unavailable', 'entry_unavailable',
+    /** 命令权限策略直接不允许，没有问过用户。 */
+    'permission_denied',
+    /** 用户拒绝了这次审批，脚本没有启动。 */
+    'approval_rejected',
     'timed_out', 'output_limit_exceeded', 'launch_failed', 'interrupted',
   ]) }).strict(),
 ]);
@@ -202,6 +206,7 @@ export const ScheduledTaskRunSchema = z.object({
   reason: ScheduledTaskRunReasonSchema.nullable(),
   /** 多次错过合并成一行时的次数；普通记录为 1。 */
   skipped_count: z.number().int().min(1),
+  /** 本地命令等待批准时为 null，批准后从启动脚本时算起；等待中被拒绝或停止的一直为 null。 */
   started_at: EpochMs.nullable(),
   ended_at: EpochMs.nullable(),
   /** 对话已删除或这次没有开跑时为 null。 */
@@ -209,6 +214,8 @@ export const ScheduledTaskRunSchema = z.object({
   run_id: Id.nullable(),
   /** 这次实际使用的档位与模型（运行历史要标明）。 */
   permission_level: CommandPermissionLevelSchema,
+  /** 用户批准后只在这一次放宽了权限时，写明原来的档位；任务自己的权限不变。 */
+  permission_raised_from: CommandPermissionLevelSchema.optional(),
   model_config_id: Id.nullable(),
   /** 这次运行（含子运行）用掉的 token；没开跑或账本没有记录时为 null。 */
   total_tokens: NonNegativeIntegerSchema.nullable(),
@@ -233,6 +240,8 @@ export const ScheduledTaskSchema = z.object({
   schedule: ScheduledTaskScheduleSchema,
   missed_policy: ScheduledTaskMissedPolicySchema,
   permission_level: CommandPermissionLevelSchema,
+  /** 是否按计划自动运行。手动运行期间 `state` 写的是运行进度，暂停的任务这里仍是 false。 */
+  enabled: z.boolean(),
   state: ScheduledTaskStateSchema,
   /** 暂停、已结束时为 null。 */
   next_run_at: EpochMs.nullable(),
@@ -457,6 +466,8 @@ export const ScheduledTaskNotificationSchema = z.discriminatedUnion('kind', [
     task_name: NonEmptyStringSchema,
     conversation_id: Id.nullable(),
     reason: ScheduledTaskRunReasonSchema,
+    /** 本地命令的结果，提示直接写出原因；Agent 任务没有。 */
+    command_result: ScheduledCommandResultSchema.optional(),
   }).strict(),
   z.object({
     kind: z.literal('auto_paused'),
@@ -466,6 +477,54 @@ export const ScheduledTaskNotificationSchema = z.discriminatedUnion('kind', [
   }).strict(),
   z.object({ kind: z.literal('catch_up'), task_count: z.number().int().min(2) }).strict(),
 ]);
+
+// ---- 本地命令结果的一句话说法 ----
+
+type CommandResultWords = Readonly<Record<Exclude<ScheduledCommandResult['kind'], 'exited' | 'killed_by_signal'>, string>> & {
+  readonly succeeded: string;
+  readonly exited: (code: number) => string;
+  readonly killedBySignal: (signal: string) => string;
+};
+
+const COMMAND_RESULT_ZH: CommandResultWords = {
+  succeeded: '进程已正常退出（退出码 0）',
+  exited: code => `进程退出码 ${code}`,
+  killedBySignal: signal => `进程异常终止（${signal}）`,
+  directory_unavailable: '工作目录不可用',
+  program_unavailable: '程序不可用',
+  entry_unavailable: '入口脚本不可用',
+  permission_denied: '权限被拒绝',
+  approval_rejected: '你已拒绝此次运行',
+  timed_out: '执行超时',
+  output_limit_exceeded: '输出超出上限',
+  launch_failed: '启动失败',
+  interrupted: '进程已中断',
+};
+
+const COMMAND_RESULT_EN: CommandResultWords = {
+  succeeded: 'Process exited cleanly (code 0)',
+  exited: code => `Process exited with code ${code}`,
+  killedBySignal: signal => `Process ended abnormally (${signal})`,
+  directory_unavailable: 'Working directory unavailable',
+  program_unavailable: 'Program unavailable',
+  entry_unavailable: 'Entry script unavailable',
+  permission_denied: 'Permission denied',
+  approval_rejected: 'You rejected this run',
+  timed_out: 'Timed out',
+  output_limit_exceeded: 'Output limit exceeded',
+  launch_failed: 'Failed to start',
+  interrupted: 'Process interrupted',
+};
+
+/** 本地命令的结果写成一句话，运行记录、应用内提示和系统通知共用。语言规则与 `describeSchedule` 相同。 */
+export function describeScheduledCommandResult(result: ScheduledCommandResult, locale: string): string {
+  const words = locale.toLowerCase().startsWith('zh') ? COMMAND_RESULT_ZH : COMMAND_RESULT_EN;
+  switch (result.kind) {
+    case 'exited': return result.exit_code === 0 ? words.succeeded : words.exited(result.exit_code);
+    case 'killed_by_signal': return words.killedBySignal(result.signal);
+    default: return words[result.kind];
+  }
+}
 
 // ---- 时间表的一句话说法 ----
 

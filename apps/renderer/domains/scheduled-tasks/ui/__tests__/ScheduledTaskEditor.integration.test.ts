@@ -50,7 +50,7 @@ function task(overrides: Partial<ScheduledTask> = {}): ScheduledTask {
   return {
     id: 't1', project_id: 'p1', name: '每日新闻', prompt: '搜集新闻', agent: 'default', model_config_id: null,
     model_unavailable: false, schedule: { kind: 'weekdays', time: '09:00' }, missed_policy: 'run_latest',
-    permission_level: 'standard', state: 'scheduled', next_run_at: NOW + 3_600_000, last_run: null,
+    permission_level: 'standard', enabled: true, state: 'scheduled', next_run_at: NOW + 3_600_000, last_run: null,
     consecutive_failures: 0, unread_count: 0, run_count: 0, storage_bytes: null,
     source: { kind: 'user' }, created_at: NOW, updated_at: NOW, revision: 3,
     ...overrides,

@@ -1,6 +1,6 @@
 <!-- 列表里的一行：点整行打开详情；指到或聚焦时，右边的下次运行换成开关和更多。 -->
 <template>
-  <div class="scheduled-task-row" :class="{ 'is-off': !enabled }">
+  <div class="scheduled-task-row" :class="{ 'is-off': !task.enabled }">
     <button type="button" class="scheduled-task-row__open" data-testid="scheduled-task-row" @click="emit('open')">
       <span class="scheduled-task-row__main">
         <span class="scheduled-task-row__name">
@@ -19,7 +19,7 @@
     </button>
     <span class="scheduled-task-row__actions">
       <Switch
-        :model-value="enabled"
+        :model-value="task.enabled"
         :ariaLabel="scheduledTaskMessage('scheduledTasks.list.enable', { name: task.name })"
         :disabled="task.state === 'finished' || busy"
         @update:model-value="setEnabled"
@@ -44,7 +44,6 @@ import { StatusBadge, Switch } from '@linnya/renderer-ui';
 import { formatCommandTarget } from '../functions/commandDraft';
 import {
   describeTaskSchedule,
-  isTaskEnabled,
   presentTaskState,
   type ScheduledTaskPresentation,
 } from '../functions/presentScheduledTask';
@@ -61,7 +60,6 @@ const { now, scheduledTime } = useHistoryTime();
 const { busy, setEnabled, runNow, deleteTask } = useScheduledTaskActions(() => props.task);
 
 const deleteOpen = ref(false);
-const enabled = computed(() => isTaskEnabled(props.task));
 const scheduleText = computed(() =>
   describeTaskSchedule(props.task, currentLocale.value, now.value, scheduledTaskMessage));
 const metaText = computed(() => (

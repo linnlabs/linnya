@@ -203,7 +203,7 @@ function handleRowClick(run: ScheduledTaskRun): void {
 const rows = computed(() => {
   const numberFormat = new Intl.NumberFormat(currentLocale.value);
   return runs.value.map(run => {
-    const presentation = presentRun(run, scheduledTaskMessage);
+    const presentation = presentRun(run, scheduledTaskMessage, currentLocale.value);
     const clickable = isCommand.value || Boolean(run.conversation_id);
     return {
       run,
@@ -220,7 +220,7 @@ const rows = computed(() => {
       // 只在这次运行的权限和任务现在的不一样时才写，避免每行重复。
       levelText: run.permission_level === props.task.permission_level ? '' : levelText(run.permission_level),
       trailingText: isCommand.value
-        ? presentCommandRunBadge(run, scheduledTaskMessage)
+        ? presentCommandRunBadge(run, scheduledTaskMessage, currentLocale.value)
         : run.total_tokens
           ? scheduledTaskMessage('scheduledTasks.runs.tokens', { count: numberFormat.format(run.total_tokens) })
           : '',

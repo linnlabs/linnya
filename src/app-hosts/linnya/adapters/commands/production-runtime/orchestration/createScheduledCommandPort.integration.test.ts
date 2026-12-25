@@ -160,15 +160,29 @@ describe.runIf(process.platform === 'darwin')('one local command in a project fo
     });
   });
 
+  it('reports a command the policy refuses as denied without asking the user', async () => {
+    const f = await prepare();
+    // 嵌套的 shell 超过风险识别能展开的层数，无法判断时不启动，也没有可以批准的内容。
+    const nested = Array.from({ length: 5 }).reduce<string>(
+      inner => "'zsh -c " + inner.split("'").join("'\\''") + "'", "'true'");
+    expect(await f.port.execute({
+      ...f.input,
+      command: { program: '/bin/zsh', cwd: f.cwd, args: ['-c', nested], timeout_seconds: 5 },
+    })).toEqual({ kind: 'permission_denied' });
+    expect(f.requestApproval).not.toHaveBeenCalled();
+  });
+
   it('does not launch without permission and stops an actual process on timeout or cancellation', async () => {
     const f = await prepare();
     f.input.command.args = [];
     await f.script(
       "import fs from 'node:fs'; fs.writeFileSync('started', 'yes'); setInterval(()=>{}, 200)"
     );
+    // 没有批准就不启动，结果写明是用户拒绝；问的时候说清批准后用哪一档。
     expect(await f.port.execute({ ...f.input, permission: 'read_only' })).toEqual({
-      kind: 'permission_denied',
+      kind: 'approval_rejected',
     });
+    expect(f.requestApproval.mock.calls).toEqual([['standard']]);
     const marker = path.join(f.cwd, 'started');
     await expect(readFile(marker)).rejects.toMatchObject({ code: 'ENOENT' });
     const running = f.port.execute(f.input);

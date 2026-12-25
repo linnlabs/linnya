@@ -5,10 +5,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ScheduledTaskCreateRequest, ScheduledTaskNotification } from '@app/schemas/scheduled-tasks';
-import { getScheduledTaskSchemaProviders } from '../../../adapters/persistence/scheduled-tasks/schema-providers';
+import { completeScheduledTaskSchema, getScheduledTaskSchemaProviders } from '../../../adapters/persistence/scheduled-tasks/schema-providers';
 import { createSqliteScheduledTasks } from '../../../adapters/persistence/scheduled-tasks/sqliteScheduledTasks';
 import { SQLiteEventStore } from '../../../adapters/persistence/event-store';
 import { getConversationSchemaProviders } from '../../../adapters/persistence/event-store/schema-providers';
+import { prepareSchedulesCli } from '../../core-cli/orchestration/prepareSchedulesCli';
 import { createScheduledTasks, type ScheduledCommandPort, type ScheduledExecutionFact } from '..';
 
 const HOUR = 3_600_000;
@@ -79,10 +80,19 @@ function fixture(databasePath = ':memory:', buildTime?: number, command?: Pick<S
     setModelAvailable: (value: boolean) => { modelAvailable = value; } };
 }
 
-async function createCommand(f: ReturnType<typeof fixture>, expression = '*/5 * * * *') {
+/** 每次都要用户批准的脚本，批准、拒绝和停止时的结果与正式命令端口一致。 */
+const asksForApproval: Pick<ScheduledCommandPort, 'execute'> = {
+  async execute({ requestApproval, signal }) {
+    const approved = await requestApproval('standard');
+    if (signal.aborted) return { kind: 'interrupted' };
+    return approved ? { kind: 'exited', exit_code: 0 } : { kind: 'approval_rejected' };
+  },
+};
+
+async function createCommand(f: ReturnType<typeof fixture>, expression = '*/5 * * * *', permission_level: 'read_only' | 'standard' = 'standard') {
   const result = await f.tasks.create({
     name: '库存', project_id: 'project', schedule: { kind: 'cron', expression },
-    missed_policy: 'run_latest', permission_level: 'standard',
+    missed_policy: 'run_latest', permission_level,
     command: { program: 'node', entry: '库存.mjs', cwd: '/inventory', args: ['华 东'], timeout_seconds: 60 },
   });
   if (!result.ok) throw new Error(result.message);
@@ -190,7 +200,7 @@ describe('scheduled programs without a conversation', () => {
   it('reserves no slot during approval, resumes only after capacity is free and never reuses an approval', async () => {
     const launched: string[] = [];
     const f = fixture(':memory:', undefined, { execute: async ({ runId, requestApproval }) => {
-      if (!await requestApproval()) return { kind: 'permission_denied' };
+      if (!await requestApproval('standard')) return { kind: 'approval_rejected' };
       launched.push(runId);
       return { kind: 'exited', exit_code: 0 };
     } });
@@ -223,7 +233,7 @@ describe('scheduled programs without a conversation', () => {
 
   it('drops a pending approval when a task is deleted even if running processes may finish', async () => {
     const f = fixture(':memory:', undefined, { execute: async ({ requestApproval }) => {
-      await requestApproval();
+      await requestApproval('standard');
       return { kind: 'interrupted' };
     } });
     const task = await createCommand(f);
@@ -239,8 +249,7 @@ describe('scheduled programs without a conversation', () => {
   });
 
   it('tells the user once that a command waits for approval, and again when a restart drops that request', async () => {
-    const f = fixture(':memory:', undefined, { execute: async ({ requestApproval }) =>
-      await requestApproval() ? { kind: 'exited', exit_code: 0 } : { kind: 'permission_denied' } });
+    const f = fixture(':memory:', undefined, asksForApproval);
     const task = await createCommand(f);
     await f.start();
     for (let i = 1; i <= 3; i++) await f.at(i * 300_000);
@@ -259,6 +268,196 @@ describe('scheduled programs without a conversation', () => {
     await f.tasks.lifecycle.stop();
   });
 
+  it('keeps a paused task switched off while a manual run is queued, running and waiting for approval', async () => {
+    let askForApproval = () => {};
+    const f = fixture(':memory:', undefined, { execute: async ({ requestApproval }) => {
+      await new Promise<void>(resolve => { askForApproval = resolve; });
+      return await requestApproval('standard') ? { kind: 'exited', exit_code: 0 } : { kind: 'approval_rejected' };
+    } });
+    const task = await createCommand(f);
+    const other = await f.create('Agent');
+    await f.start();
+    await f.tasks.setEnabled(task.id, false);
+    await f.tasks.runNow(other);
+    await f.tasks.runNow(task.id);
+    const read = async (id: string) => {
+      const result = await f.tasks.show(id, 'project');
+      if (!result.ok) throw new Error(result.message);
+      return { state: result.task.state, enabled: result.task.enabled };
+    };
+    expect(await read(task.id)).toEqual({ state: 'queued', enabled: false });
+    // 运行状态相同，开着的任务仍是开着。
+    expect(await read(other)).toEqual({ state: 'running', enabled: true });
+    f.transition(other, 'completed');
+    await f.tasks.tick();
+    expect(await read(task.id)).toEqual({ state: 'running', enabled: false });
+    askForApproval();
+    await vi.waitFor(async () => expect(await read(task.id)).toEqual({ state: 'awaiting_approval', enabled: false }));
+    const [run] = f.store.pendingRuns();
+    await f.tasks.controlCommand({ task_id: task.id, run_id: run.id, action: 'allow_once' });
+    await vi.waitFor(async () => expect(await read(task.id)).toEqual({ state: 'paused', enabled: false }));
+    await f.tasks.lifecycle.stop();
+  });
+
+  it('lets the command line tell a paused task that is running from an enabled one', async () => {
+    const f = fixture(':memory:', undefined, { execute: ({ signal }) => new Promise(resolve => {
+      signal.addEventListener('abort', () => resolve({ kind: 'interrupted' }));
+    }) });
+    const command = await createCommand(f);
+    const agent = await f.create('Agent');
+    await f.start();
+    await f.tasks.setSettings({ max_concurrent_runs: 2 });
+    for (const id of [command.id, agent]) {
+      await f.tasks.setEnabled(id, false);
+      await f.tasks.runNow(id);
+    }
+    const cli = prepareSchedulesCli(f.db, ['list'], () => f.tasks);
+    if (cli.status !== 'ready') throw new Error('Expected a read plan');
+    const { stdout } = await cli.plan.execute({ projectId: 'project', hostContext: {}, signal: new AbortController().signal });
+    const listed: unknown[] = JSON.parse(stdout);
+    expect(listed).toHaveLength(2);
+    for (const id of [command.id, agent]) {
+      expect(listed).toContainEqual(expect.objectContaining({ id, state: 'running', enabled: false }));
+    }
+    await f.tasks.lifecycle.stop();
+  });
+
+  it('counts only the time the script ran, not the wait for an approval and a free slot', async () => {
+    let finishScript = () => {};
+    const f = fixture(':memory:', undefined, { execute: async ({ requestApproval }) => {
+      if (!await requestApproval('standard')) return { kind: 'approval_rejected' };
+      await new Promise<void>(resolve => { finishScript = resolve; });
+      return { kind: 'exited', exit_code: 0 };
+    } });
+    const task = await createCommand(f, '0 * * * *');
+    const other = await f.create('Agent', { schedule: { kind: 'daily', time: '10:00' } });
+    await f.start();
+    await f.tasks.runNow(task.id);
+    await f.tasks.tick();
+    const latest = async () => (await f.tasks.runs(task.id, 1)).runs[0];
+    const waiting = await latest();
+    expect(waiting).toMatchObject({ status: 'awaiting_approval', started_at: null, ended_at: null });
+    await f.tasks.runNow(other);
+    await f.at(20_000);
+    await f.tasks.controlCommand({ task_id: task.id, run_id: waiting.id, action: 'allow_once' });
+    // 名额还被占着，批准了也没有启动。
+    expect(await latest()).toMatchObject({ status: 'awaiting_approval', started_at: null });
+    f.transition(other, 'completed');
+    await f.at(30_000);
+    expect(await latest()).toMatchObject({ status: 'running', started_at: START + 30_000 });
+    await f.at(30_400);
+    finishScript();
+    await vi.waitFor(async () => expect((await latest()).status).toBe('completed'));
+    expect(await latest()).toMatchObject({ started_at: START + 30_000, ended_at: START + 30_400 });
+    await f.tasks.lifecycle.stop();
+  });
+
+  it.each(['reject', 'stop'] as const)('records no running time when the user answers the approval with %s', async action => {
+    const f = fixture(':memory:', undefined, asksForApproval);
+    const task = await createCommand(f, '0 * * * *', 'read_only');
+    await f.start();
+    await f.tasks.runNow(task.id);
+    await f.tasks.tick();
+    const [run] = f.store.pendingRuns();
+    await f.at(20_000);
+    await f.tasks.controlCommand({ task_id: task.id, run_id: run.id, action });
+    await vi.waitFor(() => expect(f.store.pendingRuns()).toEqual([]));
+    const [settled] = (await f.tasks.runs(task.id, 1)).runs;
+    expect(settled).toMatchObject({ started_at: null, ended_at: START + 20_000, permission_level: 'read_only',
+      command_result: { kind: action === 'reject' ? 'approval_rejected' : 'interrupted' } });
+    expect(settled).not.toHaveProperty('permission_raised_from');
+    await f.tasks.lifecycle.stop();
+  });
+
+  it('records the level an approved run really used and what it was raised from, leaving the task and later runs alone', async () => {
+    const f = fixture(':memory:', undefined, asksForApproval);
+    const task = await createCommand(f, '0 * * * *', 'read_only');
+    await f.start();
+    await f.tasks.runNow(task.id);
+    await f.tasks.tick();
+    const [run] = f.store.pendingRuns();
+    expect((await f.tasks.runs(task.id, 1)).runs[0]).toMatchObject({ status: 'awaiting_approval', permission_level: 'read_only' });
+    await f.tasks.controlCommand({ task_id: task.id, run_id: run.id, action: 'allow_once' });
+    await vi.waitFor(() => expect(f.store.pendingRuns()).toEqual([]));
+    await f.at(HOUR);
+    // 下一次仍从只读开始，重新等批准。换一个进程读，确认写进了资料库。
+    const { runs } = await f.owner().runs(task.id, 2);
+    expect(runs).toMatchObject([
+      { status: 'running', permission_level: 'read_only' },
+      { status: 'completed', permission_level: 'standard', permission_raised_from: 'read_only' },
+    ]);
+    expect(runs[0]).not.toHaveProperty('permission_raised_from');
+    expect(await f.tasks.show(task.id, 'project')).toMatchObject({ task: { permission_level: 'read_only' } });
+    await f.tasks.lifecycle.stop();
+  });
+
+  it('opens a library from before raised permissions were recorded with its history intact', async () => {
+    const f = fixture(':memory:', undefined, { execute: async () => ({ kind: 'exited', exit_code: 0 }) });
+    const task = await createCommand(f);
+    await f.start();
+    await f.tasks.runNow(task.id);
+    await vi.waitFor(() => expect(f.store.pendingRuns()).toEqual([]));
+    const before = await f.tasks.runs(task.id, 1);
+    f.db.exec('ALTER TABLE scheduled_task_runs DROP COLUMN permission_raised_from');
+    completeScheduledTaskSchema(f.db);
+    expect(await f.owner().runs(task.id, 1)).toEqual(before);
+    await f.tasks.runNow(task.id);
+    await vi.waitFor(() => expect(f.store.pendingRuns()).toEqual([]));
+    expect((await f.tasks.runs(task.id, 1)).runs[0]).toMatchObject({ status: 'completed', permission_level: 'standard' });
+    await f.tasks.lifecycle.stop();
+  });
+
+  it('does not call a run raised when the task already had the approved level', async () => {
+    const f = fixture(':memory:', undefined, asksForApproval);
+    const task = await createCommand(f);
+    await f.start();
+    await f.tasks.runNow(task.id);
+    await f.tasks.tick();
+    const [run] = f.store.pendingRuns();
+    await f.tasks.controlCommand({ task_id: task.id, run_id: run.id, action: 'allow_once' });
+    await vi.waitFor(() => expect(f.store.pendingRuns()).toEqual([]));
+    const [settled] = (await f.tasks.runs(task.id, 1)).runs;
+    expect(settled).toMatchObject({ status: 'completed', permission_level: 'standard' });
+    expect(settled).not.toHaveProperty('permission_raised_from');
+    await f.tasks.lifecycle.stop();
+  });
+
+  it('stays quiet about a run the user rejected, but still counts it and pauses after three', async () => {
+    const f = fixture(':memory:', undefined, asksForApproval);
+    const task = await createCommand(f, '0 * * * *', 'read_only');
+    await f.start();
+    for (let i = 1; i <= 3; i++) {
+      await f.at(i * HOUR);
+      await f.tasks.tick();
+      const [run] = f.store.pendingRuns();
+      await f.tasks.controlCommand({ task_id: task.id, run_id: run.id, action: 'reject' });
+      await vi.waitFor(() => expect(f.store.pendingRuns()).toEqual([]));
+    }
+    const waiting = { kind: 'awaiting_approval', task_id: task.id, task_name: '库存', conversation_id: null };
+    expect(f.notifications).toEqual([
+      waiting, waiting, waiting, { kind: 'auto_paused', task_id: task.id, task_name: '库存', cause: 'failures' },
+    ]);
+    expect(await f.tasks.show(task.id, 'project')).toMatchObject({ task: { state: 'paused_after_failures', consecutive_failures: 3,
+      last_run: { status: 'failed', reason: 'run_failed', command_result: { kind: 'approval_rejected' } } } });
+    await f.tasks.lifecycle.stop();
+  });
+
+  it('names the cause when it reports a failure, including a denial by policy that nobody was asked about', async () => {
+    const causes = [
+      { kind: 'exited', exit_code: 3, stderr: '缺少热度' }, { kind: 'timed_out' }, { kind: 'entry_unavailable' }, { kind: 'permission_denied' },
+    ] as const;
+    for (const cause of causes) {
+      const f = fixture(':memory:', undefined, { execute: async () => cause });
+      const task = await createCommand(f);
+      await f.start();
+      await f.tasks.runNow(task.id);
+      await vi.waitFor(() => expect(f.store.pendingRuns()).toEqual([]));
+      expect(f.notifications).toEqual([{ kind: 'failed', task_id: task.id, task_name: '库存', conversation_id: null,
+        reason: 'run_failed', command_result: cause }]);
+      await f.tasks.lifecycle.stop();
+    }
+  });
+
   it('treats a script that crashed on its own as a failure: notifies, keeps the cause and pauses after three', async () => {
     const f = fixture(':memory:', undefined, {
       execute: async () => ({ kind: 'killed_by_signal', signal: 'SIGKILL', stderr: '内存不足' }),
@@ -267,7 +466,8 @@ describe('scheduled programs without a conversation', () => {
     await f.start();
     for (let i = 1; i <= 4; i++) await f.at(i * 300_000);
     await f.tasks.tick();
-    const failed = { kind: 'failed', task_id: task.id, task_name: '库存', conversation_id: null, reason: 'run_failed' };
+    const failed = { kind: 'failed', task_id: task.id, task_name: '库存', conversation_id: null, reason: 'run_failed',
+      command_result: { kind: 'killed_by_signal', signal: 'SIGKILL', stderr: '内存不足' } };
     expect(f.notifications).toEqual([
       failed, failed, failed, { kind: 'auto_paused', task_id: task.id, task_name: '库存', cause: 'failures' },
     ]);

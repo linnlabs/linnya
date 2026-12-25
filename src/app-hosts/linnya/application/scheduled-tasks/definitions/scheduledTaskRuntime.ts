@@ -19,7 +19,8 @@ export interface ScheduledCommandPort {
     readonly runId: string;
     readonly permission: ScheduledTaskRecord['permission_level'];
     readonly signal: AbortSignal;
-    readonly requestApproval: () => Promise<boolean>;
+    /** 等用户决定要不要运行，写明批准后这一次改用哪一档。 */
+    readonly requestApproval: (permission: ScheduledTaskRecord['permission_level']) => Promise<boolean>;
   }): Promise<ScheduledCommandResult>;
 }
 

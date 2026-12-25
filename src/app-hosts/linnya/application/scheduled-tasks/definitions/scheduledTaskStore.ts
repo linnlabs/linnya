@@ -54,6 +54,8 @@ export interface ScheduledRunRecord {
   conversation_id: string | null;
   run_id: string | null;
   permission_level: CommandPermissionLevel;
+  /** 用户批准后只在这一次放宽时的原档位。 */
+  permission_raised_from: CommandPermissionLevel | null;
   model_config_id: string | null;
   schedule_generation: number;
   started_at: number | null;

@@ -12,6 +12,8 @@ App Server 按本机时区解释时间表。预览与写入共用 Croner 11 的�
 
 命令的启动与停止交给宿主提供的命令端口。未提供命令能力的宿主不能创建命令计划。单次执行拥有自己的取消信号，停止任务、删除项目或退出时等待运行收尾。只有带对话的成功结果才计未读。命令结果仅说明进程有无正常退出，不能替代任何接收方的业务回执。只有宿主停下的进程记中断（用户停止、应用退出、删除任务或项目）。脚本自己崩溃，或被系统、别的程序结束，结果是带信号名的 `killed_by_signal`，和非零退出一样记失败、计入连续失败并通知。运行历史只为这两种情况保留最多 2048 字符的标准错误摘要，不存完整输出、命令参数或环境变量。
 
+只读任务，以及标准档里命中固定风险规则的命令，要等用户批准才启动脚本。批准只对这一次有效，按标准权限运行，任务自己的权限不变。运行记录的 `permission_level` 写这次实际使用的档位，由只读放宽的另用 `permission_raised_from` 写明原档位。等待期间 `started_at` 为 null，批准并等到名额、脚本启动时才写入，因此耗时不含等待；等待中被拒绝、停止或因重启失效的运行没有启动脚本，也就没有耗时。用户拒绝记 `approval_rejected`，命令权限策略直接不允许记 `permission_denied`。两种都记失败并计入连续失败，用户自己拒绝的不再发失败通知。
+
 ## Agent 执行
 
 Desktop App Server 就绪后开始分钟检查，停机先停止接纳。重启时把失去 Flow 的运行记为中断，并重新评估自动队列。已收口的暂停原因只在 `user_pause` 时记为用户停止；其余暂停（包括引擎错误码和未知异常回退的 `execution_interrupted`）都表示运行自己出错停下，记为失败、计入连续失败并发出失败通知。应用退出和安装更新会先暂停正在执行的运行，原因同样是 `user_pause`；Backend owner 在发起暂停前调用 `expectAppExitPause`，这几次记 `app_quit`，运行仍保留断点，可以在对话里继续。进程直接结束时，由 Supervisor 在重启后恢复出的暂停也记 `app_quit`。两者都不计入连续失败。SQLite 先写入唯一计划记录，再条件更新抢占队列，成功的 owner 才发起 Flow。等待审批和等待用户回答不占名额。新运行总是生成自己的对话，初始化任务档位、保存原 Agent，再从 Conversation Control 所用的 detached Flow 入口接纳。运行描述符冻结无人值守变体、任务运行身份和计划时刻；模型校验失败时记失败，执行中也固定已选择的模型。
@@ -22,7 +24,8 @@ Desktop App Server 就绪后开始分钟检查，停机先停止接纳。重启�
 
 ## 接入
 
-- Preload 公开 `electronAPI.scheduledTasks`。`onChanged` 是无 payload 的失效通知，时区、UTC 偏移或时钟异常状态变更时也发出。`onNotify` 接收 `ScheduledTaskNotification`。原审批因重启失效时，`awaiting_approval` 通知带 `interrupted: true`。命令任务的审批通知里 `conversation_id` 为 null，点击打开任务详情处理。系统通知点击还会传入 `open=true`，App 导航用现有 workspace navigation 打开对应对话并标记已读。没有对话的点击由任务界面接收。系统通知的标题是任务名、正文只写结果（补跑汇总除外）；主进程要留住通知对象直到被点开或关掉，否则点击会丢，Windows 收进通知中心的也算还能点。手动打开定时对话后调用 `markViewed`。
+- 任务的 `enabled` 说明是否按计划自动运行，`state` 说明当前进度。手动运行已暂停的任务时，`state` 是排队、运行或等待批准，`enabled` 仍为 false；开关只看 `enabled`。
+- Preload 公开 `electronAPI.scheduledTasks`。`onChanged` 是无 payload 的失效通知，时区、UTC 偏移或时钟异常状态变更时也发出。`onNotify` 接收 `ScheduledTaskNotification`。原审批因重启失效时，`awaiting_approval` 通知带 `interrupted: true`。命令任务的审批通知里 `conversation_id` 为 null，点击打开任务详情处理。系统通知点击还会传入 `open=true`，App 导航用现有 workspace navigation 打开对应对话并标记已读。没有对话的点击由任务界面接收。命令任务的失败通知带 `command_result`，应用内提示和系统通知用 `describeScheduledCommandResult` 直接写出原因。系统通知的标题是任务名、正文只写结果（补跑汇总除外）；主进程要留住通知对象直到被点开或关掉，否则点击会丢，Windows 收进通知中心的也算还能点。手动打开定时对话后调用 `markViewed`。
 - `/api/v1/conversation/list` 在 SQL 分页前折叠定时对话；任务详情通过 `runs` 翻历史。删除任务后，对话作为普通对话继续保留。
 - 全局档位收紧预览提供 `scheduled_task_count`，明确选择 `include_scheduled_tasks` 才一起调整。模型删除确认可读 `/api/v1/models/:id/removal-impact` 的 `scheduled_task_count`。
 - [Agent Shell CLI](../core-cli/README.md) 只按来源对话所归项目操作。修改权限高于调用方时，CLI 拒绝，并指向任务界面。

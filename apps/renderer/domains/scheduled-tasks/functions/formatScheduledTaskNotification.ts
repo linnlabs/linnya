@@ -1,4 +1,4 @@
-import type { ScheduledTaskNotification } from '@app/schemas/scheduled-tasks';
+import { describeScheduledCommandResult, type ScheduledTaskNotification } from '@app/schemas/scheduled-tasks';
 import type { ScheduledTaskMessageResolver } from '../definitions/scheduledTaskMessages';
 import { runReasonText } from './presentScheduledTask';
 
@@ -11,6 +11,7 @@ export interface ScheduledTaskNotificationPresentation {
 export function formatScheduledTaskNotification(
   notification: ScheduledTaskNotification,
   message: ScheduledTaskMessageResolver,
+  locale: string,
 ): ScheduledTaskNotificationPresentation {
   switch (notification.kind) {
     case 'completed':
@@ -31,7 +32,9 @@ export function formatScheduledTaskNotification(
       return {
         text: message('scheduledTasks.notify.failed', {
           name: notification.task_name,
-          reason: runReasonText(notification.reason, message),
+          reason: notification.command_result
+            ? describeScheduledCommandResult(notification.command_result, locale)
+            : runReasonText(notification.reason, message),
         }),
         type: 'error',
       };

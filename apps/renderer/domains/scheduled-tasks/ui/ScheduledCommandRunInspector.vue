@@ -148,7 +148,7 @@
         </div>
         <div>
           <dt>{{ scheduledTaskMessage('scheduledTasks.inspector.permission') }}</dt>
-          <dd :class="{ 'is-warning': run.permission_level === 'full_access' }">{{ permissionText }}</dd>
+          <dd :class="{ 'is-warning': run.permission_level === 'full_access' }" data-testid="scheduled-command-permission">{{ permissionText }}</dd>
         </div>
         <div v-if="reasonSummary">
           <dt>{{ scheduledTaskMessage('scheduledTasks.inspector.reason') }}</dt>
@@ -195,7 +195,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useHistoryTime } from '@app/localization';
-import type { ScheduledCommandControl, ScheduledTaskRun } from '@app/schemas/scheduled-tasks';
+import { describeScheduledCommandResult, type ScheduledCommandControl, type ScheduledTaskRun } from '@app/schemas/scheduled-tasks';
 import { BaseButton, IconButton, LinkButton, StatusBadge, useCopyFeedback } from '@linnya/renderer-ui';
 import { CheckmarkIcon, CopyIcon, StopCircleIcon, TableIcon, TerminalIcon } from '@linnya/renderer-ui/icons';
 import { useSettingsLocalization } from '@/domains/settings/public';
@@ -203,7 +203,6 @@ import { formatCommandArgForDisplay, formatCommandLine } from '../functions/comm
 import { PERMISSION_LEVEL_LABEL_KEYS } from '../functions/permissionLevelMessages';
 import {
   commandResultDescription,
-  commandResultText,
   commandResultTone,
   formatCommandDuration,
   isCommandConfigError,
@@ -224,7 +223,7 @@ const emit = defineEmits<{
   edit: [];
 }>();
 
-const { scheduledTaskMessage } = useScheduledTaskLocalization();
+const { currentLocale, scheduledTaskMessage } = useScheduledTaskLocalization();
 const { settingsMessage } = useSettingsLocalization();
 const { scheduledTime } = useHistoryTime();
 const { feedback: copiedStderr, show: markCopiedStderr } = useCopyFeedback(false);
@@ -251,7 +250,7 @@ const metaLine = computed(() => [
 const processPill = computed<{ readonly text: string; readonly tone: ScheduledTaskTone }>(() => {
   if (props.run.command_result) {
     return {
-      text: commandResultText(props.run.command_result, scheduledTaskMessage),
+      text: describeScheduledCommandResult(props.run.command_result, currentLocale.value),
       tone: commandResultTone(props.run.command_result),
     };
   }
@@ -285,7 +284,13 @@ const durationText = computed(() => {
   return formatCommandDuration(props.run.ended_at - props.run.started_at, scheduledTaskMessage);
 });
 
-const permissionText = computed(() => settingsMessage(PERMISSION_LEVEL_LABEL_KEYS[props.run.permission_level]));
+const permissionText = computed(() => {
+  const level = settingsMessage(PERMISSION_LEVEL_LABEL_KEYS[props.run.permission_level]);
+  const { permission_raised_from: from } = props.run;
+  return from
+    ? scheduledTaskMessage('scheduledTasks.inspector.permissionRaised', { level, from: settingsMessage(PERMISSION_LEVEL_LABEL_KEYS[from]) })
+    : level;
+});
 
 const reasonSummary = computed(() => {
   if (!props.run.reason) return '';

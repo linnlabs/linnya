@@ -28,9 +28,9 @@ const fail = (stderr: string, exitCode = 2) => ({ exitCode, stdout: '', stderr: 
 const result = (value: unknown) => ({ exitCode: 0, stdout: `${JSON.stringify(value)}\n`, stderr: '' });
 
 function summarize(task: ScheduledTask) {
-  const { id, name, state, schedule, agent, permission_level, model_config_id, next_run_at, revision } = task;
-  if (task.command) return { id, name, state, schedule, execution: 'command', permission_level, next_run_at, revision };
-  return { id, name, state, schedule, agent, permission_level, model_config_id, next_run_at, revision };
+  const { id, name, enabled, state, schedule, agent, permission_level, model_config_id, next_run_at, revision } = task;
+  if (task.command) return { id, name, enabled, state, schedule, execution: 'command', permission_level, next_run_at, revision };
+  return { id, name, enabled, state, schedule, agent, permission_level, model_config_id, next_run_at, revision };
 }
 
 export function prepareSchedulesCli(db: Database.Database, argv: string[], readTasks?: () => ScheduledTasks | undefined): ReturnType<BackendPluginCliContribution['prepare']> {

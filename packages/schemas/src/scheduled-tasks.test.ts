@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   describeSchedule,
+  describeScheduledCommandResult,
   presetFromCron,
+  ScheduledCommandResultSchema,
   ScheduledTaskCreateRequestSchema,
+  ScheduledTaskNotificationSchema,
   ScheduledTaskPreviewScheduleRequestSchema,
   ScheduledTaskScheduleSchema,
   ScheduledTaskUpdateRequestSchema,
@@ -55,6 +58,37 @@ describe('scheduled task contract', () => {
     expect(ScheduledTaskCreateRequestSchema.safeParse({ ...create, name: '  ' }).success).toBe(false);
     expect(ScheduledTaskUpdateRequestSchema.parse({ task_id: 't1', expected_revision: 3, permission_level: 'read_only' }))
       .toEqual({ task_id: 't1', expected_revision: 3, permission_level: 'read_only' });
+  });
+});
+
+describe('本地命令的进程结果', () => {
+  it('每种结果都有中英文说法，中文带数字和信号名', () => {
+    const results = [
+      [{ kind: 'exited', exit_code: 0 }, '进程已正常退出（退出码 0）', 'Process exited cleanly (code 0)'],
+      [{ kind: 'exited', exit_code: 3, stderr: '缺少热度' }, '进程退出码 3', 'Process exited with code 3'],
+      [{ kind: 'killed_by_signal', signal: 'SIGSEGV' }, '进程异常终止（SIGSEGV）', 'Process ended abnormally (SIGSEGV)'],
+      [{ kind: 'directory_unavailable' }, '工作目录不可用', 'Working directory unavailable'],
+      [{ kind: 'program_unavailable' }, '程序不可用', 'Program unavailable'],
+      [{ kind: 'entry_unavailable' }, '入口脚本不可用', 'Entry script unavailable'],
+      [{ kind: 'permission_denied' }, '权限被拒绝', 'Permission denied'],
+      [{ kind: 'approval_rejected' }, '你已拒绝此次运行', 'You rejected this run'],
+      [{ kind: 'timed_out' }, '执行超时', 'Timed out'],
+      [{ kind: 'output_limit_exceeded' }, '输出超出上限', 'Output limit exceeded'],
+      [{ kind: 'launch_failed' }, '启动失败', 'Failed to start'],
+      [{ kind: 'interrupted' }, '进程已中断', 'Process interrupted'],
+    ] as const;
+    for (const [value, zh, en] of results) {
+      const result = ScheduledCommandResultSchema.parse(value);
+      expect(describeScheduledCommandResult(result, 'zh-CN')).toBe(zh);
+      expect(describeScheduledCommandResult(result, 'en-US')).toBe(en);
+    }
+  });
+
+  it('失败通知可以带上进程结果，Agent 任务的失败通知不带', () => {
+    const failed = { kind: 'failed', task_id: 't1', task_name: '库存', conversation_id: null, reason: 'run_failed' };
+    expect(ScheduledTaskNotificationSchema.parse({ ...failed, command_result: { kind: 'timed_out' } }))
+      .toEqual({ ...failed, command_result: { kind: 'timed_out' } });
+    expect(ScheduledTaskNotificationSchema.parse({ ...failed, conversation_id: 'c1' })).toEqual({ ...failed, conversation_id: 'c1' });
   });
 });
 

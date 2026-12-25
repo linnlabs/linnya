@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import type { ScheduledCommandResult } from '@app/schemas/scheduled-tasks';
 import { describeScheduledTaskNotice } from './describeScheduledTaskNotice';
 
 const task = { task_id: 'task', task_name: '每日行业新闻', conversation_id: 'conversation' } as const;
@@ -12,6 +13,17 @@ it('标题是任务名，正文写结果', () => {
     .toBe('应用重启后批准已失效，点击查看');
   expect(describeScheduledTaskNotice({ kind: 'auto_paused', task_id: 'task', task_name: 'Brief', cause: 'unviewed' }, false))
     .toEqual({ title: 'Brief', body: 'Paused because results remained unread for 14 days' });
+});
+
+it('本地命令没完成时直接写出原因，不用点开才知道', () => {
+  const failed = { kind: 'failed', task_id: 'task', task_name: '库存同步', conversation_id: null, reason: 'run_failed' } as const;
+  const body = (command_result: ScheduledCommandResult, chinese = true) =>
+    describeScheduledTaskNotice({ ...failed, command_result }, chinese).body;
+  expect(body({ kind: 'exited', exit_code: 3, stderr: '缺少热度' })).toBe('运行未完成：进程退出码 3');
+  expect(body({ kind: 'timed_out' })).toBe('运行未完成：执行超时');
+  expect(body({ kind: 'killed_by_signal', signal: 'SIGSEGV' })).toBe('运行未完成：进程异常终止（SIGSEGV）');
+  expect(body({ kind: 'entry_unavailable' })).toBe('运行未完成：入口脚本不可用');
+  expect(body({ kind: 'exited', exit_code: 3 }, false)).toBe('Run did not complete: Process exited with code 3');
 });
 
 it('补跑汇总没有单个任务名', () => {

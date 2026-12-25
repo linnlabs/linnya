@@ -1,5 +1,6 @@
 import {
   describeSchedule,
+  describeScheduledCommandResult,
   SCHEDULED_TASK_FAILURE_PAUSE_COUNT,
   type ScheduledCommand,
   type ScheduledCommandResult,
@@ -43,14 +44,6 @@ export function presentTaskState(
     case 'finished':
       return { text: message('scheduledTasks.state.finished'), tone: 'muted' };
   }
-}
-
-/** 启用开关的状态：暂停（含自动暂停）为关，已结束的一次性任务不能再开。 */
-export function isTaskEnabled(task: Pick<ScheduledTask, 'state'>): boolean {
-  return task.state !== 'paused'
-    && task.state !== 'paused_after_failures'
-    && task.state !== 'paused_unviewed'
-    && task.state !== 'finished';
 }
 
 export type ScheduledTaskBannerAction = 'open_approval' | 'command_approval' | 'resume' | 'edit';
@@ -158,43 +151,18 @@ export function runReasonText(reason: ScheduledTaskRunReason, message: Scheduled
   return message(RUN_REASON[reason]);
 }
 
-const COMMAND_RESULT_KEYS = {
-  directory_unavailable: 'scheduledTasks.commandResult.directoryUnavailable',
-  program_unavailable: 'scheduledTasks.commandResult.programUnavailable',
-  entry_unavailable: 'scheduledTasks.commandResult.entryUnavailable',
-  permission_denied: 'scheduledTasks.commandResult.permissionDenied',
-  timed_out: 'scheduledTasks.commandResult.timedOut',
-  output_limit_exceeded: 'scheduledTasks.commandResult.outputLimitExceeded',
-  launch_failed: 'scheduledTasks.commandResult.launchFailed',
-  interrupted: 'scheduledTasks.commandResult.interrupted',
-} as const satisfies Record<Exclude<ScheduledCommandResult['kind'], 'exited' | 'killed_by_signal'>, ScheduledTaskMessageKey>;
-
 const COMMAND_RESULT_DESCRIPTION_KEYS = {
   killed_by_signal: 'scheduledTasks.inspector.desc.killedBySignal',
   directory_unavailable: 'scheduledTasks.inspector.desc.directoryUnavailable',
   program_unavailable: 'scheduledTasks.inspector.desc.programUnavailable',
   entry_unavailable: 'scheduledTasks.inspector.desc.entryUnavailable',
   permission_denied: 'scheduledTasks.inspector.desc.permissionDenied',
+  approval_rejected: 'scheduledTasks.inspector.desc.approvalRejected',
   timed_out: 'scheduledTasks.inspector.desc.timedOut',
   output_limit_exceeded: 'scheduledTasks.inspector.desc.outputLimitExceeded',
   launch_failed: 'scheduledTasks.inspector.desc.launchFailed',
   interrupted: 'scheduledTasks.inspector.desc.interrupted',
 } as const satisfies Record<Exclude<ScheduledCommandResult['kind'], 'exited'>, ScheduledTaskMessageKey>;
-
-export function commandResultText(
-  result: ScheduledCommandResult,
-  message: ScheduledTaskMessageResolver,
-): string {
-  if (result.kind === 'exited') {
-    return result.exit_code === 0
-      ? message('scheduledTasks.commandResult.succeeded')
-      : message('scheduledTasks.commandResult.exitedNonZero', { code: result.exit_code });
-  }
-  if (result.kind === 'killed_by_signal') {
-    return message('scheduledTasks.commandResult.killedBySignal', { signal: result.signal });
-  }
-  return message(COMMAND_RESULT_KEYS[result.kind]);
-}
 
 export function commandResultDescription(
   result: ScheduledCommandResult,
@@ -267,12 +235,13 @@ export function pickDefaultSelectedCommandRunId(
 export function presentCommandRunBadge(
   run: ScheduledTaskRun,
   message: ScheduledTaskMessageResolver,
+  locale: string,
 ): string {
   if (run.status === 'completed' && run.started_at !== null && run.ended_at !== null) {
     return formatCommandDuration(run.ended_at - run.started_at, message);
   }
   if (run.command_result?.kind === 'exited' && run.command_result.exit_code !== 0) {
-    return message('scheduledTasks.commandResult.exitedNonZero', { code: run.command_result.exit_code });
+    return describeScheduledCommandResult(run.command_result, locale);
   }
   if (run.status === 'awaiting_approval') return message('scheduledTasks.runStatus.awaitingApproval');
   if (run.status === 'running') return message('scheduledTasks.runStatus.running');
@@ -300,7 +269,7 @@ export interface ScheduledTaskRunPresentation {
 const MINUTE_MS = 60_000;
 
 /** 运行记录一行的结果。计划时刻与开始时刻由视图按时间格式另行显示。 */
-export function presentRun(run: ScheduledTaskRun, message: ScheduledTaskMessageResolver): ScheduledTaskRunPresentation {
+export function presentRun(run: ScheduledTaskRun, message: ScheduledTaskMessageResolver, locale: string): ScheduledTaskRunPresentation {
   const status = RUN_STATUS[run.status];
   const triggerText = run.trigger === 'manual'
     ? message('scheduledTasks.runs.manual')
@@ -309,12 +278,13 @@ export function presentRun(run: ScheduledTaskRun, message: ScheduledTaskMessageR
   let lateStartAt = waited >= MINUTE_MS ? run.started_at : null;
   let detail = '';
   if (run.command_result) {
+    const result = describeScheduledCommandResult(run.command_result, locale);
     if (run.status === 'completed' && run.command_result.kind === 'exited' && run.command_result.exit_code === 0) {
-      detail = commandResultText(run.command_result, message);
+      detail = result;
     } else if (run.status === 'failed') {
-      detail = commandResultText(run.command_result, message);
+      detail = result;
     } else if (run.status === 'interrupted') {
-      detail = run.reason ? runReasonText(run.reason, message) : commandResultText(run.command_result, message);
+      detail = run.reason ? runReasonText(run.reason, message) : result;
     } else if (run.reason) {
       detail = runReasonText(run.reason, message);
     }

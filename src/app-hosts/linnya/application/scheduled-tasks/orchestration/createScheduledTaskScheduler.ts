@@ -73,7 +73,11 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
         .catch(error => ports.logError(`Failed to measure scheduled conversation ${run.conversation_id}`, error));
     }
     if (outcome === 'completed' && run.conversation_id) notify({ kind: 'completed', task_id: task.id, task_name: task.name, conversation_id: run.conversation_id });
-    if (outcome === 'failed' && reason) notify({ kind: 'failed', task_id: task.id, task_name: task.name, conversation_id: run.conversation_id, reason });
+    // 用户自己拒绝的运行不用再提示；记录、连续失败和自动暂停照旧。
+    if (outcome === 'failed' && reason && commandResult?.kind !== 'approval_rejected') {
+      notify({ kind: 'failed', task_id: task.id, task_name: task.name, conversation_id: run.conversation_id, reason,
+        ...(commandResult && { command_result: commandResult }) });
+    }
     if (autoPause) notify({ kind: 'auto_paused', task_id: task.id, task_name: task.name, cause: 'failures' });
     return true;
   }
@@ -108,7 +112,8 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
         if (waiting && run.approval_notified_at === null) {
           const task = store.read(run.task_id);
           if (!task || task.deleted_at !== null) continue;
-          store.writeRun({ ...run, approval_pending, approval_notified_at: ports.now() });
+          // 等批准的本地命令还没有启动，不算在运行。
+          store.writeRun({ ...run, approval_pending, approval_notified_at: ports.now(), ...(fact.pendingCommand && { started_at: null }) });
           notify({ kind: 'awaiting_approval', task_id: task.id, task_name: task.name, conversation_id: run.conversation_id });
         } else if (approval_pending !== run.approval_pending) {
           store.writeRun({ ...run, approval_pending });
@@ -162,6 +167,12 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
       if (waiting) {
         const deliver = approvalsWaitingForSlot.get(waiting.id) ?? [];
         approvalsWaitingForSlot.delete(waiting.id);
+        // 本地命令到这时才启动：运行时间从现在算起，并记下这一次实际使用的档位。
+        const approval = commands.approval(waiting.id);
+        if (approval) {
+          store.writeRun({ ...waiting, approval_pending: 0, started_at: ports.now(), permission_level: approval.permission,
+            permission_raised_from: approval.permission === waiting.permission_level ? null : waiting.permission_level });
+        }
         for (const resume of deliver) resume();
         continue;
       }

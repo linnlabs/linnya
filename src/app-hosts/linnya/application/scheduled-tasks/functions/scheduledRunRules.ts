@@ -12,7 +12,7 @@ export function createScheduledRun(task: ScheduledTaskRecord, plannedAt: number,
     planned_local: trigger === 'manual' ? null : timezone.localMinute(plannedAt), time_zone: timezone.name,
     unread_since_at: null, conversation_id: null, run_id: null, skipped_count: 1, started_at: null, ended_at: null, viewed_at: null,
     approval_notified_at: null, approval_pending: 0, model_config_id: task.model_config_id, permission_level: task.permission_level,
-    schedule_generation: task.schedule_generation,
+    permission_raised_from: null, schedule_generation: task.schedule_generation,
   };
 }
 

@@ -93,9 +93,9 @@ export function createScheduledCommandPort({
         });
         if (risk.status === 'unavailable') return { kind: 'permission_denied' };
         if (permission === 'read_only' || risk.status === 'matched') {
-          const approved = await requestApproval();
+          const approved = await requestApproval('standard');
           if (signal.aborted) return { kind: 'interrupted' };
-          if (!approved) return { kind: 'permission_denied' };
+          if (!approved) return { kind: 'approval_rejected' };
           permissionLevel = 'standard';
         }
       }

@@ -40,6 +40,7 @@ function task(state: ScheduledTask['state']): ScheduledTask {
     schedule: { kind: 'daily', time: '09:00' },
     missed_policy: 'run_latest',
     permission_level: 'standard',
+    enabled: true,
     state,
     next_run_at: null,
     last_run: null,

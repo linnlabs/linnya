@@ -28,6 +28,7 @@ export function completeScheduledTaskSchema(db: Database.Database): void {
       db.exec(`ALTER TABLE scheduled_task_runs ADD COLUMN approval_pending INTEGER NOT NULL DEFAULT 0;
         UPDATE scheduled_task_runs SET approval_pending = 1 WHERE status = 'admitted' AND approval_notified_at IS NOT NULL`);
     }
+    if (!runs.has('permission_raised_from')) db.exec('ALTER TABLE scheduled_task_runs ADD COLUMN permission_raised_from TEXT');
   })();
 }
 
@@ -83,6 +84,7 @@ export function getScheduledTaskSchemaProviders(): ISchemaProvider[] {
       conversation_id TEXT REFERENCES conversations(conversation_id) ON DELETE SET NULL,
       run_id TEXT,
       permission_level TEXT NOT NULL CHECK(permission_level IN ('read_only', 'standard', 'full_access')),
+      permission_raised_from TEXT,
       model_config_id TEXT,
       schedule_generation INTEGER NOT NULL,
       started_at INTEGER,

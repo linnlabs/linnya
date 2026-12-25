@@ -14,7 +14,7 @@
       <div class="scheduled-task-detail__actions">
         <Switch
           class="scheduled-task-detail__switch"
-          :model-value="enabled"
+          :model-value="task.enabled"
           :ariaLabel="scheduledTaskMessage('scheduledTasks.detail.enabled')"
           :disabled="task.state === 'finished' || busy"
           @update:model-value="setEnabled"
@@ -148,7 +148,6 @@ import { PERMISSION_LEVEL_LABEL_KEYS } from '../functions/permissionLevelMessage
 import {
   describeTaskSchedule,
   findActiveCommandRun,
-  isTaskEnabled,
   presentTaskState,
   resolveTaskBanner,
   type ScheduledTaskBannerAction,
@@ -191,7 +190,6 @@ watch(() => props.task.id, () => {
   loadedRuns.value = [];
 });
 
-const enabled = computed(() => isTaskEnabled(props.task));
 const banner = computed(() => resolveTaskBanner(props.task, scheduledTaskMessage));
 const activeCommandRun = computed(() =>
   props.task.command ? findActiveCommandRun(loadedRuns.value, props.task.last_run) : null);

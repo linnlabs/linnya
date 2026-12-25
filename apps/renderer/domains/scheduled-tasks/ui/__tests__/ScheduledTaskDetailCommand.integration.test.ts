@@ -69,6 +69,7 @@ function commandTask(overrides: Partial<ScheduledTask> = {}): ScheduledTask {
     schedule: { kind: 'cron', expression: '*/5 * * * *' },
     missed_policy: 'run_latest',
     permission_level: 'standard',
+    enabled: true,
     state: 'scheduled',
     next_run_at: NOW + 300_000,
     last_run: null,
@@ -175,6 +176,60 @@ describe('本地命令任务详情、运行记录、审批、停止、故障与�
     expect(host.textContent).toContain('本地命令');
     expect(host.textContent).toContain('每 5 分钟 · node scripts/sync.mjs');
     expect(host.textContent).not.toContain('模型不可用');
+  });
+
+  it.each(['queued', 'running', 'awaiting_approval'] as const)('已暂停的任务手动运行到 %s 时，列表和详情的开关仍是关', async state => {
+    const task = commandTask({ enabled: false, state, next_run_at: null });
+    app = createApp({
+      render: () => h(ScheduledTaskListRow, { task, onOpen: () => undefined, onEdit: () => undefined }),
+    });
+    app.use(createPinia());
+    app.mount(host);
+    await flush();
+    expect(host.querySelector<HTMLInputElement>('.switch-control-input')!.checked).toBe(false);
+    app.unmount();
+
+    mountDetail(task);
+    await flush();
+    const toggle = host.querySelector<HTMLInputElement>('.switch-control-input')!;
+    expect(toggle.checked).toBe(false);
+    // 关着的开关点一下是恢复，不是再暂停一次。
+    mocks.setEnabled.mockResolvedValue({ ok: true, task: { ...task, enabled: true } } satisfies ScheduledTaskMutationResult);
+    toggle.click();
+    await flush();
+    expect(mocks.setEnabled).toHaveBeenCalledWith('cmd-1', true);
+  });
+
+  it('批准后按标准权限运行的记录写明原为只读，任务自己的权限不变', async () => {
+    const run = commandRun({ permission_level: 'standard', permission_raised_from: 'read_only' });
+    mocks.runs.mockResolvedValue({ runs: [run], has_more: false });
+    mountDetail(commandTask({ permission_level: 'read_only', last_run: run }));
+    await flush();
+    expect(host.querySelector('[data-testid="scheduled-command-permission"]')?.textContent).toBe('标准（原为只读，经批准仅本次放宽）');
+    // 列表行只写这次和任务不一样的档位。
+    expect(host.querySelector('[data-testid="scheduled-task-run"] .scheduled-task-run__level')?.textContent).toBe('标准');
+  });
+
+  it('用户拒绝的运行写明是自己拒绝的，没有启动就不写耗时；策略拒绝另有说法', async () => {
+    mocks.runs.mockResolvedValue({ runs: [
+      commandRun({ id: 'r-rejected', status: 'failed', reason: 'run_failed', started_at: null, ended_at: NOW + 20_000,
+        permission_level: 'read_only', command_result: { kind: 'approval_rejected' } }),
+      commandRun({ id: 'r-denied', planned_at: NOW - 1_000, status: 'failed', reason: 'run_failed',
+        permission_level: 'read_only', command_result: { kind: 'permission_denied' } }),
+    ], has_more: false });
+    mountDetail(commandTask({ permission_level: 'read_only' }));
+    await flush();
+    const text = (id: string) => host.querySelector(`[data-testid="${id}"]`)?.textContent;
+    expect(text('scheduled-command-process-pill')).toContain('你已拒绝此次运行');
+    expect(text('scheduled-command-result-notice')).toContain('本地命令未执行');
+    expect(text('scheduled-command-duration')).toBe('—');
+    expect(text('scheduled-command-permission')).toBe('只读');
+
+    host.querySelectorAll<HTMLButtonElement>('[data-testid="scheduled-task-run"]')[1]!.click();
+    await flush();
+    expect(text('scheduled-command-process-pill')).toContain('权限被拒绝');
+    expect(text('scheduled-command-result-notice')).toContain('命令权限策略');
+    expect(text('scheduled-command-result-notice')).not.toContain('审批');
   });
 
   it('待审批命令（含后续跳过记录）可查看冻结参数，并执行本次标准权限允许或拒绝', async () => {
@@ -472,6 +527,7 @@ describe('本地命令任务详情、运行记录、审批、停止、故障与�
       schedule: { kind: 'daily', time: '09:00' },
       missed_policy: 'run_latest',
       permission_level: 'standard',
+      enabled: true,
       state: 'scheduled',
       next_run_at: NOW + 3_600_000,
       last_run: null,

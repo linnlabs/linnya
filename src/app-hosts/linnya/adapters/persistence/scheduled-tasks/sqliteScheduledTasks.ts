@@ -116,14 +116,15 @@ export function createSqliteScheduledTasks(db: Database.Database): ScheduledTask
     writeRun(run: ScheduledRunRecord): boolean {
       return db.prepare(`INSERT INTO scheduled_task_runs (
           id, task_id, planned_at, planned_local, time_zone, trigger, status, reason, skipped_count, conversation_id, run_id,
-          permission_level, model_config_id, schedule_generation, started_at, ended_at, unread_since_at, viewed_at, approval_notified_at, approval_pending, command_result_json
+          permission_level, permission_raised_from, model_config_id, schedule_generation, started_at, ended_at, unread_since_at, viewed_at, approval_notified_at, approval_pending, command_result_json
         ) VALUES (
           @id, @task_id, @planned_at, @planned_local, @time_zone, @trigger, @status, @reason, @skipped_count, @conversation_id, @run_id,
-          @permission_level, @model_config_id, @schedule_generation, @started_at, @ended_at, @unread_since_at, @viewed_at, @approval_notified_at, @approval_pending, @command_result_json
+          @permission_level, @permission_raised_from, @model_config_id, @schedule_generation, @started_at, @ended_at, @unread_since_at, @viewed_at, @approval_notified_at, @approval_pending, @command_result_json
         ) ON CONFLICT(task_id, planned_at) DO UPDATE SET
           trigger = excluded.trigger, status = excluded.status, reason = excluded.reason,
           skipped_count = excluded.skipped_count, conversation_id = excluded.conversation_id, run_id = excluded.run_id,
-          permission_level = excluded.permission_level, model_config_id = excluded.model_config_id,
+          permission_level = excluded.permission_level, permission_raised_from = excluded.permission_raised_from,
+          model_config_id = excluded.model_config_id,
           schedule_generation = excluded.schedule_generation, started_at = excluded.started_at,
           ended_at = excluded.ended_at, unread_since_at = excluded.unread_since_at,
           viewed_at = excluded.viewed_at, approval_notified_at = excluded.approval_notified_at, approval_pending = excluded.approval_pending,

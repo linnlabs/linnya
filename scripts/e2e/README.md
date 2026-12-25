@@ -78,6 +78,7 @@
 | plugin-remote/stateful-upgrade | 直接，本机 catalog 的有状态 Canvas 升级 |
 | plugin-remote/version-transition | 编排，Canvas、Slides 分别升级 |
 | project-conversations/desktop | 适配，等待按需加载的概览页签挂载后验证项目隔离、搜索、排序和迟到响应 |
+| scheduled-tasks/command | 编排，先构建，合成脚本，本地命令任务的状态与提示，见[定时任务](./scheduled-tasks/README.md#本地命令) |
 | scheduled-tasks/ui | 编排，先构建，回环模型和三个时钟场景，见[定时任务](./scheduled-tasks/README.md) |
 | shell-tool/sandbox-utility-process.e2e.mjs | 直接，macOS 上验证 Slides 使用的沙箱预热交接、空闲进程被杀后的冷启动、取消、超时与进程身份。单跑用 `pnpm run test:shell-tool:sandbox-utility-process` |
 

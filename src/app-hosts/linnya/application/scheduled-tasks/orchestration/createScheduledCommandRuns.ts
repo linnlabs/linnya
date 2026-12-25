@@ -9,7 +9,11 @@ interface CommandRun {
   readonly controller: AbortController;
   readonly done: Promise<void>;
   result?: ScheduledCommandResult;
-  approval?: { command: ScheduledCommand; settle: (approved: boolean) => void };
+  approval?: {
+    command: ScheduledCommand;
+    permission: ScheduledTaskRecord['permission_level'];
+    settle: (approved: boolean) => void;
+  };
 }
 
 /** 只保留本进程接管的命令。退出后丢失的进程不重放，交给调度器的中断恢复流程。 */
@@ -25,7 +29,7 @@ export function createScheduledCommandRuns(ports: ScheduledTaskPorts, changed: (
     if (!ports.command) return { kind: 'launch_failed' };
     try {
       return await ports.command.execute({
-        requestApproval: () =>
+        requestApproval: permission =>
           new Promise<boolean>(resolve => {
             const run = runs.get(runId);
             // 删除时可以保留已经启动的进程，但已删除的任务不能留下无法再处理的审批。
@@ -35,6 +39,7 @@ export function createScheduledCommandRuns(ports: ScheduledTaskPorts, changed: (
             }
             run.approval = {
               command,
+              permission,
               settle(approved) {
                 run.approval = undefined;
                 resolve(approved);
