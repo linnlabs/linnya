@@ -1,5 +1,7 @@
 # Agent Shell 内建 CLI
 
+定时任务通过 schedules create 或 update 接收独立的程序、工作目录、可选入口、逐个参数和超时。更新命令时完整替换这些选项，不能与 Agent 指令、模型混用。项目归属与权限上限仍取自创建对话。命令最短五分钟，Agent 最短一小时。
+
 `linnya changes` 查询当前对话所属项目里保留的文档改动，`linnya conversations` 读同一项目里别的对话，`linnya palette` 出配色，`linnya image` 处理素材图片，`linnya schema`、`props`、`query`、`links` 读写标签与字段并按它们查文档。它与 `linnya-<插件>` 共用 Shell 的原生客户端、权限、取消和输出通道。Core 命令由 Host 注册，无需启用插件。项目由 Host 查询已授权对话的归属。
 
 - `linnya changes --day yesterday` 按宿主当地日历列出昨天的记录。也接受 `today` 或具体日期。

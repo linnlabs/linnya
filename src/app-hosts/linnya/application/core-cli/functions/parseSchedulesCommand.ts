@@ -38,6 +38,8 @@ export function parseSchedulesCommand(command: SchedulesCommand, args: string[])
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     name: { type: 'string' }, prompt: { type: 'string' }, schedule: { type: 'string' }, cron: { type: 'string' },
     once: { type: 'string' }, agent: { type: 'string' }, model: { type: 'string' }, 'missed-policy': { type: 'string' },
+    program: { type: 'string' }, entry: { type: 'string' }, cwd: { type: 'string' },
+    arg: { type: 'string', multiple: true }, 'timeout-seconds': { type: 'string' },
     permission: { type: 'string' }, revision: { type: 'string' },
   } });
   const hasFlags = Object.keys(values).length > 0;
@@ -47,7 +49,14 @@ export function parseSchedulesCommand(command: SchedulesCommand, args: string[])
   if (positionals.length !== Number(expectsTask)) throw new Error(expectsTask ? 'Provide one task ID.' : 'Unexpected positional argument.');
   const timing = [values.once, values.cron, values.schedule].filter(value => value !== undefined);
   if (timing.length > 1) throw new Error('Use only one of --once, --cron or --schedule.');
+  const local = [values.program, values.entry, values.cwd, values.arg, values['timeout-seconds']].some(value => value !== undefined);
+  if (local && (!values.program || !values.cwd)) throw new Error('Provide --program and --cwd together. An update replaces the whole command.');
+  if (local && [values.prompt, values.agent, values.model].some(value => value !== undefined)) {
+    throw new Error('Local commands do not take --prompt, --agent or --model.');
+  }
   const fields = {
+    command: local ? { program: values.program, entry: values.entry, cwd: values.cwd, args: values.arg ?? [],
+      timeout_seconds: Number(values['timeout-seconds'] ?? 60) } : undefined,
     name: values.name, prompt: values.prompt, agent: values.agent,
     schedule: values.once !== undefined ? parseOnce(values.once)
       : values.schedule !== undefined ? parseScheduleJson(values.schedule)

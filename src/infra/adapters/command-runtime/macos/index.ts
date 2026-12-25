@@ -1,3 +1,4 @@
+export { prepareMacOsSeatbeltCommandInvocation } from './functions/createMacOsSeatbeltLaunch';
 export {
   createMacOsSandboxedOwnedPipeCommandProcess,
   MacOsOwnedPipeCommandProcessLaunchError,

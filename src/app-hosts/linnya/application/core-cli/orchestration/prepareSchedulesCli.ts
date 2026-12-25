@@ -8,11 +8,18 @@ import { isSchedulesCommand, parseSchedulesCommand } from '../functions/parseSch
 
 export const SCHEDULES_USAGE = `linnya schedules list | show <id>
 linnya schedules create --name <name> --prompt <instructions> (--once <YYYY-MM-DDTHH:MM> | --cron <five-field-expression> | --schedule <json>) [--agent default|research] [--model <model-id>|default] [--missed-policy run_latest|skip] [--permission read_only|standard|full_access]
+linnya schedules create --name <name> --program <program> --cwd <directory> [--entry <script>] [--arg=<value> ...] [--timeout-seconds <1..600>] (--once <local-time> | --cron <expression> | --schedule <json>)
 linnya schedules update <id> [--revision <number>] [--name ...] [--prompt ...] [--once ... | --cron ... | --schedule ...] [--agent ...] [--model ...] [--missed-policy ...] [--permission ...]
 linnya schedules pause <id> | resume <id> | run-now <id>
 One time: --once 2027-01-01T09:00. Recurring: --cron "0 9 * * *" (every day at 09:00) or --cron "30 8 * * 1-5" (weekdays at 08:30). Both work unchanged in PowerShell and POSIX shells.
 --schedule takes JSON such as {"kind":"daily","time":"09:00"}; shells may strip its inner double quotes (Windows PowerShell does), so prefer --once or --cron.
-Schedules use local time with at least one hour between runs. The project comes from this conversation. Default model: Settings. Default permission: this conversation. Use the Scheduled Tasks view to delete a task or set a higher permission level.`;
+Schedules use local time. Minimum interval is one hour for Agent runs and five minutes for commands. Supply the entire command when updating it. The project comes from this conversation. Default model: Settings. Default permission: this conversation. Use the Scheduled Tasks view to delete a task or set a higher permission level.`;
+
+// 只在定时任务的帮助中交付编写约定，避免将整段说明附到所有命令的用法错误中。
+const COMMAND_GUIDE = `Writing a one-shot command
+Use --program node for the host runtime, or an absolute executable path. Set --cwd relative to the project folder (use . for the root) or inside it. Keep the entry and its dependencies there. Use a persistent project folder, never a temporary conversation path. Pass each argument separately. No shell expansion, interactive input, background workers or timers.
+Read one complete batch. Check the period, units, required fields and final page before submitting. Treat an explicitly empty result as success. On incomplete input or failure, return a nonzero exit code and a short explanation on stderr. Keep secrets out of source, arguments and logs.
+Test the same program, folder and arguments with normal, repeated, empty and incomplete input before scheduling. Report the entry, dependencies and actual result. Only a receipt from the destination confirms a write. If delivery is uncertain, check the original batch before retrying.`;
 
 const ACCESS = { conversationFiles: 'none', externalFiles: 'denied', network: 'denied', guiControl: 'denied', localIpcControl: 'denied' } as const;
 const SELF_WRITE = 'scheduled_run_write_forbidden: A scheduled run and its child runs cannot create, change, pause, resume, or start scheduled tasks.';
@@ -22,13 +29,14 @@ const result = (value: unknown) => ({ exitCode: 0, stdout: `${JSON.stringify(val
 
 function summarize(task: ScheduledTask) {
   const { id, name, state, schedule, agent, permission_level, model_config_id, next_run_at, revision } = task;
+  if (task.command) return { id, name, state, schedule, execution: 'command', permission_level, next_run_at, revision };
   return { id, name, state, schedule, agent, permission_level, model_config_id, next_run_at, revision };
 }
 
 export function prepareSchedulesCli(db: Database.Database, argv: string[], readTasks?: () => ScheduledTasks | undefined): ReturnType<BackendPluginCliContribution['prepare']> {
   const [command, ...args] = argv;
   if (command === '--help' || (args.length === 1 && args[0] === '--help')) {
-    return { status: 'completed', result: { exitCode: 0, stdout: `${SCHEDULES_USAGE}\n`, stderr: '' } };
+    return { status: 'completed', result: { exitCode: 0, stdout: `${SCHEDULES_USAGE}\n\n${COMMAND_GUIDE}\n`, stderr: '' } };
   }
   if (!isSchedulesCommand(command)) return { status: 'completed', result: fail(SCHEDULES_USAGE) };
 
@@ -67,7 +75,7 @@ export function prepareSchedulesCli(db: Database.Database, argv: string[], readT
         let changed;
         if (command === 'create') {
           const input = ScheduledTaskCreateRequestSchema.safeParse({ ...fields, project_id: projectId,
-            agent: fields.agent ?? 'default', model_config_id: fields.model_config_id ?? null,
+            ...(!fields.command && { agent: fields.agent ?? 'default', model_config_id: fields.model_config_id ?? null }),
             missed_policy: fields.missed_policy ?? 'run_latest', permission_level: requested });
           if (!input.success) return fail(input.error.message);
           changed = await tasks.create(input.data, actor);

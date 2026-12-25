@@ -1,3 +1,4 @@
+import type { ScheduledCommandPort } from '../../../../application/scheduled-tasks';
 import type { ShellToolRuntimePort } from '../../shell-runtime';
 import type { CommandRunnerPrewarmMetricsSnapshot } from '../../runner-runtime';
 import type { CoreCliToolRuntimePort } from 'src/app-hosts/linnya/application/core-cli-tool';
@@ -20,6 +21,7 @@ export interface CommandAppOwnerLifecyclePort {
  * 都只能通过窄 port 注入自己的展示与 runner adapter。
  */
 export interface CommandProductionScope extends CommandAppOwnerLifecyclePort {
+  readonly scheduledCommand: ScheduledCommandPort;
   readonly shellToolRuntime: ShellToolRuntimePort;
   /** 外部命令行 plugin_cli 工具的插件命令入口；与 Shell 桥共用执行规则。 */
   readonly pluginCliToolRuntime: PluginCliToolRuntimePort;
