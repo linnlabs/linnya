@@ -192,7 +192,8 @@ function createSourceLockHarness() {
         columnsRef.value = columnsRef.value.map(col => {
           if (col.id !== req.columnId) return col;
           if (req.agentEditable) {
-            const { agentLock: _removed, ...rest } = col;
+            const rest = { ...col };
+            delete rest.agentLock;
             return rest;
           }
           return { ...col, agentLock: 'setting' as const };

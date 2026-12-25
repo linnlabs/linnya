@@ -805,20 +805,7 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       if (!receipt.ok) return failWith(resolveGridText(translate, receipt.message));
       options.updateLayoutRevision(receipt.result.revision);
       latestResult = receipt.result;
-      if (currentColumn.ingestSource) {
-        currentColumn = {
-          ...currentColumn,
-          ingestSource: {
-            ...currentColumn.ingestSource,
-            locked: nextSourceLocked,
-            active: nextSourceLocked
-              ? currentColumn.ingestSource.locked
-                ? currentColumn.ingestSource.active
-                : false
-              : false,
-          },
-        };
-      }
+      // 锁是否生效还取决于规则状态，由变更通知重读表布局，不在本地推断。
     }
 
     // 7. 不允许重复。已有重复时开启失败，留在对话框里列出重复的值，由人处理后再开。

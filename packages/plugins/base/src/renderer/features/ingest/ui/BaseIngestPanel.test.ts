@@ -10,7 +10,7 @@ import type {
 } from '@plugin/base/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createPinia } from 'pinia';
-import { createApp, h, nextTick } from 'vue';
+import { createApp, h, nextTick, ref } from 'vue';
 import { useBaseIngestPanel } from '../orchestration/useBaseIngestPanel';
 import BaseIngestPanel from './BaseIngestPanel.vue';
 
@@ -170,8 +170,9 @@ function createFakeIngestBackend(opts?: { readonly empty?: boolean }) {
       return { ok: true, result: { tableId: req.containerId, rules, columnLocks } };
     },
     async listBatches(req) {
-      calls.push(`listBatches:${req.containerId}`);
-      return { ok: true, result: { tableId: req.containerId, batches } };
+      calls.push(`listBatches:${req.containerId}:${req.sourceId}`);
+      const history = batches.filter(batch => batch.provenance.sourceId === req.sourceId);
+      return { ok: true, result: { tableId: req.containerId, batches: history } };
     },
     async enableRule(req) {
       calls.push(`enableRule:${req.ruleKey}`);
@@ -306,10 +307,45 @@ describe('BaseIngestPanel 数据接入面板', () => {
     controller.open();
     await flushUi();
 
-    expect(backend.calls).toEqual(['listRules:tbl_empty', 'listBatches:tbl_empty']);
+    expect(backend.calls).toEqual(['listRules:tbl_empty']);
     expect(host.querySelector('[data-ingest-empty="true"]')?.textContent).toContain(
       '暂无已绑定的数据来源'
     );
+  });
+
+  it('按来源读取批次，切表后丢弃上张表的延迟回包和选择', async () => {
+    const backend = createFakeIngestBackend({});
+    const table = ref('first');
+    const controller = useBaseIngestPanel({
+      containerId: () => table.value,
+      ingestPort: () => backend.ingest,
+      columnOperations: () => backend.columnOperations,
+      getLayoutRevision: () => 1,
+      getColumnTagId: () => undefined,
+    });
+    controller.open('src_price');
+    await flushUi();
+    expect(backend.calls).toContain('listBatches:first:src_price');
+    let finishRead!: () => void;
+    const pending = new Promise<void>(resolve => { finishRead = resolve; });
+    const read = backend.ingest.listBatches;
+    vi.spyOn(backend.ingest, 'listBatches').mockImplementationOnce(async req => {
+      await pending;
+      return read(req);
+    });
+    controller.selectSource('src_wms');
+    await flushUi();
+    table.value = 'second';
+    await nextTick();
+    expect(controller.isOpen.value).toBe(false);
+    expect(controller.sources.value).toHaveLength(0);
+    controller.open('src_price');
+    await flushUi();
+    finishRead();
+    await flushUi();
+    expect(backend.calls).toContain('listBatches:second:src_price');
+    expect(controller.selectedSource.value?.sourceId).toBe('src_price');
+    expect(controller.sources.value.flatMap(source => source.batches)).toHaveLength(1);
   });
 
   it('支持从列菜单直达定位来源，查看真实规则/批次，执行暂停接收、恢复规则、解锁列与确认解绑', async () => {

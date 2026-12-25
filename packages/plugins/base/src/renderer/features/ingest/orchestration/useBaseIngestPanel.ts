@@ -6,7 +6,7 @@ import type {
   BaseIngestOperations,
   BaseIngestRuleView,
 } from '@plugin/base/shared';
-import { computed, shallowRef } from 'vue';
+import { computed, shallowRef, watch } from 'vue';
 import { type GridTranslateFn, defaultGridMessageTranslate } from '../../grid';
 import { formatIngestMessage } from '../definitions/ingestMessages';
 import type { IngestSourceGroup } from '../definitions/ingestTypes';
@@ -44,6 +44,7 @@ export function useBaseIngestPanel(options: UseBaseIngestPanelOptions) {
   const pendingUnlockLock = shallowRef<BaseIngestColumnLockView | null>(null);
 
   let loadGeneration = 0;
+  let session = 0;
 
   const getTranslate = (): GridTranslateFn =>
     options.translate?.() ?? defaultGridMessageTranslate;
@@ -63,6 +64,7 @@ export function useBaseIngestPanel(options: UseBaseIngestPanelOptions) {
   });
 
   async function refresh(preferredSourceId?: string | null): Promise<boolean> {
+    if (!isOpen.value) return false;
     const containerId = options.containerId();
     const ingest = options.ingestPort();
     if (!containerId || !ingest) {
@@ -74,25 +76,26 @@ export function useBaseIngestPanel(options: UseBaseIngestPanelOptions) {
     loading.value = true;
     errorMessage.value = null;
     try {
-      const [rulesReply, batchesReply] = await Promise.all([
-        ingest.listRules({ containerId, includeUnbound: true }),
-        ingest.listBatches({ containerId, limit: DEFAULT_BATCH_LIMIT }),
-      ]);
+      const rulesReply = await ingest.listRules({ containerId, includeUnbound: true });
       if (requestId !== loadGeneration) return false;
       if (!rulesReply.ok) {
         errorMessage.value = rulesReply.message;
         return false;
       }
+      rules.value = rulesReply.result.rules;
+      columnLocks.value = rulesReply.result.columnLocks;
+      batches.value = [];
+      // 只取当前来源的最近批次，避免高频写入的来源挤掉其他来源的历史。
+      const sourceId = resolveSelectedIngestSourceId(sources.value, preferredSourceId ?? selectedSourceId.value);
+      selectedSourceId.value = sourceId;
+      if (!sourceId) return true;
+      const batchesReply = await ingest.listBatches({ containerId, sourceId, limit: DEFAULT_BATCH_LIMIT });
+      if (requestId !== loadGeneration) return false;
       if (!batchesReply.ok) {
         errorMessage.value = batchesReply.message;
         return false;
       }
-      rules.value = rulesReply.result.rules;
-      columnLocks.value = rulesReply.result.columnLocks;
       batches.value = batchesReply.result.batches;
-      const nextPreferred =
-        preferredSourceId !== undefined ? preferredSourceId : selectedSourceId.value;
-      selectedSourceId.value = resolveSelectedIngestSourceId(sources.value, nextPreferred);
       return true;
     } catch (error) {
       if (requestId !== loadGeneration) return false;
@@ -112,8 +115,13 @@ export function useBaseIngestPanel(options: UseBaseIngestPanelOptions) {
   }
 
   function close(): void {
+    session += 1;
     loadGeneration += 1;
     isOpen.value = false;
+    rules.value = [];
+    columnLocks.value = [];
+    batches.value = [];
+    selectedSourceId.value = null;
     loading.value = false;
     busy.value = false;
     errorMessage.value = null;
@@ -121,8 +129,11 @@ export function useBaseIngestPanel(options: UseBaseIngestPanelOptions) {
     pendingUnlockLock.value = null;
   }
 
+  watch(options.containerId, close);
+
   function selectSource(sourceId: string): void {
-    selectedSourceId.value = sourceId;
+    if (busy.value || sourceId === selectedSourceId.value) return;
+    void refresh(sourceId);
   }
 
   async function runIngestMutation(
@@ -134,22 +145,24 @@ export function useBaseIngestPanel(options: UseBaseIngestPanelOptions) {
     const containerId = options.containerId();
     const ingest = options.ingestPort();
     if (!containerId || !ingest || busy.value) return false;
+    const currentSession = session;
     busy.value = true;
     errorMessage.value = null;
     try {
       const reply = await action(ingest, containerId);
+      if (session !== currentSession) return false;
       if (!reply.ok) {
         errorMessage.value = reply.message;
         return false;
       }
       await options.onLayoutChanged?.();
-      await refresh();
+      if (session === currentSession) await refresh();
       return true;
     } catch (error) {
-      errorMessage.value = errorToString(error);
+      if (session === currentSession) errorMessage.value = errorToString(error);
       return false;
     } finally {
-      busy.value = false;
+      if (session === currentSession) busy.value = false;
     }
   }
 
@@ -195,34 +208,19 @@ export function useBaseIngestPanel(options: UseBaseIngestPanelOptions) {
     lock: BaseIngestColumnLockView,
     nextLocked: boolean
   ): Promise<boolean> {
-    const containerId = options.containerId();
     const columnOps = options.columnOperations();
-    if (!containerId || !columnOps || busy.value) return false;
-    busy.value = true;
-    errorMessage.value = null;
-    try {
-      const tagId = options.getColumnTagId(lock.fieldId);
-      const receipt = await columnOps.apply({
+    if (!columnOps) return false;
+    const tagId = options.getColumnTagId(lock.fieldId);
+    return runIngestMutation((_ingest, containerId) =>
+      columnOps.apply({
         kind: 'ingestLock',
         containerId,
         columnId: lock.fieldId,
         ...(tagId ? { tagId } : {}),
         locked: nextLocked,
         expectedLayoutRevision: options.getLayoutRevision(),
-      });
-      if (!receipt.ok) {
-        errorMessage.value = receipt.message;
-        return false;
-      }
-      await options.onLayoutChanged?.();
-      await refresh();
-      return true;
-    } catch (error) {
-      errorMessage.value = errorToString(error);
-      return false;
-    } finally {
-      busy.value = false;
-    }
+      })
+    );
   }
 
   function requestToggleColumnLock(lock: BaseIngestColumnLockView, nextLocked: boolean): void {
