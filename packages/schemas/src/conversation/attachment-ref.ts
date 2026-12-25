@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { PositiveIntegerSchema } from '../scalar-schemas';
 
 export const CONVERSATION_IMAGE_MAX_ATTACHMENTS = 100;
 export const CONVERSATION_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
@@ -43,9 +44,9 @@ export const ConversationAttachmentRefSchema = z.object({
   kind: z.literal('image'),
   assetId: NonBlankIdentitySchema,
   mediaType: ConversationImageMediaTypeSchema,
-  byteLength: z.number().int().positive().max(CONVERSATION_IMAGE_MAX_BYTES),
-  width: z.number().int().positive(),
-  height: z.number().int().positive(),
+  byteLength: PositiveIntegerSchema.max(CONVERSATION_IMAGE_MAX_BYTES),
+  width: PositiveIntegerSchema,
+  height: PositiveIntegerSchema,
   sha256: z.string().regex(/^[a-f0-9]{64}$/, 'sha256 必须是 64 位小写十六进制'),
   fileName: FileNameSchema.optional(),
   label: LabelSchema.optional(),

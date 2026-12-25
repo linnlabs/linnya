@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonNegativeIntegerSchema, TrimmedStringSchema } from '../scalar-schemas';
 
 import { JsonRecordSchema } from '../json-value';
 import { ConversationUiSpecSchema } from './presentation';
@@ -9,8 +10,8 @@ import { ConversationExternalSenderSchema } from './external-sender';
 
 /** 外部活动只表达运行归属，不参与消息 identity 或视觉轮次分组。 */
 export const ConversationActivityBindingSchema = z.object({
-  runId: z.string().trim().min(1),
-  feature: z.string().trim().min(1),
+  runId: TrimmedStringSchema,
+  feature: TrimmedStringSchema,
 }).strict();
 export type ConversationActivityBinding = z.infer<typeof ConversationActivityBindingSchema>;
 
@@ -21,7 +22,7 @@ export type ConversationActivityBinding = z.infer<typeof ConversationActivityBin
  * 与 Conversation 后续新增字段撞名。Conversation 只持久化，不解释 data 内部语义。
  */
 export const ConversationMessageExtensionSchema = z.object({
-  namespace: z.string().trim().min(1),
+  namespace: TrimmedStringSchema,
   data: JsonRecordSchema,
 }).strict();
 export type ConversationMessageExtension = z.infer<typeof ConversationMessageExtensionSchema>;
@@ -41,7 +42,7 @@ export const ConversationAgentWorkSchema = z.object({
 }).strict();
 export type ConversationAgentWork = z.infer<typeof ConversationAgentWorkSchema>;
 
-const conversationContextUsageTokenCount = z.number().int().nonnegative()
+const conversationContextUsageTokenCount = NonNegativeIntegerSchema
   .max(Number.MAX_SAFE_INTEGER);
 const conversationContextUsageSafeInteger = z.number().int()
   .min(Number.MIN_SAFE_INTEGER)
@@ -49,8 +50,8 @@ const conversationContextUsageSafeInteger = z.number().int()
 
 /** Conversation UI 需要持久化的最近成功 Prompt 占用，不承载 LinnKit 内部测量策略。 */
 export const ConversationContextUsageSchema = z.object({
-  budget_model_id: z.string().trim().min(1),
-  served_model_id: z.string().trim().min(1).optional(),
+  budget_model_id: TrimmedStringSchema,
+  served_model_id: TrimmedStringSchema.optional(),
   used_tokens: conversationContextUsageTokenCount,
   components: z.object({
     system_prompt_tokens: conversationContextUsageTokenCount,
@@ -102,8 +103,8 @@ export type ConversationUiWindowLeadingTurn = z.infer<typeof ConversationUiWindo
 
 /** 一轮里真正派出去帮忙的用户 Agent；同一编号按出现顺序只留一次。 */
 export const ConversationUiWindowTurnAgentSchema = z.object({
-  agent_id: z.string().trim().min(1),
-  name: z.string().trim().min(1),
+  agent_id: TrimmedStringSchema,
+  name: TrimmedStringSchema,
 }).strict();
 export type ConversationUiWindowTurnAgent = z.infer<typeof ConversationUiWindowTurnAgentSchema>;
 
@@ -162,19 +163,19 @@ export const ConversationUserMessagePayloadSchema = z.object({
 export type ConversationUserMessagePayload = z.infer<typeof ConversationUserMessagePayloadSchema>;
 
 const ConversationMessageScopeFields = {
-  turn_id: z.string().trim().min(1),
-  run_id: z.string().trim().min(1),
-  execution_id: z.string().trim().min(1).optional(),
-  merge_key: z.string().trim().min(1).optional(),
+  turn_id: TrimmedStringSchema,
+  run_id: TrimmedStringSchema,
+  execution_id: TrimmedStringSchema.optional(),
+  merge_key: TrimmedStringSchema.optional(),
   ui: ConversationUiSpecSchema.optional(),
 } as const;
 
 export const ConversationUserMessageMetadataSchema = z.object({
   ...ConversationUserMessagePayloadSchema.shape,
-  turn_id: z.string().trim().min(1).optional(),
-  run_id: z.string().trim().min(1).optional(),
-  execution_id: z.string().trim().min(1).optional(),
-  merge_key: z.string().trim().min(1).optional(),
+  turn_id: TrimmedStringSchema.optional(),
+  run_id: TrimmedStringSchema.optional(),
+  execution_id: TrimmedStringSchema.optional(),
+  merge_key: TrimmedStringSchema.optional(),
   ui: ConversationUiSpecSchema.optional(),
 }).strict();
 export type ConversationUserMessageMetadata = z.infer<typeof ConversationUserMessageMetadataSchema>;
@@ -231,7 +232,7 @@ export type ConversationAnswerCompletionReason = z.infer<
 >;
 
 const ConversationAnswerCommonFields = {
-  answer_id: z.string().trim().min(1),
+  answer_id: TrimmedStringSchema,
   final_meta: JsonRecordSchema.optional(),
   first_token_at: z.number().finite(),
   activity: ConversationActivityBindingSchema.optional(),
@@ -261,8 +262,8 @@ export const ConversationAnswerMessagePayloadSchema = z.union([
 export type ConversationAnswerMessagePayload = z.infer<typeof ConversationAnswerMessagePayloadSchema>;
 
 const ConversationAnswerRendererScopeFields = {
-  last_seq: z.number().int().nonnegative().optional(),
-  seal_source_event_id: z.string().trim().min(1).optional(),
+  last_seq: NonNegativeIntegerSchema.optional(),
+  seal_source_event_id: TrimmedStringSchema.optional(),
   ...ConversationMessageScopeFields,
 } as const;
 

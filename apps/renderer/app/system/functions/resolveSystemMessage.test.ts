@@ -44,6 +44,6 @@ describe('resolveSystemMessage', () => {
       (key, fallback) => `${key}:${fallback}`,
     );
 
-    expect(text).toBe('system.transcription.modelUnavailable:暂无可用的音频转录模型，请先在设置中添加或启用模型。');
+    expect(text).toBe('system.transcription.modelUnavailable:暂无可用的音频转录模型，请先在设置的“文件识别”中添加。');
   });
 });

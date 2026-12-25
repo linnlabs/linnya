@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema } from '../scalar-schemas';
 
 /** 插件生命周期操作对用户可见的稳定错误类别；原始异常只留在 Host 诊断日志。 */
 export const PluginOperationErrorCodeSchema = z.enum([
@@ -20,13 +21,13 @@ export type PluginOperationErrorCode = z.infer<typeof PluginOperationErrorCodeSc
 
 /** 磁盘空间不足时的实际数字，供界面写明“需要多少、还剩多少”。 */
 export const PluginDiskSpaceShortfallSchema = z.object({
-  requiredBytes: z.number().int().nonnegative(),
-  availableBytes: z.number().int().nonnegative(),
+  requiredBytes: NonNegativeIntegerSchema,
+  availableBytes: NonNegativeIntegerSchema,
 });
 
 export const PluginOperationFailureSchema = z.object({
   code: PluginOperationErrorCodeSchema,
-  pluginId: z.string().min(1).optional(),
+  pluginId: NonEmptyStringSchema.optional(),
   diskSpace: PluginDiskSpaceShortfallSchema.optional(),
 });
 

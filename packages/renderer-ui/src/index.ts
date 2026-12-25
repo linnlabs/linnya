@@ -30,6 +30,7 @@ export type {
 export {
   CustomCheckbox,
   CustomRadio,
+  OptionGroup,
   SegmentedTabs,
   Switch,
   TagChip,
@@ -37,6 +38,8 @@ export {
 export type {
   CustomCheckboxClassNames,
   CustomRadioClassNames,
+  OptionGroupItem,
+  OptionGroupProps,
   SegmentedTabItem,
   TagChipClassNames,
 } from './features/selection';
@@ -50,6 +53,7 @@ export {
   Skeleton,
   SkeletonBlock,
   SkeletonRows,
+  StatusBadge,
   resolveHoverTooltipPosition,
   useActionFeedback,
   useCopyFeedback,
@@ -149,6 +153,23 @@ export {
 export { DETAIL_PANE_CLASSES } from './features/detail-pane';
 export { FilterConditionChip, FilterMenu } from './features/filter-menu';
 export type { FilterConditionChipProps, FilterMenuProps } from './features/filter-menu';
+export {
+  POPOVER_INSET_CLASSES,
+  PopoverFooter,
+  PopoverList,
+  PopoverRow,
+  PopoverSeparator,
+  PopoverText,
+} from './features/popover';
+export type {
+  PopoverFooterProps,
+  PopoverInset,
+  PopoverListProps,
+  PopoverRowProps,
+  PopoverRowSlots,
+  PopoverTextKind,
+  PopoverTextProps,
+} from './features/popover';
 export { NavList, NavListItem } from './features/navigation-list';
 export type { NavListItemExposed, NavListItemProps, NavListItemSlots, NavListSlots } from './features/navigation-list';
 export type {
@@ -202,18 +223,26 @@ export type {
   TimePickerProps,
 } from './features/date-time';
 export {
+  ColorEditor,
   ColorPickerPanel,
+  ColorSwatchGrid,
   createColorPickerOptions,
   isColorPickerOptionCurrent,
   resolveColorPickerOptionHex,
 } from './features/color-selection';
 export type {
+  ColorEditorProps,
   ColorPickerCompareMode,
   ColorPickerCssVariableReader,
   ColorPickerLabelResolver,
   ColorPickerOption,
   ColorPickerOptionDefinition,
   ColorPickerPanelProps,
+  ColorPickerTarget,
+  ColorSwatchEmptyOption,
+  ColorSwatchGridProps,
+  ColorSwatchOption,
+  ColorSwatchShape,
 } from './features/color-selection';
 export {
   DraggablePanel,

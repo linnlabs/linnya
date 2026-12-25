@@ -3,7 +3,7 @@ import type { ModelPurposeSnapshot } from '@app/schemas';
 import type { KnowledgeBase } from '../../../shared';
 
 function required(id: string | null | undefined, label: string): string {
-  if (!id) throw new Error(`未配置${label}。请在模型设置中选择后重新发起操作。`);
+  if (!id) throw new Error(`未配置${label}。请在 Linnya 设置中选择后重新发起操作。`);
   return id;
 }
 

@@ -1,6 +1,7 @@
 <template>
   <DropdownPanel
     :show="state.cardId.value !== null"
+    inset="content"
     class="canvas-floating-panel canvas-conversion-panel"
     role="dialog"
     :aria-label="t('canvas.convert.label')"
@@ -8,7 +9,7 @@
     @keydown.stop="keydown"
   >
     <div class="canvas-panel-header canvas-conversion-header">
-      <h2 class="canvas-conversion-title">{{ t('canvas.convert.label') }}</h2>
+      <PopoverText kind="title" as="h2">{{ t('canvas.convert.label') }}</PopoverText>
       <IconButton :label="t('canvas.convert.cancel')" size="sm" @click="cancel">
         <CloseIcon />
       </IconButton>
@@ -37,10 +38,16 @@
         @update:model-value="conversion.setFolder"
       />
     </div>
-    <p class="canvas-panel-meta canvas-conversion-hint">{{ t('canvas.convert.hint') }}</p>
-    <p v-if="state.error.value" class="canvas-panel-error canvas-conversion-error" role="alert">
+    <PopoverText kind="note" as="p">{{ t('canvas.convert.hint') }}</PopoverText>
+    <PopoverText
+      v-if="state.error.value"
+      kind="note"
+      as="p"
+      class="canvas-panel-error canvas-conversion-error"
+      role="alert"
+    >
       {{ state.error.value }}
-    </p>
+    </PopoverText>
     <div class="canvas-conversion-actions">
       <BaseButton variant="secondary" @click="cancel">
         {{ t('canvas.convert.cancel') }}
@@ -63,6 +70,7 @@ import {
   CustomTextInput,
   DropdownPanel,
   IconButton,
+  PopoverText,
 } from '@linnya/renderer-ui';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
 import { canvasText as t } from '../../localization';

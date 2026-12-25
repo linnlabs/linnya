@@ -28,10 +28,13 @@ function modelOption(
 export function buildConversationModelSelectOptions(
   input: BuildConversationModelSelectOptionsInput
 ): ConversationModelSelectOption[] {
-  return buildPurposeModelSelectOptions({ ...input, capability: 'chat' });
+  return buildPurposeModelSelectOptions({
+    ...input,
+    accepts: model => model.capabilities.includes('chat'),
+  });
 }
 
-/** 具体用途只筛能力；Provider 分组与对话模型保持同一份 Host 来源事实。 */
+/** 具体用途只决定收哪些模型；Provider 分组与对话模型保持同一份 Host 来源事实。 */
 export function buildPurposeModelSelectOptions(
   input: BuildPurposeModelSelectOptionsInput
 ): ConversationModelSelectOption[] {
@@ -39,9 +42,7 @@ export function buildPurposeModelSelectOptions(
   if (!snapshot) return [];
 
   const options: ConversationModelSelectOption[] = [];
-  const providers = groupPickerModelsByBrand(snapshot.providers, model =>
-    model.capabilities.includes(input.capability)
-  ).map(
+  const providers = groupPickerModelsByBrand(snapshot.providers, input.accepts).map(
     (brand): ConversationModelSelectOption => ({
       text: brand.displayName,
       shortcut: String(brand.models.length),
@@ -55,7 +56,7 @@ export function buildPurposeModelSelectOptions(
   }
 
   const customModels = snapshot.custom_models
-    .filter(model => model.capabilities.includes(input.capability))
+    .filter(input.accepts)
     .map(model => modelOption(model, input.labels.unavailable));
   if (customModels.length > 0) {
     options.push({ isGroup: true, label: input.labels.customGroup }, ...customModels);

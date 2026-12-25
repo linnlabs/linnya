@@ -11,7 +11,7 @@ import { formatGridMessage, type GridTranslateFn } from '../definitions/gridMess
 import {
   formatGenerationFailureReason,
 } from '../functions/gridGenerationPrompt';
-import type { GenerationKind } from '../functions/gridGeneration';
+import { formatGenerationBatchSummaryText, type GenerationKind } from '../functions/gridGeneration';
 import type { ActiveGenerationBatch } from '../orchestration/useGridGeneration';
 
 const props = withDefaults(
@@ -44,28 +44,9 @@ const failedCount = computed(() => props.batch.stats.failedRowIds.length);
 const notStartedCount = computed(() => props.batch.stats.notStartedRowIds.length);
 const skippedCount = computed(() => props.batch.stats.skippedCount);
 
-const baseSummaryText = computed(() => {
-  const b = props.batch;
-  if (b.notice) return b.notice;
-  if (b.progress.state === 'stopping') {
-    return tGen('base.grid.generation.barStopping', { count: b.progress.inFlightCount });
-  }
-  const key: GenerationMessageKey =
-    b.progress.state === 'running'
-      ? 'base.grid.generation.barRunning'
-      : b.progress.state === 'stopped'
-        ? notStartedCount.value > 0
-          ? 'base.grid.generation.barStoppedDone'
-          : 'base.grid.generation.barStopped'
-        : b.progress.state === 'consecutive_failures'
-          ? 'base.grid.generation.barConsecutiveFailures'
-          : 'base.grid.generation.barFinished';
-  return tGen(key, {
-    column: b.columnLabel,
-    done: b.stats.completed,
-    total: b.stats.total,
-  });
-});
+const baseSummaryText = computed(() =>
+  formatGenerationBatchSummaryText(props.batch, props.translate)
+);
 
 // 进行中与停止未生成均保持中性；只有全部结束且存在真实失败项时，才以警示色标出失败数这一段。
 const showFinishedFailureAlert = computed(
@@ -109,7 +90,8 @@ const formattedError = computed(() => {
           {{ tGen('base.grid.generation.barFailedCount', { count: failedCount }) }}
         </span>
       </template>
-      <template v-if="!batch.notice && skippedCount > 0">
+      <!-- 完成态已把跳过数拼进正文，其他状态仍单独标记。 -->
+      <template v-if="!batch.notice && batch.progress.state !== 'finished' && skippedCount > 0">
         <span class="base-grid-gen__bar-sep" aria-hidden="true">·</span>
         <span class="base-grid-gen__bar-skipped" data-generation-bar-skipped="true">
           {{ tGen('base.grid.generation.barSkippedCount', { count: skippedCount }) }}

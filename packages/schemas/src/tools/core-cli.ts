@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { NonNegativeIntegerSchema } from '../scalar-schemas';
 
 /**
  * 外部 core_cli 工具的结果数据。Host 工具写出它，linnya 命令行读取 stdout，
@@ -8,7 +9,7 @@ import * as z from 'zod';
  */
 export const CoreCliToolResultDataSchema = z.object({
   argv: z.array(z.string()),
-  exit_code: z.number().int().min(0).max(255),
+  exit_code: NonNegativeIntegerSchema.max(255),
   stdout: z.string(),
   stderr: z.string(),
 }).strict();

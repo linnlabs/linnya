@@ -1,19 +1,20 @@
 import { z } from 'zod';
+import { TrimmedStringSchema } from './scalar-schemas';
 
 export const WorkspaceNodeTransferRequestSchema = z.object({
-  nodeId: z.string().trim().min(1),
-  targetProjectId: z.string().trim().min(1),
+  nodeId: TrimmedStringSchema,
+  targetProjectId: TrimmedStringSchema,
 });
 
 export const WorkspaceNodeTransferResultSchema = z.object({
-  nodeId: z.string().trim().min(1),
-  nodeType: z.string().trim().min(1),
-  nodeName: z.string().trim().min(1),
-  sourceProjectId: z.string().trim().min(1),
-  sourceParentId: z.string().trim().min(1).nullable(),
-  targetProjectId: z.string().trim().min(1),
+  nodeId: TrimmedStringSchema,
+  nodeType: TrimmedStringSchema,
+  nodeName: TrimmedStringSchema,
+  sourceProjectId: TrimmedStringSchema,
+  sourceParentId: TrimmedStringSchema.nullable(),
+  targetProjectId: TrimmedStringSchema,
   targetParentId: z.null(),
-  movedNodeIds: z.array(z.string().trim().min(1)).min(1),
+  movedNodeIds: z.array(TrimmedStringSchema).min(1),
 });
 
 export type WorkspaceNodeTransferRequest = z.infer<typeof WorkspaceNodeTransferRequestSchema>;

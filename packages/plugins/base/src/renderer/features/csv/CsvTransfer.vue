@@ -135,15 +135,12 @@ function formatIssue(issue: BaseCsvSkippedRow): string {
   return csvIssueText(issue, issueFormatContext.value);
 }
 
-defineExpose({ openImport: () => start('import') });
+defineExpose({
+  openImport: () => start('import'),
+  openExport: () => start('export'),
+});
 </script>
 <template>
-  <div class="base-document__actions">
-    <BaseButton size="sm" variant="ghost" @click="start('import')">{{ label('import') }}</BaseButton
-    ><BaseButton size="sm" variant="ghost" @click="start('export')">{{
-      label('export')
-    }}</BaseButton>
-  </div>
   <Modal
     v-if="mode"
     :is-visible="true"

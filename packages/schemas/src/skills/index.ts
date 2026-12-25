@@ -1,8 +1,9 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema } from '../scalar-schemas';
 
-export const SkillNameSchema = z.string().min(1).max(64)
+export const SkillNameSchema = NonEmptyStringSchema.max(64)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
-export const SkillRelativePathSchema = z.string().min(1).max(500);
+export const SkillRelativePathSchema = NonEmptyStringSchema.max(500);
 const named = { name: SkillNameSchema };
 const file = { ...named, path: SkillRelativePathSchema };
 
@@ -10,13 +11,13 @@ const file = { ...named, path: SkillRelativePathSchema };
 export const SkillManagementRequestSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('list') }).strict(),
   z.object({ action: z.literal('read'), ...file, source: z.enum(['builtin', 'plugin', 'user']).optional() }).strict(),
-  z.object({ action: z.literal('validate'), source_directory: z.string().min(1) }).strict(),
-  z.object({ action: z.literal('install'), ...named, source_directory: z.string().min(1) }).strict(),
-  z.object({ action: z.literal('update'), ...named, source_directory: z.string().min(1) }).strict(),
+  z.object({ action: z.literal('validate'), source_directory: NonEmptyStringSchema }).strict(),
+  z.object({ action: z.literal('install'), ...named, source_directory: NonEmptyStringSchema }).strict(),
+  z.object({ action: z.literal('update'), ...named, source_directory: NonEmptyStringSchema }).strict(),
   z.object({ action: z.literal('remove'), ...named }).strict(),
   z.object({ action: z.literal('write'), ...file, content: z.string().max(524288),
     expected_content: z.string().max(524288).nullable().default(null) }).strict(),
-  z.object({ action: z.literal('edit'), ...file, old_string: z.string().min(1).max(524288),
+  z.object({ action: z.literal('edit'), ...file, old_string: NonEmptyStringSchema.max(524288),
     new_string: z.string().max(524288) }).strict(),
   z.object({ action: z.literal('delete_file'), ...file }).strict(),
 ]);

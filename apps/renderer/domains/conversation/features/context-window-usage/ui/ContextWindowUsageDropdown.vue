@@ -52,7 +52,7 @@
             class="context-window-usage-panel-wrapper"
             :class="[
               DROPDOWN_SURFACE_CLASSES.root,
-              DROPDOWN_SURFACE_CLASSES.panel,
+              DROPDOWN_SURFACE_CLASSES.content,
               DROPDOWN_SURFACE_CLASSES.portal,
               { 'is-positioned': isPanelPositioned },
             ]"

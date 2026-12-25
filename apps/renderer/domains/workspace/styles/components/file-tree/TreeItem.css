@@ -5,9 +5,25 @@
 .workspace-sidebar .tree-item {
   cursor: pointer;
   white-space: nowrap;
-  position: relative;
+  /* 只挂载可视范围附近的行，每行按 fileTreeRows.ts 推算的位置放。 */
+  position: absolute;
+  left: 0;
+  width: 100%;
   border-radius: var(--radius-sm);
   transition: opacity var(--duration-medium) var(--ease-standard);
+}
+
+/*
+ * 子级行之间的 1px 间隙算在下一行的盒子里：拖放正好落在缝上时，仍由这一行所在的目录接收，不会漏到项目根目录。
+ * 滚动对齐要减掉这 1px，否则按方向键时的落点会和看得见的行差一像素。
+ */
+.workspace-sidebar .tree-item.is-nested {
+  padding-top: 1px;
+  scroll-margin-top: -1px;
+}
+
+.workspace-sidebar .tree-item.is-nested > .tree-item-content {
+  margin-block: 0;
 }
 
 .workspace-sidebar .tree-item .tree-item-content {
@@ -117,10 +133,6 @@
 .tree-item-menu-wrapper {
   position: fixed;
   z-index: var(--linnya-ui-layer-popover);
-}
-
-.workspace-sidebar .children-container {
-  margin-left: 0;
 }
 
 /* 拖放样式 */

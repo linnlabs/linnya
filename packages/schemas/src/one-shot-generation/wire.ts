@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { NonEmptyStringSchema } from '../scalar-schemas';
 import { PromptKeys } from '../agent-config/index';
 import { ONE_SHOT_INPUT_SCHEMAS } from './purposes';
 
@@ -11,7 +12,7 @@ const requestFor = <P extends keyof typeof ONE_SHOT_INPUT_SCHEMAS>(purpose: P) =
   purpose: z.literal(purpose),
   input: ONE_SHOT_INPUT_SCHEMAS[purpose],
   /** 已按用途解析好的模型；选择规则只在 Renderer 的统一入口执行一次，业务调用方不传。 */
-  modelId: z.string().min(1),
+  modelId: NonEmptyStringSchema,
   reasoningEffort: OneShotReasoningEffortSchema.optional(),
 });
 
@@ -38,7 +39,7 @@ export const OneShotGenerationEventSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('failure'),
     kind: z.enum(ONE_SHOT_FAILURE_KINDS),
-    code: z.string().min(1),
+    code: NonEmptyStringSchema,
     message: z.string(),
   }),
 ]);

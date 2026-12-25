@@ -121,14 +121,12 @@
   }
 }
 
-/* “筛选”弹层：按字段一行，字段名 ｜ 选择框 ｜ 清除。宽 320px，10px 内边距、8px 行距，与多维表格筛选弹层一致。 */
+/* “筛选”弹层：按字段一行，字段名 ｜ 选择框；选回“全部 / 不限”就是清除这一项。外沿由 DropdownPanel 给，整个弹层宽 320px。 */
 .project-overview-filter-panel {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  box-sizing: border-box;
-  width: 320px;
-  padding: var(--space-2-5);
+  width: 296px;
 }
 
 .project-overview-filter-panel__rows {
@@ -155,18 +153,10 @@
   min-width: 0;
 }
 
-/* 没设条件的行不给清除，但留出位置，让各行选择框右沿对齐。 */
-.project-overview-filter-panel__clear.is-idle {
-  visibility: hidden;
-}
-
 .project-overview-filter-panel__section {
   margin: var(--space-1) 0 0;
   padding-top: var(--space-2);
   border-top: var(--border-width-hairline) solid var(--color-border-light);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-caption);
-  color: var(--color-text-tertiary);
 }
 
 /* 只能清除的条件：一行只读文字，不是选择框。 */
@@ -185,12 +175,6 @@
   color: var(--color-text-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.project-overview-filter-panel__foot {
-  display: flex;
-  justify-content: flex-start;
-  margin: 0 calc(-1 * var(--space-1));
 }
 
 /* “筛选”按钮的外层只是定位锚点，排进工具条与其他按钮一样。 */

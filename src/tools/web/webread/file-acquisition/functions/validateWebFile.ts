@@ -36,7 +36,7 @@ function invalidFile(): WebFailureError {
 
 /** 只检查 ZIP 目录及小型内容类型声明，不解压工作表、更不执行 Office 内容。 */
 async function validateXlsx(bytes: Uint8Array): Promise<void> {
-  const { load } = await import('cheerio');
+  const { DOMParser } = await import('linkedom');
   return new Promise<void>((resolve, reject) => {
     fromBuffer(
       Buffer.from(bytes),
@@ -107,13 +107,12 @@ async function validateXlsx(bytes: Uint8Array): Promise<void> {
                 fail();
                 return;
               }
-              const types = load(xml, { xmlMode: true });
-              const workbookTypes = types('Types > Override')
-                .toArray()
-                .filter(element => types(element).attr('PartName') === '/xl/workbook.xml');
+              // OOXML 的元素和属性名区分大小写，只接纳直接声明的工作簿类型。
+              const types = new DOMParser().parseFromString(xml, 'text/xml');
+              const workbookTypes = types.querySelectorAll('Types > Override[PartName="/xl/workbook.xml"]');
               if (
                 workbookTypes.length !== 1 ||
-                types(workbookTypes[0]).attr('ContentType') !== XLSX_WORKBOOK_TYPE
+                workbookTypes[0].getAttribute('ContentType') !== XLSX_WORKBOOK_TYPE
               ) {
                 fail();
                 return;

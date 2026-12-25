@@ -3,11 +3,11 @@ import { IMAGE_GENERATION_TOOL_ERROR_CODES } from '@app/schemas';
 import { projectToolErrorAction } from './projectToolErrorAction';
 
 describe('projectToolErrorAction', () => {
-  it('把未配置图片模型投影到现有添加模型设置页', () => {
+  it('把未配置图片模型投影到“图片生成”设置页', () => {
     expect(projectToolErrorAction(IMAGE_GENERATION_TOOL_ERROR_CODES.modelNotConfigured)).toEqual({
       messageKey: 'conversation.tool.error.imageModelNotConfigured',
       actionLabelKey: 'conversation.tool.error.configureImageModel',
-      settingsTabId: 'model',
+      settingsTabId: 'image-generation',
     });
   });
 

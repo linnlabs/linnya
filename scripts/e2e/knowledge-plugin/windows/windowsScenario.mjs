@@ -241,7 +241,7 @@ try {
     const filename = 'occupied-qdrant-port.md';
     try {
       await application.clickElement('document.querySelector(\'[data-linnya-tooltip="设置"]\')');
-      await application.clickText('模型配置');
+      await application.clickElement('document.querySelector(\'[data-tab-id="knowledge-retrieval"]\')');
       await application.clickElement('document.querySelector("#embeddingModelSelect")');
       await application.clickElement(`Array.from(document.querySelectorAll('.select-option')).find(el=>el.textContent.trim()==='Windows openai_embeddings' && el.getClientRects().length)`);
       // 刚选完下拉选项时，下拉收起的“点击外部”可能吞掉第一次关闭点击；像真人一样确认弹窗已关，没关再点。

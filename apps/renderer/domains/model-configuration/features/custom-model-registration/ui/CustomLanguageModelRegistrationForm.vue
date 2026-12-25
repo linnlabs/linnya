@@ -139,7 +139,7 @@
         :disabled="
           status.isSubmitting || isDiscovering || status.success || state.models.length === 0
         "
-        @click="session.submit"
+        @click="submit"
       >
         {{ submitText }}
       </BaseButton>
@@ -149,7 +149,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, watch } from 'vue';
+import { computed, onBeforeUnmount } from 'vue';
 import { CustomApiFormatSchema, type CustomApiModelItem } from '@app/schemas';
 import type { CustomSelectOption } from '@linnya/renderer-ui';
 import {
@@ -180,13 +180,11 @@ const session = createCustomApiRegistrationSession(props.refreshModelCatalog, {
   registrationFailed: settingsMessage('settings.addModel.error.unknown'),
   synchronizationFailed: settingsMessage('settings.addModel.savedSyncFailed'),
 });
-const emit = defineEmits<{ busy: [value: boolean] }>();
+const emit = defineEmits<{
+  /** 模型已保存且列表已同步；参数是写入的供应商分组名。 */
+  registered: [providerName: string];
+}>();
 const { state } = session;
-watch(
-  () => state.status.isSubmitting,
-  value => emit('busy', value),
-  { immediate: true }
-);
 const form = computed(() => state.form);
 const status = computed(() => state.status);
 const isDiscovering = computed(() => state.isDiscovering);
@@ -212,5 +210,13 @@ function formatModelMeta(model: CustomApiModelItem): string {
     ...(model.supports_image_input ? [settingsMessage('settings.modelCapability.imageInput')] : []),
   ].join(' · ');
 }
+
+async function submit(): Promise<void> {
+  // 保存成功后草稿会清空，分组名要先取出来。
+  const providerName = state.form.providerName.trim();
+  await session.submit();
+  if (state.status.success && !state.status.error) emit('registered', providerName);
+}
+
 onBeforeUnmount(session.dispose);
 </script>

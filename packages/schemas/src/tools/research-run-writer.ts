@@ -1,11 +1,7 @@
 import { z } from 'zod';
+import { NonBlankStringSchema, NonNegativeIntegerSchema, PositiveIntegerSchema } from '../scalar-schemas';
 import { KnowledgeSearchCitationSchema } from './knowledge-search';
 import { WebSearchCitationSchema } from './web-search';
-
-const NonEmptyStringSchema = z.string()
-  .refine(value => value.trim().length > 0, 'String must contain non-whitespace content');
-const NonNegativeIntegerSchema = z.number().int().nonnegative();
-const PositiveIntegerSchema = z.number().int().positive();
 
 const ResearchWriterCitationSchema = z.union([
   KnowledgeSearchCitationSchema,
@@ -14,23 +10,23 @@ const ResearchWriterCitationSchema = z.union([
 
 /** 只接纳已经持久化的 Workspace-era Writer 事件，不参与 live 输出。 */
 const HistoricalWorkspaceResearchRunWriterDataSchema = z.object({
-  description: NonEmptyStringSchema,
-  prompt_key: NonEmptyStringSchema,
-  subrun_ids: z.array(NonEmptyStringSchema).min(1),
+  description: NonBlankStringSchema,
+  prompt_key: NonBlankStringSchema,
+  subrun_ids: z.array(NonBlankStringSchema).min(1),
   inherit_turns: NonNegativeIntegerSchema,
   max_steps: PositiveIntegerSchema,
   success: z.boolean(),
   cancelled: z.literal(true).optional(),
   final_answer: z.string(),
-  artifacts: z.array(NonEmptyStringSchema),
-  document_refs_by_name: z.record(z.string(), NonEmptyStringSchema),
+  artifacts: z.array(NonBlankStringSchema),
+  document_refs_by_name: z.record(z.string(), NonBlankStringSchema),
   evidence_snapshot_generated: z.boolean(),
-  evidence_snapshot_ref: NonEmptyStringSchema.optional(),
+  evidence_snapshot_ref: NonBlankStringSchema.optional(),
   evidence_snapshot_ref_count: NonNegativeIntegerSchema,
   citations: z.object({
     citations: z.array(ResearchWriterCitationSchema),
   }).strict().optional(),
-  error: NonEmptyStringSchema.optional(),
+  error: NonBlankStringSchema.optional(),
 }).strict().superRefine((data, context) => {
     const hasSnapshotRef = data.evidence_snapshot_ref !== undefined;
     if (data.evidence_snapshot_generated !== hasSnapshotRef) {
@@ -58,23 +54,23 @@ const HistoricalWorkspaceResearchRunWriterDataSchema = z.object({
 
 /** 只用于接纳已经持久化的旧 SharedMemory writer 事件，不参与 live 输出。 */
 export const HistoricalResearchRunWriterDataSchema = z.object({
-  description: NonEmptyStringSchema,
-  prompt_key: NonEmptyStringSchema,
-  subrun_ids: z.array(NonEmptyStringSchema).min(1),
+  description: NonBlankStringSchema,
+  prompt_key: NonBlankStringSchema,
+  subrun_ids: z.array(NonBlankStringSchema).min(1),
   inherit_turns: NonNegativeIntegerSchema,
   max_steps: PositiveIntegerSchema,
   success: z.boolean(),
   cancelled: z.literal(true).optional(),
   final_answer: z.string(),
-  uris: z.array(NonEmptyStringSchema),
-  doc_uris_by_name: z.record(z.string(), NonEmptyStringSchema),
+  uris: z.array(NonBlankStringSchema),
+  doc_uris_by_name: z.record(z.string(), NonBlankStringSchema),
   evidence_snapshot_generated: z.boolean(),
-  evidence_snapshot_uri: NonEmptyStringSchema.optional(),
+  evidence_snapshot_uri: NonBlankStringSchema.optional(),
   evidence_snapshot_uri_count: NonNegativeIntegerSchema,
   citations: z.object({
     citations: z.array(ResearchWriterCitationSchema),
   }).strict().optional(),
-  error: NonEmptyStringSchema.optional(),
+  error: NonBlankStringSchema.optional(),
 }).strict();
 
 /**
@@ -82,12 +78,12 @@ export const HistoricalResearchRunWriterDataSchema = z.object({
  */
 const HistoricalWorkspaceResearchRunWriterReplayResultSchema = z.object({
   data: HistoricalWorkspaceResearchRunWriterDataSchema,
-  observation: NonEmptyStringSchema,
+  observation: NonBlankStringSchema,
 }).strict();
 
 const HistoricalResearchRunWriterReplayResultSchema = z.object({
   data: HistoricalResearchRunWriterDataSchema,
-  observation: NonEmptyStringSchema,
+  observation: NonBlankStringSchema,
 }).strict();
 
 export const ResearchRunWriterReplayResultSchema = z.union([

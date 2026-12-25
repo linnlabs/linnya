@@ -22,7 +22,6 @@ import { CanvasScreenTexture } from './CanvasScreenTexture';
 export class CanvasMapLabels {
   private readonly layer = new CanvasScreenTexture();
   readonly sprite = this.layer.sprite;
-  private readonly context = this.layer.context;
   private projection: CanvasMapLabelsProjection | undefined;
   private readonly padding = 160;
   private readonly drawn = new Set<CanvasCard['id']>();
@@ -69,7 +68,7 @@ export class CanvasMapLabels {
     if (!entry) {
       // 标题缓存也要有界，不能随历史正文永久增长。
       if (this.titleWidths.size >= 4096) this.titleWidths.clear();
-      entry = { text: source, width: this.context.measureText(source).width, prefixes: null };
+      entry = { text: source, width: this.layer.context.measureText(source).width, prefixes: null };
       this.titleWidths.set(key, entry);
     }
     const available = Math.min(limit, CANVAS_MAP_TITLE_MAX);
@@ -85,7 +84,7 @@ export class CanvasMapLabels {
     let text = '';
     return Array.from(canvasTextGraphemes(source), grapheme => {
       text += grapheme;
-      return { text, width: this.context.measureText(text).width };
+      return { text, width: this.layer.context.measureText(text).width };
     });
   }
   private needsRedraw(input: CanvasMapLabelsInput): boolean {
@@ -183,6 +182,11 @@ export class CanvasMapLabels {
 
   invalidate(): void {
     this.projection = undefined;
+  }
+  /** 整层换新画布重画，见 CanvasScreenTexture.renew。 */
+  rebuild(): void {
+    this.layer.renew();
+    this.invalidate();
   }
 
   destroy(): void {

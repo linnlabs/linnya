@@ -16,10 +16,10 @@ export interface FontMetadata {
   /** OS/2 ulUnicodeRange1-4 */
   unicodeRanges: readonly [number, number, number, number];
   /**
-   * cmap 实际声明的 Unicode code point 覆盖，按闭区间压缩保存。
+   * cmap 闭区间按起点、终点依次平铺，后一区间的起点必须大于前一终点。相同表由多个字面共用，不能就地修改。
    * OS/2 range 只负责脚本候选粗筛；逐字覆盖判断必须读取这里。
    */
-  glyphCodePointRanges: readonly (readonly [number, number])[];
+  readonly glyphCoverage: Readonly<Uint32Array>;
   /** OS/2 ulCodePageRange1-2；旧字体可能缺失 */
   codePageRanges?: readonly [number, number];
   isFixedPitch: boolean;

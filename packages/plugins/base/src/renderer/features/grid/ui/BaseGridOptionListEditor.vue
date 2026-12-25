@@ -1,47 +1,28 @@
 <script setup lang="ts">
 import {
   BaseButton,
+  ColorSwatchGrid,
   CustomSelect,
   CustomTextInput,
   IconButton,
+  ToolbarMenuButton,
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
 import { AddIcon, ChevronIcon, DeleteIcon } from '@linnya/renderer-ui/icons';
-import { computed, defineComponent, h, nextTick, watch, type Component } from 'vue';
+import { computed, nextTick, watch } from 'vue';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
   type GridMessageKey,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
-import { resolveOptionColorTokens } from '../functions/cellValueParsing';
 import {
   listOptionCategorySelectOptions,
-  listOptionColorSelectOptions,
+  listOptionColorSwatches,
   type EditableColumnOptionDraft,
   type GridDraftOptionCategory,
   type GridOptionColor,
 } from '../functions/gridColumnMenu';
-
-const swatchComponentCache = new Map<string, Component>();
-
-function getColorSwatchComponent(color: GridOptionColor | ''): Component {
-  const cached = swatchComponentCache.get(color);
-  if (cached) return cached;
-  const comp = defineComponent({
-    name: `BaseGridColorSwatch_${color || 'none'}`,
-    render() {
-      return h('span', {
-        class: ['base-grid__color-swatch', !color && 'base-grid__color-swatch--none'],
-        style: color ? { backgroundColor: resolveOptionColorTokens(color).dot } : undefined,
-        'data-color-swatch': color || 'none',
-        'aria-hidden': 'true',
-      });
-    },
-  });
-  swatchComponentCache.set(color, comp);
-  return comp;
-}
 
 const props = withDefaults(
   defineProps<{
@@ -90,13 +71,22 @@ const categorySelectOptions = computed<readonly CustomSelectOption<GridDraftOpti
   }))
 );
 
-const colorSelectOptions = computed<readonly CustomSelectOption<GridOptionColor | ''>[]>(() =>
-  listOptionColorSelectOptions(props.translate).map(item => ({
-    value: item.value,
-    text: item.text,
-    iconComponent: getColorSwatchComponent(item.value),
-  }))
-);
+const colorSwatches = computed(() => listOptionColorSwatches(props.translate));
+
+function colorSwatchOf(color: GridOptionColor | '') {
+  return colorSwatches.value.find(item => item.value === color);
+}
+
+function colorButtonLabel(color: GridOptionColor | ''): string {
+  return tGrid('base.grid.column.optionsColor', {
+    color: colorSwatchOf(color)?.label ?? tGrid('base.grid.optionColor.none'),
+  });
+}
+
+function pickColor(key: string, value: string | null, close: () => void): void {
+  close();
+  emit('updateOption', key, { color: colorSwatches.value.find(item => item.value === value)?.value ?? '' });
+}
 
 /**
  * 点“新建选项”后把焦点放进新行的名称框，否则还要再点一次才能输入。
@@ -158,6 +148,30 @@ const removedWarningText = computed(() => {
         :data-option-index="index"
         :data-option-color="item.color || 'none'"
       >
+        <ToolbarMenuButton
+          panel-inset="content"
+          class="base-grid__option-color"
+          :label="colorButtonLabel(item.color)"
+          :disabled="busy"
+          data-option-color-select="true"
+        >
+          <span
+            class="base-grid__color-swatch"
+            :class="{ 'base-grid__color-swatch--none': !item.color }"
+            :style="{ backgroundColor: colorSwatchOf(item.color)?.color }"
+            :data-selected-color-swatch="item.color || 'none'"
+          />
+          <template #panel="{ close }">
+            <ColorSwatchGrid
+              autofocus
+              :label="colorButtonLabel(item.color)"
+              :options="colorSwatches"
+              :empty-option="{ label: tGrid('base.grid.optionColor.none') }"
+              :model-value="item.color || null"
+              @select="pickColor(item.key, $event, close)"
+            />
+          </template>
+        </ToolbarMenuButton>
         <div class="base-grid__option-name">
           <CustomTextInput
             control-class="base-table-text-control"
@@ -181,34 +195,6 @@ const removedWarningText = computed(() => {
             data-option-category-select="true"
             @update:model-value="emit('updateOption', item.key, { category: $event })"
           />
-        </div>
-        <div class="base-grid__option-select base-grid__option-select--color">
-          <CustomSelect
-            :model-value="item.color"
-            :options="colorSelectOptions"
-            :placeholder="tGrid('base.grid.column.optionsColorPlaceholder')"
-            :disabled="busy"
-            use-portal-to-body
-            data-option-color-select="true"
-            @update:model-value="emit('updateOption', item.key, { color: $event })"
-          >
-            <template #selected-value="{ displayValue }">
-              <span class="base-grid__color-select-value">
-                <span
-                  class="base-grid__color-swatch"
-                  :class="{ 'base-grid__color-swatch--none': !item.color }"
-                  :style="
-                    item.color
-                      ? { backgroundColor: resolveOptionColorTokens(item.color).dot }
-                      : undefined
-                  "
-                  :data-selected-color-swatch="item.color || 'none'"
-                  aria-hidden="true"
-                />
-                <span class="selected-value">{{ displayValue }}</span>
-              </span>
-            </template>
-          </CustomSelect>
         </div>
         <div v-if="!fixedSet" class="base-grid__option-row-actions">
           <IconButton

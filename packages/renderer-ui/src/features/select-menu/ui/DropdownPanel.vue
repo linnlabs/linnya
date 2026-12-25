@@ -5,6 +5,7 @@
       v-if="show"
       ref="element"
       class="linnya-dropdown-panel"
+      :class="inset && POPOVER_INSET_CLASSES[inset]"
       data-linnya-scrollbar="large"
       :style="fallbackMotion"
       v-bind="$attrs"
@@ -17,6 +18,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { anchoredMotionStyle } from '../../anchored-position/functions/anchoredPlacement';
+import { POPOVER_INSET_CLASSES } from '../../popover';
 import type { DropdownPanelProps } from '../definitions/dropdownPanel';
 import DropdownTransition from './DropdownTransition.vue';
 defineOptions({ inheritAttrs: false });

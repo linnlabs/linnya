@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TrimmedStringSchema } from '../scalar-schemas';
 
 import { ConversationOriginSchema } from './history';
 
@@ -11,10 +12,7 @@ export const EXTERNAL_EXECUTOR_NAME_MAX_LENGTH = 40;
  * 任何权限、审批或准入判断都不得读取这个值。
  * 不收换行、控制字符和不可见的格式字符，免得一个标签在界面上冒充成别的内容。
  */
-export const ExternalExecutorNameSchema = z
-  .string()
-  .trim()
-  .min(1)
+export const ExternalExecutorNameSchema = TrimmedStringSchema
   .max(EXTERNAL_EXECUTOR_NAME_MAX_LENGTH)
   .regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u, 'Executor name must be a single line of visible text');
 export type ExternalExecutorName = z.infer<typeof ExternalExecutorNameSchema>;

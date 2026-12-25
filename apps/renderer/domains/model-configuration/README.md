@@ -4,12 +4,16 @@
 Providers”的唯一业务 owner。它管理桌面后端 Provider/模型目录的前端投影、正式 Provider 模型注册、自定义 API 配置、Ollama 本地模型注册，以及各产品用途的模型绑定。正式 Provider 的 URL、鉴权、容量和 runtime
 route 不在 Renderer 决定。
 
-Settings 中的产品边界必须保持为三个独立任务：`添加模型`
-负责选择 Provider 并完成接入，`模型管理`
-负责快捷选择器可见性与自定义模型详情编辑，`模型配置`
-只负责主模型和各业务用途绑定。Provider 是“添加模型”页内的来源选择，不是 Settings
-Tab 名称。三者同属一个 domain，但不得因此混成同一个 Settings
-Tab，也不得在“模型配置”重复提供模型管理入口。
+设置里每种模型一页，添加、管理和选用都在这一页：`对话模型`、`图片生成`、`知识库检索`（嵌入、重排、知识图谱）、
+`文件识别`（文档识别、图片识别、语音识别）。`AI 功能` 集中各用途的模型绑定，默认使用推荐配置，即全部跟随主模型。
+
+原来按“添加、管理、选用”分成三页，用户分不清该去哪一页，也找不到图片、嵌入等非对话模型的添加入口，因此改为按模型种类分页。
+维护时遵守：
+
+- 同一种模型不在两页里管理。页面 ID、每种模型归哪一页在 `definitions/modelSettingsPages.ts`，各类模型的用途绑定和文案在
+  `definitions/capabilityModelKinds.ts`，新增一类时由类型检查提示补全。
+- 进了哪一页就是添加哪一类，添加表单不再让用户选“模型类型”。
+- 知识库检索页只在知识库插件启用时出现；停用插件不删除已有模型和选择。
 
 Settings 只注册这里公开的设置页面；Conversation、Knowledge Base、Editor 和 app
 workflow 只能消费本 domain 的公开合同，不能自行读取模型目录内部状态。
@@ -18,7 +22,7 @@ workflow 只能消费本 domain 的公开合同，不能自行读取模型目录
 Host app 装配读取本域公开入口。用途身份 `ModelBindingSlot` 在 plugin-host-contract 只声明一次，本域旧
 definitions 路径仅 re-export。索引影响查询注册返回 disposer，停用不会删除用途选择或凭据。
 
-公开的三个设置页面是按需加载的 Vue async component，名称与组件使用方式不变。公开查询、port 和 lifecycle
+公开的设置页面是按需加载的 Vue async component。公开查询、port 和 lifecycle
 不依赖页面加载，避免 Conversation 只导入目录查询时就拉入全部设置表单。
 
 > Provider 产品目录与发布状态的长期合同见
@@ -41,9 +45,10 @@ definitions 路径仅 re-export。索引影响查询注册返回 disposer，停�
 | 正式账号型 Provider 授权与模型注册            | `features/provider-account-model-registration/`；授权 Host use case 位于 `src/app-hosts/linnya/application/provider-account-authorization/` |
 | 已有模型的容量解析与 route 编辑               | `features/inference-endpoints/`                                                                                                             |
 | 自定义 API 新增模型与分组连接编辑             | `features/custom-model-registration/`；Host use case 位于 `src/app-hosts/linnya/application/custom-api-onboarding/`                         |
-| 从别处直达“添加模型 › 自定义 API › 某类能力” | `orchestration/openEmbeddingModelRegistration.ts`；一次性导航意图由 `features/custom-model-registration/store/customModelRegistrationEntryStore.ts` 持有，“添加模型”页挂载时读走并清空 |
+| 每种模型归哪一页、从别处直达添加表单        | `definitions/modelSettingsPages.ts`、`orchestration/openModelAddition.ts`；添加状态由 `orchestration/useModelAddition.ts` 按设置壳转交的参数进入 |
+| 图片、嵌入、重排、文档识别页                 | `ui/*SettingsPage.vue`；共用 `CapabilityModelSection`、`AddedCapabilityModelList`、`CapabilityModelAdditionView`，归类规则在 `functions/projectCapabilityModels.ts` |
 | Ollama 本地模型发现与注册                     | `features/ollama-model-registration/`；Host use case 位于 `src/app-hosts/linnya/application/ollama-onboarding/`                             |
-| 统一 Provider 选择与三条注册路径组合          | `ui/ModelRegistrationSettingsPage.vue`；具体表单归各 feature 的 `ui/` 所有                                                                  |
+| 供应商选择与三条接入路径组合                  | `ui/ChatProviderConnectionView.vue`；具体表单归各 feature 的 `ui/` 所有 |
 | 主模型、辅助用途、Embedding/OCR/图片/转录绑定 | `features/purpose-model-bindings/`                                                                                                          |
 | 删除模型后的跨 feature 清理                   | `orchestration/deleteConfiguredModel.ts`；整个来源（正式 Provider 或自定义分组）删除见 `orchestration/removeModelSource.ts`                  |
 | Knowledge Base 对嵌入模型切换的影响检查       | `ports/embeddingModelChangeImpactPort.ts` 与 Knowledge Base registration                                                                    |
@@ -68,7 +73,7 @@ definitions 路径仅 re-export。索引影响查询注册返回 disposer，停�
 - 只单向提交 credential，不把 secret 写入 Pinia、localStorage、目录 DTO 或日志；
 - 保存用户显式模型选择，并从目录和默认配置派生有效绑定；
 - 消费 Host 组合的 Model
-  Picker 快照，在“模型”Tab 管理 Provider/模型快捷选择可见性；
+  Picker 快照，在“对话模型”页管理 Provider/模型快捷选择可见性；
 - 对外提供稳定的只读查询、同步选择命令、设置页面和跨域 port。
 
 ### 不负责
@@ -121,8 +126,8 @@ Feature 之间只能依赖对方的
 `index.ts`，不能深层导入内部文件。跨 feature 的原子业务流程放到 domain 根
 `orchestration/`，不要塞进任意一个 store。
 
-`ModelRegistrationSettingsPage`
-只拥有页面级“供应商品牌 → 接入方式”选择状态。首次进入时先展示 OpenAI、OpenCode Go、Ollama Cloud、Kimi、Claude 五个常见供应商，并提供“其他供应商”下拉和“自定义 API”入口；选择后进入现有接入详情，保留顶部 Provider 下拉。已连接品牌仍显示“已连接”，不从首屏或下拉过滤。已配置的 API Key 和账号接入导航到该连接的模型管理，本地服务继续使用发现表单添加模型。一个品牌只有一条 connection 时直接进入 setup 或管理，多条时用
+`ChatProviderConnectionView`
+是“对话模型”页的添加状态，只拥有页面级“供应商品牌 → 接入方式”选择状态。首次进入时先展示 OpenAI、OpenCode Go、Ollama Cloud、Kimi、Claude 五个常见供应商，并提供“其他供应商”下拉和“自定义 API”入口；选择后进入现有接入详情，保留顶部 Provider 下拉。已连接品牌仍显示“已连接”，不从首屏或下拉过滤。选中已配置的 API Key 或账号接入时回到模型列表并选中该连接，本地服务继续使用发现表单添加模型。一个品牌只有一条 connection 时直接进入 setup 或管理，多条时用
 `SettingsChoiceGroup` 展示带说明与标签的选择卡。页面按 connection setup
 schema 只挂载当前选择对应的 API-Key、账号授权、本地 runtime 或自定义表单，并只把
 `provider_connection_definition_id`
@@ -175,14 +180,14 @@ app workflow 组合完成。Renderer 不允许再读取 URL、`catalog_source`
 `ModelPickerSnapshot`：自定义模型直接展开，正式 Provider 按稳定品牌 ID 聚合为“品牌 → 模型”单层子菜单。跨 connection 只有同名模型发生歧义时才加 connection 后缀，最终选择仍保存具体 ModelConfig
 ID，不按名称随机选择 route。品牌合并与后缀规则只有 `groupPickerModelsByBrand` 一份，设置、输入框、定时任务的菜单都调用它，
 各自只决定列出哪些模型；重名按该菜单实际列出的模型判断，另一条连接被隐藏后不再带后缀。只显示已选模型名称的地方用 `listConversationModelNames`，
-保证与菜单里看到的名称一致。模型管理保留具体 ConfiguredProvider
+保证与菜单里看到的名称一致。“对话模型”页保留具体 ConfiguredProvider
 connection；同一品牌配置多条 connection 时显示接入方式标签。图片生成模型复用同一 Provider 分组：账号图片模型归对应正式 Provider。Embedding、OCR、转录等其他用途仍消费自己的目录投影。
 
-“模型管理”设置页负责 Provider/模型的选择可见性；开关不删除 credential、endpoint、ModelConfig 或用途绑定。正式 Provider 的未激活目录模型通过公开 activation
+“对话模型”页负责 Provider/模型的选择可见性，只列对话模型；其他种类的模型由 `functions/projectCapabilityModels.ts` 归到各自的页；开关不删除 credential、endpoint、ModelConfig 或用途绑定。正式 Provider 的未激活目录模型通过公开 activation
 command 复用现有 credential，不能再次向用户索要 Key。对话域只能从本 domain 公开入口读取 picker
 read model，具体菜单层级、图片草稿禁用态和“管理模型…”交互属于 Conversation。
 
-模型管理的开关层级由来源语义决定：正式 Provider 在详情标题提供总开关，关闭后其模型区域整体不可编辑；每个模型仍有独立开关。自定义模型按 Host 投影的分组名称展示在“自定义模型供应商”下，没有伪造的 Provider 总开关，只提供单模型开关；点击自定义模型主内容打开详情弹窗，编辑与删除复用 Model
+“对话模型”页的开关层级由来源语义决定：正式 Provider 在详情标题提供总开关，关闭后其模型区域整体不可编辑；每个模型仍有独立开关。自定义模型按 Host 投影的分组名称展示在“自定义模型供应商”下，没有伪造的 Provider 总开关，只提供单模型开关；点击自定义模型主内容打开详情弹窗，编辑与删除复用 Model
 Catalog 的正式流程。正式 Provider 的详情标题在总开关左侧提供删除入口；确认后通过 `removeModelSource` 清理该 Provider 的配置、凭据和已激活模型。connection 的 `credential_kind` 为 `api_key` 时，删除入口左侧另有“更新 API Key”，只单向提交新 Key，由 Host 在原 credential boundary 内替换，模型、可见性与用途绑定不变；账号型和本地运行时不提供该入口。
 
 自定义分组的详情标题提供“编辑供应商”和删除入口。编辑弹窗以 Host 快照预填名称、API 格式与地址，Key 留空表示沿用当前凭据；提交后由 Host 决定保留或新建 endpoint、是否需要重新填写 Key，并原子改绑分组内全部模型，Renderer 随后重读模型目录与选择投影。删除需确认，逐个复用模型删除流程，最后一个模型删除时 Host 自动清理 endpoint 与凭据。弹窗只在打开期间挂载，草稿与未提交的 Key 随关闭一并丢弃。正式 Provider 模型行不提供详情点击入口。左侧来源导航只负责选择详情，不承载开关或启用数量。
@@ -193,7 +198,7 @@ intent 恢复。
 
 ### Direct Provider onboarding
 
-模型管理中的“获取新模型”必须查询远端供应商，不能只重读 Host 快照。当前 OpenAI API、OpenCode Go、Kimi 开放平台（国际站与中国站）、Claude、DeepSeek、Ollama Cloud
+“对话模型”页的“获取新模型”必须查询远端供应商，不能只重读 Host 快照。当前 OpenAI API、OpenCode Go、Kimi 开放平台（国际站与中国站）、Claude、DeepSeek、Ollama Cloud
 使用正式联网发现；ChatGPT 复用账号目录同步。Host 通过 `can_refresh_models` 声明能力；未接入发现
 的正式来源保留禁用的更新入口，并说明尚未集成在线查询或本地模型的添加路径。网络、鉴权和解析失败保留旧列表并展示来源明确的错误。
 
@@ -203,7 +208,7 @@ intent 恢复。
 
 `features/direct-provider-onboarding` 首次接入只提交
 `provider_connection_definition_id` 与 API
-Key，并解析稳定的 onboarding 响应/错误 DTO。Host 自动启用公开目录中最多三个近期模型（稳定版优先）；其余目录模型只在“模型管理”中按需激活，不要求用户在接入时逐个选择。品牌 ID、容量、视觉能力、URL、auth、API
+Key，并解析稳定的 onboarding 响应/错误 DTO。Host 自动启用公开目录中最多三个近期模型（稳定版优先）；其余目录模型只在“对话模型”中按需激活，不要求用户在接入时逐个选择。品牌 ID、容量、视觉能力、URL、auth、API
 surface 和 capability id 不进入 command；后端 application use
 case 从 connection 反查品牌，并从同代 public catalog/private
 binding 投影严格 route，再通过 Model
@@ -211,7 +216,7 @@ Catalog 保存共享 credential、endpoint 和模型归属。API-Key 表单的�
 catalog，不在 Vue 中维护厂商 URL 表。
 
 同一 ConfiguredProvider 下继续激活模型时复用原 endpoint/credential
-boundary，且只允许从模型管理发起。已连接的直连 Provider 保留在“添加模型”页并标记“已连接”，选择后进入相应管理页；同品牌尚未配置的接入方式仍可添加。API-Key
+boundary，对话模型从“对话模型”页发起，Provider 自带的图片模型从“图片生成”页发起。已连接的直连 Provider 保留在供应商选择里并标记“已连接”，选择后回到模型列表并选中它；同品牌尚未配置的接入方式仍可添加。API-Key
 feature 不伪造多账号、也不把 Key 放进 store 或日志；OAuth/device-flow 产品进入独立 ProviderAccount 用户旅程。
 
 ### Provider Account model registration
@@ -223,7 +228,7 @@ token、refresh token、account claim、Codex backend 或 Responses route。表�
 `getStatus/authorize/disconnect`
 动作；ChatGPT 协议和 HTTP 路由留在自己的 adapter，新增账号型 connection 必须注册独立实现，不能在 Vue 中增加供应商分支。授权完成后，Host 自动从当前账号的 Codex
 `/models`
-动态发现模型，再沿正式 onboarding 主链注册或刷新模型，并把稳定 ProviderAccount 引用写入共享 endpoint；Renderer 立即重读模型目录与模型选择投影，不再显示逐模型“添加”表单，也不保存一份静态 ChatGPT 模型列表。Provider 和模型的启用范围统一在“模型管理”Tab 调整。
+动态发现模型，再沿正式 onboarding 主链注册或刷新模型，并把稳定 ProviderAccount 引用写入共享 endpoint；Renderer 立即重读模型目录与模型选择投影，不再显示逐模型“添加”表单，也不保存一份静态 ChatGPT 模型列表。Provider 和模型的启用范围统一在“对话模型”页调整。
 
 退出登录只删除本机授权凭据，不静默删除 ConfiguredProvider、模型、用途绑定或快捷选择偏好；重新登录后相同 account
 identity 可以恢复请求。模型目录、授权状态和模型配置继续由三个独立 owner 管理，Renderer 不保存“已登录”镜像到 Pinia 或 localStorage。
@@ -284,7 +289,7 @@ Chat-only endpoint 可以让多模态模型接收用户附件，而不承诺读�
 
 ### Custom API model registration
 
-根 `ModelRegistrationSettingsPage`
+根 `ChatProviderConnectionView`
 只负责统一选择并条件挂载自定义 API、Ollama 和正式 Provider 三个独立 feature，不读取或合并表单内部状态。自定义 API 编排只校验用户输入并提交共享 strict
 request，Host HTTP 边界将单模型或批量请求归一化为非空模型列表，再由 use case 生成内部 route 并通过 Model
 Catalog 原子保存。它要求 URL、首次配置所需的 API
@@ -340,7 +345,7 @@ identity 决定能否复用，Renderer 不读取 route/auth 来复刻该规则�
 `Ollama Cloud` 负责官方 Cloud API Key。组合页只复用既有接入方式选择：Cloud 进入正式
 API-Key Provider onboarding，本地进入下面的模型发现流程；不得为 Cloud 复制表单、模型列表或
 Provider 状态。Cloud 的模型来自正式 Catalog，用户只填写 Key，近期模型自动启用，其余模型在
-“模型管理”中选择。
+“对话模型”中选择。
 
 ### Ollama local model registration
 
@@ -367,9 +372,10 @@ Catalog 中的正式本地运行时，不归到“自定义模型”，也不用
 
 - 显式选择写入 `modelPurposeBindingsStore`；
 - 有效模型由目录、用途默认规则和显式选择实时派生；显式选中的模型不在目录里时有效模型为空，不悄悄换成别的模型；
-- 主模型没有显式选择时（新 profile、清过本地存储），默认值跳过用户在模型管理里关掉的模型或整个关掉的 Provider（由 model picker 快照的 `picker_enabled` 判定）；能对话的模型全部关掉时仍按目录顺序给默认。显式选择不受显隐影响；
+- 主模型没有显式选择时（新 profile、清过本地存储），默认值跳过用户在“对话模型”页关掉的模型或整个关掉的 Provider（由 model picker 快照的 `picker_enabled` 判定）；能对话的模型全部关掉时仍按目录顺序给默认。显式选择不受显隐影响；
 - 业务运行入口必须通过公开查询读取有效模型；显式选择只用于设置编辑、持久化和删除清理，不能直接作为运行时模型；
-- 辅助与一次性用途的默认模型策略（`defaultStrategy`）与思考强度策略（`reasoningStrategy`）统一在本域 `AUXILIARY_MODEL_PURPOSE_REGISTRY` 登记，不放入 `@app/schemas`：`primary_model` 表示未显式选择时读时跟随主模型（设置页提供“使用主模型”选项，选回该项即清除显式选择，不写入主模型 ID），`fixed_model` 表示使用登记表声明的默认模型 ID（没有声明则必须由用户显式选择）；`follow_primary` 沿用主模型思考档，`lowest_supported` 取最终所选模型支持的最弱思考档（当前用于对话标题）。`@app/schemas` 中的每个 `OneShotPurpose` 都有编译期穷举校验，漏登记无法通过类型检查；Renderer 统一入口经本域公开入口 `readAuxiliaryPurposeExecutionBinding` 一次性解析有效模型与思考档位。用途键沿用既有 `PromptKeys` 字符串，持久化在 Pinia id `models` 下，升级后用户已保存的选择继续生效；
+- 辅助与一次性用途的默认模型策略（`defaultStrategy`）与思考强度策略（`reasoningStrategy`）统一在本域 `AUXILIARY_MODEL_PURPOSE_REGISTRY` 登记，不放入 `@app/schemas`：`primary_model` 表示未显式选择时读时跟随主模型（设置页提供“使用主模型”选项，选回该项即清除显式选择，不写入主模型 ID），`fixed_model` 表示使用登记表声明的默认模型 ID（没有声明则必须由用户显式选择）；`follow_primary` 沿用主模型思考档，`lowest_supported` 取最终所选模型支持的最弱思考档（用于对话标题和自动补全：输出短，不值得等待深度思考）。`@app/schemas` 中的每个 `OneShotPurpose` 都有编译期穷举校验，漏登记无法通过类型检查；Renderer 统一入口经本域公开入口 `readAuxiliaryPurposeExecutionBinding` 一次性解析有效模型与思考档位。用途键沿用既有 `PromptKeys` 字符串，持久化在 Pinia id `models` 下，升级后用户已保存的选择继续生效；
+- “使用推荐的配置”（`auxiliaryModelMode`）只管默认策略为 `primary_model` 的用途：打开时这些用途一律用主模型，逐项选过的模型保留但不生效；关闭时按各用途自己的选择。没有保存过时按已有选择推断，任何一项选过模型就视为自定义，升级不改变这些用户的行为。规则只在 `resolveAuxiliaryModelId` 一处，界面和真实请求走同一条解析。知识图谱没有默认模型，不受它影响，未选择时不构建；
 - reasoning effort 使用 Linnkit 共享规则读时降级，不改写用户原选择；
 - 删除模型后由根编排清理所有显式绑定。
 
@@ -452,7 +458,7 @@ functions。不要在 Vue 中散写 capability 过滤。
 
 先按[AI 调用规范](../../../../docs/development/ai-calls.md)判断它是 Agent 运行还是一次性调用，并完成该规范要求的用途登记。本模块只负责模型策略：在共享 PromptKeys 定义稳定 key，在 purpose
 registry 声明默认策略，在 presentation
-mapping 提供文案 key，在对应业务 consumer 通过公开查询读取，并增加默认值、显式选择和目录缺失场景的业务测试。
+mapping 提供名称文案 key 并放进“AI 功能”页对应分组，在对应业务 consumer 通过公开查询读取，并增加默认值、显式选择和目录缺失场景的业务测试。
 
 ### 新增跨域影响检查
 
@@ -536,14 +542,20 @@ domain 重构不要求 Windows/macOS 安装包验收。
 
 ## 自定义能力模型
 
-添加模型的 Custom API 表单先选类型。对话继续使用发现/手填；嵌入、重排、OCR、生图使用手填模型 ID，
-按协议显示必要字段和准确 API 地址例子，沿用现有 Settings 控件。OCR 分完整文档上传与逐页图片；
-生图可声明服务支持的尺寸。连接测试与保存独立，测试失败/取消保留草稿；离开表单清除未保存 Key，
+嵌入、重排、OCR、生图、语音识别模型在各自的页里添加，表单手填模型 ID，只有一种接口格式时不显示格式选择。
+供应商分组不要求用户填写，由 `functions/suggestCapabilityProviderName.ts` 取名：接口格式和地址都相同就并入已有分组，
+否则用“主机名 · 模型种类”另起一个，避免不同服务共用一条连接。主机名本身留给对话模型，否则先加嵌入、再加对话时会因重名被拒绝。
+“已添加”列表只显示主机名，用户自己改过的名字原样显示。
+表单按协议显示必要字段和准确 API 地址例子，沿用现有 Settings 控件。OCR 分完整文档上传与逐页图片；
+生图可声明服务支持的尺寸；语音识别分 OpenAI Audio Transcriptions 与 DashScope Qwen ASR 两种接口。连接测试与保存独立，测试失败/取消保留草稿；离开表单清除未保存 Key，
 成功保存后禁用重复提交，目录重读失败显示已保存事实。
 
-能力模型来源仍出现在模型管理，连接名称/地址/Key 可编辑；模型详情只编辑显示名与上游模型 ID，
+能力模型在所属页的“已添加”里编辑和删除；分组名称、地址和 Key 从模型详情的“修改地址与密钥”进入。
+模型详情只编辑显示名与上游模型 ID，
 不显示语言模型容量或视觉输入开关。手填模型不执行发现刷新，以免被远端语言模型列表误删。
-用途槽位复用现有 capability 筛选和绑定，不随知识库插件停用隐藏或删除。
+这类接口没有模型列表，空连接没有用处，因此删除连接里最后一个模型时连同地址和 Key 一起删除；对话分组可以重新同步模型，仍保留空分组。
+一个来源里混有多种模型时（正式 Provider 自带图片模型，或旧数据的自定义分组），删除整个来源的确认框逐个列出其他种类的模型。
+用途槽位复用现有 capability 筛选和绑定；知识库插件停用时只隐藏“知识库检索”页，不删除绑定。
 
 嵌入地址/上游 ID 编辑和全局嵌入用途切换先通过 `EmbeddingModelChangeImpactPort` 确认现有索引影响。
 名称或Key更新不提示重建；插件未启用/元数据不可读明确影响未知，用户仍可保存配置。

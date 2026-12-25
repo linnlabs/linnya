@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PositiveIntegerSchema, TrimmedStringSchema } from '../scalar-schemas';
 export * from './capability-model';
 import {
   projectLanguageInferenceImageInputSupport,
@@ -6,8 +7,7 @@ import {
   type LanguageInferenceRouteProfileId,
 } from '../model-inference';
 
-const NonEmptyStringSchema = z.string().trim().min(1);
-const PositiveSafeIntegerSchema = z.number().int().positive().safe();
+const PositiveSafeIntegerSchema = PositiveIntegerSchema.safe();
 
 export const CUSTOM_API_FORMAT_DEFINITIONS = [
   {
@@ -78,8 +78,8 @@ export const CUSTOM_API_ONBOARDING_ERROR_CODES = [
 
 export const CustomApiModelItemSchema = z
   .object({
-    endpoint_model_id: NonEmptyStringSchema,
-    display_name: NonEmptyStringSchema.optional(),
+    endpoint_model_id: TrimmedStringSchema,
+    display_name: TrimmedStringSchema.optional(),
     context_window_tokens: PositiveSafeIntegerSchema,
     max_output_tokens: PositiveSafeIntegerSchema,
     supports_image_input: z.boolean(),
@@ -102,12 +102,12 @@ export function extractDefaultProviderNameFromBaseUrl(baseUrl: string): string {
 /** 自定义 API 只提交用户能理解并显式填写的事实，不承载内部 route 或 Provider 字段。 */
 export const CustomApiModelRegistrationCommandSchema = z
   .object({
-    provider_name: NonEmptyStringSchema.optional(),
+    provider_name: TrimmedStringSchema.optional(),
     api_format: CustomApiFormatSchema,
-    base_url: NonEmptyStringSchema,
-    api_key: NonEmptyStringSchema.optional(),
-    endpoint_model_id: NonEmptyStringSchema.optional(),
-    display_name: NonEmptyStringSchema.optional(),
+    base_url: TrimmedStringSchema,
+    api_key: TrimmedStringSchema.optional(),
+    endpoint_model_id: TrimmedStringSchema.optional(),
+    display_name: TrimmedStringSchema.optional(),
     context_window_tokens: PositiveSafeIntegerSchema.optional(),
     max_output_tokens: PositiveSafeIntegerSchema.optional(),
     supports_image_input: z.boolean().optional(),
@@ -191,11 +191,11 @@ export const CustomApiModelRegistrationCommandSchema = z
  */
 export const CustomApiProviderUpdateCommandSchema = z
   .object({
-    current_provider_name: NonEmptyStringSchema,
-    provider_name: NonEmptyStringSchema,
+    current_provider_name: TrimmedStringSchema,
+    provider_name: TrimmedStringSchema,
     api_format: CustomApiFormatSchema,
-    base_url: NonEmptyStringSchema,
-    api_key: NonEmptyStringSchema.optional(),
+    base_url: TrimmedStringSchema,
+    api_key: TrimmedStringSchema.optional(),
   })
   .strict()
   .transform((command, context) => {
@@ -219,23 +219,23 @@ export const CustomApiProviderUpdateCommandSchema = z
 
 export const CustomApiProviderUpdateResponseSchema = z
   .object({
-    provider_name: NonEmptyStringSchema,
-    model_ids: z.array(NonEmptyStringSchema),
+    provider_name: TrimmedStringSchema,
+    model_ids: z.array(TrimmedStringSchema),
   })
   .strict();
 
 /** 已保存连接的刷新只接收分组身份；地址、协议与密钥由 Host 读取。 */
 export const CustomApiProviderRefreshCommandSchema = z
-  .object({ provider_name: NonEmptyStringSchema })
+  .object({ provider_name: TrimmedStringSchema })
   .strict();
 
 /** 删除也只接收分组身份，待删除模型由 Host 当前目录决定。 */
 export const CustomApiProviderRemovalCommandSchema = z
-  .object({ provider_name: NonEmptyStringSchema })
+  .object({ provider_name: TrimmedStringSchema })
   .strict();
 export const CustomApiProviderRemovalResponseSchema = z
   .object({
-    removed_model_ids: z.array(NonEmptyStringSchema),
+    removed_model_ids: z.array(TrimmedStringSchema),
     model_picker_preference_recovery_pending: z.boolean(),
   })
   .strict();
@@ -246,24 +246,24 @@ export type CustomApiProviderRemovalResponse = z.infer<
 
 export const CustomApiProviderRefreshResponseSchema = z
   .object({
-    provider_name: NonEmptyStringSchema,
-    added_model_ids: z.array(NonEmptyStringSchema),
-    removed_model_ids: z.array(NonEmptyStringSchema),
+    provider_name: TrimmedStringSchema,
+    added_model_ids: z.array(TrimmedStringSchema),
+    removed_model_ids: z.array(TrimmedStringSchema),
     model_picker_preference_recovery_pending: z.boolean(),
   })
   .strict();
 
 export const CustomApiModelRegistrationResponseSchema = z
   .object({
-    model_id: NonEmptyStringSchema.optional(),
-    model_ids: z.array(NonEmptyStringSchema).optional(),
+    model_id: TrimmedStringSchema.optional(),
+    model_ids: z.array(TrimmedStringSchema).optional(),
   })
   .strict();
 
 export const CustomApiOnboardingErrorResponseSchema = z
   .object({
     code: z.enum(CUSTOM_API_ONBOARDING_ERROR_CODES),
-    message: NonEmptyStringSchema,
+    message: TrimmedStringSchema,
   })
   .strict();
 

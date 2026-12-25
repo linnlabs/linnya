@@ -114,6 +114,8 @@ describe('BaseGalleryView', () => {
       });
 
       const handle = viewRef.value!;
+      handle.focusContent();
+      expect(document.activeElement).toBe(host.querySelector('.base-gallery'));
       const metrics = handle.getScrollMetrics();
       expect(metrics.totalRows).toBe(100_000);
       expect(metrics.mountedCards).toBeGreaterThan(0);

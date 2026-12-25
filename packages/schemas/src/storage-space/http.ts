@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema } from '../scalar-schemas';
 
 export const STORAGE_SPACE_CATEGORY_ORDER = [
   'conversation_work_files',
@@ -16,8 +17,7 @@ export type StorageSpaceCategoryKind = z.infer<typeof StorageSpaceCategoryKindSc
  * Storage Space 复用现有对话身份语义。目录安全由后端摘要身份保证，
  * 因此这里不能擅自拒绝斜杠或反斜杠等合法对话字符。
  */
-export const StorageSpaceConversationIdSchema = z.string()
-  .min(1)
+export const StorageSpaceConversationIdSchema = NonEmptyStringSchema
   .refine(
     value => value === value.trim(),
     'conversation identity must not contain surrounding whitespace',
@@ -28,7 +28,7 @@ export const StorageSpaceConversationIdSchema = z.string()
   );
 export type StorageSpaceConversationId = z.infer<typeof StorageSpaceConversationIdSchema>;
 
-const NonnegativeSafeIntegerSchema = z.number().int().nonnegative().safe();
+const NonnegativeSafeIntegerSchema = NonNegativeIntegerSchema.safe();
 
 export const StorageSpaceCategoryUsageSchema = z.object({
   kind: StorageSpaceCategoryKindSchema,

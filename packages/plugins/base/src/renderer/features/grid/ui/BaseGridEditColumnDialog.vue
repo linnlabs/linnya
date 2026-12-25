@@ -4,10 +4,10 @@ import {
   CustomSelect,
   CustomTextInput,
   Modal,
-  SegmentedTabs,
+  OptionGroup,
   Switch,
   type CustomSelectOption,
-  type SegmentedTabItem,
+  type OptionGroupItem,
 } from '@linnya/renderer-ui';
 import {
   BASE_AFFIX_MAX_LENGTH,
@@ -221,15 +221,20 @@ const selectedDecimalValue = computed<string>(() =>
   props.dialog.decimalPlaces === null ? 'auto' : String(props.dialog.decimalPlaces)
 );
 
-const textModeTabs = computed<readonly SegmentedTabItem[]>(() => [
-  { id: 'single', label: tGrid('base.grid.column.format.textSingleLine') },
-  { id: 'multi', label: tGrid('base.grid.column.format.textMultiLine') },
+type TextMode = 'single' | 'multi';
+
+const textModeOptions = computed<readonly OptionGroupItem<TextMode>[]>(() => [
+  { value: 'single', label: tGrid('base.grid.column.format.textSingleLine') },
+  { value: 'multi', label: tGrid('base.grid.column.format.textMultiLine') },
 ]);
 
-const selectedTextMode = computed<string>(() => (props.dialog.multiline ? 'multi' : 'single'));
+const selectedTextMode = computed<TextMode>(() => (props.dialog.multiline ? 'multi' : 'single'));
 
-const choiceDisplayTabs = computed<readonly SegmentedTabItem[]>(() =>
-  BASE_CHOICE_DISPLAYS.map(id => ({ id, label: tFormat(`base.grid.format.choiceDisplay.${id}`) }))
+const choiceDisplayOptions = computed<readonly OptionGroupItem<BaseChoiceDisplay>[]>(() =>
+  BASE_CHOICE_DISPLAYS.map(value => ({
+    value,
+    label: tFormat(`base.grid.format.choiceDisplay.${value}`),
+  }))
 );
 
 const numberPreviewText = computed(() =>
@@ -284,16 +289,6 @@ function handleDecimalChange(raw: string): void {
   const parsed = Number.parseInt(raw, 10);
   if (Number.isInteger(parsed) && parsed >= BASE_DECIMAL_PLACES_RANGE.min && parsed <= BASE_DECIMAL_PLACES_RANGE.max) {
     emit('update:draft', { decimalPlaces: parsed });
-  }
-}
-
-function handleTextModeChange(raw: string): void {
-  emit('update:draft', { multiline: raw === 'multi' });
-}
-
-function handleChoiceDisplayChange(raw: string): void {
-  if (raw === 'symbol_text' || raw === 'tag') {
-    emit('update:draft', { choiceDisplay: raw });
   }
 }
 
@@ -531,12 +526,12 @@ function onNameKeydown(event: KeyboardEvent): void {
             <span class="base-grid__dialog-field-label">
               {{ tGrid('base.grid.column.format.textLinesLabel') }}
             </span>
-            <SegmentedTabs
+            <OptionGroup
               :model-value="selectedTextMode"
-              :tabs="textModeTabs"
-              :ariaLabel="tGrid('base.grid.column.format.textLinesLabel')"
+              :options="textModeOptions"
+              :label="tGrid('base.grid.column.format.textLinesLabel')"
               data-format-text-mode="true"
-              @update:model-value="val => handleTextModeChange(String(val))"
+              @update:model-value="mode => emit('update:draft', { multiline: mode === 'multi' })"
             />
           </div>
           <p class="base-grid__dialog-hint">
@@ -576,12 +571,12 @@ function onNameKeydown(event: KeyboardEvent): void {
           <span class="base-grid__dialog-field-label">
             {{ tFormat('base.grid.column.format.choiceDisplayLabel') }}
           </span>
-          <SegmentedTabs
+          <OptionGroup
             :model-value="dialog.choiceDisplay"
-            :tabs="choiceDisplayTabs"
-            :ariaLabel="tFormat('base.grid.column.format.choiceDisplayLabel')"
+            :options="choiceDisplayOptions"
+            :label="tFormat('base.grid.column.format.choiceDisplayLabel')"
             data-edit-col-choice-display="true"
-            @update:model-value="val => handleChoiceDisplayChange(String(val))"
+            @update:model-value="choiceDisplay => emit('update:draft', { choiceDisplay })"
           />
         </div>
 

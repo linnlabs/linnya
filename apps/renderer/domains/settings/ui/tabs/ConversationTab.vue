@@ -1,13 +1,5 @@
 <template>
   <SettingsPage>
-    <SettingsSection>
-      <SettingsSwitchRow
-        v-model="automaticTitleEnabled"
-        :label="settingsMessage('settings.conversation.automaticTitle.label')"
-        :description="settingsMessage('settings.conversation.automaticTitle.description')"
-      />
-    </SettingsSection>
-
     <SettingsSection :title="settingsMessage('settings.conversation.revisions.title')">
       <SettingsState
         v-if="revisionStore.loadState === 'unavailable'"
@@ -56,7 +48,6 @@
 
 <script setup lang="ts">
 import { computed, onMounted } from 'vue';
-import { useConversationTitleSettingsStore } from '@/domains/conversation/features/conversation-title';
 import {
   loadConversationAttentionSettings,
   setConversationAttentionEnabled,
@@ -67,15 +58,9 @@ import { useMarkdownRevisionSettingsStore } from '../../features/markdown-revisi
 import { SettingsFeedback, SettingsPage, SettingsSection, SettingsState, SettingsSwitchRow } from '../kit';
 import { useSettingsLocalization } from '../useSettingsLocalization';
 
-const conversationTitleSettingsStore = useConversationTitleSettingsStore();
 const attentionStore = useConversationAttentionSettingsStore();
 const revisionStore = useMarkdownRevisionSettingsStore();
 const { settingsMessage } = useSettingsLocalization();
-
-const automaticTitleEnabled = computed({
-  get: () => conversationTitleSettingsStore.isAutomaticTitleEnabled,
-  set: (enabled: boolean) => conversationTitleSettingsStore.setAutomaticTitleEnabled(enabled),
-});
 
 const isAttentionBusy = computed(() => (
   attentionStore.loadState === 'loading' || attentionStore.saveState === 'saving'

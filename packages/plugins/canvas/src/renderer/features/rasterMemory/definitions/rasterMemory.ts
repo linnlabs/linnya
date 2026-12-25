@@ -65,6 +65,8 @@ export interface CanvasRasterMemoryStamp {
   readonly base: string;
   readonly portable: string;
   readonly scale: number;
+  /** 整张卡在这一档的像素数。 */
+  readonly pixels: number;
   readonly references: readonly string[];
 }
 export interface CanvasRememberedRaster {
@@ -78,6 +80,8 @@ export interface CanvasRasterMemoryPorts {
   readSettled(
     id: CanvasCardId
   ): { readonly key: string; readonly tiles: readonly CanvasRasterTile[] } | null;
+  /** 见 CanvasKernel.closeRasterSource。 */
+  closeSource(id: CanvasCardId): void;
   hasCard(id: CanvasCardId): boolean;
   /** 读盘或解码完成，可以再问一次 recall。 */
   changed(): void;

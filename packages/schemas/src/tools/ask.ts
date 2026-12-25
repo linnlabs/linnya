@@ -1,22 +1,21 @@
 import { z } from 'zod';
-
-const NonEmptyTextSchema = z.string().trim().min(1);
+import { PositiveIntegerSchema, TrimmedStringSchema } from '../scalar-schemas';
 
 export const AskQuestionOptionSchema = z.object({
-  id: NonEmptyTextSchema,
-  label: NonEmptyTextSchema,
+  id: TrimmedStringSchema,
+  label: TrimmedStringSchema,
   description: z.string().optional(),
 }).strict();
 export type AskQuestionOption = z.infer<typeof AskQuestionOptionSchema>;
 
 export const AskQuestionSchema = z.object({
-  id: NonEmptyTextSchema,
+  id: TrimmedStringSchema,
   type: z.enum(['single', 'multi', 'text']),
-  question: NonEmptyTextSchema,
+  question: TrimmedStringSchema,
   options: z.array(AskQuestionOptionSchema).max(7).optional(),
   allowOther: z.boolean().optional(),
   required: z.boolean().optional(),
-  maxSelect: z.number().int().positive().optional(),
+  maxSelect: PositiveIntegerSchema.optional(),
   defaultValue: z.union([z.string(), z.array(z.string())]).optional(),
 }).strict().superRefine((question, context) => {
   const options = question.options ?? [];
@@ -99,11 +98,11 @@ export const AskPlaceholderArgsSchema = z.object({}).strict();
 
 /** ask 成功结果中 `data` 的正式合同。 */
 export const QuestionnaireDataSchema = z.object({
-  questionnaireId: NonEmptyTextSchema,
+  questionnaireId: TrimmedStringSchema,
   title: z.string().optional(),
   description: z.string().optional(),
   allowSkip: z.boolean(),
-  submitLabel: NonEmptyTextSchema,
+  submitLabel: TrimmedStringSchema,
   skipLabel: z.string().optional(),
   questions: z.array(AskQuestionSchema).min(1).max(10),
 }).strict().superRefine((data, context) => {
@@ -131,10 +130,10 @@ export type QuestionnaireAnswers = z.infer<typeof QuestionnaireAnswersSchema>;
 
 export const AskResultSchema = z.object({
   data: QuestionnaireDataSchema,
-  observation: NonEmptyTextSchema,
+  observation: TrimmedStringSchema,
   control: z.object({
     requireUser: z.literal(true),
-    questionnaireId: NonEmptyTextSchema,
+    questionnaireId: TrimmedStringSchema,
     resumeStrategy: z.literal('continue'),
   }).strict(),
 }).strict().superRefine((result, context) => {

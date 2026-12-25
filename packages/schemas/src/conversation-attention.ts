@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema } from './scalar-schemas';
 
 import { ConversationExternalSenderSchema } from './conversation/external-sender';
 
@@ -57,9 +58,9 @@ export const ConversationAttentionNotificationSchema = z.object({
   /** 本次通知的主要类别；合并多类事项时按待批准 > 待回答 > 待决策取主类别。 */
   kind: ConversationAttentionKindSchema,
   counts: ConversationAttentionCountsSchema,
-  conversation_id: z.string().min(1),
-  project_id: z.string().min(1).nullable(),
-  project_name: z.string().min(1).nullable(),
+  conversation_id: NonEmptyStringSchema,
+  project_id: NonEmptyStringSchema.nullable(),
+  project_name: NonEmptyStringSchema.nullable(),
   conversation_title: z.string().nullable(),
   /** 含待处理决策卡时带上卡片编号，点击通知打开对话后由决策卡界面定位；提问和审批为 null。 */
   decision_card_id: z.string().min(1).nullable(),

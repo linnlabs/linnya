@@ -110,7 +110,8 @@ export function useGridColumnLayout(options: GridColumnLayoutOptions) {
       hasTaskPort ? BASE_GRID_TASK_ACTION_COLUMN_WIDTH : 0,
       false,
       resolveRowNumberColumnWidth(options.maxRowNumber.value),
-      options.frozenColumnCount?.value
+      options.frozenColumnCount?.value,
+      options.viewportWidth.value
     );
   });
 

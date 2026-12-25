@@ -22,6 +22,12 @@ export {
   resolveConversationModelStatus,
   type ConversationModelStatus,
 } from './functions/listConversationModelNames';
+export {
+  configuredProviderSourceId,
+  customModelSourceId,
+  projectModelVisibilitySources,
+  resolveModelProviderSourceName,
+} from './functions/projectModelVisibilitySources';
 export { listPickerHiddenModelIds } from './functions/listPickerHiddenModelIds';
 export {
   activateModelPickerProviderModel,
@@ -37,7 +43,4 @@ export {
   startModelPickerLifecycle,
   stopModelPickerLifecycle,
 } from './orchestration/modelPickerLifecycle';
-export {
-  selectModelManagementProvider,
-  useModelPickerReadModel,
-} from './orchestration/modelPickerReadModel';
+export { useModelPickerReadModel } from './orchestration/modelPickerReadModel';

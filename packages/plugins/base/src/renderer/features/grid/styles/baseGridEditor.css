@@ -35,27 +35,21 @@
   pointer-events: auto;
 }
 
+/* 冲突说明浮在格子旁边：外壳、外沿、标题和按钮行来自 renderer-ui，这里只管排布与宽度。 */
 .base-grid__conflict-panel {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1-5);
+  gap: var(--space-2);
   min-width: 240px;
   max-width: 340px;
-  padding: var(--space-2-5);
-  border: var(--border-width-hairline) solid var(--color-border-light);
-  border-radius: var(--radius-md);
-  background-color: var(--color-bg-elevated);
-  box-shadow: var(--shadow-floating-panel);
-  color: var(--color-text-primary);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
   white-space: normal;
   user-select: text;
 }
 
 .base-grid__conflict-title {
   color: var(--color-warning-text);
-  font-weight: var(--font-weight-medium);
 }
 
 .base-grid__conflict-row {
@@ -64,26 +58,12 @@
   gap: var(--space-0-5);
 }
 
-.base-grid__conflict-label {
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-caption);
-}
-
 .base-grid__conflict-value {
   padding: var(--space-1) var(--space-1-5);
   border-radius: var(--radius-sm);
   background-color: var(--color-bg-subtle);
   word-break: break-word;
   white-space: pre-wrap;
-}
-
-.base-grid__conflict-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-1-5);
-  margin-top: var(--space-1);
 }
 
 .base-grid__editor-shell--multiline {

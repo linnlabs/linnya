@@ -1,9 +1,10 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, TrimmedStringSchema } from '../scalar-schemas';
 import { UserFacingMessageParamValueSchema } from '../user-facing-message';
 import { ConversationAgentWorkSchema, ConversationContextUsageSchema } from './message-metadata';
 
 export const HOST_NOTIFICATION_KIND = 'host-notification';
-const messageKey = z.string().trim().min(1);
+const messageKey = TrimmedStringSchema;
 
 /** 缺省名称也要随界面语言切换。只允许一层键引用，用户输入的普通字符串永远按原值插入。 */
 export const HostNotificationSummarySchema = z.strictObject({
@@ -13,7 +14,7 @@ export const HostNotificationSummarySchema = z.strictObject({
 export type HostNotificationSummary = z.infer<typeof HostNotificationSummarySchema>;
 
 export const HostNotificationAttrsSchema = z.strictObject({
-  origin: z.string().trim().min(1),
+  origin: TrimmedStringSchema,
   summary: HostNotificationSummarySchema,
 });
 
@@ -29,8 +30,8 @@ export const ConversationHostNotificationPayloadSchema = z.strictObject({
   context_usage: ConversationContextUsageSchema.optional(),
 });
 export const ConversationHostNotificationMetadataSchema = ConversationHostNotificationPayloadSchema.extend({
-  turn_id: z.string().min(1),
-  run_id: z.string().min(1),
+  turn_id: NonEmptyStringSchema,
+  run_id: NonEmptyStringSchema,
 });
 export type ConversationHostNotificationMetadata = z.infer<typeof ConversationHostNotificationMetadataSchema>;
 

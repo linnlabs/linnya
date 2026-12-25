@@ -95,7 +95,7 @@ try {
       await activate('button', '卸载', 'main');
       await run('wait', '--selector', '.modal-overlay--alert .alert-dialog-footer button');
       const didClick = await evalPage(
-        `(()=>{const buttons=[...document.querySelectorAll('.modal-overlay--alert .alert-dialog-footer button')];const button=buttons.find(node=>['卸载','确定'].includes(node.textContent.trim()));if(!button)return false;button.click();button.click();return true;})()`
+        `(()=>{const buttons=[...document.querySelectorAll('.modal-overlay--alert .alert-dialog-footer button')];const button=buttons.find(node=>node.textContent.trim()==='卸载');if(!button)return false;button.click();button.click();return true;})()`
       );
       assert.equal(didClick, true);
       await run('wait', '--selector', '.modal-overlay--alert', '--state', 'detached');

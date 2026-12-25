@@ -31,22 +31,11 @@
     </SettingsSection>
 
     <EditorAiInteractionSettingsSection />
-
-    <SettingsSection :title="editorMessage('editor.documentSettings.model.title')">
-      <AuxiliaryModelPurposeSelectGroup
-        :purposes="documentAuxiliaryModelPurposes"
-        id-prefix="editorDocumentAuxiliaryModelSelect"
-      />
-    </SettingsSection>
   </SettingsPage>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import {
-  AuxiliaryModelPurposeSelectGroup,
-  DOCUMENT_AUXILIARY_MODEL_PURPOSES,
-} from '@/domains/model-configuration';
 import {
   SettingsPage,
   SettingsSection,
@@ -58,7 +47,6 @@ import { useEditorLocalization } from '../../../ui/useEditorLocalization';
 
 const editorSettings = useEditorDocumentSettingsStore();
 const { editorMessage } = useEditorLocalization();
-const documentAuxiliaryModelPurposes = DOCUMENT_AUXILIARY_MODEL_PURPOSES;
 
 // 说明里带上实时字数，避免为了显示一个数字单开一行。
 const characterCountDescription = computed(() => [

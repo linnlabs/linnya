@@ -3,20 +3,11 @@ import type { SettingsContribution } from '../definitions/settingsContribution';
 import { SETTINGS_MESSAGE_FALLBACKS } from '../definitions/settingsMessageCatalog';
 import type { SettingsMessageKey } from '../definitions/settingsMessages';
 
-const SETTINGS_TAB_TITLE_KEYS: Readonly<Record<string, SettingsMessageKey>> = {
-  appearance: 'settings.tabs.appearance',
-  conversation: 'settings.tabs.conversation',
-  'model-config': 'settings.tabs.modelConfig',
-  'model-management': 'settings.tabs.modelManagement',
-  model: 'settings.tabs.addModel',
-  about: 'settings.tabs.about',
-};
-
 export function resolveSettingsContributionTitle(
   contribution: SettingsContribution,
   resolveTitle: SettingsContributionTitleResolver,
 ): string {
-  const key = contribution.titleMessageKey ?? SETTINGS_TAB_TITLE_KEYS[contribution.id];
+  const key = contribution.titleMessageKey;
   const fallback = isSettingsMessageKey(key)
     ? SETTINGS_MESSAGE_FALLBACKS[key]
     : contribution.title;

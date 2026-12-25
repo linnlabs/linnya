@@ -4,17 +4,15 @@
 -->
 <template>
   <div class="visibility-order-panel">
-    <div class="visibility-order-panel__label">
-      {{ heading }}
-    </div>
-    <div role="group">
-      <button
+    <PopoverText kind="label">{{ heading }}</PopoverText>
+    <PopoverList role="group">
+      <PopoverRow
         v-for="item in shownItems"
         :key="item.id"
-        type="button"
         aria-pressed="true"
         class="visibility-order-panel__item"
         :class="dropIndicatorClass(item.id)"
+        :label="item.label"
         draggable="true"
         @click="emit('toggle', item.id)"
         @keydown.alt.up.prevent="moveBy(item.id, -1)"
@@ -25,53 +23,46 @@
         @drop.prevent="handleDrop(item.id)"
         @dragend="resetDrag"
       >
-        <DragHandleIcon class="visibility-order-panel__drag" aria-hidden="true" />
-        <component
-          :is="item.icon"
-          v-if="item.icon"
-          class="visibility-order-panel__icon"
-          aria-hidden="true"
-        />
-        <span class="visibility-order-panel__name">{{ item.label }}</span>
-        <CheckmarkIcon class="visibility-order-panel__check" aria-hidden="true" />
-      </button>
-    </div>
+        <template #leading>
+          <DragHandleIcon class="visibility-order-panel__drag" aria-hidden="true" />
+          <component :is="item.icon" v-if="item.icon" aria-hidden="true" />
+        </template>
+        <template #trailing>
+          <CheckmarkIcon class="visibility-order-panel__check" aria-hidden="true" />
+        </template>
+      </PopoverRow>
+    </PopoverList>
     <template v-if="hiddenItems.length > 0">
-      <div class="visibility-order-panel__divider" />
-      <div role="group">
-        <button
+      <PopoverSeparator />
+      <PopoverList role="group">
+        <PopoverRow
           v-for="item in hiddenItems"
           :key="item.id"
-          type="button"
           aria-pressed="false"
           class="visibility-order-panel__item is-hidden"
+          :label="item.label"
           @click="emit('toggle', item.id)"
         >
-          <DragHandleIcon class="visibility-order-panel__drag" aria-hidden="true" />
-          <component
-            :is="item.icon"
-            v-if="item.icon"
-            class="visibility-order-panel__icon"
-            aria-hidden="true"
-          />
-          <span class="visibility-order-panel__name">{{ item.label }}</span>
-        </button>
-      </div>
+          <template #leading>
+            <DragHandleIcon class="visibility-order-panel__drag" aria-hidden="true" />
+            <component :is="item.icon" v-if="item.icon" aria-hidden="true" />
+          </template>
+        </PopoverRow>
+      </PopoverList>
     </template>
-    <div class="visibility-order-panel__divider" />
-    <button
-      type="button"
+    <PopoverSeparator />
+    <PopoverRow
       class="visibility-order-panel__reset"
+      :label="resetLabel"
       :disabled="resetDisabled"
       @click="emit('reset')"
-    >
-      {{ resetLabel }}
-    </button>
+    />
   </div>
 </template>
 
 <script setup lang="ts" generic="Id extends string = string">
 import { computed, shallowRef } from 'vue';
+import { PopoverList, PopoverRow, PopoverSeparator, PopoverText } from '@linnya/renderer-ui';
 import { CheckmarkIcon, DragHandleIcon } from '@linnya/renderer-ui/icons';
 import type { VisibilityOrderPanelItem } from '../definitions/visibilityOrderPanel';
 import '../styles/VisibilityOrderPanel.css';

@@ -1,4 +1,11 @@
 import { z } from 'zod';
+import {
+  NonBlankStringSchema,
+  NonEmptyStringSchema,
+  NonNegativeIntegerSchema,
+  PositiveIntegerSchema,
+  TrimmedStringSchema,
+} from '../scalar-schemas';
 import { TextCharacterMetricsSchema, TextReadMetricsSchema } from '../text-metrics';
 import {
   WorkspaceDocumentCitationDiagnosticSchema,
@@ -14,12 +21,6 @@ import {
   parseFileLocator,
 } from '../file-locator';
 
-const NonEmptyStringSchema = z.string().trim().min(1);
-const NonEmptyPreservedStringSchema = z
-  .string()
-  .refine(value => value.trim().length > 0, 'String must contain non-whitespace content');
-const NonNegativeIntegerSchema = z.number().int().nonnegative();
-const PositiveIntegerSchema = z.number().int().positive();
 const NonNegativeNumberSchema = z.number().finite().nonnegative();
 
 interface WorkspaceFileIdentityInput {
@@ -185,16 +186,16 @@ export const WorkspaceFileNodeSourceSchema = z.enum([
 
 export const WorkspaceFileEntrySchema = z
   .object({
-    name: NonEmptyStringSchema,
+    name: TrimmedStringSchema,
     locator: WorkspaceFileLocatorSchema,
-    inode: NonEmptyStringSchema,
+    inode: TrimmedStringSchema,
     type: WorkspaceFileNodeTypeSchema,
     source: WorkspaceFileNodeSourceSchema,
     is_virtual: z.boolean(),
-    parent_id: NonEmptyStringSchema.nullable(),
+    parent_id: TrimmedStringSchema.nullable(),
     updated_at: NonNegativeNumberSchema,
     // 历史 list_files 资源库事件的 replay admission 字段；live VFS formatter 不再生产 Asset URI。
-    resource_uri: NonEmptyStringSchema.refine(
+    resource_uri: TrimmedStringSchema.refine(
       value => value.startsWith('asset://assets/'),
       'Workspace asset resource URI must use asset://assets/<asset_id>'
     ).optional(),
@@ -203,12 +204,12 @@ export const WorkspaceFileEntrySchema = z
 
 export const WorkspaceFileDocumentAliasSchema = z
   .object({
-    id: NonEmptyStringSchema,
-    title: NonEmptyStringSchema,
+    id: TrimmedStringSchema,
+    title: TrimmedStringSchema,
     type: WorkspaceFileNodeTypeSchema,
-    parentId: NonEmptyStringSchema.nullable(),
+    parentId: TrimmedStringSchema.nullable(),
     locator: WorkspaceFileLocatorSchema,
-    inode: NonEmptyStringSchema,
+    inode: TrimmedStringSchema,
   })
   .strict();
 
@@ -217,7 +218,7 @@ const WorkspaceRootFileLocator = WorkspaceFileLocatorSchema.parse('workspace:/')
 export const WorkspaceListFilesArgsSchema = z
   .object({
     locator: WorkspaceFileLocatorSchema.optional(),
-    inode: NonEmptyStringSchema.optional(),
+    inode: TrimmedStringSchema.optional(),
     limit: PositiveIntegerSchema.max(200).default(80),
     offset: NonNegativeIntegerSchema.default(0),
     include_system_nodes: z.boolean().default(false),
@@ -234,8 +235,8 @@ export const WorkspaceListFilesResultSchema = z
       .object({
         source_kind: z.literal('workspace_vfs'),
         locator: WorkspaceFileLocatorSchema,
-        inode: NonEmptyStringSchema.optional(),
-        parent_inode: NonEmptyStringSchema.optional(),
+        inode: TrimmedStringSchema.optional(),
+        parent_inode: TrimmedStringSchema.optional(),
         entries: z.array(WorkspaceFileEntrySchema),
         documents: z.array(WorkspaceFileDocumentAliasSchema),
         total_count: NonNegativeIntegerSchema,
@@ -261,14 +262,14 @@ export const WorkspaceListFilesResultSchema = z
           });
         }
       }),
-    observation: NonEmptyStringSchema,
+    observation: TrimmedStringSchema,
   })
   .strict();
 
 const WorkspaceReadFileArgsInputSchema = z
   .object({
     locator: FileLocatorSchema.optional(),
-    inode: NonEmptyStringSchema.optional(),
+    inode: TrimmedStringSchema.optional(),
     offset: PositiveIntegerSchema.optional(),
     limit: PositiveIntegerSchema.max(WORKSPACE_READ_FILE_MAX_LIMIT).optional(),
     offset_chars: NonNegativeIntegerSchema.optional(),
@@ -408,7 +409,7 @@ export const WorkspaceReadFileArgsSchema = WorkspaceReadFileArgsInputSchema.tran
   };
 });
 
-export const WorkspaceReadFileContentTypeSchema = NonEmptyStringSchema;
+export const WorkspaceReadFileContentTypeSchema = TrimmedStringSchema;
 
 const WorkspaceReadFileVfsResultSchema = z
   .object({
@@ -416,7 +417,7 @@ const WorkspaceReadFileVfsResultSchema = z
       .object({
         source_kind: z.literal('workspace_vfs'),
         locator: WorkspaceFileLocatorSchema,
-        inode: NonEmptyStringSchema,
+        inode: TrimmedStringSchema,
         content_type: WorkspaceReadFileContentTypeSchema,
         node: WorkspaceFileEntrySchema,
         offset: PositiveIntegerSchema,
@@ -447,7 +448,7 @@ const WorkspaceReadFileVfsResultSchema = z
         requireValidTextLineWindow(data, context);
         requireValidReadFileCitations(data, context);
       }),
-    observation: NonEmptyPreservedStringSchema,
+    observation: NonBlankStringSchema,
   })
   .strict();
 
@@ -457,8 +458,8 @@ const WorkspaceReadFileModelInputSchema = z
       .array(
         z
           .object({
-            id: NonEmptyStringSchema,
-            uri: NonEmptyStringSchema,
+            id: TrimmedStringSchema,
+            uri: TrimmedStringSchema,
           })
           .strict()
       )
@@ -489,7 +490,7 @@ function requireValidPhysicalImageAttachment(
 }
 
 const PhysicalTextResultFields = {
-  file_name: NonEmptyStringSchema,
+  file_name: TrimmedStringSchema,
   content_type: z.enum(['text/plain', 'text/markdown', 'application/json', 'image/svg+xml']),
   byte_length: NonNegativeIntegerSchema,
   offset: PositiveIntegerSchema,
@@ -551,7 +552,7 @@ const PdfPageSpanSchema = z
   .refine(span => span.to >= span.from, 'page span must not run backwards');
 
 const PhysicalPdfResultFields = {
-  file_name: NonEmptyStringSchema,
+  file_name: TrimmedStringSchema,
   content_type: z.literal('application/pdf'),
   byte_length: PositiveIntegerSchema,
   page_count: PositiveIntegerSchema,
@@ -567,7 +568,7 @@ const PhysicalPdfResultFields = {
   next_pages: PdfPageRangeSchema.optional(),
   find: z
     .object({
-      query: NonEmptyStringSchema,
+      query: TrimmedStringSchema,
       hit_count: NonNegativeIntegerSchema,
       hit_pages: z.array(PositiveIntegerSchema),
       /** 命中太多，只列出了前一部分上下文。 */
@@ -609,7 +610,7 @@ const WorkspaceReadFileConversationPdfResultSchema = z
       })
       .strict()
       .superRefine(requireValidPdfResult),
-    observation: NonEmptyPreservedStringSchema,
+    observation: NonBlankStringSchema,
   })
   .strict();
 
@@ -623,7 +624,7 @@ const WorkspaceReadFileHostPdfResultSchema = z
       })
       .strict()
       .superRefine(requireValidPdfResult),
-    observation: NonEmptyPreservedStringSchema,
+    observation: NonBlankStringSchema,
   })
   .strict();
 
@@ -637,7 +638,7 @@ const WorkspaceReadFileConversationTextResultSchema = z
       })
       .strict()
       .superRefine(requireValidTextLineWindow),
-    observation: NonEmptyPreservedStringSchema,
+    observation: NonBlankStringSchema,
   })
   .strict();
 
@@ -647,7 +648,7 @@ const WorkspaceReadFileConversationImageDataSchema = z
     pdf_page_number: PositiveIntegerSchema.optional(),
     source_kind: z.literal('conversation_file'),
     locator: ConversationFileLocatorSchema,
-    file_name: NonEmptyStringSchema,
+    file_name: TrimmedStringSchema,
     content_type: z.enum(['image/jpeg', 'image/png', 'image/webp']),
     byte_length: PositiveIntegerSchema,
     width: PositiveIntegerSchema,
@@ -659,7 +660,7 @@ const WorkspaceReadFileConversationImageDataSchema = z
 const WorkspaceReadFileConversationImageResultSchema = z
   .object({
     data: WorkspaceReadFileConversationImageDataSchema,
-    observation: NonEmptyPreservedStringSchema,
+    observation: NonBlankStringSchema,
     modelInput: WorkspaceReadFileModelInputSchema.optional(),
   })
   .strict()
@@ -675,7 +676,7 @@ const WorkspaceReadFileHostTextResultSchema = z
       })
       .strict()
       .superRefine(requireValidTextLineWindow),
-    observation: NonEmptyPreservedStringSchema,
+    observation: NonBlankStringSchema,
   })
   .strict();
 
@@ -685,7 +686,7 @@ const WorkspaceReadFileHostImageDataSchema = z
     pdf_page_number: PositiveIntegerSchema.optional(),
     source_kind: z.literal('host_file'),
     locator: HostFileLocatorSchema,
-    file_name: NonEmptyStringSchema,
+    file_name: TrimmedStringSchema,
     content_type: z.enum(['image/jpeg', 'image/png', 'image/webp']),
     byte_length: PositiveIntegerSchema,
     width: PositiveIntegerSchema,
@@ -697,7 +698,7 @@ const WorkspaceReadFileHostImageDataSchema = z
 const WorkspaceReadFileHostImageResultSchema = z
   .object({
     data: WorkspaceReadFileHostImageDataSchema,
-    observation: NonEmptyPreservedStringSchema,
+    observation: NonBlankStringSchema,
     modelInput: WorkspaceReadFileModelInputSchema.optional(),
   })
   .strict()
@@ -709,18 +710,18 @@ const WorkspaceReadFileDocumentResultSchema = z
       .object({
         source_kind: z.literal('workspace_document'),
         locator: WorkspaceFileLocatorSchema,
-        inode: NonEmptyStringSchema,
+        inode: TrimmedStringSchema,
         content_type: z.literal('application/vnd.linnya.document-view'),
         document: WorkspaceDocumentReadDataSchema,
         ...WorkspaceReadFileCitationFieldsSchema,
       })
       .strict()
       .superRefine(requireValidReadFileCitations),
-    observation: NonEmptyPreservedStringSchema,
+    observation: NonBlankStringSchema,
     observationPreviewMeta: z
       .object({
-        document_name: NonEmptyStringSchema,
-        doc_type: NonEmptyStringSchema,
+        document_name: TrimmedStringSchema,
+        doc_type: TrimmedStringSchema,
       })
       .strict(),
   })
@@ -753,37 +754,37 @@ export const WorkspaceReadFileEventResultSchema = z.union([
   z
     .object({
       data: WorkspaceReadFileVfsResultSchema.shape.data,
-      observation: NonEmptyPreservedStringSchema,
+      observation: NonBlankStringSchema,
     })
     .strict(),
   z
     .object({
       data: WorkspaceReadFileConversationTextResultSchema.shape.data,
-      observation: NonEmptyPreservedStringSchema,
+      observation: NonBlankStringSchema,
     })
     .strict(),
   z
     .object({
       data: WorkspaceReadFileConversationImageDataSchema,
-      observation: NonEmptyPreservedStringSchema,
+      observation: NonBlankStringSchema,
     })
     .strict(),
   z
     .object({
       data: WorkspaceReadFileHostTextResultSchema.shape.data,
-      observation: NonEmptyPreservedStringSchema,
+      observation: NonBlankStringSchema,
     })
     .strict(),
   z
     .object({
       data: WorkspaceReadFileHostImageDataSchema,
-      observation: NonEmptyPreservedStringSchema,
+      observation: NonBlankStringSchema,
     })
     .strict(),
   z
     .object({
       data: WorkspaceReadFileDocumentResultSchema.shape.data,
-      observation: NonEmptyPreservedStringSchema,
+      observation: NonBlankStringSchema,
     })
     .strict(),
 ]);
@@ -802,7 +803,7 @@ export const WorkspaceReadFileResultSchema = z.union([
 export const WorkspaceWriteFileArgsSchema = z
   .object({
     locator: WorkspaceFileLocatorSchema.optional(),
-    inode: NonEmptyStringSchema.optional(),
+    inode: TrimmedStringSchema.optional(),
     content: z.string(),
   })
   .strict()
@@ -813,9 +814,9 @@ export const WorkspaceWriteFileArgsSchema = z
 export const WorkspaceDocumentDiagnosticSchema = z
   .object({
     severity: z.enum(['error', 'warning', 'info']),
-    code: NonEmptyStringSchema,
-    message: NonEmptyStringSchema,
-    target: NonEmptyStringSchema.optional(),
+    code: TrimmedStringSchema,
+    message: TrimmedStringSchema,
+    target: TrimmedStringSchema.optional(),
   })
   .strict();
 
@@ -825,7 +826,7 @@ export const WorkspaceWriteFileResultSchema = z
       .object({
         source_kind: z.literal('workspace_vfs'),
         locator: WorkspaceFileLocatorSchema,
-        inode: NonEmptyStringSchema,
+        inode: TrimmedStringSchema,
         operation: z.enum(['create', 'update']),
         changed: z.boolean().optional(),
         // 历史回执没有此字段；新写入明确列出此次新增的目录身份，已有目录不重复列入。
@@ -834,13 +835,13 @@ export const WorkspaceWriteFileResultSchema = z
             z
               .object({
                 locator: WorkspaceFileLocatorSchema,
-                inode: NonEmptyStringSchema,
+                inode: TrimmedStringSchema,
               })
               .strict()
           )
           .readonly()
           .optional(),
-        documentId: NonEmptyStringSchema,
+        documentId: TrimmedStringSchema,
         node: WorkspaceFileEntrySchema,
         text_metrics: TextCharacterMetricsSchema.optional(),
         diagnostics: z.array(WorkspaceDocumentDiagnosticSchema).max(20).readonly().optional(),
@@ -877,15 +878,15 @@ export const WorkspaceWriteFileResultSchema = z
           });
         }
       }),
-    observation: NonEmptyStringSchema,
+    observation: TrimmedStringSchema,
   })
   .strict();
 
 export const WorkspaceEditFileArgsSchema = z
   .object({
     locator: WorkspaceFileLocatorSchema.optional(),
-    inode: NonEmptyStringSchema.optional(),
-    old_string: z.string().min(1),
+    inode: TrimmedStringSchema.optional(),
+    old_string: NonEmptyStringSchema,
     new_string: z.string(),
     replace_all: z.boolean().default(false),
   })
@@ -907,8 +908,8 @@ export const WorkspaceEditFileResultSchema = z
       .object({
         source_kind: z.literal('workspace_vfs'),
         locator: WorkspaceFileLocatorSchema,
-        inode: NonEmptyStringSchema,
-        documentId: NonEmptyStringSchema,
+        inode: TrimmedStringSchema,
+        documentId: TrimmedStringSchema,
         node: WorkspaceFileEntrySchema,
         text_metrics: TextCharacterMetricsSchema.optional(),
         changed: z.boolean().optional(),
@@ -971,15 +972,15 @@ export const WorkspaceEditFileResultSchema = z
           });
         }
       }),
-    observation: NonEmptyStringSchema,
+    observation: TrimmedStringSchema,
   })
   .strict();
 
 export const WorkspaceGrepArgsSchema = z
   .object({
-    pattern: NonEmptyStringSchema,
+    pattern: TrimmedStringSchema,
     locator: WorkspaceFileLocatorSchema.optional(),
-    inode: NonEmptyStringSchema.optional(),
+    inode: TrimmedStringSchema.optional(),
     case_sensitive: z.boolean().default(false),
     max_results: PositiveIntegerSchema.max(500).default(50),
     max_indexed_nodes: PositiveIntegerSchema.max(20_000).default(5_000),
@@ -993,8 +994,8 @@ export const WorkspaceGrepArgsSchema = z
 export const WorkspaceGrepMatchSchema = z
   .object({
     locator: WorkspaceFileLocatorSchema,
-    inode: NonEmptyStringSchema,
-    name: NonEmptyStringSchema,
+    inode: TrimmedStringSchema,
+    name: TrimmedStringSchema,
     type: WorkspaceFileNodeTypeSchema,
     source: WorkspaceFileNodeSourceSchema,
     line: PositiveIntegerSchema,
@@ -1019,9 +1020,9 @@ export const WorkspaceGrepResultSchema = z
     data: z
       .object({
         source_kind: z.literal('workspace_vfs'),
-        pattern: NonEmptyStringSchema,
+        pattern: TrimmedStringSchema,
         searched_locator: WorkspaceFileLocatorSchema.optional(),
-        searched_inode: NonEmptyStringSchema.optional(),
+        searched_inode: TrimmedStringSchema.optional(),
         matches: z.array(WorkspaceGrepMatchSchema),
         total_count: NonNegativeIntegerSchema,
         truncated: z.boolean(),
@@ -1044,7 +1045,7 @@ export const WorkspaceGrepResultSchema = z
           });
         }
       }),
-    observation: NonEmptyStringSchema,
+    observation: TrimmedStringSchema,
   })
   .strict();
 

@@ -2,18 +2,41 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
-## 3.49.0 - 2026-12-22
+## 3.51.0 - 2026-12-25
 
 - `CustomSelect` 的选项新增 `keepOpen`：选中后菜单和焦点都留在原处，用于一次要勾几项的菜单（例如按标签筛选）。不带时行为不变。
 - 菜单开着时换了 `options`，已展开的子菜单按 `value` 换成新的父项，勾选和文字不再停在展开那一刻；父项已不在或没有子项时收起子菜单。
 - 新增 `SequenceIcon`（先后衔接：前一段的末端指向后一段）。
-- 用到 `keepOpen` 或 `SequenceIcon` 的插件（目前是 Base）把兼容范围提到 `^3.49.0`。
-- `SegmentedTabs` 新增 `size="page"`，页头用 14px 字号和主文字色标识当前页，指示线不变。`PageSectionHeader` 新增小号页头 `size="compact"` 和标题前的 `icon` 插槽。新增 `GaugeIcon`（仪表）。默认样式和交互不变，使用新选项的插件需声明最低版本 3.49.0。
+- 用到 `keepOpen` 或 `SequenceIcon` 的插件（目前是 Base）把兼容范围提到 `^3.51.0`。
+- `SegmentedTabs` 新增 `size="page"`，页头用 14px 字号和主文字色标识当前页，指示线不变。`PageSectionHeader` 新增小号页头 `size="compact"` 和标题前的 `icon` 插槽。新增 `GaugeIcon`（仪表）。默认样式和交互不变，使用新选项的插件需声明最低版本 3.51.0。
 - `MonthCalendar` 与 `SimpleDatePicker` 新增 `maxDate`，晚于这一天的日期淡显且不可选。`SimpleDatePicker` 新增 `trigger` 插槽和 `align`，触发器可以直接显示当前日期或范围，面板可左对齐。不传时外观与行为不变。
 - 新增 `CodePreview` 与 `canRunCodePreview`：在沙箱里运行 HTML、SVG 代码，不联网，可放大。
 - 共享提示服务新增 `data-linnya-tooltip-truncated-only`：带上它的元素只在自己或后代的文字被横向截断时才弹提示。不带时行为不变。
 - 撤回尚未随版本交付的整页卡片画布色，单列表沿用默认页面底色。
 - 新增 `CheckboxCheckedIcon`（待办勾选框）。
+
+## 3.50.0 - 2026-12-24
+
+- 包根新增 `StatusBadge`：名称旁的状态小标签（例如“实验性”），提醒色浅底配提醒色文字。设置里搜索引擎旁原有的小标签已改用它，外观不变。
+
+## 3.49.0 - 2026-12-24
+
+- 包根新增 `OptionGroup`（及类型 `OptionGroupItem`、`OptionGroupProps`）：从几个短选项里选一个设置或显示方式。浅色凹槽，当前项抬起；可只显示图标或占满一行；值的类型从 `modelValue` 推出。`SegmentedTabs` 从此只用来切换页面内容。
+- 包根新增 `PopoverList`、`PopoverRow`、`PopoverText`、`PopoverSeparator`、`PopoverFooter`（及各自的类型）与 `POPOVER_INSET_CLASSES`：浮层里的行、小标题、说明、分隔线和底部操作，尺寸与 `CustomSelect` 的菜单同一组变量。
+- `DropdownPanel` 新增 `inset`，`ToolbarMenuButton` 新增 `panelInset`，取 `'list'`（4px）或 `'content'`（12px）；不传时和以前一样不留外沿。`DROPDOWN_SURFACE_CLASSES` 新增 `content`。
+- 新增 token `--popover-list-inset`、`--popover-row-height`、`--popover-row-gap`、`--popover-row-radius`、`--popover-row-inset`、`--popover-row-inset-with-icon`。
+- `CustomSelect` 菜单的分组标题左侧从 6px 改为 10px，与下面选项的文字对齐。
+- `SegmentedTabs` 的当前页在鼠标停留时保持强调色，不再变成普通悬停色。
+- `ColorPickerPanel` 的分组标题、`TimePicker` 的时间列表改用上面的组件；分组标题从次级色改为三级色。
+
+## 3.48.0 - 2026-12-24
+
+- 包根新增 `ColorSwatchGrid`（及类型 `ColorSwatchGridProps`、`ColorSwatchOption`、`ColorSwatchEmptyOption`、`ColorSwatchShape`）：一组可单选的色块。圆点用于文字、图标、线条颜色，方块用于背景与填充；10 个以内排一行，更多时每行 8 个；第一格可以是“无颜色”或默认颜色；Tab 只停一次，方向键在色块间移动。
+- 包根新增 `ColorEditor`（及类型 `ColorEditorProps`）：自定义颜色面板，取色区、色相条、HEX 输入与取消/应用。
+- `ColorPickerPanel` 改由 `ColorSwatchGrid` 组成，色块缩到 22px；只有一组颜色时不显示标题。清除由每组第一格承担，`clear` 事件带上 `'background'` 或 `'text'`，不再有底部按钮；`showClearButton` 控制要不要这一格，`clearButtonText` 是它的名称。文案键 `shared.colorPicker.clear` 换成 `shared.colorPicker.none` 与 `shared.colorPicker.defaultText`。当前值传 `null` 表示没有颜色，传 `undefined` 表示内容里颜色不一致、不标当前项。
+- 新增 token `--popover-inset`（12px）：小型内容浮层（颜色、日期、小表单、说明）四边统一的内边距。共享的日期面板、文字浮层与菜单面板已改用它，外观不变；选项菜单仍用 `--space-1`。
+- `CustomSlider` 的轨道与滑块可用 `--linnya-ui-slider-track-background`、`-track-radius`、`-thumb-background`、`-thumb-border` 换画法，默认外观不变。
+- 打开颜色子菜单后按方向键能进入色板。
 
 ## 3.47.0 - 2026-12-22
 

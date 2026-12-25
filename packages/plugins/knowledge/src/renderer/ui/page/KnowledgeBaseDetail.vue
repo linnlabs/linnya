@@ -46,22 +46,12 @@
         </div>
 
         <div class="right-section">
-        <nav
-          class="tab-navigation"
-          :aria-label="knowledgeBaseMessage('knowledgeBase.detail.tabs.ariaLabel')"
-          :style="indicatorStyle"
-        >
-          <button
-            v-for="tab in tabs"
-            :key="tab.id"
-            :ref="(el) => { if (el) tabRefs[tab.id] = el as HTMLElement }"
-            :class="['tab-button', { active: activeTab === tab.id }]"
-            type="button"
-            @click="activeTab = tab.id"
-          >
-            {{ tab.name }}
-          </button>
-        </nav>
+          <SegmentedTabs
+            :model-value="activeTab"
+            :tabs="tabs"
+            :aria-label="knowledgeBaseMessage('knowledgeBase.detail.tabs.ariaLabel')"
+            @update:model-value="selectTab"
+          />
         </div>
       </header>
 
@@ -98,8 +88,8 @@
 
 <script setup lang="ts">
 import { isObjectLike } from '@linnya/foundation';
-import { IconButton, MiddleTruncateText } from '@linnya/renderer-ui';
-import { ref, computed, watch, nextTick, onMounted } from 'vue';
+import { IconButton, MiddleTruncateText, SegmentedTabs } from '@linnya/renderer-ui';
+import { ref, computed, watch, onMounted } from 'vue';
 import { useKnowledgeBase } from '../../runtime.js';
 import { useKnowledgeGraphProgress } from '../../features/graph-progress/runtime';
 import FileUploadTab from '../../ui/FileUploadTab.vue';
@@ -219,42 +209,19 @@ const currentKbUpdatedAt = computed<string | null>(() => {
 
 // --- Tab Configuration ---
 // 显式为 id 声明 TabId 类型，避免与 activeTab 类型不一致
-const tabs = computed<Array<{ id: TabId; name: string }>>(() => [
-  { id: 'upload', name: knowledgeBaseMessage('knowledgeBase.detail.tabs.upload') },
-  { id: 'manage', name: knowledgeBaseMessage('knowledgeBase.detail.tabs.manage') },
-  { id: 'settings', name: knowledgeBaseMessage('knowledgeBase.detail.tabs.settings') },
-  { id: 'config', name: knowledgeBaseMessage('knowledgeBase.detail.tabs.parsing') }
+const tabs = computed<Array<{ id: TabId; label: string }>>(() => [
+  { id: 'upload', label: knowledgeBaseMessage('knowledgeBase.detail.tabs.upload') },
+  { id: 'manage', label: knowledgeBaseMessage('knowledgeBase.detail.tabs.manage') },
+  { id: 'settings', label: knowledgeBaseMessage('knowledgeBase.detail.tabs.settings') },
+  { id: 'config', label: knowledgeBaseMessage('knowledgeBase.detail.tabs.parsing') }
 ]);
 
-// 存储 Tab 按钮的引用，用于计算位置和宽度
-const tabRefs = ref<Record<string, HTMLElement | null>>({});
+function selectTab(id: string): void {
+  const tab = tabs.value.find(item => item.id === id);
+  if (tab) activeTab.value = tab.id;
+}
 
-// 液滴背景的动态样式
-const indicatorStyle = ref({
-  '--indicator-x': '3px',
-  '--indicator-width': '0px'
-});
-
-// 更新液滴位置和宽度
-const updateIndicator = async () => {
-  await nextTick();
-  const activeEl = tabRefs.value[activeTab.value];
-  if (activeEl) {
-    indicatorStyle.value = {
-      '--indicator-x': `${activeEl.offsetLeft}px`,
-      '--indicator-width': `${activeEl.offsetWidth}px`
-    };
-  }
-};
-
-// 监听激活 Tab 变化，更新液滴
-watch(activeTab, updateIndicator);
-
-// 初始化和窗口大小变化时更新
 onMounted(() => {
-  updateIndicator();
-  window.addEventListener('resize', updateIndicator);
-
   // M6：确保订阅图谱进度推送，并拉一次当前 KB 的初始值
   kgProgressStore.ensureSubscribed();
   void kgProgressStore.fetchKbProgress(currentKbId.value);

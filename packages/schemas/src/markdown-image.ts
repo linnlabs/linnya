@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema } from './scalar-schemas';
 
 /** 图片题注与来源的共享合同；解析器、Editor 和后台不能各自猜测图片语义。 */
 export const MarkdownImageCaptionSchema = z
@@ -8,13 +9,13 @@ export const MarkdownImageCaptionSchema = z
 
 export const MarkdownImageAttrsSchema = z
   .object({
-    id: z.string().min(1),
+    id: NonEmptyStringSchema,
     blockType: z.literal('image').default('image'),
-    src: z.string().min(1),
+    src: NonEmptyStringSchema,
     alt: z.string().default(''),
     title: z.string().default(''),
     caption: MarkdownImageCaptionSchema.default(''),
-    assetId: z.string().min(1).nullable().default(null),
+    assetId: NonEmptyStringSchema.nullable().default(null),
     width: z.number().positive().nullable().default(null),
     height: z.number().positive().nullable().default(null),
     alignment: z.enum(['left', 'center', 'right']).default('center'),
@@ -60,7 +61,7 @@ function containsImageFragment(value: unknown): boolean {
 
 const imageInput = z
   .object({
-    src: z.string().min(1),
+    src: NonEmptyStringSchema,
     caption: MarkdownImageCaptionSchema,
     title: z.string().default(''),
   })
@@ -143,13 +144,13 @@ export function serializeMarkdownImageWithTarget(captionValue: unknown, target: 
  * 找不到文件的返回 null，由调用方说明“没有写出”。
  */
 export const MarkdownImageFilesRequestSchema = z
-  .object({ sources: z.array(z.string().min(1).max(4096)).max(500) })
+  .object({ sources: z.array(NonEmptyStringSchema.max(4096)).max(500) })
   .strict();
 export type MarkdownImageFilesRequest = z.infer<typeof MarkdownImageFilesRequestSchema>;
 
 export const MarkdownImageFilesSchema = z
   .object({
-    files: z.array(z.object({ src: z.string(), path: z.string().min(1).nullable() }).strict()),
+    files: z.array(z.object({ src: z.string(), path: NonEmptyStringSchema.nullable() }).strict()),
   })
   .strict();
 export type MarkdownImageFiles = z.infer<typeof MarkdownImageFilesSchema>;

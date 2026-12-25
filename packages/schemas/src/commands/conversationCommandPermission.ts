@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema } from '../scalar-schemas';
 
 import {
   CommandBasePermissionSourceSchema,
@@ -6,8 +7,8 @@ import {
   type CommandPermissionLevel,
 } from './commandPermission';
 
-const revision = z.number().int().nonnegative().safe();
-const id = z.string().min(1);
+const revision = NonNegativeIntegerSchema.safe();
+const id = NonEmptyStringSchema;
 const selection = CommandPermissionLevelSchema.nullable();
 
 export const ConversationCommandPermissionSelectionSchema = z.object({

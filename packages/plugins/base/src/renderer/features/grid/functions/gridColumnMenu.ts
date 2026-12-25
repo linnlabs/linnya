@@ -1,4 +1,5 @@
 import type { JsonValue } from '@app/schemas';
+import type { ColorSwatchOption } from '@linnya/renderer-ui';
 import {
   isChoiceDisplayColumnType,
   isSystemColumn,
@@ -19,6 +20,7 @@ import {
 } from '../definitions/gridMessages';
 import type { GridColumnMenuActionItem } from '../definitions/columnMenuTypes';
 import type { BaseGridColumn } from '../definitions/gridTypes';
+import { resolveOptionColorTokens } from './cellValueParsing';
 
 
 export type GridOptionCategory = NonNullable<Exclude<BaseColumnOption['category'], 'triage'>>;
@@ -411,16 +413,15 @@ export function listOptionCategorySelectOptions(
   ];
 }
 
-export function listOptionColorSelectOptions(
+/** 选项颜色的色板；不含“默认颜色”，那一格由色板的空选项表示。 */
+export function listOptionColorSwatches(
   translate: GridTranslateFn = defaultGridMessageTranslate
-): readonly { readonly value: GridOptionColor | ''; readonly text: string }[] {
-  return [
-    { value: '', text: formatGridMessage(translate, 'base.grid.optionColor.none') },
-    ...OPTION_COLOR_ORDER.map(color => ({
-      value: color,
-      text: formatGridMessage(translate, OPTION_COLOR_LABEL_KEYS[color]),
-    })),
-  ];
+): readonly (ColorSwatchOption & { readonly value: GridOptionColor })[] {
+  return OPTION_COLOR_ORDER.map(color => ({
+    value: color,
+    label: formatGridMessage(translate, OPTION_COLOR_LABEL_KEYS[color]),
+    color: resolveOptionColorTokens(color).dot,
+  }));
 }
 
 export function buildColumnMenuActions(params: {

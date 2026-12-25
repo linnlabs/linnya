@@ -2,7 +2,12 @@ import type { JsonValue } from '@app/schemas';
 import type { BaseRowChange, BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
 import { computed, effectScope, nextTick, ref, shallowRef, watch } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
-import { serializeGroupKey, type BaseGridColumn, type BaseGridTableSource } from '../../grid';
+import {
+  serializeGroupKey,
+  useTableUndoHistory,
+  type BaseGridColumn,
+  type BaseGridTableSource,
+} from '../../grid';
 import { defaultBoardTranslate } from '../definitions/boardMessages';
 import { useBoardRuntime } from './useBoardRuntime';
 
@@ -12,6 +17,7 @@ function createBoardSource(
     readonly conflictRowId?: string;
     readonly withAtomicMoveBoardCard?: boolean;
     readonly failMoveBoardCard?: { readonly rowId: string; readonly code: string; readonly message: string };
+    readonly failLocate?: boolean;
   }
 ) {
   let rows = initialRows.map(r => ({ ...r, cells: { ...r.cells } }));
@@ -54,8 +60,10 @@ function createBoardSource(
         ? rows.filter(r => (r.cells[q.group!.columnId] ?? null) === q.group!.key).length
         : rows.length;
     },
-    async locate() {
-      return 0;
+    async locate(_query, rowId) {
+      if (options?.failLocate) throw new Error('定位请求失败');
+      const index = rows.findIndex(row => row.rowId === rowId);
+      return index < 0 ? null : index;
     },
     subscribe() {
       return () => {};
@@ -768,5 +776,163 @@ describe('useBoardRuntime', () => {
 
     stopWatching?.();
     scope.stop();
+  });
+
+  async function createUndoHarness(
+    containerId: string,
+    initialRows: readonly BaseWindowRow[],
+    options?: { readonly failLocate?: boolean }
+  ) {
+    const fixture = createBoardSource(initialRows, {
+      withAtomicMoveBoardCard: true,
+      ...options,
+    });
+    const table = ref<BaseGridTableSource>({
+      source: fixture.source,
+      containerId,
+      columnIds: columns.map(c => c.id),
+      sorts: [],
+    });
+    const containerIdRef = ref(containerId);
+    const sourceRef = ref(fixture.source);
+    const scope = effectScope();
+    const history = scope.run(() => useTableUndoHistory({ containerId: containerIdRef, source: sourceRef }))!;
+    const runtime = scope.run(() =>
+      useBoardRuntime({
+        table: computed(() => table.value),
+        columns: computed(() => columns),
+        groupColumnId: computed(() => 'c2'),
+        cardColumnIds: computed(() => []),
+        titleColumnId: computed(() => 'c0'),
+        prefetchEnabled: computed(() => false),
+        translate: computed(() => defaultBoardTranslate),
+        onRecordUndoStep: step => history.recordStep(step),
+      })
+    )!;
+    await vi.waitFor(() => expect(runtime.lanes.value.length).toBe(3));
+    for (const lane of runtime.lanes.value) {
+      if (lane.count === 0) continue;
+      runtime.syncLaneViewport(lane.keyId, {
+        visibleFirst: 0,
+        visibleLast: lane.count - 1,
+        renderFirst: 0,
+        renderLast: lane.count - 1,
+      });
+    }
+    await vi.waitFor(() => {
+      for (const lane of runtime.lanes.value) {
+        if (lane.count === 0) continue;
+        expect(runtime.getLaneCard(lane.keyId, 0)?.rowId).toBeTruthy();
+      }
+    });
+    return { fixture, runtime, history, scope };
+  }
+
+  it('撤销跨泳道与同泳道拖动都按整表手工行序恢复原位，重做回到拖过去的位置', async () => {
+    const scenarios = [
+      {
+        name: '首张卡跨泳道',
+        containerId: 'tbl_board_undo_first',
+        rows: [
+          { rowId: 'a', version: 1, cells: { c0: 'A', c2: 'st_doing', c1: 100 } },
+          { rowId: 'b', version: 1, cells: { c0: 'B', c2: 'st_doing', c1: 200 } },
+          { rowId: 'c', version: 1, cells: { c0: 'C', c2: 'st_todo', c1: 300 } },
+        ] as readonly BaseWindowRow[],
+        initialOrder: ['a', 'b', 'c'],
+        draggedOrder: ['c', 'a', 'b'],
+        move: (runtime: ReturnType<typeof useBoardRuntime>) =>
+          runtime.moveCardToLane({
+            row: runtime.getLaneCard(serializeGroupKey('st_todo'), 0)!,
+            sourceLaneKeyId: serializeGroupKey('st_todo'),
+            sourceIndex: 0,
+            targetLaneKey: 'st_doing',
+            targetLaneKeyId: serializeGroupKey('st_doing'),
+          }),
+      },
+      {
+        name: '前一行在另一条泳道',
+        containerId: 'tbl_board_undo_other_lane',
+        rows: [
+          { rowId: 'a', version: 1, cells: { c0: 'A', c2: 'st_doing', c1: 100 } },
+          { rowId: 'b', version: 1, cells: { c0: 'B', c2: 'st_todo', c1: 200 } },
+          { rowId: 'c', version: 1, cells: { c0: 'C', c2: 'st_doing', c1: 300 } },
+          { rowId: 'd', version: 1, cells: { c0: 'D', c2: 'st_todo', c1: 400 } },
+        ] as readonly BaseWindowRow[],
+        initialOrder: ['a', 'b', 'c', 'd'],
+        draggedOrder: ['a', 'd', 'b', 'c'],
+        move: (runtime: ReturnType<typeof useBoardRuntime>) =>
+          runtime.moveCardToLane({
+            row: runtime.getLaneCard(serializeGroupKey('st_todo'), 1)!,
+            sourceLaneKeyId: serializeGroupKey('st_todo'),
+            sourceIndex: 1,
+            targetLaneKey: 'st_doing',
+            targetLaneKeyId: serializeGroupKey('st_doing'),
+            targetIndex: 0,
+            placement: 'after' as const,
+          }),
+      },
+      {
+        name: '同泳道调整',
+        containerId: 'tbl_board_undo_same_lane',
+        rows: [
+          { rowId: 'a', version: 1, cells: { c0: 'A', c2: 'st_doing', c1: 100 } },
+          { rowId: 'b', version: 1, cells: { c0: 'B', c2: 'st_todo', c1: 200 } },
+          { rowId: 'c', version: 1, cells: { c0: 'C', c2: 'st_todo', c1: 300 } },
+        ] as readonly BaseWindowRow[],
+        initialOrder: ['a', 'b', 'c'],
+        draggedOrder: ['a', 'c', 'b'],
+        move: (runtime: ReturnType<typeof useBoardRuntime>) =>
+          runtime.reorderCardInLane({
+            laneKeyId: serializeGroupKey('st_todo'),
+            sourceIndex: 0,
+            row: runtime.getLaneCard(serializeGroupKey('st_todo'), 0)!,
+            targetIndex: 1,
+            placement: 'after' as const,
+          }),
+      },
+    ];
+    for (const scenario of scenarios) {
+      const harness = await createUndoHarness(scenario.containerId, scenario.rows);
+      try {
+        expect(await scenario.move(harness.runtime)).toBe(true);
+        expect(harness.fixture.getRowOrder()).toEqual(scenario.draggedOrder);
+        const undo = await harness.history.undo();
+        expect(undo, scenario.name).toMatchObject({ performed: true, appliedCount: 1 });
+        expect(harness.fixture.getRowOrder(), scenario.name).toEqual(scenario.initialOrder);
+        const redo = await harness.history.redo();
+        expect(redo, scenario.name).toMatchObject({ performed: true, appliedCount: 1 });
+        expect(harness.fixture.getRowOrder(), scenario.name).toEqual(scenario.draggedOrder);
+      } finally {
+        harness.scope.stop();
+      }
+    }
+  });
+
+  it('查不到移动前的整表前一行时提示失败并放弃移动，不写入也不记撤销', async () => {
+    const harness = await createUndoHarness(
+      'tbl_board_undo_lookup_failed',
+      [
+        { rowId: 'a', version: 1, cells: { c0: 'A', c2: 'st_doing', c1: 100 } },
+        { rowId: 'b', version: 1, cells: { c0: 'B', c2: 'st_todo', c1: 200 } },
+        { rowId: 'c', version: 1, cells: { c0: 'C', c2: 'st_doing', c1: 300 } },
+      ],
+      { failLocate: true }
+    );
+    try {
+      const moved = await harness.runtime.moveCardToLane({
+        row: harness.runtime.getLaneCard(serializeGroupKey('st_todo'), 0)!,
+        sourceLaneKeyId: serializeGroupKey('st_todo'),
+        sourceIndex: 0,
+        targetLaneKey: 'st_doing',
+        targetLaneKeyId: serializeGroupKey('st_doing'),
+      });
+      expect(moved).toBe(false);
+      expect(harness.runtime.notice.value).toContain('定位请求失败');
+      expect(harness.fixture.moveBoardCardCalls).toHaveLength(0);
+      expect(harness.fixture.getRowOrder()).toEqual(['a', 'b', 'c']);
+      expect(harness.history.toolbarState.value.canUndo).toBe(false);
+    } finally {
+      harness.scope.stop();
+    }
   });
 });

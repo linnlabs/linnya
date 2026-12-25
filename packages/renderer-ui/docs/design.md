@@ -32,6 +32,13 @@
 
 由多个子组件拼成的复合区域（例如对话宿主的消息画布、输入区背板和渐隐带）应由根组件暴露一个背景变量，子组件统一引用它；所在页面只覆盖这个变量，不分别覆盖子组件背景。
 
+**窗口底色只由 `reset.css` 里的 `html, body` 铺。** 外壳、工作台和页面根容器与窗口同色时不要再声明背景。重复铺底看不出差别，却占显存：Chromium 按整窗宽度切图块，一条图块里只要有一处没铺满的填充，即使颜色相同，也要为整条分配显存；只剩铺满整窗的纯色时完全不占。下面几种情况才需要底色：
+
+- 自己滚动的容器，文字与底色要在同一个合成层里。文档正文的滚动区还要加 `background-clip: padding-box`，否则底色会在滚动内容之外再画一遍，多占一整屏图块；插件商店的外壳实测加不加都一样，不用加。
+- 会被单独成层、又直接承载文字的窗格，例如排在文档滚动区之后的右侧对话窗格。缺少同层的不透明底色时，Windows 低分屏上的文字会从次像素渲染退成灰度。
+- 需要遮住身后内容的表面，例如标题栏、吸顶表头、输入区背板、浮层和侧滑面板。标题栏横跨整窗又只占一条，要用常驻的 `will-change: opacity` 单独成层，它的底色才不会让窗口底层多占一条图块。
+- 颜色与窗口不同的表面。
+
 ### 2.2 文字层级
 
 | token | 用途 | 最低对比度 |
@@ -203,6 +210,17 @@ Host 默认开启 `-webkit-font-smoothing: antialiased`（只在 macOS 有可见
 
 **带边框控件按外尺寸对齐网格。** 控件的外尺寸 = 内边距 + 边框，所以带 1px 边框的输入框、标签和徽标，内边距写成 `calc(var(--space-2) - 1px)`，让外尺寸落在 4px 网格上，而不是写 7px。存量代码里的 3、5、7、9、11、15px 绝大多数就是这个意思，或是在凑固定高度（工具卡标题行 `padding: 7px` 凑出 32px）。遇到奇数内边距不要直接吸附到相邻 token：2026-10-16 的实测里，这样会让每个工具卡标题行 +2px、设置页每行 +1px、存储页列表累计 +508px。先确认它在补偿什么，再改成“token + 控件高度 token + flex 居中”。
 
+**浮层四边内边距按大小分四档，都有自己的 token，不直接写 `--space-*`：**
+
+| 浮层 | token | 像素 |
+| --- | --- | --- |
+| 列表浮层：菜单、带搜索框的选项列表、可勾选的列 | `--popover-list-inset` | 4 |
+| 小型内容浮层：颜色、日期、小表单、说明文字 | `--popover-inset` | 12 |
+| 可拖拽面板 | `--floating-panel-inset` | 20 |
+| 弹窗 | `--modal-inset` | 24 |
+
+列表的外沿小，是因为每一行自带内边距和悬停底色，行内文字离浮层边仍是 14px。数值由组件给，业务样式里不写这两个 token，见 9.4。
+
 大于 40px 的长度（空态留白、固定列宽）是版面尺寸，不属于间距刻度。
 
 `--spacing-xxs` … `--spacing-2xl` 是 2.x 已发布插件仍在按名称使用的旧别名，数值指向对应的 `--space-*`。仓内新代码不得使用，存量由刻度棘轮逐步收敛，下一个 major 删除。
@@ -265,10 +283,11 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 
 - 优先只动画 `opacity` 与 `transform`；需要动画高度时使用 grid `0fr → 1fr` 等不触发逐帧布局的方式。
 - `transition` 只列出状态变化时真正改变的属性，不写 `transition: all`：`all` 会让布局、字号和主题切换时的颜色一起被动画，切换主题时界面会出现不同步的渐变。
-- 非合成器动效棘轮（`MOTION-02-non-compositor-motion`，由 `pnpm run guard:renderer-style-scale` 强制只减不增）：禁止新增触发布局重排的 `transition`（`width`/`height`/`top`/`left`/`margin`/`padding`/`flex`/`gap`/`font-size`/`line-height`/`border-width` 等）与 `backdrop-filter` 过渡；禁止声明布局属性或模糊半径的 `will-change`（仅允许短时过渡类按需使用 `transform`/`opacity`）；循环（`infinite`）`@keyframes` 必须走合成器属性（`transform`/`opacity`），禁止驱动 `background-position`、`box-shadow`、`offset-distance`、`backdrop-filter` 或布局属性。存量项登记在 `.baseline/renderer-style-scale.txt` 中逐步清零，不得扩张。
+- 非合成器动效棘轮（`MOTION-02-non-compositor-motion`，由 `pnpm run guard:renderer-style-scale` 强制只减不增）：禁止新增触发布局重排的 `transition`（`width`/`height`/`top`/`left`/`margin`/`padding`/`flex`/`gap`/`font-size`/`line-height`/`border-width` 等）与 `backdrop-filter` 过渡；禁止声明布局属性或模糊半径的 `will-change`（仅允许短时过渡类按需使用 `transform`/`opacity`；常驻声明会让元素一直单独占一层显存，新增前先量占用，标题栏常驻的原因见第 2.1 节）；循环（`infinite`）`@keyframes` 必须走合成器属性（`transform`/`opacity`），禁止驱动 `background-position`、`box-shadow`、`offset-distance`、`backdrop-filter` 或布局属性。存量项登记在 `.baseline/renderer-style-scale.txt` 中逐步清零，不得扩张。
 - 动效必须可以被打断：快速重复触发时从当前状态继续，而不是跳回起点。
 - 延迟不是时长：防抖延迟（引用标记悬停的 60ms）、跑马灯的起始延迟、入场动画里文字比遮罩晚出现的错峰延迟、两道循环光束的相位差不套时长 token，在声明后写 `/* scale-exempt: 原因 */`；与淡出同步的 `visibility` 延迟则写成同一个 `--duration-*`，保证两者一起被“减少动态效果”归零。
 - 循环动画（`infinite`：旋转、脉冲、微光、跑马灯）的周期由动画本身决定，不套时长刻度，也不要求使用 `--ease-*`。
+- 会长时间停在界面上的循环动画只动 `transform` 与 `opacity`。每帧重绘的动画哪怕只有 20×20 像素，也会让显卡进程一直多占约 85 MB，完全停下几秒后才归还（macOS、Electron 45.8.2 实测）。
 - 用户开启“减少动态效果”时，四个时长 token 会被置为接近 0，经由 token 的过渡自动立即完成；因此用 token 写的过渡不要再单独写 `@media (prefers-reduced-motion) { transition: none }`，那只会让结束事件不再触发。直接写在关键帧里的循环动画（如加载指示）必须自行提供 `prefers-reduced-motion` 规则：装饰性的微光、脉冲、光标闪烁在该偏好下停用；表示“正在进行”的旋转指示可以保留。一次性的进入动画使用 `--duration-*` 与 `--ease-enter`，减少动态效果时随 token 立即完成。
 - 正文宽度随过渡变化时（例如侧栏按钮收放），正文在过渡的每一帧按当时的宽度连续换行，不用“先按终态排一次、再平移过去”（2026-12-12 用户确定）。为保证满帧，过渡期间只有视口附近的块逐帧重排，屏幕外的块暂不排版，过渡结束再一次排到最终宽度并保持阅读位置，做法见编辑器的 [width-transition-layout](../../../apps/renderer/domains/editor/features/width-transition-layout/README.md)。
 - 侧栏按钮收放时，侧栏右缘与正文左缘逐帧重合：只有正文的 `margin-left` 一段过渡，侧栏用 CSS 锚点贴在正文左缘上跟着走，不淡入淡出（2026-12-12 用户确定）。不要给侧栏另配一段位移动画：Vue `<transition>` 晚两帧起步，`transform` 在合成线程上会比主线程的正文排版领先一帧，两条边都会分开。也不要加 `opacity` 过渡：合成线程上的淡入会让同一帧起跑的正文过渡等它一帧，点击后晚一帧才开始动。做法见 [layout-transitions.css](../../../apps/renderer/app/layout/styles/layout-transitions.css)，验收用 `pnpm -s probe accept sidebar-toggle`。
@@ -312,7 +331,7 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 - 禁用时要说明原因的按钮（“窗口过窄”“文稿就绪后才能新建”），用 `HoverTooltip` 包住、按钮传 `:tooltip="false"`。Chromium 不向禁用控件派发指针事件，按钮自己的提示在禁用时出不来；`HoverTooltip` 让直接包住的禁用控件让出指针事件，由外层接住悬停并显示禁用光标。
 - 自己写样式的图标按钮（编辑器工具条、批注面板按钮、窗口控制）保留原生 `<button>`，把原来的 `:title="…"` 换成 `:data-linnya-tooltip="…"`，同时必须有 `aria-label`（`title` 原本兼任可访问名称，去掉后要补上）。可选的 `data-linnya-tooltip-placement`（`top` / `bottom`）与 `data-linnya-tooltip-offset` 调整落点。
 - 提示服务由应用根组件调用 `useHoverTooltipService()` 启动；`IconButton`、`HoverTooltip`、`ToolbarButton` 等包内组件挂载时也会各自持有它，所以 Host 之外的使用方不需要额外接入。
-- 原生 `title` 仍保留给：截断文字的完整内容、链接的目标地址、带文字按钮的补充说明、色板的颜色名、`CustomSelect` 被截断选项的完整文字（悬停时现量，文字完整可见的选项不给提示，菜单里不该出现“悬停一会儿再弹一遍选项名”）。它们要么本来就是“文字的另一个版本”，要么不属于一排并列的图标控件，不必走共享服务。
+- 原生 `title` 仍保留给：截断文字的完整内容、链接的目标地址、带文字按钮的补充说明、`CustomSelect` 被截断选项的完整文字（悬停时现量，文字完整可见的选项不给提示，菜单里不该出现“悬停一会儿再弹一遍选项名”）。它们要么本来就是“文字的另一个版本”，要么不属于一排并列的图标控件，不必走共享服务。
 - **提示不重复看得见的内容。** 只为补全被截断文字的提示，加上 `data-linnya-tooltip-truncated-only`：弹出前现量，文字完整时不弹。整行可点、点开就是全文的列表行不挂提示，更不要把一行里的几段文字拼成一句挂在整行上。
 - 不要再给图标按钮写原生 `title`，也不要让同一个按钮同时有两层提示。
 - 拖动手柄是例外，不挂任何悬停提示，只保留 `aria-label`：编辑器块手柄在内容外侧的留白里，表格行首手柄叠在行号格最左侧，指针经过内容就会扫到它们，弹提示只会挡住内容。悬停时图标升到 `--drag-handle-hover-color` 并出现 `--color-bg-hover` 小圆角底，按下再深一档（`--drag-handle-active-color` + `--color-bg-hover-strong`）；底色块不超出所在的留白或格子。“现在为什么不能拖”这类说明放进点手柄打开的菜单，写成禁用项的说明。
@@ -320,6 +339,16 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 **图片预览从缩略图展开。** `ImagePreviewModal` 接收可选的 `sourceElement`（缩略图或包着缩略图的按钮；用 `useImagePreviewSource()` 在点击处记录），用 View Transitions 把缩略图连续放大到中间（`--duration-long` + `--ease-standard`），关闭时缩回。缩略图与大图宽高比不同，两张快照都用 `object-fit: cover` 铺满过渡框，避免拉伸。没有缩略图、缩略图已离开屏幕、浏览器不支持或开启“减少动态效果”时退回淡入淡出。
 
 **页签的指示器只有一根。** `SegmentedTabs` 的下划线在页签之间滑动（`--duration-medium` + `--ease-standard`），而不是每个页签各画一条再交叉淡入淡出；位置由组件按激活页签的实际排版量出，字体、数量或语言变化时重新量。首次位置直接落定，不从 0 滑入。
+
+**页签和选项控件不混用。** 判断看点下去之后发生什么：
+
+| 点下去之后 | 用 | 例子 |
+| --- | --- | --- |
+| 下面换成另一页内容或另一份清单 | `SegmentedTabs`（下划线） | 插件商店的分类、公式符号的分组、任务按状态分的清单 |
+| 改了一项设置，或同一份内容换一种显示方式 | `OptionGroup`（浅色凹槽 + 抬起的当前项） | 字号大小、单行 / 多行、单页 / 平铺 |
+| 同上，但选项超过五个或文字较长 | `CustomSelect` | 列类型、模型 |
+
+下划线表示“你在这一页”，用来选设置会让人以为还有别的页。反过来，凹槽表示“从这几个里挑一个”，不用它承载页面导航。只有一处例外：标题行和底栏只有一个按钮高，放不下页签，切换旁边那块区域显示什么时用只显示图标的 `OptionGroup`（侧边栏的对话 / 文件）。
 
 **实心按钮有按压反馈。** `primary` 与 `tint` 按下时缩到 `--motion-press-scale`（0.975，`--duration-micro` + `--ease-standard`），松手由 `--ease-enter` 缓出回位（`--duration-short`）。幅度只有 2.5%，不改变布局；其它 variant、图标按钮、列表行与开关不加，避免“什么都在动”。弹簧曲线（`linear()`）在这个幅度下与缓出回位几乎无法区分，不引入。
 
@@ -410,6 +439,10 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 - 内容卡片成排摆放时宽度固定，可用宽度只增减每行张数，余下的留在行尾，不把卡片拉满整行。拉满时，开关侧栏的过渡里每跨过一次列数门槛，卡片就会突然变宽或变窄。
 - 看板卡片里标题最抢眼：`--font-weight-medium`，放不下时换到第二行再省略（文件名用中间省略，保持一行）；菜单按钮浮在右上角，不给它预留标题宽度。标签合成一行，用常规字重和 `--color-text-secondary`。单看值就懂的字段（标签、人员、文字、链接）不写字段名，指上去用共享提示显示；数字、日期、勾选这类保留字段名。
 - 面板与浮层：`--color-bg-elevated` 底、`--shadow-floating-panel`、`--radius-lg`；对话框使用 `Modal`。
+- 小型浮层只有两档外沿：列表 `--popover-list-inset`（4px），内容 `--popover-inset`（12px），由浮层的根节点给一次，里面的内容不再叠加左右内边距，首尾元素也不带外边距。
+- 浮层里的行、小标题、说明、分隔线和底部操作用 `PopoverRow`、`PopoverText`、`PopoverSeparator`、`PopoverFooter`，不在业务样式里写行高、内边距和圆角。尺寸与 `CustomSelect` 的菜单是同一组变量：单行 28px、圆角 4px、行距 2px、左右 10px（行首有图标时左侧 6px），两行的内容上下各 6px，块与块之间 4px。
+- 小标题只有两种：面板标题 13px 中等字重、主文字色；分组小标题 12px 常规字重、三级文字色。选择框旁边的字段名不是小标题，用次级文字色。
+- 浮层里带悬停底色的行，底色离左、右和相邻的上（下）边缘都是 4px。内容浮层最底下那一行要向外伸出 8px 才做得到，由 `PopoverFooter` 处理，不手写负外边距。
 - 卡片内的分组用单边分隔线或间距，不再嵌套卡片。自带外框的组件（决策卡、命令审批）放进另一张卡片时，只显示内容、不画自己的外框。
 - `DraggablePanel` 四边同距 `--floating-panel-inset`（20px）：标题、正文、底部共用这一边距，关闭钮框距上、右各 14px，让 × 的笔画也落在约 20px。面板只能左右调宽，不能调高；`height="auto"` 的面板高度完全由内容决定（不受固定高度面板的 180px 下限约束）。正文由面板给边距，调用方不要再给 `.panel-body` 内容写左右内边距。
 
@@ -433,6 +466,15 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 - 删除行、删除列的按钮只在悬停或键盘焦点在该行 / 列时出现，位置预留，出现时不推动文字；添加列在表头最右，添加行在表格下方。
 - 有问题的格子用错误底色并带 `aria-invalid`，问题清单写在表格下方，用类目名与系列名说清是哪一格，不用悬停提示承载。
 
+### 9.5.2 颜色面板
+
+- 只用共享的 `ColorSwatchGrid`、`ColorPickerPanel`、`ColorEditor`，不另画色块或取色面板。
+- 形状表达用途：圆点是文字、图标、线条的颜色，方块是背景与填充。色块一律 22px；10 个以内排一行，更多时每行 8 个。
+- 当前项用色块外的中性描环，任何颜色旁边都看得清；白、近黑这类与面板接近的颜色靠色块内的细线显出轮廓。
+- “没有颜色”是第一格，不另放清除按钮。面板里只有一组颜色时不写标题。
+- 需要任意颜色时，用一行“自定义颜色”（`PopoverFooter` 里的 `PopoverRow`）或色块本身打开 `ColorEditor`，点“应用”才生效；不打开系统取色器。
+- 颜色值由内容 owner 决定，这里只管形式。
+
 ### 9.6 列表行
 
 - 侧栏入口、设置窗左侧导航、主从界面左侧的条目列表用 `NavList` + `NavListItem`：行高 32px（`--control-height-md`），条目之间 4px，左右内边距 8px，圆角 `--radius-md`；静止次级文字色，悬停 `--color-bg-hover`，选中用 `--linnya-ui-nav-item-selected-bg`（不透明的导航高亮，Host 的 `--color-bg-navigation-highlight` 引用它）配主文字色，不加粗；行首图标 18px、与文字相距 10px；行尾的数量、类型等次要信息靠右、`footnote`、等宽数字。字号继承所在区域（侧栏 14px，弹窗 13px）。
@@ -448,7 +490,8 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 
 ### 9.8 标签与徽标
 
-- 状态徽标：`caption` 字号、`--radius-sm` 或 `--radius-full`、`--color-*-bg` 底配 `--color-*-text` 文字，高度不超过 20px。
+- 名称旁的状态小标签（例如“实验性”）使用 `StatusBadge`，只放在功能标题旁一次，提示、进度和状态文字里不重复。
+- 其他状态徽标：`caption` 字号、`--radius-sm` 或 `--radius-full`、`--color-*-bg` 底配 `--color-*-text` 文字，高度不超过 20px。
 - 筛选与输入标签使用 `TagChip`；数量徽标使用 `tabular-nums`。
 
 ### 9.9 文本输入与原位编辑
@@ -537,7 +580,7 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
   - 奇数内边距与间距（约 90 处，见第 4 节）：每处都在补偿边框或凑固定高度，要随组件迁到控件高度 token 时一起改，不批量吸附。
   - z-index（54 处）：局部堆叠的 10、20 等需要先给局部容器 `isolation: isolate` 再收敛到 0–9；1300、1200、1100 等跨 owner 的值需要先画出真实叠放顺序，再给现值命名新层级。
 - 动效刻度（`SCALE-07`、`SCALE-08`、`MOTION-01`）在 Host 与 Renderer UI 中已清零；2026-11-06 起插件样式也纳入扫描，Slides 的存量（含裸 `ease`）记在基线里，随 `linnya-slides` 分支收敛。
-- 提示还有三类没有迁到共享服务：带文字的按钮、色板与 `CustomSelect` 长选项的原生 `title`（见 7.4），以及知识库的 `tab-navigation`（另一套页签实现，没有滑动指示器）。
+- 提示还有几类没有迁到共享服务：带文字的按钮与 `CustomSelect` 长选项的原生 `title`（见 7.4），以及知识库的 `tab-navigation`（另一套页签实现，没有滑动指示器）。
 - 文本对比度可以用应用内逐页扫描复核：遍历可见文本节点，按有效背景计算对比度并汇总低于 4.5:1（大字 3:1）的组合。2026-10-16 在浅色、暗色、moon-blue 三套主题的项目首页、对话、知识库、插件商店、设置各页和文档编辑页上扫描后，除装饰性的面包屑分隔符外没有低于要求的文字。
 - 按下态（active）只持续很短时间，outline info tone 按下时文字对比度约 3.8～4:1，未计入第 2.7 节的要求。
 

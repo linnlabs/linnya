@@ -7,7 +7,8 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--color-bg-surface);
+  /* 与窗口同色也要自己铺：窗格排在文档滚动区之后，会被单独成层，文字下面需要同一层里的不透明底色。 */
+  background: var(--color-bg-default);
   color: var(--color-text-primary);
 }
 

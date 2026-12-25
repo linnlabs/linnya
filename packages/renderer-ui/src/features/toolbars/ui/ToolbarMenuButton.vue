@@ -59,6 +59,7 @@
               <div
                 ref="panel"
                 class="linnya-toolbar-menu-button__panel"
+                :class="panelInset && POPOVER_INSET_CLASSES[panelInset]"
                 role="dialog"
                 tabindex="-1"
                 :aria-label="label"
@@ -81,6 +82,7 @@ import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
 import { ChevronIcon } from '../../../icons';
 import { useAnchoredPosition } from '../../anchored-position';
 import { rendererUiOverlayLayer } from '../../overlays';
+import { POPOVER_INSET_CLASSES } from '../../popover';
 import { CustomSelect, DropdownTransition, type CustomSelectOptionValue } from '../../select-menu';
 import type { ToolbarMenuButtonProps } from '../definitions/toolbar';
 import ToolbarButton from './ToolbarButton.vue';
@@ -100,6 +102,7 @@ const props = withDefaults(defineProps<ToolbarMenuButtonProps<Value>>(), {
   active: false,
   align: 'start',
   arrow: true,
+  panelInset: undefined,
 });
 const emit = defineEmits<{
   /** 菜单即将打开：调用方在这里读取打开时刻的状态（当前选区的颜色、要加链接的范围等）。 */

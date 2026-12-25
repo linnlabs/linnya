@@ -17,7 +17,6 @@ import { ALL_FILES_FILTER_ID } from '../functions/projectSavedFilters';
 import {
   applyProjectSortMenuChoice,
   clearProjectOverviewFilterConditions,
-  clearProjectOverviewFilterField,
   removeProjectOverviewFieldCondition,
 } from '../functions/projectOverviewToolbar';
 import { defaultProjectOverviewSortDirection } from '../functions/projectOverviewPresentation';
@@ -145,7 +144,7 @@ describe('筛选弹层的改动与“已改动”', () => {
     ui.filters.value = saved;
     expect(ui.state.saveState.value).toBe('none');
 
-    ui.filters.value = clearProjectOverviewFilterField(ui.filters.value, 'modified');
+    ui.filters.value = { ...ui.filters.value, modified: 'any' };
     expect(ui.state.saveState.value).toBe('changed');
     ui.filters.value = saved;
 

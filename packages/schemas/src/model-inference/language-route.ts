@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TrimmedStringSchema } from '../scalar-schemas';
 
 /**
  * 仅用于 language route 配置输入真正缺省容量的场景。
@@ -242,8 +243,7 @@ const LanguageInferenceCapabilityIdSchema = z.enum([
   LANGUAGE_INFERENCE_CAPABILITY_IDS.OLLAMA_CHAT,
 ]);
 
-const CanonicalNonEmptyStringSchema = z.string().trim().min(1);
-const CanonicalBaseUrlSchema = CanonicalNonEmptyStringSchema.transform(value =>
+const CanonicalBaseUrlSchema = TrimmedStringSchema.transform(value =>
   value.replace(/\/+$/, '')
 );
 
@@ -251,8 +251,8 @@ export const ModelInferenceRouteSchema = z
   .object({
     api_surface: InferenceApiSurfaceSchema,
     capability_id: LanguageInferenceCapabilityIdSchema,
-    endpoint_id: CanonicalNonEmptyStringSchema,
-    endpoint_model_id: CanonicalNonEmptyStringSchema,
+    endpoint_id: TrimmedStringSchema,
+    endpoint_model_id: TrimmedStringSchema,
     base_url: CanonicalBaseUrlSchema,
     auth_profile: InferenceAuthProfileSchema,
     context_window_tokens: z

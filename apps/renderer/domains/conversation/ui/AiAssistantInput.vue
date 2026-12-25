@@ -147,7 +147,9 @@ import { useAssistantStore } from '../store/assistantStore';
 import { useConversationState } from '../store/conversationState';
 import { useConversationSelectors } from '../store/selectors';
 import {
+  MODEL_SETTINGS_PAGE_IDS,
   modelAcceptsUserImageInput,
+  openModelAddition,
   shouldPromptForModelSetup,
   useModelCatalogReadModel,
   useModelPickerReadModel,
@@ -481,14 +483,12 @@ const modelSelectOptions = conversationModelSelection.modelSelectOptions;
 
 const handlePrimaryModelChange = conversationModelSelection.selectPrimaryModelMenuValue;
 
-const openModelSettings = () => uiStore.openSettingsModal('model-management');
+const openModelSettings = () => uiStore.openSettingsModal(MODEL_SETTINGS_PAGE_IDS.chatModels);
+const openModelSetup = (): void => openModelAddition('chat');
 const openCustomAgentsPage = () => {
   void getWorkspaceNavigationPort().openCustomAgents({
     projectId: navigationScope.currentProjectId,
   });
-};
-const openModelSetup = (): void => {
-  uiStore.openSettingsModal('model');
 };
 
 /**

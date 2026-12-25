@@ -1,23 +1,21 @@
 import { z } from 'zod';
+import { NonBlankStringSchema, NonNegativeIntegerSchema } from '../scalar-schemas';
 import { CitationRefSchema } from '../citation';
 
-const NonEmptyStringSchema = z
-  .string()
-  .refine(value => value.trim().length > 0, 'String must contain non-whitespace content');
 const EvidenceBundleIdSchema = z.string().regex(/^[a-f0-9]{16}$/i);
 
 const HistoricalSelectedBlockSchema = z
   .object({
-    doc_id: NonEmptyStringSchema,
-    block_id: NonEmptyStringSchema,
+    doc_id: NonBlankStringSchema,
+    block_id: NonBlankStringSchema,
   })
   .strict();
 
 /** 仅用于 Renderer 严格回放已持久化的 assemble_evidence 事件。 */
 export const HistoricalAssembleEvidenceArgsSchema = z
   .object({
-    query: NonEmptyStringSchema,
-    selected_refs: z.array(NonEmptyStringSchema).optional(),
+    query: NonBlankStringSchema,
+    selected_refs: z.array(NonBlankStringSchema).optional(),
     selected_blocks: z.array(HistoricalSelectedBlockSchema).optional(),
   })
   .strict();
@@ -25,21 +23,21 @@ export const HistoricalAssembleEvidenceArgsSchema = z
 export const HistoricalAssembleEvidenceResultDataSchema = z
   .object({
     version: z.literal(1),
-    query: NonEmptyStringSchema,
+    query: NonBlankStringSchema,
     kept: z.array(
       z
         .object({
-          doc_id: NonEmptyStringSchema,
-          block_id: NonEmptyStringSchema,
+          doc_id: NonBlankStringSchema,
+          block_id: NonBlankStringSchema,
           ref_id: CitationRefSchema,
         })
         .strict()
     ),
     stats: z
       .object({
-        total_input: z.number().int().nonnegative(),
-        kept_count: z.number().int().nonnegative(),
-        dropped_count: z.number().int().nonnegative(),
+        total_input: NonNegativeIntegerSchema,
+        kept_count: NonNegativeIntegerSchema,
+        dropped_count: NonNegativeIntegerSchema,
       })
       .strict(),
     evidence_store: z
@@ -69,7 +67,7 @@ export const HistoricalAssembleEvidenceResultDataSchema = z
 export const HistoricalAssembleEvidenceToolOutputSchema = z
   .object({
     data: HistoricalAssembleEvidenceResultDataSchema,
-    observation: NonEmptyStringSchema,
+    observation: NonBlankStringSchema,
   })
   .strict();
 

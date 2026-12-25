@@ -8,11 +8,14 @@ import {
   ModelPurposeDefaultStrategy,
   ModelPurposeReasoningStrategy,
 } from '../definitions/modelPurposes';
+import { modelSupportsBindingSlot } from './modelCapabilities';
 import {
   resolveAuxiliaryModelId,
+  resolveAuxiliaryModelMode,
   resolveAuxiliaryPurposeExecutionBinding,
   resolveImageGenerationModelId,
   resolveImageVisionModelId,
+  resolvePdfOcrModelId,
   resolvePrimaryModelId,
   resolvePrimaryReasoningEffort,
   type ModelPurposeResolutionContext,
@@ -22,6 +25,7 @@ const emptySelections: ModelPurposeSelections = {
   primaryModelId: null,
   primaryReasoningEffort: null,
   auxiliaryModelIds: {},
+  auxiliaryModelMode: null,
   embeddingModelId: null,
   rerankModelId: null,
   pdfOcrModelId: null,
@@ -109,6 +113,32 @@ describe('model purpose resolution', () => {
     ];
 
     expect(resolveImageVisionModelId(context(models))).toBe('page-vision');
+  });
+
+  it('只收图片的 OCR 模型也能识别 PDF，可以选用；没有选择时优先直接收整份文档的', () => {
+    const ocr = (id: string, mode: 'document_upload' | 'page_image'): ModelCatalogItem => ({
+      id,
+      catalog_source: 'user',
+      capabilities: ['document_ocr'],
+      ui_visibility: [],
+      document_ocr_route: {
+        api_surface: 'paddle_layout_parsing',
+        capability_id: 'host:paddle-ocr-layout-parsing',
+        endpoint_id: 'ocr',
+        endpoint_model_id: id,
+        base_url: 'https://example.com/layout-parsing',
+        auth_profile: 'token',
+        mode,
+        supports_abort_signal: true,
+        attempt_timeout_ms: 120_000,
+      },
+    });
+    const pageImage = ocr('page-image', 'page_image');
+    const upload = ocr('upload', 'document_upload');
+
+    expect(resolvePdfOcrModelId(context([pageImage]))).toBe('page-image');
+    expect(resolvePdfOcrModelId(context([pageImage, upload]))).toBe('upload');
+    expect(modelSupportsBindingSlot(pageImage, 'pdf_ocr')).toBe(true);
   });
 
   it('图片生成在没有显式选择时使用目录中的有效默认模型', () => {
@@ -211,11 +241,11 @@ describe('model purpose resolution', () => {
       expect(findAuxiliaryModelPurposeDefinition(purpose)).toBeDefined();
     }
     expect(findAuxiliaryModelPurposeDefinition(PromptKeys.AUTOCOMPLETE)).toMatchObject({
-      defaultStrategy: ModelPurposeDefaultStrategy.FIXED_MODEL,
-      reasoningStrategy: ModelPurposeReasoningStrategy.FOLLOW_PRIMARY,
+      defaultStrategy: ModelPurposeDefaultStrategy.PRIMARY_MODEL,
+      reasoningStrategy: ModelPurposeReasoningStrategy.LOWEST_SUPPORTED,
     });
     expect(findAuxiliaryModelPurposeDefinition(PromptKeys.TRANSLATION)).toMatchObject({
-      defaultStrategy: ModelPurposeDefaultStrategy.FIXED_MODEL,
+      defaultStrategy: ModelPurposeDefaultStrategy.PRIMARY_MODEL,
       reasoningStrategy: ModelPurposeReasoningStrategy.FOLLOW_PRIMARY,
     });
     expect(findAuxiliaryModelPurposeDefinition(PromptKeys.WRITING)).toMatchObject({
@@ -254,19 +284,54 @@ describe('model purpose resolution', () => {
     });
 
     expect(resolveAuxiliaryPurposeExecutionBinding(resolutionContext, PromptKeys.AUTOCOMPLETE)).toEqual({
-      modelId: null,
-      defaultStrategy: ModelPurposeDefaultStrategy.FIXED_MODEL,
-      reasoningEffort: null,
+      modelId: 'primary-model',
+      reasoningEffort: 'off',
     });
     expect(resolveAuxiliaryPurposeExecutionBinding(resolutionContext, PromptKeys.WRITING)).toEqual({
       modelId: 'primary-model',
-      defaultStrategy: ModelPurposeDefaultStrategy.PRIMARY_MODEL,
       reasoningEffort: 'high',
     });
     expect(resolveAuxiliaryPurposeExecutionBinding(resolutionContext, PromptKeys.CONVERSATION_TITLE)).toEqual({
       modelId: 'title-model',
-      defaultStrategy: ModelPurposeDefaultStrategy.PRIMARY_MODEL,
       reasoningEffort: 'medium',
+    });
+  });
+
+  describe('使用推荐的配置', () => {
+    const models: ModelCatalogItem[] = ['main', 'own', 'graph'].map(id => ({
+      id,
+      catalog_source: 'user',
+      capabilities: ['chat'],
+      ui_visibility: ['chat'],
+    }));
+    const mode = (selections: Partial<ModelPurposeSelections>) =>
+      resolveAuxiliaryModelMode({ ...emptySelections, ...selections });
+
+    it('没有保存过时按已有选择推断；知识图谱和已清空的选择不算自己配过', () => {
+      expect(mode({})).toBe('recommended');
+      expect(mode({ auxiliaryModelIds: { writing: null } })).toBe('recommended');
+      expect(mode({ auxiliaryModelIds: { knowledge_graph_extraction: 'graph' } })).toBe(
+        'recommended'
+      );
+      expect(mode({ auxiliaryModelIds: { writing: 'own' } })).toBe('custom');
+      expect(mode({ auxiliaryModelIds: { writing: 'own' }, auxiliaryModelMode: 'recommended' })).toBe(
+        'recommended'
+      );
+    });
+
+    it('推荐配置只忽略跟随主模型的用途自己的选择，知识图谱不受影响', () => {
+      const selections = {
+        primaryModelId: 'main',
+        auxiliaryModelIds: { writing: 'own', knowledge_graph_extraction: 'graph' },
+      };
+      const recommended = context(models, { ...selections, auxiliaryModelMode: 'recommended' });
+      expect(resolveAuxiliaryModelId(recommended, PromptKeys.WRITING)).toBe('main');
+      expect(resolveAuxiliaryModelId(recommended, PromptKeys.KNOWLEDGE_GRAPH_EXTRACTION)).toBe('graph');
+      const custom = context(models, { ...selections, auxiliaryModelMode: 'custom' });
+      expect(resolveAuxiliaryModelId(custom, PromptKeys.WRITING)).toBe('own');
+      expect(
+        resolveAuxiliaryModelId(context(models), PromptKeys.KNOWLEDGE_GRAPH_EXTRACTION)
+      ).toBeNull();
     });
   });
 });

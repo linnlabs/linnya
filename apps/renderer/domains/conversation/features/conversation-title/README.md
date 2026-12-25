@@ -47,8 +47,8 @@
 
 标题模型与思考强度由 `@app/model-inference` 经 `model-configuration` 公开入口 `readAuxiliaryPurposeExecutionBinding` 按 `AUXILIARY_MODEL_PURPOSE_REGISTRY` 中的 `conversation_title` 策略统一解析，本 feature 不读取模型目录、不保存模型 ID，也不传入模型或思考强度参数：
 
-- 用户在“模型配置”里显式选择了标题模型，标题用它生成；
-- 未选择时跟随主模型，也就是输入框模型选择器与设置页共用的那个全局主模型。解析发生在发出标题请求的时刻，主模型之后变化，标题模型随之变化；“跟随主模型”是未选择状态的解析结果，不会把主模型 ID 写进用户配置；
+- 用户在设置“AI 功能”里关闭了“使用推荐的配置”并选了标题模型，标题用它生成；
+- 其余情况跟随主模型，也就是输入框模型选择器与设置页共用的那个全局主模型。解析发生在发出标题请求的时刻，主模型之后变化，标题模型随之变化；“跟随主模型”是未选择状态的解析结果，不会把主模型 ID 写进用户配置；
 - 标题模型与主模型都不可用时，统一入口在发请求前直接抛出 `model_unavailable` 错误；本 feature 按下文“失败与可观察性”记录 warning 并保留首问 fallback，不重试。
 
 思考深度：按 `model-configuration` 用途登记表为 `conversation_title` 声明的 `lowest_supported` 策略，统一入口解析所选标题模型支持的最弱思考档（有 `off` 即关闭思考）；该模型在目录里不声明思考档时不传 `reasoningEffort`。

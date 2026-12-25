@@ -64,7 +64,7 @@
         </p>
         <p v-if="showGraphExtractionModelNotice" class="control-hint-text warning-text" role="status">
           {{ knowledgeBaseMessage('knowledgeBase.upload.graphModelMissing') }}
-          <span class="scope-link" role="button" tabindex="0" @click.stop="openModelConfiguration" @keydown.enter.prevent="openModelConfiguration">
+          <span class="scope-link" role="button" tabindex="0" @click.stop="openKnowledgeModelSettings" @keydown.enter.prevent="openKnowledgeModelSettings">
             {{ knowledgeBaseMessage('knowledgeBase.parsing.graph.chooseModel') }}
           </span>
         </p>
@@ -179,7 +179,7 @@ const selectedKbGraphEnabled = computed(() => {
   const kb = props.selectedKbId ? kbStore.getKnowledgeBaseById(props.selectedKbId) : null
   return kb?.enableGraphIndexing === true
 })
-const { showGraphExtractionModelNotice, openModelConfiguration } = useGraphExtractionModelNotice(selectedKbGraphEnabled)
+const { showGraphExtractionModelNotice, openKnowledgeModelSettings } = useGraphExtractionModelNotice(selectedKbGraphEnabled)
 const { embeddingModelMissing, openEmbeddingModelRegistration } = useEmbeddingModelSetupPrompt()
 
 // 支持的文件类型提示文案，基于后端/配置常量实时生成，避免文案与实际支持列表不一致

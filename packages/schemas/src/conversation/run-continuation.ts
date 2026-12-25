@@ -1,19 +1,20 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema, TrimmedStringSchema } from '../scalar-schemas';
 
 /** 运行控制面不接收消息、工具结果或新的 Agent 配置。 */
 export const ConversationRunPauseRequest = z
   .object({
-    conversation_id: z.string().min(1),
-    expected_execution_id: z.string().min(1),
+    conversation_id: NonEmptyStringSchema,
+    expected_execution_id: NonEmptyStringSchema,
   })
   .strict();
 export type ConversationRunPauseRequest = z.infer<typeof ConversationRunPauseRequest>;
 
 export const ConversationRunContinueRequest = z
   .object({
-    conversation_id: z.string().min(1),
-    expected_updated_at: z.number().int().nonnegative(),
-    expected_execution_id: z.string().min(1),
+    conversation_id: NonEmptyStringSchema,
+    expected_updated_at: NonNegativeIntegerSchema,
+    expected_execution_id: NonEmptyStringSchema,
   })
   .strict();
 export type ConversationRunContinueRequest = z.infer<typeof ConversationRunContinueRequest>;
@@ -24,22 +25,22 @@ export type ConversationRunContinueRequest = z.infer<typeof ConversationRunConti
  */
 export const ConversationRunSteerRequest = z
   .object({
-    conversation_id: z.string().min(1),
-    input_id: z.string().min(1).max(200),
-    content: z.string().trim().min(1).max(100_000),
+    conversation_id: NonEmptyStringSchema,
+    input_id: NonEmptyStringSchema.max(200),
+    content: TrimmedStringSchema.max(100_000),
   })
   .strict();
 export type ConversationRunSteerRequest = z.infer<typeof ConversationRunSteerRequest>;
 
 export const ConversationRunSteerResponse = z.discriminatedUnion('accepted', [
-  z.object({ success: z.literal(true), accepted: z.literal(true), input_id: z.string().min(1) }).strict(),
+  z.object({ success: z.literal(true), accepted: z.literal(true), input_id: NonEmptyStringSchema }).strict(),
   /** 运行已不在执行（结束、暂停或不存在）：客户端改走下一次运行。 */
   z.object({ success: z.literal(true), accepted: z.literal(false) }).strict(),
 ]);
 export type ConversationRunSteerResponse = z.infer<typeof ConversationRunSteerResponse>;
 
 export const ConversationRunSteerWithdrawRequest = z
-  .object({ conversation_id: z.string().min(1) })
+  .object({ conversation_id: NonEmptyStringSchema })
   .strict();
 export type ConversationRunSteerWithdrawRequest = z.infer<typeof ConversationRunSteerWithdrawRequest>;
 
@@ -52,7 +53,7 @@ export const ConversationRunSteerWithdrawResponse = z
 export type ConversationRunSteerWithdrawResponse = z.infer<typeof ConversationRunSteerWithdrawResponse>;
 
 export const ConversationRunSteerDrainRequest = z
-  .object({ conversation_id: z.string().min(1) })
+  .object({ conversation_id: NonEmptyStringSchema })
   .strict();
 export type ConversationRunSteerDrainRequest = z.infer<typeof ConversationRunSteerDrainRequest>;
 
@@ -60,9 +61,9 @@ export const ConversationRunSteerDrainResponse = z
   .object({
     success: z.literal(true),
     inputs: z.array(z.object({
-      input_id: z.string().min(1),
+      input_id: NonEmptyStringSchema,
       content: z.string(),
-      submitted_at: z.number().int().nonnegative(),
+      submitted_at: NonNegativeIntegerSchema,
     }).strict()),
   })
   .strict();

@@ -997,8 +997,10 @@ async function run(): Promise<void> {
       const parsedA = WebReadResultSchema.parse(JSON.parse(await runReadWebPage(
         { url: `${hashUrlA}&utm_source=test` }, e2eContext, hashDeps,
       )));
-      assert.equal(parsedA.data.url, hashUrlA);
-      assert.ok(evidenceByUrl.get(hashUrlA)?.includes('NOTICE A PERSONNEL'));
+      // 浏览器会对中文做百分号编码，读取结果和 Evidence 必须使用同一规范地址。
+      const canonicalUrlA = new URL(hashUrlA).href;
+      assert.equal(parsedA.data.url, canonicalUrlA);
+      assert.ok(evidenceByUrl.get(canonicalUrlA)?.includes('NOTICE A PERSONNEL'));
       const shortB = WebReadResultSchema.parse(JSON.parse(await runReadWebPage({ url: `${origin}/short-notice` }, e2eContext, hashDeps)));
       assert.match(shortB.observation, /NOTICE B FISCAL CIRCULAR/);
       assert.equal(shortB.data.url, hashUrlB);

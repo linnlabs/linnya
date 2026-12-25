@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { Sprite } from 'pixi.js';
 import { CanvasLineLabels } from '../CanvasLineLabels';
 import { createCanvasCardMarks } from '../canvasCardMarks';
 
@@ -82,6 +83,32 @@ it('连线标签胶囊纹理按文案/主题/DPR 缓存：平移与缩放只更�
   } finally {
     labels.destroy();
   }
+});
+
+it('同屏不同文案超过缓存上限：正在显示的贴图一张都不删，移走以后才收回', () => {
+  const labels = new CanvasLineLabels();
+  const sync = (from: number, count: number, scale = 1, name = (index: number) => `关系${index}`) => labels.sync({
+    items: Array.from({ length: count }, (_, index) => ({ label: name(from + index), point: { x: index, y: 0 } })),
+    scale, dark: false, ink: 0x112233, resolution: 2,
+  });
+  const shown = () => labels.container.children.flatMap(child => child instanceof Sprite && child.visible ? [child.texture] : []);
+  try {
+    sync(0, 300);
+    expect(shown()).toHaveLength(300);
+    // 已销毁的贴图没有来源，拿去画会抛错，整张画布停在那一帧。
+    expect(shown().every(texture => !texture.destroyed && texture.source !== null)).toBe(true);
+    const made = shown();
+    const canvases = made.map(texture => texture.source.resource);
+    // 缩到概览后一条都不画，也收回到上限以内；收回的贴图连同画它用的画布一起放掉像素。
+    sync(0, 300, 0);
+    expect(shown()).toEqual([]);
+    expect(made.filter(texture => texture.destroyed)).toHaveLength(44);
+    expect(canvases.filter(canvas => canvas.width === 0 && canvas.height === 0)).toHaveLength(44);
+    // 同名的连线再多也只占一张贴图，不能因此把旧文案都留着。
+    sync(0, 600, 1, () => '同名');
+    expect(new Set(shown()).size).toBe(1);
+    expect(made.filter(texture => texture.destroyed)).toHaveLength(45);
+  } finally { labels.destroy(); }
 });
 
 it('卡片标记共享模块级 TextStyle：销毁单张卡标记不会破坏其他卡的共享样式', () => {

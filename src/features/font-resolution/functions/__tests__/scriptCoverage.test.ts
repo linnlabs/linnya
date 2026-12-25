@@ -26,7 +26,7 @@ function makeMeta(bits: readonly number[]): FontMetadata {
     faceIndex: 0,
     panose: [2, 11, 5, 3, 2, 2, 4, 2, 2, 4],
     unicodeRanges: rangesWithBits(bits),
-    glyphCodePointRanges: [[0, 0x10FFFF]],
+    glyphCoverage: new Uint32Array([0, 0x10FFFF]),
     isFixedPitch: false,
     avgCharWidth: 0.5,
     winAscent: 0.9,

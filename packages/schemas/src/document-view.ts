@@ -13,6 +13,12 @@
  */
 
 import { z } from 'zod';
+import {
+  NonEmptyStringSchema,
+  NonNegativeIntegerSchema,
+  PositiveIntegerSchema,
+  TrimmedStringSchema,
+} from './scalar-schemas';
 
 // ============================================================================
 // 阶段 1：DocumentView 协议类型定义
@@ -24,7 +30,7 @@ import { z } from 'zod';
  * 中文说明：`markdown` 是平台内置文档类型；插件文档使用自己的 active document type。
  * 这里不能枚举官方插件，否则新插件接入 DocumentView 协议时还要回宿主 schema 改白名单。
  */
-export const DocumentViewDocTypeSchema = z.string().trim().min(1);
+export const DocumentViewDocTypeSchema = TrimmedStringSchema;
 export type DocumentViewDocType = z.infer<typeof DocumentViewDocTypeSchema>;
 
 /**
@@ -33,7 +39,7 @@ export type DocumentViewDocType = z.infer<typeof DocumentViewDocTypeSchema>;
  * ID 由文档实体创建链负责分配；序列化和展示边界只能校验、透传，禁止修剪、
  * 按下标补造或换成短引用。短引用是 block ID 的派生展示值，不是第二身份。
  */
-export const DocumentBlockIdSchema = z.string().min(1).refine(
+export const DocumentBlockIdSchema = NonEmptyStringSchema.refine(
   value => value.trim() === value,
   'document block id must not contain leading or trailing whitespace',
 );
@@ -48,28 +54,28 @@ export const DocumentViewMetaSchema = z.object({
   documentId: z.string(),
 
   /** 可选的正文版本号（审阅流程用它与正文绑定同一时刻） */
-  documentVersion: z.number().int().positive().optional(),
+  documentVersion: PositiveIntegerSchema.optional(),
 
   /** 文档类型 */
   docType: DocumentViewDocTypeSchema,
 
   /** 本次窗口起始字符偏移量（0 基），用于分页读取大文档 */
-  offsetChars: z.number().int().nonnegative(),
+  offsetChars: NonNegativeIntegerSchema,
 
   /** 是否因字符窗口裁剪而截断 */
   truncatedByChars: z.boolean(),
 
   /** 整篇文档正文的总字符长度（未截断时的完整长度） */
-  totalTextLength: z.number().int().nonnegative(),
+  totalTextLength: NonNegativeIntegerSchema,
 
   /** 下一次继续阅读的偏移量。如果 truncated_by_chars=false，则为 null */
-  nextOffset: z.number().int().nonnegative().nullable(),
+  nextOffset: NonNegativeIntegerSchema.nullable(),
 
   /** 当前返回的块数量（可选，用于说明为片段） */
-  blocksShown: z.number().int().nonnegative().optional(),
+  blocksShown: NonNegativeIntegerSchema.optional(),
 
   /** 文档总块数量（可选，用于说明为片段） */
-  blocksTotal: z.number().int().nonnegative().optional()
+  blocksTotal: NonNegativeIntegerSchema.optional()
 });
 export type DocumentViewMeta = z.infer<typeof DocumentViewMetaSchema>;
 
@@ -82,7 +88,7 @@ export type DocumentViewMeta = z.infer<typeof DocumentViewMetaSchema>;
  */
 export const FlattenedBlockSchema = z.object({
   /** 当前视图中的全局块序号（从 1 开始，仅用于阅读顺序） */
-  index: z.number().int().positive(),
+  index: PositiveIntegerSchema,
 
   /** 文档实体拥有的稳定块 ID */
   blockId: DocumentBlockIdSchema,

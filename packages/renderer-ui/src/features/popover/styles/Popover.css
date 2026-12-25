@@ -1,0 +1,244 @@
+/*
+ * 小型浮层的内部版式：外沿、行、小字、分隔线。数值都在 geometry.css 的 --popover-*，
+ * CustomSelect 的菜单读同一组变量，两边改一处即可。
+ * 外壳（底色、圆角、投影）由 DropdownPanel 或 DROPDOWN_SURFACE_CLASSES 提供，这里不重复。
+ */
+/*
+ * 两档外沿各自的文字缩进与底部操作的伸出量。用变量往下传，同一个 PopoverText / PopoverFooter 放进哪一档就自动对齐，
+ * 不必让调用方再传一次。DROPDOWN_SURFACE_CLASSES 的裸表面就是列表档，加 --content 是内容档。
+ */
+.linnya-popover-inset--list,
+.linnya-dropdown-surface {
+  --linnya-popover-text-inset: var(--popover-row-inset);
+  /* 小标题占一整行的高度，和上下的选项在同一个节奏上。 */
+  --linnya-popover-label-block: calc((var(--popover-row-height) - var(--line-height-footnote)) / 2);
+  --linnya-popover-note-block: var(--space-1);
+  --linnya-popover-footer-bleed: 0px;
+  --linnya-popover-footer-text-inset: var(--popover-row-inset);
+}
+
+.linnya-popover-inset--content,
+.linnya-dropdown-surface.linnya-dropdown-surface--content {
+  --linnya-popover-text-inset: 0px;
+  --linnya-popover-label-block: 0px;
+  --linnya-popover-note-block: 0px;
+  --linnya-popover-footer-bleed: calc(var(--popover-inset) - var(--popover-list-inset));
+  --linnya-popover-footer-text-inset: var(--linnya-popover-footer-bleed);
+}
+
+.linnya-popover-inset--content {
+  box-sizing: border-box;
+  padding: var(--popover-inset);
+}
+
+.linnya-popover-inset--list {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  /* 搜索框、列表、底部操作这些块之间 4px，与外沿相同；行与行之间更近，由 PopoverList 管。 */
+  gap: var(--popover-list-inset);
+  padding: var(--popover-list-inset);
+}
+
+.linnya-popover-list {
+  /* 滚到某一行时按行的 offsetTop 算，列表要是它的定位父级。 */
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--popover-row-gap);
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.linnya-popover-row {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-2);
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--popover-row-height);
+  margin: 0;
+  padding: var(--space-1) var(--popover-row-inset);
+  font: inherit;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  color: var(--color-text-primary);
+  text-align: left;
+  cursor: pointer;
+  appearance: none;
+  background-color: transparent;
+  border: 0;
+  border-radius: var(--popover-row-radius);
+  transition: background-color var(--duration-micro) var(--ease-standard);
+}
+
+.linnya-popover-row--two-line {
+  padding-block: var(--space-1-5);
+}
+
+/* 16px 槽位里的图形左右各空约 3px，行首收到 6px 后图形的可见左边与纯文字行的文字对齐。 */
+.linnya-popover-row:has(> .linnya-popover-row__leading) {
+  padding-inline-start: var(--popover-row-inset-with-icon);
+}
+
+/* 行尾按钮自己有悬停底色，离行的右沿与上下一样近。 */
+.linnya-popover-row:has(> .linnya-popover-row__trailing > button) {
+  padding-inline-end: var(--space-1);
+}
+
+.linnya-popover-row:hover:not(.linnya-ui-is-highlight-managed, :disabled, [aria-disabled='true']),
+.linnya-popover-row.linnya-ui-is-highlighted {
+  background-color: var(--color-bg-hover);
+}
+
+.linnya-popover-row.linnya-ui-is-selected {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-accent);
+  background-color: var(--color-accent-bg);
+}
+
+.linnya-popover-row.linnya-ui-is-selected:hover:not(.linnya-ui-is-highlight-managed, :disabled, [aria-disabled='true']),
+.linnya-popover-row.linnya-ui-is-selected.linnya-ui-is-highlighted {
+  background-color: var(--color-accent-bg-hover);
+}
+
+/* 行贴着滚动区边缘，焦点环画在行内才不会被裁掉。 */
+.linnya-popover-row:focus-visible,
+.linnya-popover-row__action:focus-visible::after {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(var(--focus-ring-width) * -1);
+}
+
+.linnya-popover-row:disabled,
+.linnya-popover-row[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* 行首、行尾按第一行文字的高度居中：说明折成两三行时图标仍跟着名称。 */
+.linnya-popover-row__leading,
+.linnya-popover-row__trailing {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: var(--line-height-body);
+}
+
+.linnya-popover-row__leading {
+  justify-content: center;
+  align-self: flex-start;
+  min-width: 16px;
+}
+
+.linnya-popover-row__trailing {
+  gap: var(--space-1);
+  font-size: var(--font-size-footnote);
+  color: var(--color-text-tertiary);
+}
+
+/* 选中行的对勾跟着文字用强调色。 */
+.linnya-popover-row.linnya-ui-is-selected > .linnya-popover-row__trailing {
+  color: inherit;
+}
+
+.linnya-popover-row__leading > svg,
+.linnya-popover-row__trailing > svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  /* Linnya 标识默认是品牌绿，在列表里跟着文字走。 */
+  color: inherit;
+}
+
+.linnya-popover-row__text {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.linnya-popover-row__label,
+.linnya-popover-row__description {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.linnya-popover-row__description {
+  font-size: var(--font-size-footnote);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-footnote);
+  color: var(--color-text-tertiary);
+}
+
+/* 行尾带按钮的行：名称是真正的按钮，点击范围用伪元素铺满整行，行尾按钮浮在它上面。 */
+.linnya-popover-row__action {
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: inherit;
+  appearance: none;
+  background: none;
+  border: 0;
+  outline: none;
+}
+
+.linnya-popover-row__action::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  border-radius: inherit;
+}
+
+.linnya-popover-row__action ~ .linnya-popover-row__trailing {
+  z-index: 1;
+}
+
+.linnya-popover-text {
+  min-width: 0;
+  margin: 0;
+  padding: 0 var(--linnya-popover-text-inset);
+  font-size: var(--font-size-footnote);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-footnote);
+  color: var(--color-text-tertiary);
+}
+
+.linnya-popover-text--title {
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-body);
+  color: var(--color-text-primary);
+}
+
+.linnya-popover-text--label {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  padding-block: var(--linnya-popover-label-block);
+}
+
+.linnya-popover-text--note {
+  padding-block: var(--linnya-popover-note-block);
+}
+
+.linnya-popover-text--empty {
+  padding: var(--space-3) var(--space-2);
+  text-align: center;
+}
+
+.linnya-popover-separator {
+  flex-shrink: 0;
+  height: 1px;
+  /* 分隔线从行的文字附近开始，不顶到浮层边；上下各留 2px，与行距相同。 */
+  margin: var(--space-0-5) var(--space-1);
+  background-color: var(--color-border-default);
+}

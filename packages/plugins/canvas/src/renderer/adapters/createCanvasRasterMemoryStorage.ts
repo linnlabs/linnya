@@ -237,6 +237,8 @@ export function createCanvasRasterMemoryCodec(): CanvasRasterMemoryCodec {
         encode: async () => (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer(),
       };
     },
+    // 从 PNG 解出的位图，像素在页面进程里，显卡进程重启后照样能用，所以提前解好的旧画面不必作废。
+    // 直接从画布取的位图（正文出图的结果）像素在显卡进程里，换成那种做法就要在图形上下文丢失时重解。
     decode: image => createImageBitmap(new Blob([image], { type: 'image/png' })),
   };
 }

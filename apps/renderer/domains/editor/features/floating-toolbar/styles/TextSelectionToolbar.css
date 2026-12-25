@@ -1,17 +1,12 @@
-/* Editor 只拥有动作排列与业务面板的内容；按钮、下拉的表面、位置与动效由 Renderer UI 的 ToolbarMenuButton 拥有。
-   链接与颜色面板随菜单移到 body，不在 .text-selection-toolbar 里面，所以下面两组选择器不挂在它下面。 */
-.text-selection-color-panel {
-  box-sizing: border-box;
-  width: 220px;
-}
-
+/* Editor 只拥有动作排列与业务面板的内容；按钮、下拉的表面、外沿、位置与动效由 Renderer UI 的 ToolbarMenuButton 拥有。
+   链接面板随菜单移到 body，不在 .text-selection-toolbar 里面，所以下面这组选择器不挂在它下面。 */
 .text-selection-link-form {
   display: flex;
   box-sizing: border-box;
   align-items: center;
   gap: var(--space-1-5);
-  width: 260px;
-  padding: var(--space-2);
+  /* 236 + 浮层两侧各 12px 外沿 = 260。 */
+  width: 236px;
 }
 
 .text-selection-link-form .tt-text-field {

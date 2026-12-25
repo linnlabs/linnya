@@ -1,5 +1,4 @@
 import { open } from 'node:fs/promises';
-import sharp from 'sharp';
 import { detectSupportedImageMediaType } from './inspectImageBytes';
 
 /** WebP 三种编码的画布尺寸都在前 30 字节里；PNG 与 JPEG 只用这些字节认格式。 */
@@ -57,6 +56,7 @@ export async function inspectImageFileHeader(input: {
   if (mediaType === 'image/webp') {
     size = header.length === HEADER_BYTES ? readWebpSize(header) : null;
   } else {
+    const { default: sharp } = await import('sharp');
     try {
       const { autoOrient } = await sharp(input.filePath, { failOn: 'error' }).metadata();
       size = { displayWidth: autoOrient.width, displayHeight: autoOrient.height };

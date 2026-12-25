@@ -1,10 +1,11 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema } from './scalar-schemas';
 
 export const UserFacingMessageParamValueSchema = z.union([z.string(), z.number()]);
 export const UserFacingMessageParamsSchema = z.record(z.string(), UserFacingMessageParamValueSchema);
 
 export const UserFacingMessageSchema = z.object({
-  key: z.string().min(1),
+  key: NonEmptyStringSchema,
   params: UserFacingMessageParamsSchema.optional(),
   fallback: z.string().optional(),
   diagnostic: z.string().optional(),

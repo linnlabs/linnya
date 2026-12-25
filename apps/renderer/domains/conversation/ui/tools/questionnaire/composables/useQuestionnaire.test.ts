@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { CONVERSATION_MESSAGE_FALLBACKS } from '../../../../definitions/conversationMessageCatalog';
@@ -235,14 +236,9 @@ describe('useQuestionnaire', () => {
 
     expect(questionnaire.textAnswers.value.q_1).toBe('已有草稿');
 
-    const preventDefault = vi.fn();
-    questionnaire.handleKeyDown({
-      key: 'Escape',
-      ctrlKey: false,
-      metaKey: false,
-      preventDefault,
-    });
-    expect(preventDefault).not.toHaveBeenCalled();
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    questionnaire.handleKeyDown(escape);
+    expect(escape.defaultPrevented).toBe(false);
     expect(skip).not.toHaveBeenCalled();
     expect(concludeAskQuestionsInteractionMock).not.toHaveBeenCalled();
 

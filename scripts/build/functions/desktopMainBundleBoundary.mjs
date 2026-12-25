@@ -4,7 +4,7 @@
  * （曾让主进程包从约 4 MiB 涨到 21 MiB），启动要多解析一份、安装包也多带一份，所以在构建时直接拦下。
  */
 
-/** 当前约 3.7 MiB；留出正常增长空间，但远低于“带入整个 Backend”时的体积。 */
+/** 当前约 2 MiB；留出正常增长空间，但远低于“带入整个 Backend”时的体积。 */
 export const DESKTOP_MAIN_BUNDLE_BYTE_LIMIT = 6 * 1024 * 1024;
 
 /** 只在 App Server 进程里运行的装配入口与第三方运行时；出现在 Main 的输入里就说明边界被打穿。 */
@@ -19,15 +19,25 @@ const APP_SERVER_ONLY_INPUTS = [
 ];
 
 /**
- * @param {{ inputs: Readonly<Record<string, { bytesInOutput: number }>> }} output esbuild metafile 中主进程包的 output 条目
+ * @param {import('esbuild').Metafile} metafile
+ * @param {string} outfile
  * @returns {string[]}
  */
-export function findDesktopMainBundleViolations(output) {
+export function findDesktopMainBundleViolations(metafile, outfile) {
+  const output = metafile.outputs[outfile];
   // 不用 output.bytes：开发构建带内联 sourcemap，会把体积撑大十几倍。
   const contributions = Object.entries(output.inputs).filter(([, input]) => input.bytesInOutput > 0);
   const violations = contributions
     .filter(([inputPath]) => APP_SERVER_ONLY_INPUTS.some(pattern => pattern.test(inputPath)))
     .map(([inputPath]) => `主进程包不得内联只属于 App Server 的模块：${inputPath}`);
+  // 聚合入口自身可能只做转出，不能按它贡献的字节数判断是否带入了整套合同。
+  const schemaRoot = 'packages/schemas/src/index.ts';
+  if (schemaRoot in output.inputs) {
+    const importers = Object.keys(output.inputs).filter(file =>
+      metafile.inputs[file].imports.some(entry => entry.path === schemaRoot),
+    );
+    violations.push(`主进程包不得从 @app/schemas 根入口取值，请改用公开子路径：${importers.join(', ')}`);
+  }
   const codeBytes = contributions.reduce((total, [, input]) => total + input.bytesInOutput, 0);
   if (codeBytes > DESKTOP_MAIN_BUNDLE_BYTE_LIMIT) {
     violations.push(

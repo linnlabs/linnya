@@ -16,6 +16,7 @@ import {
   useLocalizationStore,
 } from '@app/localization';
 import {
+  setAuxiliaryModelMode,
   setAuxiliaryModelPurposeBinding,
   setModelPurposeBinding,
   setPrimaryReasoningEffort,
@@ -202,7 +203,6 @@ describe('一次性 AI 调用统一入口（runOneShot / streamOneShot）', () =
     expect(requests[0]?.body).toEqual({
       purpose: PromptKeys.AUTOCOMPLETE,
       modelId: 'fast-complete',
-      reasoningEffort: 'high',
       input: {
         contextBefore: '今天我们讨论了',
         contextAfter: '下一步计划。',
@@ -250,48 +250,72 @@ describe('一次性 AI 调用统一入口（runOneShot / streamOneShot）', () =
     });
   });
 
-  it('无可用模型时在发请求前给出明确中英文错误：专属用途不悄悄沿用主模型', async () => {
-    await loadCatalog([chatModel('primary-pro')]);
-    setModelPurposeBinding('primary', 'primary-pro');
-
-    await expect(
+  it('没有可用的对话模型时在发请求前给出明确中英文错误', async () => {
+    await loadCatalog([]);
+    const complete = () =>
       runOneShot(PromptKeys.AUTOCOMPLETE, {
         contextBefore: '前文',
         contextAfter: '',
         completionLengthHint: 'Output 2-3 sentences.',
-      }),
-    ).rejects.toMatchObject({
+      });
+    const failure = await complete().catch((error: unknown) => error);
+    expect(isOneShotModelUnavailableError(failure)).toBe(true);
+    expect(failure).toMatchObject({
       name: 'OneShotGenerationError',
       kind: 'model_unavailable',
       code: 'one_shot.model_not_configured',
       purpose: PromptKeys.AUTOCOMPLETE,
-      message: '尚未为该功能配置可用模型，请先在设置的“模型配置”中选择模型。',
+      message: '暂无可用模型，请先在设置的“对话模型”中添加模型。',
     });
 
     useLocalizationStore().setCurrentLocale('en-US');
-    await expect(
-      streamOneShot(PromptKeys.TRANSLATION, { text: '你好', targetLanguage: 'English' }),
-    ).rejects.toMatchObject({
-      kind: 'model_unavailable',
-      message: 'No model is configured for this feature. Select one under Model configuration in Settings first.',
+    await expect(complete()).rejects.toMatchObject({
+      message: 'No model is available. Add one under Chat Models in Settings first.',
     });
-
-    // 主模型也不可用时，沿用主模型的用途同样直接报 model_unavailable，不发出 HTTP 请求。
-    await loadCatalog([]);
-    useLocalizationStore().setCurrentLocale('zh-CN');
-    let caught: unknown;
-    try {
-      await streamOneShot(PromptKeys.WRITING, {
-        instruction: '写一段',
-        contextBefore: '',
-        contextAfter: '',
-      });
-    } catch (error) {
-      caught = error;
-    }
-    expect(isOneShotModelUnavailableError(caught)).toBe(true);
-    expect((caught as OneShotGenerationError).message).toBe('暂无可用模型，请先在设置中添加或配置模型。');
     expect(oneShotRequests()).toHaveLength(0);
+  });
+
+  it('使用推荐的配置时请求发给主模型；关掉后恢复原来逐项选过的模型', async () => {
+    await loadCatalog([
+      chatModel('primary-pro', { supported_efforts: ['off', 'high'], default_effort: 'high' }),
+      chatModel('fast-complete'),
+      chatModel('translator-model'),
+    ]);
+    setModelPurposeBinding('primary', 'primary-pro');
+    setPrimaryReasoningEffort('high');
+    const sendBoth = async (): Promise<unknown[]> => {
+      const sent = oneShotRequests().length;
+      respondWithOneShotEvents([{ type: 'result', text: 'ok', truncated: false }]);
+      await runOneShot(PromptKeys.AUTOCOMPLETE, {
+        contextBefore: '前文',
+        contextAfter: '',
+        completionLengthHint: 'Output 2-3 sentences.',
+      });
+      respondWithOneShotEvents([{ type: 'result', text: 'ok', truncated: false }]);
+      await streamOneShot(PromptKeys.TRANSLATION, { text: '你好', targetLanguage: 'English' });
+      return oneShotRequests()
+        .slice(sent)
+        .map(({ body }) => [body.purpose, body.modelId, body.reasoningEffort]);
+    };
+    // 自动补全要跟上打字，用主模型时也取它最低的思考档。
+    const viaPrimary = [
+      [PromptKeys.AUTOCOMPLETE, 'primary-pro', 'off'],
+      [PromptKeys.TRANSLATION, 'primary-pro', 'high'],
+    ];
+    expect(await sendBoth()).toEqual(viaPrimary);
+
+    setAuxiliaryModelPurposeBinding(PromptKeys.AUTOCOMPLETE, 'fast-complete');
+    setAuxiliaryModelPurposeBinding(PromptKeys.TRANSLATION, 'translator-model');
+    const viaOwnSelection = [
+      [PromptKeys.AUTOCOMPLETE, 'fast-complete', undefined],
+      [PromptKeys.TRANSLATION, 'translator-model', 'high'],
+    ];
+    expect(await sendBoth()).toEqual(viaOwnSelection);
+
+    setAuxiliaryModelMode('recommended');
+    expect(await sendBoth()).toEqual(viaPrimary);
+    setAuxiliaryModelMode('custom');
+    expect(await sendBoth()).toEqual(viaOwnSelection);
   });
 
   it('流式读取正确处理跨分片切帧、分片回调并以 result.text 作为最终结果', async () => {
@@ -608,7 +632,7 @@ describe('一次性 AI 调用统一入口（runOneShot / streamOneShot）', () =
     }
 
     expect(oneShotRequests().map(req => [req.body.purpose, req.body.modelId, req.body.reasoningEffort])).toEqual([
-      [PromptKeys.AUTOCOMPLETE, 'saved-autocomplete', 'low'],
+      [PromptKeys.AUTOCOMPLETE, 'saved-autocomplete', undefined],
       [PromptKeys.WRITING, 'saved-writing', 'low'],
       [PromptKeys.TRANSLATION, 'saved-translation', 'low'],
       [PromptKeys.AUDIO_SUMMARY, 'saved-summary', 'low'],

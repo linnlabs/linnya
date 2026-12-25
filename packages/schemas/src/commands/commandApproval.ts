@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema, TrimmedStringSchema } from '../scalar-schemas';
 
 import {
   COMMAND_RUNTIME_PROTOCOL_VERSION,
@@ -41,7 +42,7 @@ export type CommandRiskCategory = z.infer<typeof CommandRiskCategorySchema>;
 
 const CommandFixedRiskRuleReasonSchema = z.object({
   type: z.literal('fixed_risk_rule'),
-  rule_id: z.string().min(1).max(128),
+  rule_id: NonEmptyStringSchema.max(128),
   category: CommandRiskCategorySchema,
 }).strict();
 
@@ -54,8 +55,8 @@ export type CommandApprovalReason = z.infer<typeof CommandApprovalReasonSchema>;
 
 export const CommandConversationMatcherContextSchema = z.object({
   platform: z.enum(['macos', 'windows']),
-  shell_semantics_id: z.string().min(1).max(128),
-  matcher_revision: z.string().min(1).max(128),
+  shell_semantics_id: NonEmptyStringSchema.max(128),
+  matcher_revision: NonEmptyStringSchema.max(128),
 }).strict();
 export type CommandConversationMatcherContext = z.infer<
   typeof CommandConversationMatcherContextSchema
@@ -112,7 +113,7 @@ const CommandApprovalRequestBaseSchema = z.object({
   approval_request_id: CommandApprovalRequestIdSchema,
   proposal: ShellCommandProposalV1Schema,
   reasons: z.array(CommandApprovalReasonSchema).min(1),
-  requested_at_ms: z.number().int().nonnegative().safe(),
+  requested_at_ms: NonNegativeIntegerSchema.safe(),
 });
 
 const OneTimeCommandApprovalRequestSchema = CommandApprovalRequestBaseSchema.extend({
@@ -226,7 +227,7 @@ export const CommandApprovalReplyV1Schema = z.object({
    * 拒绝时可附的一句说明，只进入被拒命令交还给 Agent 的结果，让它知道该换什么做法。
    * 它不是授权事实：不进结算、不进审计，也不能随“允许”提交。
    */
-  deny_reason: z.string().trim().min(1).max(COMMAND_APPROVAL_DENY_REASON_MAX_LENGTH).optional(),
+  deny_reason: TrimmedStringSchema.max(COMMAND_APPROVAL_DENY_REASON_MAX_LENGTH).optional(),
 }).strict().superRefine((reply, context) => {
   if (reply.deny_reason !== undefined && reply.choice !== 'deny') {
     context.addIssue({
@@ -243,7 +244,7 @@ const CommandApprovalSettlementBaseSchema = z.object({
   kind: z.literal('command_approval_settlement'),
   approval_request_id: CommandApprovalRequestIdSchema,
   proposal_identity: CommandExecutionIdentitySchema,
-  settled_at_ms: z.number().int().nonnegative().safe(),
+  settled_at_ms: NonNegativeIntegerSchema.safe(),
 });
 
 const ApprovedCommandApprovalSettlementSchema = CommandApprovalSettlementBaseSchema.extend({

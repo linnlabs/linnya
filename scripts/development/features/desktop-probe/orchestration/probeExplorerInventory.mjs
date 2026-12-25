@@ -11,6 +11,7 @@ const menuSources = {
   'workspace-node': 'apps/renderer/domains/workspace/ui/sidebar/functions/nodeContextMenuModel.ts',
 };
 const pilotSources = {
+  base: /^packages\/plugins\/base\/src\/renderer\//u,
   canvas: /^packages\/plugins\/canvas\/src\/renderer\//u,
   chat: /^apps\/renderer\/(?:domains\/conversation\/|app\/pages\/WorkspaceConversationSurface\/|app\/layout\/AppHeader\/HeaderHistoryButtons\.vue$)/u,
   editor: /^apps\/renderer\/domains\/editor\//u,
@@ -22,6 +23,14 @@ const pilotSources = {
 };
 // 这些动态菜单不在 Vue 模板上绑定单个删除按钮，必须从选项值判定。保留原来的模板分母。
 const destructiveMenus = {
+  base: [
+    'menu:base-column:action:delete',
+    'menu:base-row:delete',
+    'menu:base-view-tab:delete',
+    'menu:base-board-card:record:delete',
+    'menu:base-board-card:task:cancel',
+    'menu:base-file-link:remove',
+  ],
   canvas: ['menu:canvas-card:delete', 'menu:canvas-edge:delete'],
   chat: ['menu:chat:delete'],
   editor: ['menu:editor-block:delete', 'menu:editor-table:delete'],
@@ -201,10 +210,92 @@ function slidesMenuInventory() {
   return [...rows.values()];
 }
 
+// 多维表格的列头、行、页签、汇总、看板卡片和文件链接菜单各用独立 CustomSelect，按菜单归属分账；
+// 币种、日期格式、评分上限和泳道目标等枚举/动态项按能力族记账，避免把 12 种币种算成 12 个独立入口。
+function baseMenuInventory() {
+  const root = 'packages/plugins/base/src/renderer/';
+  const rows = new Map();
+  const add = (area, value, file, line, provenance = 'menu') => {
+    const id = `menu:base-${area}:${value}`;
+    if (!rows.has(id)) rows.set(id, { id, file, line, provenance });
+  };
+  const lineOf = (file, needle) => {
+    const text = readFileSync(join(repoRoot, file), 'utf8');
+    const pos = text.indexOf(needle);
+    return pos >= 0 ? text.slice(0, pos).split('\n').length : 1;
+  };
+
+  // 列头菜单：结构动作、查询动作、AI 生成动作及类型专属格式项
+  const colMenuFile = root + 'features/grid/functions/gridColumnMenu.ts';
+  for (const action of ['edit', 'insertLeft', 'insertRight', 'duplicate', 'hide', 'freeze', 'unfreeze', 'delete']) {
+    add('column', `action:${action}`, colMenuFile, lineOf(colMenuFile, `id: '${action}'`));
+  }
+  const colOptFile = root + 'features/grid/functions/columnMenuOptions.ts';
+  for (const query of ['sortAsc', 'sortDesc', 'filterBy', 'groupBy']) {
+    add('column', `query:${query}`, colOptFile, lineOf(colOptFile, `id: '${query}'`));
+  }
+  for (const gen of ['createText', 'createImage', 'stop', 'retry', 'run', 'configure']) {
+    add('column', `gen:${gen}`, colOptFile, lineOf(colOptFile, `'${gen}'`));
+  }
+  const colSettingsFile = root + 'features/grid/functions/columnMenuSettings.ts';
+  for (const special of ['wrap', 'grouping', 'abbreviate', 'moreFormats', 'editOptions', 'numbering']) {
+    add('column', `special:${special}`, colSettingsFile, lineOf(colSettingsFile, `'${special}'`));
+  }
+  for (const family of [
+    'currency', 'decimals', 'percentDisplay', 'ratingMax', 'ratingIcon',
+    'display', 'dateFormat', 'timeFormat', 'urlDisplay', 'colorDisplay', 'recurrenceDisplay',
+  ]) {
+    add('column', `special:${family}-*`, colSettingsFile, lineOf(colSettingsFile, family), 'menu-family');
+  }
+  const colRegFile = root + 'features/grid/functions/columnMenuRegistry.ts';
+  add('column', 'special:relationTarget', colRegFile, lineOf(colRegFile, `'relationTarget'`));
+  add('column', 'special:file-confirm', colRegFile, lineOf(colRegFile, `'file-confirm'`));
+
+  // 行菜单
+  const rowMenuFile = root + 'features/grid/ui/BaseGridRowMenu.vue';
+  readProperties(rowMenuFile, (key, value, line) => {
+    if (key === 'value') add('row', value, rowMenuFile, line);
+  });
+
+  // 视图页签菜单与新建视图菜单
+  const viewTabsFile = root + 'features/viewTabs/ui/BaseViewTabs.vue';
+  for (const value of ['rename', 'duplicate', 'delete']) {
+    add('view-tab', value, viewTabsFile, lineOf(viewTabsFile, `value: '${value}'`));
+  }
+  for (const value of ['grid', 'kanban', 'gallery']) {
+    add('view-add', value, viewTabsFile, lineOf(viewTabsFile, `value: '${value}'`));
+  }
+
+  // 底部汇总菜单与工具条行高菜单（从共享视图定义展开）
+  const viewDefFile = 'packages/plugins/base/src/shared/definitions/view.ts';
+  add('summary', 'none', root + 'features/grid/ui/BaseGridSummaryFooter.vue', 1);
+  for (const stat of ['filled', 'unfilled', 'sum', 'average', 'min', 'max']) {
+    add('summary', stat, viewDefFile, lineOf(viewDefFile, 'BASE_STATISTICS'));
+  }
+  for (const height of ['36', '56', '88', '128']) {
+    add('row-height', height, viewDefFile, lineOf(viewDefFile, 'BASE_ROW_HEIGHTS'));
+  }
+
+  // 看板卡片菜单
+  const boardFile = root + 'features/board/ui/BaseBoardView.vue';
+  for (const value of ['action:detail', 'record:duplicate', 'record:insertBelow', 'record:delete', 'task:approve', 'task:return', 'task:reclaim', 'task:cancel']) {
+    add('board-card', value, boardFile, lineOf(boardFile, `'${value}'`));
+  }
+  add('board-card', 'move:*', boardFile, lineOf(boardFile, `'move:'`), 'menu-family');
+
+  // 文件链接菜单
+  const fileLinksFile = root + 'features/fileLinks/definitions/fileLinks.ts';
+  for (const action of ['open', 'reveal', 'copyPath', 'replace', 'repick', 'recheck', 'confirm', 'remove']) {
+    add('file-link', action, fileLinksFile, lineOf(fileLinksFile, `'${action}'`));
+  }
+  return [...rows.values()];
+}
+
 export function readPilotInventory(pilot) {
   const match = pilotSources[pilot];
   const { entries } = readProbeSourceLedger();
   const expected = entries.filter(entry => match.test(entry.file)).map(entry => ({ ...entry, provenance: 'source' }));
+  if (pilot === 'base') expected.push(...baseMenuInventory());
   if (pilot === 'chat') expected.push(...chatInventory(entries));
   if (pilot === 'editor') expected.push(...editorMenuInventory());
   if (pilot === 'canvas') expected.push(...canvasMenuInventory());

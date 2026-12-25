@@ -288,4 +288,14 @@ export const SHARED_IMPLEMENTATION_RULES: readonly SharedImplementationRule[] = 
     owners: ['packages/text-diff-core/'],
     use: '纯文本与行级 unified diff 使用 @linnya/text-diff-core（computeUnifiedLineDiff、computePlainTextDiff、computeDiffStats）；不要在本包外重复实现 diffPresentationSources、computeTextDiff 或 diff_linesToChars_ 行切分。',
   },
+  {
+    id: 'SCHEMAS-scalar-schemas',
+    // zod 的 int()、nonempty()、min(0) 等写法与共用校验的结果和报错完全一样，一起拦。
+    // int().min(1) 的报错是“至少为 1”，先限长再判断空白的写法报错顺序不同，这两种不算重复。
+    pattern: /\bz\s*\.string\(\)\s*(?:(?:\.trim\(\)\s*)?\.(?:min\(1\)|nonempty\(\))|\.refine\([^;]*?'String must contain non-whitespace content')|\bz\s*\.(?:number\(\)\s*\.)?int\(\)\s*\.(?:(?:positive|nonnegative)\(\)|(?:min|gte|gt)\(0\))/gu,
+    wholeSource: true,
+    scope: ['packages/schemas/src/'],
+    owners: ['packages/schemas/src/scalar-schemas.ts'],
+    use: '合同里的非空文字、正整数、非负整数用包内的 src/scalar-schemas（NonEmptyStringSchema、TrimmedStringSchema、NonBlankStringSchema、PositiveIntegerSchema、NonNegativeIntegerSchema），需要更多限制时接着往后写；每份重复写法都会多占常驻内存。',
+  },
 ];

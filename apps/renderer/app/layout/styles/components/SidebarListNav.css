@@ -36,6 +36,5 @@
 }
 
 .sidebar-customize-panel {
-  background-color: var(--color-bg-elevated);
   max-height: calc(100vh - var(--space-4));
 }
