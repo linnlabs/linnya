@@ -1,6 +1,7 @@
 import type { BaseAgentReviewPort } from '../features/agentReview/messages';
 import type { BaseClaimEndOptions, BaseGridTaskRowState } from './tasks';
 import type { BaseGenerationOperations } from './generation';
+import type { BaseIngestOperations } from './ingest';
 import type {
   SemanticRecordCellSource,
   SemanticRecordGroupKey,
@@ -331,6 +332,8 @@ export interface BaseRowWindowSource {
     readonly columns: Readonly<Record<string, BaseColumnStatistics>>;
   }>;
   readonly generation?: BaseGenerationOperations;
+  /** 自动录入来源、规则与批次管理端口，仅在正式表提供。 */
+  readonly ingest?: BaseIngestOperations;
   /** 独立合成源可只实现窗口与单格编辑；正式表通过此端口交付结构操作。 */
   readonly columnOperations?: BaseColumnOperations;
   /** 省略行 ID 时查询表文档本身的被引用记录。 */

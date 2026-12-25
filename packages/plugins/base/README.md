@@ -14,6 +14,7 @@
 | [`src/backend/features/ingest`](./src/backend/features/ingest) | 本表命名自动录入规则、按列写入来源锁定、只读预览、原子批次提交与跨对话回执查询。 |
 | [`src/cli`](./src/cli) | `linnya-base` 解析视图、查询与行编辑命令，按每条命令实际需要声明项目与会话文件权限。 |
 | [`src/renderer/features/baseDocument`](./src/renderer/features/baseDocument) | 文件会话打开时读取布局。当前视图决定可见列、列宽、行高和查询条件；没有可见列时显示「暂无列」。 |
+| [`src/renderer/features/ingest`](./src/renderer/features/ingest) | 「数据接入」侧边面板：按表展示真实自动录入来源、规则、列修改锁定与已提交批次，提供暂停接收、启用/恢复规则、解除绑定与列锁切换。 |
 | [`src/renderer/dev`](./src/renderer/dev) | 开发页的挂载入口、合成数据源及其合同测试。独立页面的 HTML 和 Vite 配置在 [`dev/renderer`](./dev/renderer)。 |
 | [`src/shared`](./src/shared) | 跨层定义及从插件声明派生的元数据。插件使用现有 Workspace 文档接口，文本投影仅供读取。 |
 
@@ -549,3 +550,10 @@ CSV 的耗时主要在解析和校验，大量短格也会让内存峰值明显�
 命令行用 `write link-new TABLE ROW VERSION FIELD TARGET_TABLE "标题"` 新建并追加一个关联目标。页面数据源提供相同的事务操作， `source.operations.createLinkedRow({containerId,rowId,columnId,expectedVersion,targetTableId,title})`。`readRelationTables(containerId,columnId)` 只给出符合字段目标标签的表；新目标的标题和来源行追加的边一起提交，成功回执给出 `targetRowId` 和来源行的 `version`。建关系列时也可选择“项目里的文档和记录”，候选同时列本项目的 Markdown、画布、演示文稿和所有表的记录，共 50 条，记录至少占一半；回收的文档不参与候选，这种列不提供“新建一行”。
 
 概览页可调用 Renderer 导出的 `createProjectTable(projectId,name)` 在项目根目录创建普通表。成功从 `data.documentId` 打开；同名时宿主返回错误，新表按文档生命周期建立标题列和默认视图。
+
+### 数据接入与列修改锁定
+
+活动表格通过 `base:rows` 的 `op: 'layout'` 调用 [`readLayoutWithSources`](./src/backend/features/ingest/locks.ts)，将插件自有录入表中的真实来源锁定状态投影到列的只读 `ingestSource`（`{ sourceId, sourceLabel?, locked, active }`），不写回文档布局，也不与 `agentEditable` / `agentLock` 或列只读属性混用。
+
+- **插件内 IPC（`base:ingest`）**：[`ingestIpc.ts`](./src/backend/adapters/ingestIpc.ts) 暴露 `listRules`、`listBatches`、`enableRule`、`pauseRule`、`pauseSource` 与 `unbindSource`，仅委托 [`src/backend/features/ingest/index.ts`](./src/backend/features/ingest/index.ts) 的公开能力；写操作提交后发布工作区文档更新通知以同步已打开视图的布局投影。列修改锁定复用现有 `columnOperations.apply({ kind: 'ingestLock', ... })`。
+- **界面入口与懒加载**：表格右上角「表格操作」更多菜单提供「数据接入」入口；绑定了来源的列在列头菜单显示「数据来源」子菜单（含「管理数据来源」直达定位该来源，以及带解锁确认的「锁定修改」开关，解锁后仍保留该子菜单）。编辑列对话框在权限分区并入只读「数据来源」与独立的「锁定修改」开关。面板关闭时不发起任何读取请求，不影响无来源表；面板内仅展示后端真实来源、规则、列锁与批次记录，并明确说明单规则暂停、本表暂停来源与解除绑定的作用范围，不杜撰调度器状态或写入预览。

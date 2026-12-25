@@ -42,6 +42,9 @@ export const COLUMN_MENU_MESSAGES_ZH = {
   // 沿用关系格里目标被删时的说法“目标已删除”。
   'base.grid.column.menu.relationTargetDeleted': '关联到：目标已删除',
   'base.grid.column.menu.relationTargetLoading': '关联到：…',
+  'base.grid.column.menu.dataSource': '数据来源',
+  'base.grid.column.menu.manageDataSource': '管理数据来源',
+  'base.grid.column.menu.lockEditing': '锁定修改',
 } as const;
 
 export type ColumnMenuMessageKey = keyof typeof COLUMN_MENU_MESSAGES_ZH;
@@ -81,6 +84,9 @@ export const COLUMN_MENU_MESSAGES_EN: Readonly<Record<ColumnMenuMessageKey, stri
   'base.grid.column.menu.relationAnyTarget': 'Links to: any table',
   'base.grid.column.menu.relationTargetDeleted': 'Links to: target deleted',
   'base.grid.column.menu.relationTargetLoading': 'Links to: …',
+  'base.grid.column.menu.dataSource': 'Data source',
+  'base.grid.column.menu.manageDataSource': 'Manage data source',
+  'base.grid.column.menu.lockEditing': 'Lock editing',
 };
 
 export function formatColumnMenuMessage(

@@ -4,14 +4,25 @@ import {
   BASE_INGEST_MODES,
   BASE_INGEST_RULE_STATUSES,
   type BaseColumnIngestSource,
+  type BaseIngestBatchesListResult,
   type BaseIngestBatchReceipt,
+  type BaseIngestColumnLockView,
+  type BaseIngestColumnProjection,
+  type BaseIngestReply,
   type BaseIngestRuleSpec,
+  type BaseIngestRulesListResult,
+  type BaseIngestRuleView,
+  type BaseIngestSourcePauseResult,
+  type BaseIngestSourceUnbindResult,
 } from '../../definitions/ingest';
 import { syncReceipt } from '../csv/messages';
 import { strandedTasksSchema } from '../tasks/messages';
 
+export const ingestChannel = 'base:ingest';
+
 const id = z.string().trim().min(1).max(180);
 const label = z.string().trim().min(1).max(120);
+const container = z.strictObject({ containerId: z.string().trim().min(1).max(180) });
 
 export const columnIngestSourceSchema = z.strictObject({
   sourceId: id,
@@ -86,3 +97,117 @@ export const ingestBatchReceiptSchema = syncReceipt.extend({
     })
   ),
 }) satisfies z.ZodType<BaseIngestBatchReceipt>;
+
+export const ingestColumnProjectionSchema = z.strictObject({
+  fieldId: z.string().min(1),
+  label: z.string().nullable(),
+  available: z.boolean(),
+  locked: z.boolean(),
+  lockActive: z.boolean(),
+}) satisfies z.ZodType<BaseIngestColumnProjection>;
+
+export const ingestRuleViewSchema = z.strictObject({
+  tableId: z.string().min(1),
+  ruleId: z.string().min(1),
+  name: z.string().min(1),
+  sourceId: z.string().min(1),
+  sourceLabel: z.string().min(1).optional(),
+  mode: ingestModeSchema,
+  status: ingestRuleStatusSchema,
+  revision: z.int().positive(),
+  matchFieldId: z.string().min(1).nullable(),
+  matchFieldLabel: z.string().nullable(),
+  matchReadOnly: z.boolean(),
+  writableFieldIds: z.array(z.string().min(1)),
+  columns: z.array(ingestColumnProjectionSchema),
+  invalidFieldIds: z.array(z.string().min(1)),
+  createdAt: z.int().nonnegative(),
+  updatedAt: z.int().nonnegative(),
+}) satisfies z.ZodType<BaseIngestRuleView>;
+
+export const ingestColumnLockViewSchema = z.strictObject({
+  fieldId: z.string().min(1),
+  label: z.string().nullable(),
+  sourceId: z.string().min(1),
+  sourceLabel: z.string().min(1).optional(),
+  locked: z.boolean(),
+  active: z.boolean(),
+}) satisfies z.ZodType<BaseIngestColumnLockView>;
+
+export const ingestMessageSchema = z.discriminatedUnion('op', [
+  container.extend({
+    op: z.literal('listRules'),
+    sourceId: id.optional(),
+    includeUnbound: z.boolean().optional(),
+  }),
+  container.extend({
+    op: z.literal('listBatches'),
+    sourceId: id.optional(),
+    ruleKey: id.optional(),
+    limit: z.int().min(1).max(200).optional(),
+  }),
+  container.extend({
+    op: z.literal('enableRule'),
+    ruleKey: id,
+  }),
+  container.extend({
+    op: z.literal('pauseRule'),
+    ruleKey: id,
+  }),
+  container.extend({
+    op: z.literal('pauseSource'),
+    sourceId: id,
+  }),
+  container.extend({
+    op: z.literal('unbindSource'),
+    sourceId: id,
+  }),
+]);
+export type BaseIngestMessage = z.infer<typeof ingestMessageSchema>;
+
+const ingestReplyOf = <T extends z.ZodTypeAny>(result: T) =>
+  z.discriminatedUnion('ok', [
+    z.strictObject({ ok: z.literal(true), result }),
+    z.strictObject({
+      ok: z.literal(false),
+      code: z.string().min(1),
+      message: z.string(),
+    }),
+  ]);
+
+export const ingestRulesListReplySchema = ingestReplyOf(
+  z.strictObject({
+    tableId: z.string().min(1),
+    rules: z.array(ingestRuleViewSchema),
+    columnLocks: z.array(ingestColumnLockViewSchema),
+  }) satisfies z.ZodType<BaseIngestRulesListResult>
+) satisfies z.ZodType<BaseIngestReply<BaseIngestRulesListResult>>;
+
+export const ingestBatchesListReplySchema = ingestReplyOf(
+  z.strictObject({
+    tableId: z.string().min(1),
+    batches: z.array(ingestBatchReceiptSchema),
+  }) satisfies z.ZodType<BaseIngestBatchesListResult>
+) satisfies z.ZodType<BaseIngestReply<BaseIngestBatchesListResult>>;
+
+export const ingestRuleReplySchema = ingestReplyOf(
+  ingestRuleViewSchema
+) satisfies z.ZodType<BaseIngestReply<BaseIngestRuleView>>;
+
+export const ingestSourcePauseReplySchema = ingestReplyOf(
+  z.strictObject({
+    tableId: z.string().min(1),
+    sourceId: z.string().min(1),
+    pausedRuleIds: z.array(z.string().min(1)),
+    rules: z.array(ingestRuleViewSchema),
+  }) satisfies z.ZodType<BaseIngestSourcePauseResult>
+) satisfies z.ZodType<BaseIngestReply<BaseIngestSourcePauseResult>>;
+
+export const ingestSourceUnbindReplySchema = ingestReplyOf(
+  z.strictObject({
+    tableId: z.string().min(1),
+    sourceId: z.string().min(1),
+    unboundRuleIds: z.array(z.string().min(1)),
+    releasedFieldIds: z.array(z.string().min(1)),
+  }) satisfies z.ZodType<BaseIngestSourceUnbindResult>
+) satisfies z.ZodType<BaseIngestReply<BaseIngestSourceUnbindResult>>;

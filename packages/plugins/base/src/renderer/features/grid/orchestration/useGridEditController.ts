@@ -480,6 +480,20 @@ export function useGridEditController(options: GridEditControllerOptions) {
     return reg.offersClickValues?.(value, params.column) ?? false;
   }
 
+  /** 指针当前是否落在评分星等单击直接写值的部件上（只判断，不写入）。 */
+  function isClickWriteTarget(params: {
+    readonly rowIndex: number;
+    readonly column: BaseGridColumn;
+    readonly target: Element;
+  }): boolean {
+    if (params.column.readonly) return false;
+    const reg = resolveCellEditorRegistration(options.registry.value, params.column.type);
+    const row = options.getRow(params.rowIndex);
+    const resolveClickValue = reg.resolveClickValue;
+    if (!reg.editable || !resolveClickValue || !row) return false;
+    return resolveClickValue(params.target, row.cells[params.column.id]) !== undefined;
+  }
+
   /**
    * 格子显示里可直接点选的部件（评分的星）：按登记项算出要写的值，直接提交，不进入编辑态。
    * 返回 null 表示没点中这类部件，调用方按普通选中处理。
@@ -641,6 +655,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
     writeDirectValue,
     toggleCheckboxCell,
     clickCellValue,
+    isClickWriteTarget,
     isClickWrittenCell,
     resolveConflictUseMine,
     resolveConflictUseLatest,

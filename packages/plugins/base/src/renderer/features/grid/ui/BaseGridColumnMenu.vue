@@ -61,6 +61,8 @@ const emit = defineEmits<{
   selectGenerationAction: [action: GridColumnGenerationAction];
   selectSetting: [command: GridColumnSettingCommand];
   openRelationTable: [table: BaseGridRelationTargetTable];
+  manageColumnSource: [sourceId: string];
+  toggleSourceLock: [];
 }>();
 
 const layerRef = ref<HTMLElement | null>(null);
@@ -132,6 +134,12 @@ function handleSelectOption(raw: string | null): void {
   switch (command.kind) {
     case 'action':
       emit('selectColumnAction', command.action);
+      return;
+    case 'manageColumnSource':
+      emit('manageColumnSource', command.sourceId);
+      return;
+    case 'toggleSourceLock':
+      emit('toggleSourceLock');
       return;
     case 'query':
       emit('selectQueryAction', command.action);

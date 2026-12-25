@@ -17,6 +17,8 @@ import {
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
+import { formatColumnMenuMessage } from '../definitions/columnMenuMessages';
+import { columnIngestSourceName } from './columnIngestSource';
 import {
   columnMenuSpecialItems,
   columnSortLabels,
@@ -174,6 +176,33 @@ export function buildColumnMenuOptions(input: ColumnMenuOptionsInput): ColumnMen
     pendingFileLinks: input.pendingFileLinks,
     ...(input.relationTarget ? { relationTarget: input.relationTarget } : {}),
   }).map(specialOption);
+
+  if (input.column.ingestSource) {
+    const ingestSource = input.column.ingestSource;
+    special.push({
+      value: 'column-source',
+      text: formatColumnMenuMessage(input.translate, 'base.grid.column.menu.dataSource'),
+      className: 'base-grid__menu-opt--column-source',
+      children: [
+        {
+          value: register('source:manage', {
+            kind: 'manageColumnSource',
+            sourceId: ingestSource.sourceId,
+          }),
+          text: formatColumnMenuMessage(input.translate, 'base.grid.column.menu.manageDataSource'),
+          description: columnIngestSourceName(ingestSource),
+          className: 'base-grid__menu-opt--manage-source',
+        },
+        {
+          value: register('source:lock', { kind: 'toggleSourceLock' }),
+          text: formatColumnMenuMessage(input.translate, 'base.grid.column.menu.lockEditing'),
+          toggle: true,
+          selected: ingestSource.locked,
+          className: 'base-grid__menu-opt--lock-source',
+        },
+      ],
+    });
+  }
 
   const edit = input.columnActions.filter(item => item.id === 'edit').map(actionOption);
   const structure = STRUCTURE_ACTION_ORDER.flatMap(id => {

@@ -134,3 +134,71 @@ export interface BaseIngestPreviewResult {
   readonly userOverwrites?: readonly BaseIngestUserOverwrite[];
   readonly strandedTasks?: BaseStrandedTasks;
 }
+
+export interface BaseIngestColumnLockView {
+  readonly fieldId: string;
+  readonly label: string | null;
+  readonly sourceId: string;
+  readonly sourceLabel?: string;
+  readonly locked: boolean;
+  readonly active: boolean;
+}
+
+export interface BaseIngestRulesListResult {
+  readonly tableId: string;
+  readonly rules: readonly BaseIngestRuleView[];
+  readonly columnLocks: readonly BaseIngestColumnLockView[];
+}
+
+export interface BaseIngestBatchesListResult {
+  readonly tableId: string;
+  readonly batches: readonly BaseIngestBatchReceipt[];
+}
+
+export interface BaseIngestSourcePauseResult {
+  readonly tableId: string;
+  readonly sourceId: string;
+  readonly pausedRuleIds: readonly string[];
+  readonly rules: readonly BaseIngestRuleView[];
+}
+
+export interface BaseIngestSourceUnbindResult {
+  readonly tableId: string;
+  readonly sourceId: string;
+  readonly unboundRuleIds: readonly string[];
+  readonly releasedFieldIds: readonly string[];
+}
+
+export type BaseIngestReply<T> =
+  | { readonly ok: true; readonly result: T }
+  | { readonly ok: false; readonly code: string; readonly message: string };
+
+export interface BaseIngestOperations {
+  listRules(request: {
+    readonly containerId: string;
+    readonly sourceId?: string;
+    readonly includeUnbound?: boolean;
+  }): Promise<BaseIngestReply<BaseIngestRulesListResult>>;
+  listBatches(request: {
+    readonly containerId: string;
+    readonly sourceId?: string;
+    readonly ruleKey?: string;
+    readonly limit?: number;
+  }): Promise<BaseIngestReply<BaseIngestBatchesListResult>>;
+  enableRule(request: {
+    readonly containerId: string;
+    readonly ruleKey: string;
+  }): Promise<BaseIngestReply<BaseIngestRuleView>>;
+  pauseRule(request: {
+    readonly containerId: string;
+    readonly ruleKey: string;
+  }): Promise<BaseIngestReply<BaseIngestRuleView>>;
+  pauseSource(request: {
+    readonly containerId: string;
+    readonly sourceId: string;
+  }): Promise<BaseIngestReply<BaseIngestSourcePauseResult>>;
+  unbindSource(request: {
+    readonly containerId: string;
+    readonly sourceId: string;
+  }): Promise<BaseIngestReply<BaseIngestSourceUnbindResult>>;
+}

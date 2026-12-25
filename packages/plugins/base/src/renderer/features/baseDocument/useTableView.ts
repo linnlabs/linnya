@@ -378,6 +378,7 @@ export function useTableView() {
   return {
     pendingStatusChange,
     openModelSettings: generation.openSettings,
+    reloadLayout,
     tabs,
     selected,
     projection,

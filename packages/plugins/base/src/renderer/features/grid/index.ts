@@ -2,6 +2,11 @@ export { BASE_GRID_HEADER_HEIGHT, BASE_GRID_ROW_HEIGHTS } from './definitions/gr
 export { BASE_GRID_DEFAULT_COLUMN_WIDTH, defaultColumnWidth } from './functions/defaultColumnWidth';
 export { gridColumnOf } from './functions/gridColumnOf';
 export {
+  columnIngestSourceName,
+  formatHeaderSourceLockTooltip,
+  isSourceLockedColumn,
+} from './functions/columnIngestSource';
+export {
   executeRecordRowAction,
   type ExecuteRecordRowActionResult,
 } from './functions/gridRecordAction';
@@ -318,7 +323,10 @@ export {
   pickNextOptionColor,
   resolveColumnChoiceDisplay,
 } from './functions/gridColumnMenu';
-export { buildColumnMenuQueryActions } from './functions/columnMenuOptions';
+export {
+  buildColumnMenuOptions,
+  buildColumnMenuQueryActions,
+} from './functions/columnMenuOptions';
 export type {
   EditableColumnOptionDraft,
   GridInvalidReferenceNotice,

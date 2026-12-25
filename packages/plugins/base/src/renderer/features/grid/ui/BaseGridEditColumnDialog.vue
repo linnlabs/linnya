@@ -57,6 +57,7 @@ import {
   type ColumnFormatMessageKey,
 } from '../definitions/columnFormatMessages';
 import { relationTargetLabel } from '../functions/relationTarget';
+import { columnIngestSourceName } from '../functions/columnIngestSource';
 import { ratingMaxOf } from '../../../../shared/features/displayColumns/displayValues';
 import type { GridActiveColumnDialog } from '../orchestration/useGridColumnEditDialog';
 import BaseGridColumnTypeSelect from './BaseGridColumnTypeSelect.vue';
@@ -77,6 +78,7 @@ export interface EditColumnDraftPatch {
   readonly suffix?: string;
   readonly typeSettings?: BaseColumnFormat;
   readonly agentEditable?: boolean;
+  readonly sourceLocked?: boolean;
   readonly unique?: boolean;
 }
 
@@ -189,6 +191,12 @@ const choiceOptionsColumnType = computed<'select' | 'multi_select' | 'status' | 
 
 // 列权限只在不改类型时显示（改类型这一次只提交类型与名称）；AI 生成列本来就不能由 Agent 直接写。
 const showAgentAccess = computed(() => !isChangingType.value && !props.dialog.column.generation);
+const ingestSource = computed(() =>
+  showAgentAccess.value ? (props.dialog.column.ingestSource ?? null) : null
+);
+const ingestSourceName = computed(() =>
+  ingestSource.value ? columnIngestSourceName(ingestSource.value) : ''
+);
 // 验收列的结论只由人填写，这个开关固定关闭。
 const accessLockedByAcceptance = computed(() => props.dialog.column.agentLock === 'acceptance');
 /**
@@ -198,6 +206,7 @@ const accessLockedByAcceptance = computed(() => props.dialog.column.agentLock ==
 const agentAccessHintKey = computed(() => {
   if (accessLockedByAcceptance.value) return 'base.grid.column.access.acceptanceHint';
   if (isTaskStatus.value) return 'base.grid.column.access.taskStatusHint';
+  if (ingestSource.value) return 'base.grid.column.access.sourceAgentEditableHint';
   return 'base.grid.column.access.agentEditableHint';
 });
 const showUnique = computed(
@@ -624,6 +633,29 @@ function onNameKeydown(event: KeyboardEvent): void {
         <p class="base-grid__dialog-hint">
           {{ tGrid(agentAccessHintKey) }}
         </p>
+        <template v-if="ingestSource">
+          <div class="base-grid__format-switch-row" data-edit-col-source-info="true">
+            <span class="base-grid__dialog-field-label">
+              {{ tGrid('base.grid.column.source.label') }}
+            </span>
+            <span class="base-grid__dialog-hint">{{ ingestSourceName }}</span>
+          </div>
+          <div class="base-grid__format-switch-row">
+            <span class="base-grid__dialog-field-label">
+              {{ tGrid('base.grid.column.source.lockLabel') }}
+            </span>
+            <Switch
+              :model-value="dialog.sourceLocked ?? false"
+              :disabled="dialog.busy"
+              :ariaLabel="tGrid('base.grid.column.source.lockLabel')"
+              data-edit-col-source-lock="true"
+              @update:model-value="val => emit('update:draft', { sourceLocked: val })"
+            />
+          </div>
+          <p class="base-grid__dialog-hint">
+            {{ tGrid('base.grid.column.source.lockHint', { source: ingestSourceName }) }}
+          </p>
+        </template>
         <template v-if="showUnique">
           <div class="base-grid__format-switch-row">
             <span class="base-grid__dialog-field-label">

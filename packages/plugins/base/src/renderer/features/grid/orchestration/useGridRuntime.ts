@@ -124,6 +124,9 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     rowAxis,
     resolveRowIdAt: rowIndex => getRowAtFlatIndex(rowIndex)?.rowId ?? null,
     onOpenCell: options.onOpenCell,
+    onLockedCellEditAttempt: column => {
+      columnMenu.requestUnlockColumn(column);
+    },
     revealCell: viewportScroll.revealCell,
     applyLogicalScrollTop: viewportScroll.applyLogicalScrollTop,
     editController,
@@ -345,6 +348,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     onUpdateGroup: options.onUpdateGroup,
     onUpdateFrozenColumnCount: options.onUpdateFrozenColumnCount,
     onFilterByColumn: options.onFilterByColumn,
+    onManageIngestSource: options.onManageIngestSource,
     onInsertColumn: options.onInsertColumn,
     onColumnDuplicated: columnId => {
       pendingRevealColumnId.value = columnId;

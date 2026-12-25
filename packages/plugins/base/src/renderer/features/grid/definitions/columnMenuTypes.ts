@@ -47,6 +47,8 @@ export type GridColumnSettingCommand =
 /** 列头菜单一项被选中后要做的事。菜单按它分派，不再从选项值字符串里切出动作名。 */
 export type GridColumnMenuCommand =
   | GridColumnSettingCommand
+  | { readonly kind: 'manageColumnSource'; readonly sourceId: string }
+  | { readonly kind: 'toggleSourceLock' }
   | { readonly kind: 'action'; readonly action: GridColumnMenuActionId }
   | { readonly kind: 'query'; readonly action: GridColumnMenuQueryActionId }
   | { readonly kind: 'generation'; readonly action: GridColumnGenerationAction }

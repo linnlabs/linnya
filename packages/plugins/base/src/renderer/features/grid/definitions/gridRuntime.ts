@@ -56,6 +56,7 @@ export interface GridRuntimeOptions {
   readonly onUpdateCollapsedGroupKeys?: (keys: readonly string[]) => void;
   readonly onUpdateFrozenColumnCount?: (count: number) => void;
   readonly onFilterByColumn?: (columnId: string) => void;
+  readonly onManageIngestSource?: (sourceId: string) => void;
   readonly onInsertColumn?: (request: {
     readonly column: BaseGridColumn;
     readonly side: 'left' | 'right';

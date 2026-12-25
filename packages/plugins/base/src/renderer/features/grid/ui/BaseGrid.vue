@@ -71,6 +71,7 @@ const emit = defineEmits<{
   'update:collapsedGroupKeys': [keys: readonly string[]];
   'update:frozenColumnCount': [count: number];
   filterByColumn: [columnId: string];
+  manageIngestSource: [sourceId: string];
   clearFilter: [];
 }>();
 
@@ -182,6 +183,9 @@ const grid = useGridRuntime({
   },
   onFilterByColumn: columnId => {
     emit('filterByColumn', columnId);
+  },
+  onManageIngestSource: sourceId => {
+    emit('manageIngestSource', sourceId);
   },
   onInsertColumn: ({ column, side, anchorEl }) => {
     requestAddOrInsertColumn({
@@ -451,6 +455,7 @@ onDeactivated(() => {
   closeRowMenu();
   columnMenu.closeMenu();
   columnMenu.closeDialog();
+  columnMenu.cancelUnlockColumn();
   generation.closeDialog();
   tasks.cancelPendingDialog();
   closeBatchEditDialog();
