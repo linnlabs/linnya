@@ -1,13 +1,15 @@
 import { z } from 'zod';
-import { JsonRecordSchema } from './json-value';
-import { NonNegativeIntegerSchema, TrimmedStringSchema } from './scalar-schemas';
+import { JsonValueSchema } from './json-value';
+import { NonBlankStringSchema, NonNegativeIntegerSchema, TrimmedStringSchema } from './scalar-schemas';
 
 const id = TrimmedStringSchema.max(256);
+// 在分发前拒绝空列名。格式错误不能进入接收事务，被误认为写入结果未确认。
+export const DataEntryRowsSchema = z.array(z.record(NonBlankStringSchema, JsonValueSchema));
 const target = z.strictObject({ pluginId: id, targetId: id, ruleId: id, batchId: id });
 /** 项目和运行身份由宿主绑定。写入行为只能由已配置的规则决定。 */
 export const DataEntryRequestSchema = z.discriminatedUnion('action', [
-  target.extend({ action: z.literal('preview'), rows: z.array(JsonRecordSchema) }),
-  target.extend({ action: z.literal('commit'), rows: z.array(JsonRecordSchema) }),
+  target.extend({ action: z.literal('preview'), rows: DataEntryRowsSchema }),
+  target.extend({ action: z.literal('commit'), rows: DataEntryRowsSchema }),
   target.extend({ action: z.literal('receipt') }),
 ]);
 export type DataEntryRequest = z.infer<typeof DataEntryRequestSchema>;

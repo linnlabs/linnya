@@ -1,4 +1,4 @@
-import { JsonValueSchema } from '@app/schemas';
+import { DataEntryRowsSchema } from '@app/schemas';
 import { z } from 'zod';
 import {
   BASE_INGEST_MODES,
@@ -45,15 +45,13 @@ export const ingestRuleSpecSchema = z.strictObject({
   columnLocks: z.record(z.string().trim().min(1), z.boolean()).optional(),
 }) satisfies z.ZodType<BaseIngestRuleSpec>;
 
-const ingestRowSchema = z.record(z.string().min(1), JsonValueSchema);
-
 /**
  * 显式区分行数组与无数据批次：接受 `[...]` 或 `{ "rows": [...] }`。
  * 空数组 `[]` 与 `{ "rows": [] }` 均为显式无数据批次；空对象 `{}` 等未知形状一律拒绝。
  */
 export const ingestPayloadSchema = z.union([
-  z.array(ingestRowSchema).transform(rows => ({ rows })),
-  z.strictObject({ rows: z.array(ingestRowSchema) }),
+  DataEntryRowsSchema.transform(rows => ({ rows })),
+  z.strictObject({ rows: DataEntryRowsSchema }),
 ]);
 
 export const ingestBatchProvenanceSchema = z.strictObject({

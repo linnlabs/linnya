@@ -250,7 +250,7 @@ export function saveIngestRule(
       ruleId,
       name: spec.name,
       sourceId: spec.sourceId,
-      sourceLabel: spec.sourceLabel ?? existing?.sourceLabel ?? null,
+      sourceLabel: spec.sourceLabel ?? labels.get(spec.sourceId) ?? null,
       mode: spec.mode,
       status: existing?.status ?? 'draft',
       revision: (existing?.revision ?? 0) + 1,
@@ -260,6 +260,12 @@ export function saveIngestRule(
       updatedAt: now,
     };
     upsertIngestRule(db, nextRule);
+    // 来源在一张表中只有一个显示名。已提交的批次和已解绑规则保留当时的名称。
+    for (const peer of allActiveRules) {
+      if (peer.sourceId === spec.sourceId && peer.ruleId !== ruleId && peer.sourceLabel !== nextRule.sourceLabel) {
+        upsertIngestRule(db, { ...peer, sourceLabel: nextRule.sourceLabel, revision: peer.revision + 1, updatedAt: now });
+      }
+    }
 
     for (const fieldId of writableFieldIds) {
       const locked = requestedLocks.get(fieldId) ?? existingLocks.get(fieldId)?.locked ?? true;

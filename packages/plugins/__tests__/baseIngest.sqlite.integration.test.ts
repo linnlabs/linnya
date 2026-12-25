@@ -109,6 +109,9 @@ it('无会话进程、外部调用和会话内命令共享正式回执及自动�
   expect(await request({ ...commit, action: 'preview' })).toMatchObject({ status: 'preview', canCommit: false });
   expect(await request(commit)).toMatchObject({ status: 'rejected' });
   await command(['ingest', 'rule-enable', table, ruleId]);
+  expect(await request({ ...commit, rows: [{ '': '缺少列名' }] })).toMatchObject({
+    status: 'rejected', code: 'invalid_request',
+  });
   expect(submit(commit, { ...scope, projectId: 'other' })).toMatchObject({ code: 'table_unavailable' });
   expect(await request({ ...commit, rows: [...rows, { 提纲: '出货', 未授权: 3 }] })).toMatchObject({ status: 'rejected' });
   expect(await request(query)).toEqual({ status: 'unconfirmed' });

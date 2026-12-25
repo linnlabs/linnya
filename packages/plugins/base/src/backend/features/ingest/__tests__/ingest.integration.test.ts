@@ -435,6 +435,33 @@ describe('多维表格自动录入规则与批次写入', () => {
     ).toMatchObject({ committed: 1, createdCount: 1, updatedCount: 0 });
   });
 
+  it('同表的同一来源共用显示名，改名不重写历史回执', async ({ onTestFinished }) => {
+    const fx = await createIngestFixture();
+    onTestFinished(fx.close);
+    const save = (name: string, sourceLabel?: string) =>
+      fx.cli(['ingest', 'rule-save', fx.tableId, '--file', fx.locator], {
+        input: {
+          name, sourceId: 'orders', sourceLabel, mode: 'upsert', matchField: '订单号',
+          writableFields: ['订单号', '金额'],
+        },
+      });
+    await save('每日订单', '订单系统');
+    await fx.cli(['ingest', 'rule-enable', fx.tableId, '每日订单']);
+    await fx.cli(['ingest', 'commit', fx.tableId, '每日订单', '--batch', 'order-1', '--file', fx.locator], {
+      input: [{ 订单号: '001', 金额: 10 }],
+    });
+    expect(await save('订单更正')).toMatchObject({ sourceLabel: '订单系统' });
+    await save('手工补录', '销售系统');
+    const renamed = { sourceLabel: '销售系统' };
+    expect(await fx.cli(['ingest', 'rule-list', fx.tableId])).toMatchObject({
+      rules: [renamed, renamed, renamed],
+      columnLocks: [renamed, renamed],
+    });
+    expect(await fx.cli(['ingest', 'batch-get', fx.tableId, '每日订单', 'order-1'])).toMatchObject({
+      provenance: { sourceLabel: '订单系统' },
+    });
+  });
+
   it('混合失败原子回滚、越界拦截、跨对话原样重放、改内容拒绝与新批次提交', async ({
     onTestFinished,
   }) => {
