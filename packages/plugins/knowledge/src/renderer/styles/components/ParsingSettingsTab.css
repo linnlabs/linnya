@@ -56,6 +56,10 @@
   margin-bottom: var(--space-1);
 }
 
+.config-tab .graph-experimental-badge {
+  margin-left: var(--space-1);
+}
+
 .config-tab .scope-hint {
   margin-left: var(--space-2);
   font-size: var(--font-size-caption);

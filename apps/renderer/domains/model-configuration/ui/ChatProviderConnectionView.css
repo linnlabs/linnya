@@ -1,0 +1,76 @@
+/* 表单行用 Settings Kit，这里只有供应商选择入口与组合控件的补充。 */
+
+.chat-provider-connection-view .model-registration-quick-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  width: 100%;
+  max-width: 520px;
+}
+
+.chat-provider-connection-view .model-registration-quick-option {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  color: var(--color-text-primary);
+  text-align: left;
+  cursor: pointer;
+  background-color: var(--color-bg-subtle);
+  border: 0;
+  border-radius: var(--radius-md);
+  transition:
+    background-color var(--duration-micro) var(--ease-standard),
+    color var(--duration-micro) var(--ease-standard);
+}
+
+.chat-provider-connection-view .model-registration-quick-option:hover {
+  background-color: var(--color-bg-hover);
+}
+
+.chat-provider-connection-view .model-registration-quick-option:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.chat-provider-connection-view .model-registration-quick-option-label {
+  min-width: 0;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-normal);
+}
+
+.chat-provider-connection-view .model-registration-connected {
+  margin-left: auto;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.chat-provider-connection-view .model-registration-quick-option-icon {
+  display: block;
+  flex-shrink: 0;
+  width: var(--space-4);
+  height: var(--space-4);
+  color: var(--color-text-tertiary);
+  transition:
+    transform var(--duration-micro) var(--ease-standard),
+    color var(--duration-micro) var(--ease-standard);
+}
+
+.chat-provider-connection-view .model-registration-quick-option-icon.is-open {
+  transform: rotate(90deg);
+}
+
+.chat-provider-connection-view .model-registration-other-provider {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+@media (max-width: 620px) {
+  .chat-provider-connection-view .model-registration-quick-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

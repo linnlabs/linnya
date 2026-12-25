@@ -69,6 +69,7 @@ app/layout/
 │   └── useWorkspaceVfsRuntimeContextSync.ts
 ├── definitions/
 │   ├── layoutState.ts
+│   ├── sidebarNavLayout.ts
 │   └── workspacePaneGeometry.ts
 ├── document/
 │   ├── DocumentPane.vue
@@ -77,6 +78,7 @@ app/layout/
 │   ├── documentSelectionPresentation.ts
 │   ├── headerPaneGeometry.ts
 │   ├── layoutStateTransitions.ts
+│   ├── sidebarNavLayout.ts
 │   ├── workspacePaneGeometry.ts
 │   ├── themeClassManagement.ts
 │   └── workspaceVfsRuntimeContext.ts
@@ -95,7 +97,8 @@ app/layout/
 ├── sidebar/
 │   └── Sidebar.vue
 ├── store/
-│   └── layoutStore.ts
+│   ├── layoutStore.ts
+│   └── sidebarNavLayoutStore.ts
 └── styles/
     ├── editor-shell.css
     ├── index.css
@@ -413,7 +416,7 @@ margin 过渡接替旧的，并对旧的派发 `transitioncancel`；这时新过
 
 具体 UI 片段拆到 `sidebar/components/`：
 
-- `SidebarListNav.vue`：列表态顶部导航入口，包含新对话、知识库、插件等 app-level 入口；
+- `SidebarListNav.vue`：列表态顶部导航入口；“新对话”固定在最上，其余入口按 `sidebarNavLayoutStore` 本机持久化的显隐和顺序清单渲染并支持直接拖动换位，隐藏项收进“更多”入口并汇总未读数；右键菜单和“更多”菜单拆在 `SidebarListNavMenus.vue`，自定义排序面板拆在 `SidebarCustomizePanel.vue`（复用 `shared/visibility-order-panel`）；
 - `SidebarProjectNav.vue`：项目态顶部返回、分段切换、搜索与新建菜单；
 - `SidebarProjectList.vue`：列表态的「项目」分区，标题右侧新建项目，标题固定在滚动区顶部；
 - `SidebarContent.vue`：列表态/项目态内容区拼装，会同时组合 workspace 文件树和 conversation 对话列表；
@@ -429,6 +432,7 @@ margin 过渡接替旧的，并对旧的派发 `transitioncancel`；这时新过
 侧边栏壳层样式分工：
 
 - `app/layout/styles/components/SidebarShell.css`：只负责固定定位、尺寸和壳层背景；
+- `app/layout/styles/components/SidebarListNav.css`：侧栏列表态顶部导航入口的拖动落点提示线、菜单驻留底色与自定义面板外壳；
 - `app/layout/styles/components/PaneDivider.css`：统一承接左、中、右 pane 的边界线、hover 强调线、拖拽热区和光标；左侧栏的分割线由 Sidebar 向上贯穿 Header，不得再单独绘制 Header 边界。同组分割线（Header 段与工作区段）一起高亮的状态由 `usePaneDividerGroupFeedback` 写成 `body` 上的类名，不用 `body:has(...)`：根元素上的 `:has()` 会让任何节点增删都触发整页相关样式重算，样式检查已禁止这种写法；
 - `app/layout/styles/components/SidebarProjectGroup.css`：只承接 app-level 项目行与其内嵌 conversation 列表的组合样式；
 - `app/layout/styles/components/SidebarConversationList.css`：承接对话列表在外层项目列表和项目页中的宿主组合样式；

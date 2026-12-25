@@ -30,8 +30,8 @@ export async function exerciseOverviewCoverage(run, projectId) {
   await enterFiles();
   // 固定条件与看板共用 Agent 建议的种子。改条件之后，再从本次点击实际展示的卡片打开菜单。
   await click('打开合成 Agent 建议列表', css(`${saved} .project-overview__saved-suggest button`));
-  await ready('.project-overview-suggestions__open');
-  await click('选择合成看板筛选', css('.project-overview-suggestions__open'));
+  await ready('.project-overview-suggestions__item button');
+  await click('选择合成看板筛选', css('.project-overview-suggestions__item button'));
   await ready(card);
   await click('查看看板筛选里的固定条件', css('.project-overview-filter-button button'));
   await ready('.project-overview-filter-panel__row--fixed button');
@@ -71,7 +71,7 @@ export async function exerciseSavedFilterEdits(run, projectId) {
   await click('保存已固定筛选的修改', { name: '保存修改', role: 'button' });
   await click('再次打开 Agent 建议', css(`${saved} .project-overview__saved-suggest button`));
   // 建议列表由传送浮层单独挂载。焦点移到实际选项，Escape 才会经过列表内的关闭监听。
-  await run.evaluate('document.querySelector(".project-overview-suggestions__open")?.focus()');
+  await run.evaluate('document.querySelector(".project-overview-suggestions__item button")?.focus()');
   await key('用键盘退出建议列表', 'Escape');
   await click('打开文件过滤面板', css('.project-overview-filter-button button'));
   await run.evaluate('document.querySelector(".project-overview-filter-button__panel")?.focus()');

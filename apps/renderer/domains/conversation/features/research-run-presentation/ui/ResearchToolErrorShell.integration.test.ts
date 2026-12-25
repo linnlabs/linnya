@@ -165,7 +165,7 @@ describe('research tool errors through the real message shell', () => {
     expect(host.querySelector('.tool-card__header')).toBeNull();
     expect(host.querySelector('.tool-error-card--actionable')).not.toBeNull();
     host.querySelector<HTMLButtonElement>('.linnya-ui-button--primary')?.click();
-    expect(openSettings).toHaveBeenCalledWith('model');
+    expect(openSettings).toHaveBeenCalledWith('image-generation');
     expect(genericCardMounted).toBe(false);
   });
 });

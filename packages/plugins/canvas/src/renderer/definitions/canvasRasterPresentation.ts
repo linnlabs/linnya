@@ -19,6 +19,7 @@ export type CanvasRasterKernel = Pick<
   | 'readMissingBitmapRegions'
   | 'readRasterReceipt'
   | 'readSettledRaster'
+  | 'closeRasterSource'
   | 'setRasterTiles'
   | 'setRasterScope'
   | 'setRasterAwaited'

@@ -98,6 +98,8 @@ import {
   SettingsSwitchRow,
 } from '@/domains/settings/public';
 import { useEditorLocalization } from '../../../ui/useEditorLocalization';
+// 设置页可以在没打开过文档时进入，那时编辑器样式总入口还没加载，所以由组件自己带上。
+import '../../../styles/features/document-settings/EditorAiInteractionSettingsSection.css';
 
 const aiSettingsStore = useAiSettingsStore();
 const { editorMessage } = useEditorLocalization();

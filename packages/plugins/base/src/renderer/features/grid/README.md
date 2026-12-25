@@ -9,7 +9,7 @@
 | [`definitions/`](./definitions) | 网格公开类型、本地文案键与中英文默认值表，以及按 `BaseColumnTypeId` 索引的列显示/编辑登记表接口 |
 | [`functions/rowPositionMapping.ts`](./functions/rowPositionMapping.ts) | 固定三档行高（36 / 56 / 88）下的算术行窗口计算、超长表物理高度比例映射、近处 1:1 滚轮增量与键盘步进 |
 | [`functions/rowWindowCache.ts`](./functions/rowWindowCache.ts) | 分块窗口缓存（默认每块 200 行）、同块合并请求、块数与单元预算上限淘汰、按滚动方向预取、筛选/排序条件透传与世代丢弃 |
-| [`functions/columnLayout.ts`](./functions/columnLayout.ts) | 行号固定格宽（按最大行号位数加宽）、首列标题左冻结、行尾操作列右冻结、可见列投影集合与单侧遮挡细线计算 |
+| [`functions/columnLayout.ts`](./functions/columnLayout.ts) | 行号固定格宽（按最大行号位数加宽）、按当前视口宽度收敛实际左冻结列（至少给滚动区留 200px，连标题列都放不下时只固定行号，保存的冻结设置不动）、行尾操作列、可见列投影集合与单侧遮挡细线计算 |
 | [`functions/gridSelection.ts`](./functions/gridSelection.ts) | 基于稳定 `rowId` / `columnId` 的活动格、跨窗口矩形选区、全选与键盘导航规则 |
 | [`functions/cellEditors.ts`](./functions/cellEditors.ts) 与 [`cellEditorRegistrations.ts`](./functions/cellEditorRegistrations.ts) | 按全部 `BaseColumnTypeId` 登记的显示/编辑/粘贴解析规则、多行截断与增高边界、草稿生命周期状态机、输入法组合保护与版本冲突流转 |
 | [`functions/cellValueParsing.ts`](./functions/cellValueParsing.ts) | 复用 `@app/schemas` 语义解析的数字、日期、日期时间、勾选、网址、选项色令牌与结构化值（关系、图片、交给谁、周期）格式化/解析纯函数 |
@@ -18,6 +18,7 @@
 | [`functions/gridPasteAndFill.ts`](./functions/gridPasteAndFill.ts) 与 [`gridClipboardParsing.ts`](./functions/gridClipboardParsing.ts) | TSV/HTML 矩阵解析、活动格/选区展开、非文本列按共享语义规则解析与向下/向右类型化填充规划，以及整批原子校验与逐格问题收集 |
 | [`functions/filterNewRowCells.ts`](./functions/filterNewRowCells.ts) | 从视图筛选推出新建记录必然满足的单元格（根 all、all 子组、单项 any；equals/checked 真/单项 any_of/references/actor_is/日期列 today），跳过冲突值和只读、系统列、生成列、不允许重复的列 |
 | [`functions/gridStructureOps.ts`](./functions/gridStructureOps.ts) | 列宽钳制（最窄 64px）与已加载行自适应估算、首列固定下的列拖序与隐藏校验、无排序约束下的行手动拖序规划 |
+| [`functions/colorEditorRows.ts`](./functions/colorEditorRows.ts) | 颜色列编辑器的行与存储值互转、粘贴一串色值拆成多行 |
 | [`functions/gridColumnMenu.ts`](./functions/gridColumnMenu.ts) | 列头菜单动作生成、全部列类型及选项类别/颜色选项、编辑选项归一化校验与视图失效引用提示格式化 |
 | [`functions/columnMenuRegistry.ts`](./functions/columnMenuRegistry.ts) 与 [`columnMenuOptions.ts`](./functions/columnMenuOptions.ts) | 列头菜单按类型登记的表（`Record<BaseColumnTypeId, …>` 穷举 21 种，漏登记编译不过）与整份菜单的拼装：专属 → 编辑列 → 插入 / 复制 / 隐藏 / 冻结 → 排序 → 筛选 / 分组 → 生成 → 删除；排序两项的说法也登记在这里（例如日期“最早 → 最晚”、复选框“未勾选在前”），工具条排序面板按每行的列取同一套说法；各类型能在菜单里直接改的显示设置在 [`columnMenuSettings.ts`](./functions/columnMenuSettings.ts)，命令交给 `useGridColumnMenu.triggerSettingCommand`，与编辑列对话框共用写入和撤销；`BaseGridColumnMenu.vue` 只按结果渲染与分派，不写类型判断 |
 | [`functions/columnFormat.ts`](./functions/columnFormat.ts) | 列显示设置按类型取键（键表是共享的 `BASE_COLUMN_FORMAT_KEYS`，撤回快照只含本类型认的键）、编辑列对话框的格式草稿与改动判断 |
@@ -33,7 +34,7 @@
    - 打开文档或切换视图后没有选区。网格视口仍可接收键盘焦点，首次方向键选中第一条可见记录的首列。行窗口更新只补齐已有选区的行 ID。
    - 从空白处按下鼠标左键会取消单元格选区，手柄拖动松手仍保留选区。表头、行号格、工具条、详情和编辑浮层继续各自处理交互。编辑中的 `Esc` 先退出编辑，再按 `Esc` 取消选区。
 4. **全部列类型显示、就地编辑与滚出视口规则**：
-   - 全部 `BaseColumnTypeId` 均在 `DEFAULT_GRID_CELL_EDITOR_REGISTRY` 按类型登记。货币、百分比、电话、邮箱、评分、自动编号、颜色七种只换显示的列在 [`displayColumnRegistrations.ts`](./functions/displayColumnRegistrations.ts) 登记，取值规则与后端共用 `shared/features/displayColumns`：货币、百分比、电话、邮箱、评分走格内文本输入（百分比草稿写百分数，输 25 得 25%）；评分显示星形，点星直接写分、再点当前星清空（登记项的 `resolveClickValue`）；电话、邮箱旁的按钮复制原文；颜色走浮层编辑器（色块即系统取色器，也可直接输入色值）。系统列（自动编号、创建时间、修改时间、修改人）不可编辑，后三种在 [`cellEditorRegistrations.ts`](./functions/cellEditorRegistrations.ts) 复用日期时间和执行者的显示；正在显示修改时间或修改人时，本地写入后重读该行，因为写入回执只带用户改的那几格。其余：文本、数字、网址走格内文本输入（网址显示为安全协议可点击链接）；勾选支持单击与空格键即时切换；单选、多选、状态（默认“图形 + 文字”）、日期、日期时间、关系（搜索目标表并标出回收站目标）、交给谁、周期（显示直接使用宿主 `presentation` 文字，不在网格重算业务规则）与图片（缩略图、切封面与移除，不含上传入口）走浮层编辑器。文件列的格子和浮层列表由 [`fileLinks`](../fileLinks/index.ts) 提供：能直接打开的点文件名交给 Host 打开，其他情况点文件名、状态字、`+N` 或“选择文件”打开浮层列表；拖入和粘贴文件经 [`useGridFileDrop`](./orchestration/useGridFileDrop.ts) 在原始事件里向 Host 取路径，粘贴文字按登记项只收绝对路径。
+   - 全部 `BaseColumnTypeId` 均在 `DEFAULT_GRID_CELL_EDITOR_REGISTRY` 按类型登记。货币、百分比、电话、邮箱、评分、自动编号、颜色七种只换显示的列在 [`displayColumnRegistrations.ts`](./functions/displayColumnRegistrations.ts) 登记，取值规则与后端共用 `shared/features/displayColumns`：货币、百分比、电话、邮箱、评分走格内文本输入（百分比草稿写百分数，输 25 得 25%）；评分显示星形，点星直接写分、再点当前星清空（登记项的 `resolveClickValue`）；电话、邮箱旁的按钮复制原文；颜色走浮层编辑器（一种颜色一行，直接改色号，或点色块打开共用的自定义颜色面板）。系统列（自动编号、创建时间、修改时间、修改人）不可编辑，后三种在 [`cellEditorRegistrations.ts`](./functions/cellEditorRegistrations.ts) 复用日期时间和执行者的显示；正在显示修改时间或修改人时，本地写入后重读该行，因为写入回执只带用户改的那几格。其余：文本、数字、网址走格内文本输入（网址显示为安全协议可点击链接）；勾选支持单击与空格键即时切换；单选、多选、状态（默认“图形 + 文字”）、日期、日期时间、关系（搜索目标表并标出回收站目标）、交给谁、周期（显示直接使用宿主 `presentation` 文字，不在网格重算业务规则）与图片（缩略图、切封面与移除，不含上传入口）走浮层编辑器。文件列的格子和浮层列表由 [`fileLinks`](../fileLinks/index.ts) 提供：能直接打开的点文件名交给 Host 打开，其他情况点文件名、状态字、`+N` 或“选择文件”打开浮层列表；拖入和粘贴文件经 [`useGridFileDrop`](./orchestration/useGridFileDrop.ts) 在原始事件里向 Host 取路径，粘贴文字按登记项只收绝对路径。
    - 浮层编辑表面 `BaseGridEditorPopover` 由网格格子与记录详情字段共用：宽度、内边距、按实际落点翻转的展开方向、点外部提交草稿（冲突待处理时除外）、`Esc` 只关本层（经 `useEscapeLayer`）都只在这里实现一份。
    - 浮层编辑器挂在网格根节点并传送到 `body`，独立于虚拟化行 DOM；正在编辑的格子滚出视口或被回收时，浮层保持挂载、草稿与筛选关键字不丢失、自动锚定到对应视口边缘并提供「定位回此格」按钮，用户仍可直接确认提交或按 `Esc` 放弃。
    - 点一下就写入的格子（勾选、点星评分）由 `useGridEditController` 排队写，一次只写一个：后一次点按等前一次写入（以及点按前刚失焦提交的编辑框）落定，再按最新的行版本和值计算、写入，各记一步撤销。双击一颗星只算点一次，双击勾选框和画着星的评分格都不进编辑框，评分用键盘输入或 `Enter` 进入编辑。记录详情共用这套规则，看板与画廊的卡片只显示、不可点选。
@@ -48,7 +49,7 @@
 10. **铺满 + 统一内缩的 chrome；行首行号格**：
    - 表头、格线、行底色与底部统计铺满编辑区左右，不留边。浮在表格上下的 chrome（视图页签、工具条卡片、Agent 审阅条、底部统计文字）统一离边 `--base-document-chrome-inset`（12px），这个变量只在 `baseDocument/baseTable.css` 的 `.base-document` 上定义，各 feature 只读取。
    - [表格通知](../../../../README.md#表格通知与操作反馈)统一进入宿主通知区。[表格样式](../baseDocument/baseTable.css)以求和栏和 Agent 审阅条的上沿为 CSS 锚点，两者并存时取更高的一条，审阅列表展开时一起避让。通知区水平方向仍由宿主避让对话栏。
-   - 撤销和重做后，选区移到这一步改动的格子并滚到可见处：改动是连在一起的一片就选中整片，不相连时选第一格；整行恢复时选中这些行。行被当前筛选排除、列已隐藏，或这期间用户已点到别处、开始输入，选区不动。焦点不在网格里（例如在记录详情）时只移选区，不抢焦点。
+   - 撤销和重做后，选区移到这一步改动的格子并滚到可见处：改动是连在一起的一片就选中整片，不相连时选第一格；整行恢复时选中这些行。行被当前筛选排除、列已隐藏，或这期间用户已点到别处、开始输入，选区不动。焦点不在网格里（例如在记录详情）时只移选区，不抢焦点。工具条点撤销、重做时，页面先把焦点交回表格内容区再执行，按钮随后变禁用也不会把焦点丢给页面。查找、撤销、重做的按键由 [`handleTableShortcut`](../../shared/functions/handleTableShortcut.ts) 统一判断：焦点在视图里由视图处理，停在页签、工具条上由表格页面转给当前视图。撤销拖行时回到整张表里的原位置，与当前筛选、分组无关。
    - 撤销跳过了其他人改过的记录时，工具条下方持续显示本表的冲突说明，用户可关闭，下一步操作也会更新这项状态。
    - 行号固定格最窄 52px，放得下 4 位行号；视图记录总数超过 4 位时每多一位加宽 8px（`resolveRowNumberColumnWidth`），冻结首列偏移、表头与底部统计随之后移。行号用题注字号等宽数字，与行勾选框、表头全选框在格内正中共用一条竖向中线。
    - 行勾选框与表头全选框在表格里是 14px（通过 `CustomCheckbox` 的 `classNames` 在表格作用域缩小，不改 renderer-ui 全局尺寸），整个 20px 的 label 都可点。

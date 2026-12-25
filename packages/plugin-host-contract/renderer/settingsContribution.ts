@@ -2,8 +2,10 @@ import type { Component } from 'vue';
 
 export type SettingsContributionGroup =
   | 'general'
-  | 'document-types'
   | 'models'
+  | 'agents'
+  | 'document-types'
+  | 'development'
   | 'about';
 
 export interface SettingsContribution {

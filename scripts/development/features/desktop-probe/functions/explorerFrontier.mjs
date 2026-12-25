@@ -1,8 +1,8 @@
 import { coverageIds } from './probeCoverage.mjs';
 
 const settingsTabs = new Set([
-  'appearance', 'conversation', 'command-permission', 'external-agents', 'storage-space', 'web-search',
-  'model', 'model-management', 'model-config', 'kit-gallery',
+  'appearance', 'storage-space', 'chat-models', 'image-generation', 'knowledge-retrieval', 'file-recognition',
+  'ai-features', 'web-search', 'command-permission', 'external-agents', 'kit-gallery',
 ]);
 
 export function entryRestriction(entry, scope) {
@@ -13,6 +13,7 @@ export function entryRestriction(entry, scope) {
     if (/CitationKbTab/u.test(owners) && entry.role === 'button' && /搜索|插入引用/u.test(name)) return 'requires-library';
   }
   if (scope === 'slides' && context.slidesIntent === 'model') return 'requires-model';
+  if (scope === 'base' && context.baseIntent === 'model') return 'requires-model';
   if (scope === 'settings') {
     if (context.tab && !settingsTabs.has(context.tab)) return 'outside-pilot';
     if (/接受风险|确认开启|关闭保护|允许所有/u.test(name)) return 'permission';
@@ -70,9 +71,11 @@ function identity(entry, scope, operation, owned) {
   if (scope === 'editor' && context.editorField) return JSON.stringify([operation, context.editorField, role, context.selected]);
   // 字号列表三十多档走同一个提交路径，只试一个代表档；逐档点到 400 磅还会把标题撑出页面，挡住后续入口。
   if (scope === 'slides' && context.slidesProperty === 'fontSize-option') return JSON.stringify([operation, 'slides-font-size-option']);
+  // 多维表格重复单元格按“列类型 × 状态”归类，不按行数或当前 DOM 格数扩张。
+  if (scope === 'base' && context.baseCell) return JSON.stringify([operation, 'base-cell', context.baseCell, owned.slice(0, 2), role]);
   const choice = context.slidesProperty || context.tab || context.selectTrigger || (menuValue !== null ? [context.menuTrigger, coverageIds(entry, scope)[0],
     /^[\da-f-]{36}$/iu.test(menuValue) && context.selected] :
-    ['tab', 'radio', 'option'].includes(role) || entry.sourceIds.some(id => id.includes('ModelRegistrationSettingsPage.vue'))
+    ['tab', 'radio', 'option'].includes(role) || entry.sourceIds.some(id => id.includes('ChatProviderConnectionView.vue'))
       ? entry.name : undefined);
   return JSON.stringify([operation, owned.slice(0, 3), role, instance, choice, context.kind, context.layer,
     owned.length ? entry.testId : coverageIds(entry, scope)[0]]);
@@ -88,7 +91,7 @@ export function frontierCandidates(scene, scope, inventory) {
     if (scope === 'slides' && !context.slidesTarget) continue;
     if (context.project && !/^Probe Explore 00[12]$/u.test(context.project)) continue;
     const owned = [...entry.sourceIds, ...context.owners].filter(id => inventory.has(id));
-    if (!context.chatTarget && !context.editorTarget && !context.slidesTarget && !owned.length && !context.layer && entry.menuValue === null && !context.divider && !entry.nativeControl) continue;
+    if (!context.chatTarget && !context.editorTarget && !context.slidesTarget && !context.baseCell && !owned.length && !context.layer && entry.menuValue === null && !context.divider && !entry.nativeControl) continue;
     const restriction = entryRestriction(entry, scope);
     const ids = coverageIds(entry, scope);
     const destructive = context.danger || ids.some(id => inventory.get(id)?.destructive) ||

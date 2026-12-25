@@ -18,6 +18,7 @@ export class CanvasFrameDrawing {
     event.preventDefault();
     this.contextLost = true;
     this.contextGeneration++;
+    this.options.lost();
     this.options.notify?.({ kind: 'render-status', ...this.readRenderStatus() });
   };
   private readonly restoreContext = () => {

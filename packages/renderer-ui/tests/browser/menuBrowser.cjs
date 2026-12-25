@@ -180,7 +180,7 @@ async function run() {
     await settle();
     assert.equal((await snapshot()).panels[0].overflowY, 'visible');
     assert(await evaluate("!!document.querySelector('.shared-color-picker-panel')"));
-    await click('.shared-color-picker-panel__cell');
+    await click('.shared-color-picker-panel [data-color-value="accent"]');
     await settle();
     assert.equal((await snapshot()).colorSelections, 1);
     assert.equal((await snapshot()).panels.length, 1);

@@ -31,7 +31,7 @@ function chatModel(id: string): ModelPickerMaterializedModel {
   };
 }
 
-/** 模拟 Host 的模型管理：显隐写入后返回新的快照，与真实网关一样整份替换。 */
+/** 模拟 Host 的模型显隐：显隐写入后返回新的快照，与真实网关一样整份替换。 */
 function createPickerHost(initial: ModelPickerSnapshot): ModelPickerGateway {
   let snapshot = initial;
   const unsupported = (): Promise<ModelPickerSnapshot> => Promise.reject(new Error('unused'));
@@ -97,7 +97,7 @@ function seedWorkspace(): ModelPickerGateway {
   });
 }
 
-describe('没有显式选择时的主模型默认值与模型管理显隐', () => {
+describe('没有显式选择时的主模型默认值与“对话模型”页显隐', () => {
   beforeEach(() => setActivePinia(createPinia()));
 
   it('新 profile 没选过主模型：默认值跳过用户关掉的模型，跟随主模型的辅助用途一起变', async () => {
@@ -130,7 +130,7 @@ describe('没有显式选择时的主模型默认值与模型管理显隐', () =
     setModelPurposeBinding('primary', 'custom-chat');
     expect(readEffectiveModelPurposeBinding('primary')).toBe('custom-chat');
 
-    // 本地存储清空等价于一份全新的 Pinia：目录与模型管理从 Host 重读，主模型选择不再存在。
+    // 本地存储清空等价于一份全新的 Pinia：目录与模型显隐从 Host 重读，主模型选择不再存在。
     setActivePinia(createPinia());
     const reloadedHost = seedWorkspace();
     await setModelPickerModelVisibility('free-chat', false, reloadedHost);

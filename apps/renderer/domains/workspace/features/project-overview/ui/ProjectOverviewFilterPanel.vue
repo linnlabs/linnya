@@ -1,7 +1,7 @@
 <!--
   “筛选”弹层的内容（文件页、对话页共用），由 ProjectOverviewFilterButton 放进它的浮层。
   选择框的菜单移到 body：浮层面板自带滚动裁切，菜单留在里面会被切掉。
-  每个字段一行：字段名 ｜ 选择框 ｜ 清除，只有设了条件的行才显示清除（没设的行留出位置，选择框右沿对齐）。
+  每个字段一行：字段名 ｜ 选择框；选回第一项“全部 / 不限”就是清除这一项，不另放清除按钮。
   只能清除的条件（文件页的字段条件，多由 Agent 建）另成一组；有任何条件时底部给“清除全部条件”。
 -->
 <template>
@@ -17,22 +17,11 @@
           use-portal-to-body
           @update:model-value="value => emit('change', row.id, value)"
         />
-        <IconButton
-          size="xs"
-          variant="ghost"
-          :label="labels.clearRow(row.label)"
-          class="project-overview-filter-panel__clear"
-          :class="{ 'is-idle': !row.set }"
-          :disabled="!row.set"
-          @click="emit('clear', row.id)"
-        >
-          <CloseIcon />
-        </IconButton>
       </div>
     </div>
 
     <template v-if="fixed.length > 0">
-      <p class="project-overview-filter-panel__section">{{ labels.fixedHeading }}</p>
+      <PopoverText kind="label" as="p" class="project-overview-filter-panel__section">{{ labels.fixedHeading }}</PopoverText>
       <div
         v-for="(condition, index) in fixed"
         :key="condition.key"
@@ -50,20 +39,19 @@
       </div>
     </template>
 
-    <div v-if="hasConditions" class="project-overview-filter-panel__foot">
+    <PopoverFooter v-if="hasConditions">
       <BaseButton variant="plain" size="sm" @click="emit('clear-all')">{{ labels.clearAll }}</BaseButton>
-    </div>
+    </PopoverFooter>
   </div>
 </template>
 
 <script setup lang="ts" generic="Id extends string">
 import { computed } from 'vue';
-import { BaseButton, CustomSelect, IconButton } from '@linnya/renderer-ui';
+import { BaseButton, CustomSelect, IconButton, PopoverFooter, PopoverText } from '@linnya/renderer-ui';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
 import type { ProjectFilterPanelFixedCondition, ProjectFilterPanelRow } from '../definitions/projectOverviewToolbar';
 
 export interface ProjectOverviewFilterPanelLabels {
-  readonly clearRow: (label: string) => string;
   readonly clearCondition: (text: string) => string;
   readonly fixedHeading: string;
   readonly clearAll: string;
@@ -77,7 +65,6 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   change: [id: Id, value: string];
-  clear: [id: Id];
   'clear-fixed': [index: number];
   'clear-all': [];
 }>();

@@ -24,6 +24,8 @@ export function createCanvasRasterRecall(options: {
   // 已经给出过、或已有正式位图的卡；本次打开不再给旧画面。
   const taken = new Set<CanvasCardId>();
   const decoded = new Map<CanvasCardId, ImageBitmap | 'decoding'>();
+  // 已经来要过、还在等解码或等引用确认的卡：画面马上要用，不算没用上。
+  const requested = new Set<CanvasCardId>();
   // 记录读完之前就被判定不可见的卡；读完后一并删掉。
   const unseen = new Set<CanvasCardId>();
   const release = (id: CanvasCardId) => {
@@ -96,16 +98,19 @@ export function createCanvasRasterRecall(options: {
       }
       const bitmap = decoded.get(id);
       if (!bitmap) void decode(id, record);
-      if (!bitmap || bitmap === 'decoding' || !authorized) return 'pending';
+      if (!bitmap || bitmap === 'decoding' || !authorized) {
+        requested.add(id);
+        return 'pending';
+      }
       decoded.delete(id);
       taken.add(id);
       return { bitmap, portable: record.portable, scale: record.scale };
     },
     forget,
     dismiss,
-    /** 提前解好却没用上的旧画面不再占内存；之后露出的卡现解。 */
+    /** 提前解好、却没有卡来要的旧画面不再占内存；之后露出的卡现解。 */
     releaseUnused() {
-      for (const id of [...decoded.keys()]) release(id);
+      for (const id of [...decoded.keys()]) if (!requested.has(id)) release(id);
     },
     close() {
       closed = true;

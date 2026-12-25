@@ -302,10 +302,6 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     if (!hit) return;
 
     const eventTarget = event.target instanceof Element ? event.target : null;
-    // 点击网址链接本身时只保留跳转，不拦截进入编辑或拖拽选区。
-    if (eventTarget?.closest('[data-cell-link="true"]')) {
-      return;
-    }
 
     if (
       options.editController.session.value &&
@@ -326,6 +322,11 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
       : selectSingleCell(target);
     hadGridFocus = true;
     if (hit.rowId) options.onOpenCell?.(hit.rowId, hit.columnId);
+
+    // 点击网址链接时先把选中格移到当前格，再保留浏览器默认链接跳转，不拦进编辑态。
+    if (eventTarget?.closest('[data-cell-link="true"]')) {
+      return;
+    }
 
     const reg = resolveCellEditorRegistration(options.editorRegistry.value, hit.column.type);
     if (
@@ -368,6 +369,8 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
         (hit.column.type === 'file' && eventTarget?.closest('[data-file-links-trigger="true"]')))
     ) {
       event.preventDefault();
+      // 打开浮层前把 DOM 焦点也移到当前格；否则上一格若带着 :focus-visible 会与当前格选区同时亮出两个绿框。
+      void focusActiveCellDom();
       options.editController.startEdit({
         rowIndex: hit.rowIndex,
         column: hit.column,

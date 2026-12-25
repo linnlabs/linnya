@@ -1,11 +1,10 @@
 <template>
   <Teleport to="body">
-    <Transition name="citation-popover-fade">
+    <DropdownTransition>
       <div
         v-if="visible"
         ref="popoverRef"
-        class="citation-popover"
-        :data-placement="arrowPosition === 'bottom' ? 'top' : 'bottom'"
+        :class="[DROPDOWN_SURFACE_CLASSES.root, DROPDOWN_SURFACE_CLASSES.content, 'citation-popover']"
         :style="popoverStyle"
         @mouseenter="handleMouseEnter"
         @mouseleave="handleMouseLeave"
@@ -29,7 +28,7 @@
             <div class="citation-header">
               <div class="doc-info">
                 <LinkIcon class="doc-icon web-icon" />
-                <span class="doc-title" :title="citation.docTitle"><MiddleTruncateText :text="citation.docTitle" /></span>
+                <PopoverText kind="title" as="span" class="doc-title" :title="citation.docTitle"><MiddleTruncateText :text="citation.docTitle" /></PopoverText>
               </div>
               <a
                 v-if="webUrl"
@@ -62,7 +61,7 @@
             <div class="citation-header">
               <div class="doc-info">
                 <DocumentIcon class="doc-icon" />
-                <span class="doc-title" :title="citation.docTitle"><MiddleTruncateText :text="citation.docTitle" /></span>
+                <PopoverText kind="title" as="span" class="doc-title" :title="citation.docTitle"><MiddleTruncateText :text="citation.docTitle" /></PopoverText>
               </div>
               <span v-if="knowledgeCitation?.pageNumber" class="page-badge">
                 {{ conversationMessage('conversation.citation.page', { page: knowledgeCitation.pageNumber }) }}
@@ -90,12 +89,18 @@
           :style="arrowStyle"
         ></div>
       </div>
-    </Transition>
+    </DropdownTransition>
   </Teleport>
 </template>
 
 <script setup lang="ts">
-import { MiddleTruncateText } from '@linnya/renderer-ui';
+import {
+  DROPDOWN_SURFACE_CLASSES,
+  DropdownTransition,
+  MiddleTruncateText,
+  PopoverText,
+  anchoredMotionStyle,
+} from '@linnya/renderer-ui';
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import type { ConversationCitation } from '@app/schemas';
 import { DocumentIcon } from '@linnya/renderer-ui/icons';
@@ -267,6 +272,8 @@ async function updatePosition(): Promise<void> {
   arrowPosition.value = placement.startsWith('top') ? 'bottom' : 'top';
 
   popoverStyle.value = {
+    // 从箭头那一侧长出来；翻到引用下方时方向跟着换。
+    ...anchoredMotionStyle(placement.startsWith('top') ? 'top' : 'bottom', 'center'),
     position: 'fixed',
     left: `${x}px`,
     top: `${y}px`,

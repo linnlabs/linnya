@@ -22,6 +22,7 @@ import {
 } from 'src/app-hosts/linnya/adapters/persistence/execution-commit';
 import {
   ExecutionCheckpointBindings,
+  PROCESS_RESTART_PAUSE_REASON,
   releaseTerminalRunRecovery,
   restoreCheckpointInteraction,
 } from 'src/app-hosts/linnya/application/run-resumption';
@@ -178,7 +179,7 @@ export async function bootstrapAgentRuntimeSingletons(
     },
   });
   const recoveredRuns = await runtime.supervisor.recoverOnBoot(
-    'application restarted before run reached terminal status'
+    PROCESS_RESTART_PAUSE_REASON
   );
   // 独立运行没有可恢复输入。异常退出可能留在工具执行中，常规 GC 会保留带待执行工具的断点。
   // 只检查现存断点，不按所有历史运行逐条尝试删除。

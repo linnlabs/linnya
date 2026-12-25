@@ -56,7 +56,7 @@
     />
 
     <div v-else-if="projectsStore.error" class="error-state">
-      <svg class="error-icon" viewBox="0 0 24 24"><path d="M11 15h2v2h-2v-2zm0-8h2v6h-2V7z"/><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg>
+      <ErrorCircleIcon class="error-icon" />
       <p>{{ workspaceMessage('workspace.sidebar.state.error') }}</p>
     </div>
 
@@ -168,6 +168,7 @@ import { useSidebarConversationHistoryRevealStore } from '@/app/layout/store/sid
 import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
 import { useScheduledTasksStore } from '@/domains/scheduled-tasks';
 import { AlertDialog, SkeletonRows } from '@linnya/renderer-ui';
+import { ErrorCircleIcon } from '@linnya/renderer-ui/icons';
 import { useOverlayScrollViewport } from '@linnya/renderer-ui/scroll';
 import {
   ContextMenu,

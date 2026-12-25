@@ -84,6 +84,11 @@
   box-shadow: var(--shadow-lg);
 }
 
+/* 有审阅条时，浮动详情底边让到审阅条上方（由所在表格区按视图底部布局给出高度），并排与放大模式不受影响。 */
+.base-record-detail--floating:not(.base-record-detail--expanded) {
+  margin-bottom: var(--base-detail-floating-bottom-inset, 0px);
+}
+
 /* 左缘调宽把手：贴着面板分隔线，悬停、键盘聚焦或拖动中显示一条主题色竖线。 */
 .base-record-detail__resize-handle {
   position: absolute;
@@ -348,15 +353,6 @@
   font-weight: var(--font-weight-medium);
 }
 
-.base-record-detail__history-link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--color-text-link);
-  font: inherit;
-  cursor: pointer;
-}
-
 .base-record-detail__history-change {
   display: grid;
   grid-template-columns: 72px minmax(0, 1fr) auto;
@@ -384,6 +380,17 @@
   word-break: keep-all;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+/* 数字、金额、日期、百分比等短值列整体换行，不从值中间拆断；长文字类保持任意处折行。 */
+.base-record-detail__history-values--atomic {
+  overflow-wrap: normal;
+  word-break: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.base-record-detail__history-values--atomic .base-record-detail__history-value {
+  white-space: nowrap;
 }
 
 .base-record-detail__history-old {

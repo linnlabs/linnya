@@ -390,20 +390,18 @@ export function useQuestionnaire(
   // 键盘事件
   // ===============================
   const handleKeyDown = (event: KeyboardEvent) => {
-    if (isCompleted.value) return;
-    if (event.key === 'Escape' && !isSubmitting.value) {
+    // 拼音选字时按 Esc 只取消候选，不是跳过。
+    if (event.isComposing) return;
+    // 与“跳过”“提交”按钮同一套可用条件。
+    if (isCompleted.value || isSubmitting.value || !canRespond.value) return;
+    if (event.key === 'Escape') {
       event.preventDefault();
-      handleSkip();
+      void handleSkip();
+      return;
     }
-    if (
-      (event.ctrlKey || event.metaKey) &&
-      event.key === 'Enter' &&
-      isFormValid.value &&
-      canRespond.value &&
-      !isSubmitting.value
-    ) {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && isFormValid.value) {
       event.preventDefault();
-      handleSubmit();
+      void handleSubmit();
     }
   };
 

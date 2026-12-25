@@ -257,6 +257,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
         group: { columnId: groups.columnId, key: row.section.key },
       };
     },
+    focusContent,
     focusRowById: async rowId => {
       await focusRowById(rowId);
     },
@@ -527,6 +528,10 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     void selectionAndKeyboard.onBodyMouseDown(event);
   }
 
+  function focusContent(): void {
+    viewportRef.value?.focus({ preventScroll: true });
+  }
+
   function focusActiveCell(): boolean {
     const viewport = viewportRef.value;
     if (!viewport) return false;
@@ -636,6 +641,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     ensureRowActiveForDetail,
     selectRowForMenu: selectionAndKeyboard.selectRowForMenu,
     exposed: {
+      focusContent,
       focusActiveCell,
       getVisibleRowRange: viewportScroll.getVisibleRowRange,
       isVisibleRangeLoaded,

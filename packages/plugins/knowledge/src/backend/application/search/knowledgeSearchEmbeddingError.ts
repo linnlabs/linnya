@@ -9,16 +9,16 @@ import {
  * 与界面文案（knowledgeBase.search.error.embedding*）按同一个 reason 对应，恢复办法必须一致。
  */
 const KNOWLEDGE_SEARCH_EMBEDDING_TOOL_MESSAGES: Readonly<Record<Exclude<KnowledgeEmbeddingFailureReason, 'request-failed'>, string>> = {
-  'model-unavailable': 'Knowledge search failed: the embedding model used for this knowledge base is unavailable (it was removed, is not enabled, or the provider does not recognize it). Retrying will not help. Tell the user to check the embedding model in Settings › Models; if they switch to another embedding model, they must rebuild the search index in the knowledge base file manager.',
-  credential: 'Knowledge search failed: the embedding model has no API key, or the provider rejected the key. Retrying will not help. Tell the user to check the API key of the embedding model provider in Settings › Models.',
+  'model-unavailable': 'Knowledge search failed: the embedding model used for this knowledge base is unavailable (it was removed, is not enabled, or the provider does not recognize it). Retrying will not help. Tell the user to check the embedding model in Settings › Knowledge Retrieval; if they switch to another embedding model, they must rebuild the search index in the knowledge base file manager.',
+  credential: 'Knowledge search failed: the embedding model has no API key, or the provider rejected the key. Retrying will not help. Tell the user to check the API key of the embedding model provider in Settings › Knowledge Retrieval.',
 };
 
 /** 请求失败时重试是否有用取自 Host 合同的 retryable，不由插件猜测。 */
 function readRequestFailedToolMessage(failure: EmbeddingFailure): string {
   const head = `Knowledge search failed: the request to the embedding model did not succeed (${failure.code}).`;
   return failure.retryable
-    ? `${head} Retrying later may help; if it keeps failing, tell the user to check the network and the embedding model service in Settings › Models.`
-    : `${head} Retrying will not help. Tell the user to check the embedding model service in Settings › Models.`;
+    ? `${head} Retrying later may help; if it keeps failing, tell the user to check the network and the embedding model service in Settings › Knowledge Retrieval.`
+    : `${head} Retrying will not help. Tell the user to check the embedding model service in Settings › Knowledge Retrieval.`;
 }
 
 /**

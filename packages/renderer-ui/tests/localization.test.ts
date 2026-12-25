@@ -26,9 +26,9 @@ describe('resolveSharedComponentMessage', () => {
 
   it('resolves ColorPicker default labels from shared component fallbacks', () => {
     expect(resolveSharedComponentMessage(
-      'shared.colorPicker.clear',
+      'shared.colorPicker.none',
       (key, fallback) => `${key}:${fallback}`,
-    )).toBe('shared.colorPicker.clear:清除颜色');
+    )).toBe('shared.colorPicker.none:无颜色');
 
     expect(resolveSharedComponentMessage(
       'shared.color.blue',

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { showNotice } from '../../../shared/testkit/workspaceNotifications';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import type {
   BaseGenerationItem,
@@ -324,12 +325,8 @@ describe('BaseGrid AI 生成列 stopping 结算与继续/重试交互', () => {
       expect(fixture.stopCalls).toEqual(['batch_drain']);
       expect(fixture.resumeCalls).toEqual([{ batchId: 'batch_drain', rowIds: ['r8', 'r9'] }]);
       expect(fixture.retryCalls).toEqual([]);
-      expect(bar.getAttribute('data-generation-bar-state')).toBe('finished');
-      expect(bar.querySelector('.base-grid-gen__bar-text')?.textContent?.trim()).toBe(
-        '「AI 摘要」生成完成 · 成功 10/10'
-      );
-      expect(bar.querySelector('[data-generation-bar-continue="true"]')).toBeNull();
-      expect(bar.querySelector('[data-generation-bar-close="true"]')).not.toBeNull();
+      expect(showNotice).toHaveBeenCalledWith('「AI 摘要」生成完成 · 成功 10/10', 'info');
+      expect(host.querySelectorAll('[data-generation-bar="true"]')).toHaveLength(0);
     } finally {
       unmount();
       vi.useRealTimers();
@@ -447,11 +444,8 @@ describe('BaseGrid AI 生成列 stopping 结算与继续/重试交互', () => {
       await nextTick();
 
       expect(fixture.retryCalls).toEqual([{ batchId: 'batch_mixed', rowIds: ['r4'] }]);
-      expect(bar.getAttribute('data-generation-bar-state')).toBe('finished');
-      expect(bar.querySelector('.base-grid-gen__bar-text')?.textContent?.trim()).toBe(
-        '「AI 摘要」生成完成 · 成功 10/10'
-      );
-      expect(bar.querySelector('[data-generation-bar-retry="true"]')).toBeNull();
+      expect(showNotice).toHaveBeenCalledWith('「AI 摘要」生成完成 · 成功 10/10', 'info');
+      expect(host.querySelectorAll('[data-generation-bar="true"]')).toHaveLength(0);
       expect(host.querySelector('[data-generation-header-failed="true"]')).toBeNull();
     } finally {
       unmount();

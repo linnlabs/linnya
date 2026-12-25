@@ -1,135 +1,29 @@
 /*
  * 视图工具条与看板、画廊配置条的下拉面板（BaseToolbarPanel）：排序、筛选、显示的列、卡片字段共用。
- *
- * 外观逐项对齐 @linnya/renderer-ui 的 CustomSelect 菜单（renderer-ui select-menu/styles/CustomSelect.css），
- * 用户在同一条工具条上会把它们和“分组”“行高”下拉并排看。.select-* 是 renderer-ui 的包内实现、不是 CSS API，
- * 不能借用，所以在这里按同样的 token 写一份；CustomSelect 的菜单数值改了，这里要跟着改。
- * 表面（底色、圆角、投影）由 DropdownPanel 提供，这里不重复。
+ * 表面、外沿、行与小字都由 @linnya/renderer-ui 的浮层组件提供；这里只有标题行和条件表单的排布。
  */
 
 .base-toolbar-panel {
-  display: flex;
-  flex-direction: column;
-  /* 与菜单面板相同：四周 4px、各块之间 2px。内层控件用 --radius-sm，和外层 --radius-lg 同心（8 - 4 = 4）。 */
-  gap: var(--space-0-5);
   max-width: calc(100vw - 32px);
-  padding: var(--space-1);
   font-family: var(--font-family-default);
 }
 
-/* 标题行：标题沿用菜单分组标题的字阶、颜色与左缩进，右侧可放一个轻操作按钮（如“全部显示”）。 */
+/* 标题行：右侧可放一个轻操作按钮（如“全部显示”），与小标题同一行。 */
 .base-toolbar-panel__header {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  min-height: var(--control-height-sm);
-}
-
-.base-toolbar-panel__title {
-  min-width: 0;
-  padding: 0 var(--space-1-5);
-  overflow: hidden;
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-footnote);
-  font-weight: var(--font-weight-regular);
-  line-height: var(--line-height-footnote);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* 与菜单分隔线相同：1px 默认描边色，左右各收进 4px。 */
-.base-toolbar-panel__separator {
-  flex-shrink: 0;
-  height: 1px;
-  margin: var(--space-0-5) var(--space-1);
-  background-color: var(--color-border-default);
-}
-
-.base-toolbar-panel__footer {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
 }
 
 /*
- * 表单区（排序、筛选的条件行）：一行行 32px 的填充控件之间取与面板内边距相同的 4px，
- * 控件到面板边、控件到控件同一个距离；菜单的 2px 是给透明底选项行用的，放在填充控件之间会挤成一块。
+ * 表单区（排序、筛选的条件行）：一行行 32px 的填充控件之间取与面板外沿相同的 4px，
+ * 控件到面板边、控件到控件同一个距离；选项行之间的 2px 是给透明底的行用的，放在填充控件之间会挤成一块。
  */
 .base-toolbar-panel__form {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   min-height: 0;
-}
-
-/* 空状态与菜单“无匹配项”一致：居中、脚注字号、三级文字色。 */
-.base-toolbar-panel__empty {
-  margin: 0;
-  padding: var(--space-3) var(--space-2);
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
-  text-align: center;
-}
-
-/* 附注（条件未生效、已达上限）用菜单选项说明的字阶；左右与选择框里的文字对齐（9px 内边距 + 1px 边框）。 */
-.base-toolbar-panel__note {
-  margin: 0;
-  padding: 0 var(--space-2-5);
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-xs);
-  line-height: var(--line-height-tight);
-}
-
-/*
- * 可勾选的列表行（显示的列、卡片字段）与菜单选项同形：28px 高、左右 6/10、--radius-sm、悬停 --color-bg-hover。
- * 行首总是拖动柄或勾选框这类图标位，所以按菜单“带图标的行”收窄行首到 6px。
- */
-.base-toolbar-panel__row {
-  position: relative;
-  box-sizing: border-box;
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: var(--space-2);
-  height: var(--control-height-sm);
-  padding: 0 var(--space-2-5) 0 var(--space-1-5);
-  border-radius: var(--radius-sm);
-  color: var(--color-text-primary);
-  font-size: var(--font-size-body);
-  line-height: var(--line-height-body);
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color var(--duration-micro) var(--ease-standard);
-}
-
-.base-toolbar-panel__row:hover {
-  background-color: var(--color-bg-hover);
-}
-
-/* 行内图标与菜单选项图标同为 16 档，颜色跟随文字。 */
-.base-toolbar-panel__row-icon {
-  flex: 0 0 auto;
-  width: 16px;
-  height: 16px;
-  color: inherit;
-}
-
-.base-toolbar-panel__row-label {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* 行尾的次要说明（如“首列固定”）与菜单快捷键提示同用三级文字色。 */
-.base-toolbar-panel__row-meta {
-  flex: 0 0 auto;
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-caption);
 }

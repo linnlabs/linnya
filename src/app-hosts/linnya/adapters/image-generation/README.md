@@ -47,7 +47,7 @@ capability、写安全 outbound diagnostics，并把结果投影为 Provider-neu
 | `ai-sdk:xai-image-generation` | `@ai-sdk/xai` | 宽高比 | 正式 xAI |
 
 `@ai-sdk/openai`、`@ai-sdk/google`、`@ai-sdk/xai` 同时是语言 adapter package
-（`@linnlabs/linnkit-provider-ai-sdk`）的依赖；Host 只为生图在上面这张对照表里导入它们，根
+（`@linnlabs/linnkit-provider-ai-sdk`）的依赖；生图只在上面这张对照表里导入它们（`@ai-sdk/openai` 另由[语音转写](../transcription/README.md)使用），根
 `package.json` 声明的版本必须与 adapter package 相同，升级时两边一起改（`guard:provider-package-boundary`
 检查导入位置与版本一致）。
 

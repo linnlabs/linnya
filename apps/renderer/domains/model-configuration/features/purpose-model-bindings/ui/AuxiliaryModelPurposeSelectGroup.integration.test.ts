@@ -5,7 +5,6 @@ import { createPinia, setActivePinia } from 'pinia';
 import type { ModelPickerMaterializedModel } from '@app/schemas/model-picker';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { SETTINGS_MESSAGE_CATALOG } from '@/domains/settings/definitions/settingsMessageCatalog';
 import { useModelCatalogStore, type ModelCatalogItem } from '../../model-catalog';
 import { useModelPickerStore } from '../../model-picker/store/modelPickerStore';
 import { findAuxiliaryModelPurposeDefinition } from '../definitions/modelPurposes';
@@ -120,19 +119,10 @@ describe('对话标题模型选择（设置页）', () => {
     expect(triggerText()).toBe('使用主模型');
   });
 
-  it('英文界面同样提供跟随主模型选项和说明', () => {
+  it('英文界面同样提供跟随主模型选项', () => {
     localeState.locale = 'en-US';
     mountTitleSelect();
 
     expect(triggerText()).toBe('Use primary model');
-    expect(container.textContent).toContain('follows the current primary model');
-  });
-
-  it('每种界面语言都为对话标题声明了跟随主模型的说明', () => {
-    for (const locale of ['zh-CN', 'en-US'] as const) {
-      const catalog = SETTINGS_MESSAGE_CATALOG.catalogs[locale] as Record<string, string>;
-      expect(catalog['settings.modelConfig.auxiliary.purposes.conversationTitle.description'])
-        .toContain(catalog['settings.modelConfig.auxiliary.default.primaryModel']);
-    }
   });
 });

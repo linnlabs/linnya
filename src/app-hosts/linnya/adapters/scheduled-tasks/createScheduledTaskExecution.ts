@@ -3,6 +3,7 @@ import { ConversationSelectedAgentIdSchema, PromptKeys, RESEARCH_AGENT_ID, Sched
 import type { ConversationControlFlowPort } from '../../application/conversation-control';
 import type { ConversationCommandPermissions } from '../../application/conversation-command-permissions';
 import { readConversationActivities, type ConversationActivityPorts } from '../../application/conversation-activity';
+import { PROCESS_RESTART_PAUSE_REASON } from '../../application/run-resumption';
 import type { ScheduledExecutionFact, ScheduledTaskExecutionPort } from '../../application/scheduled-tasks';
 import type { HistoryService } from 'src/features/conversation/history/history.service';
 
@@ -48,9 +49,10 @@ export function createScheduledTaskExecution(input: {
         const activity = run.conversation_id ? activities[run.conversation_id] : undefined;
         if (!activity?.run_id || (run.run_id && run.run_id !== activity.run_id)) return [run.id, { state: 'missing', runId: null }];
         if (activity.run_status === 'completed' || activity.run_status === 'failed') return [run.id, { state: activity.run_status, runId: activity.run_id }];
-        // Flow 会保留可恢复的 Provider/工具错误给交互式会话；定时历史应把这次尝试记为失败。
-        const pauseReason = activity.pause?.reason;
-        if (activity.pause?.settled && (pauseReason?.startsWith('llm.') || pauseReason?.startsWith('tool.'))) {
+        // Flow 把出错停下的运行保留为可继续的暂停；定时历史按这次尝试的结果记录。
+        // 只有用户暂停和进程消失后的恢复不是运行自己出错，其余原因（含无法分类的异常）都算失败。
+        const pause = activity.pause;
+        if (pause?.settled && pause.reason !== 'user_pause' && pause.reason !== PROCESS_RESTART_PAUSE_REASON) {
           return [run.id, { state: 'failed', runId: activity.run_id }];
         }
         const state = activity.state === 'awaiting_approval' || activity.state === 'awaiting_answer' || activity.state === 'interrupted'

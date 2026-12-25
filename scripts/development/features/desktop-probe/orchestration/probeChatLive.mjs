@@ -85,7 +85,15 @@ export async function exerciseLiveChat({ run, seed, check }, server) {
     run.verify(submitted, before === after);
   });
   await scenario('快捷键跳过问卷', 'Skip', '先列出问题。', async () => {
-    await ready('.questionnaire-actions button');
+    const waiting = '.questionnaire-actions button:not(:disabled)';
+    await ready(waiting);
+    // 发送后焦点还在输入框。跳过之后无法再回答，所以在卡片以外按 Esc 不能算作跳过。
+    await press('Escape');
+    const kept = await has(waiting);
+    run.check('business-assertion', '在输入框里按 Esc，提问仍在等待', kept, { kept });
+    if (!kept) return;
+    await click('把焦点放到备注', '.question-item textarea');
+    await run.checkpoint('焦点在卡片里');
     await press('Escape');
     await finish('本次跳过');
   });

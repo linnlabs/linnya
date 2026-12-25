@@ -41,16 +41,6 @@ export interface LongAudioTranscriptionOptions {
   modelId?: string;
 
   /**
-   * 转录参数
-   */
-  transcriptionParams?: {
-    language?: string;
-    prompt?: string;
-    responseFormat?: 'json' | 'text' | 'srt' | 'verbose_json' | 'vtt';
-    temperature?: number;
-  };
-
-  /**
    * 切分参数
    */
   segmentationParams?: {
@@ -219,6 +209,7 @@ export class LongAudioTranscriptionService {
     const transcribingStartTime = Date.now();
 
     const transcriptionSegments: TranscriptionSegment[] = [];
+    let detectedLanguage: string | undefined;
 
     for (let i = 0; i < preprocessResult.segments.length; i++) {
       const segment = preprocessResult.segments[i];
@@ -238,14 +229,8 @@ export class LongAudioTranscriptionService {
           purpose: LONG_AUDIO_TRANSCRIPTION_PURPOSE,
           modelId: options.modelId,
           audio: new Uint8Array(audioBuffer),
-          filename: segment.filePath,
-          params: {
-            language: options.transcriptionParams?.language || 'zh',
-            prompt: options.transcriptionParams?.prompt,
-            responseFormat: options.transcriptionParams?.responseFormat || 'verbose_json',
-            temperature: options.transcriptionParams?.temperature,
-          },
         });
+        detectedLanguage ??= transcriptionResult.language;
 
         // 构建转录片段
         const transcriptionSegment: TranscriptionSegment = {
@@ -255,7 +240,7 @@ export class LongAudioTranscriptionService {
           audioEndTime: segment.endTime,
         };
 
-        // 如果有详细的时间戳信息（verbose_json 格式）
+        // 服务返回了句子级时间戳
         if (transcriptionResult.segments && transcriptionResult.segments.length > 0) {
           transcriptionSegment.segments = transcriptionResult.segments;
         }
@@ -295,16 +280,13 @@ export class LongAudioTranscriptionService {
     // 从实际使用的 pipeline 配置中获取 overlapS 值
     const overlapS = options.segmentationParams?.overlapS ?? pipeline.getConfig().segmentation.overlapS;
 
-    // 根据转录语言自动选择去重配置
-    // 注意：如果前端未传 language 参数，会使用中文优化配置作为默认值
-    const language = options.transcriptionParams?.language;
-
     const merger = new TranscriptionMerger({
       overlapDurationS: overlapS,
       textSimilarityThreshold: options.mergeParams?.textSimilarityThreshold,
       useTimestampMerging: options.mergeParams?.useTimestampMerging,
       useTextAlignmentMerging: options.mergeParams?.useTextAlignmentMerging,
-    }, language);
+      // 按服务识别出的语言选择去重配置；没有返回语言时用中文配置。
+    }, detectedLanguage);
 
     const mergeResult = await merger.merge(transcriptionSegments);
 
@@ -355,7 +337,7 @@ export class LongAudioTranscriptionService {
       let hasDetailedTimestamps = false;
       for (const segment of transcriptionSegments) {
         if (segment.segments && segment.segments.length > 0) {
-          // 如果有详细的句子级时间戳（Whisper verbose_json）
+          // 如果有详细的句子级时间戳
           hasDetailedTimestamps = true;
           for (const subSegment of segment.segments) {
             const absoluteStart = segment.audioStartTime + subSegment.start;
@@ -397,7 +379,7 @@ export class LongAudioTranscriptionService {
       text: mergeResult.text,
       segments: uniqueSegments,
       metadata: {
-        language: options.transcriptionParams?.language,
+        language: detectedLanguage,
         duration: preprocessResult.totalDuration,
         model: options.modelId,
       },

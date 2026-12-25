@@ -1,3 +1,5 @@
+import type { PopoverInset } from '../../popover';
+
 export type DropdownMotionDirection = 'up' | 'down';
 
 export interface DropdownPanelProps {
@@ -7,6 +9,8 @@ export interface DropdownPanelProps {
    * 绑了 useAnchoredPosition 样式的面板以定位结果为准，不必再传。
    */
   readonly direction?: DropdownMotionDirection;
+  /** 外沿档位：放一行行选项用 `list`，放自绘内容用 `content`。不传时没有内边距，由里面的整块内容自己铺满。 */
+  readonly inset?: PopoverInset;
 }
 
 export interface DropdownTransitionProps {

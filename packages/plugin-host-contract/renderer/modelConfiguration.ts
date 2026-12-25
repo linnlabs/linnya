@@ -31,14 +31,17 @@ export interface GenerationAvailability {
 }
 export declare function readGenerationAvailability(): Promise<GenerationAvailability>;
 
+/** 打开模型设置时直达的页面；不传时打开“对话模型”。 */
+export type ModelConfigurationTarget = 'image_generation' | 'knowledge_retrieval' | 'file_recognition';
+
 export interface RendererModelConfigurationPort {
   readGenerationAvailability(): Promise<GenerationAvailability>;
   readPurposeModelId(purpose: PluginModelPurpose): string | null;
   readAuxiliaryModelId(purpose: PluginAuxiliaryModelPurpose): string | null;
   readModelDisplayName(modelId: string): string | null;
   subscribeChanges(listener: () => void): () => void;
-  openModelConfiguration(): void;
-  /** 打开“添加模型”并直达嵌入模型表单；用于缺少嵌入模型时的引导。 */
+  openModelConfiguration(target?: ModelConfigurationTarget): void;
+  /** 打开“知识库检索”并直达嵌入模型的添加表单；用于缺少嵌入模型时的引导。 */
   openEmbeddingModelRegistration(): void;
   registerEmbeddingImpact(port: EmbeddingIndexChangeImpactPort): () => void;
 }
@@ -47,6 +50,6 @@ export declare function readPurposeModelId(purpose: PluginModelPurpose): string 
 export declare function readAuxiliaryModelId(purpose: PluginAuxiliaryModelPurpose): string | null;
 export declare function readModelDisplayName(modelId: string): string | null;
 export declare function subscribeModelConfigurationChanges(listener: () => void): () => void;
-export declare function openModelConfiguration(): void;
+export declare function openModelConfiguration(target?: ModelConfigurationTarget): void;
 export declare function openEmbeddingModelRegistration(): void;
 export declare function registerEmbeddingIndexChangeImpactPort(port: EmbeddingIndexChangeImpactPort): () => void;

@@ -2,7 +2,8 @@ import type { CustomCapabilityValidatedField } from '../definitions/customCapabi
 
 /** 提交给 Host 的字段名到表单字段的对应；表单里不存在对应输入框的字段不在这里。 */
 const ISSUE_PATH_TO_FIELD: Readonly<Record<string, CustomCapabilityValidatedField>> = {
-  provider_name: 'providerName',
+  // 分组名由地址推出，它缺失说明地址不可用；表单里没有分组输入框。
+  provider_name: 'baseUrl',
   base_url: 'baseUrl',
   api_key: 'credentialSecret',
   endpoint_model_id: 'modelId',

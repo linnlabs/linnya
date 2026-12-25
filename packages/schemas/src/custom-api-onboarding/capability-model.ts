@@ -37,6 +37,20 @@ export const CUSTOM_CAPABILITY_API_FORMATS = [
     label: 'OpenAI Images',
     defaultBasePath: '/v1',
   },
+  {
+    id: 'openai_audio_transcriptions',
+    routeProfileId: 'openai_audio_transcriptions',
+    kind: 'audio_transcription',
+    label: 'OpenAI Audio Transcriptions',
+    defaultBasePath: '/v1',
+  },
+  {
+    id: 'dashscope_audio_chat_completions',
+    routeProfileId: 'dashscope_audio_chat_completions',
+    kind: 'audio_transcription',
+    label: 'DashScope Qwen ASR',
+    defaultBasePath: '/compatible-mode/v1',
+  },
 ] as const;
 
 export const CustomCapabilityApiFormatSchema = z.enum([
@@ -45,6 +59,8 @@ export const CustomCapabilityApiFormatSchema = z.enum([
   'paddle_layout_parsing',
   'paddle_ocr_jobs',
   'openai_images_generations',
+  'openai_audio_transcriptions',
+  'dashscope_audio_chat_completions',
 ]);
 export type CustomCapabilityApiFormat = z.infer<typeof CustomCapabilityApiFormatSchema>;
 export type CustomCapabilityModelKind = (typeof CUSTOM_CAPABILITY_API_FORMATS)[number]['kind'];
@@ -91,7 +107,12 @@ export const CustomCapabilityModelCommandSchema = z
         message: '只有图片生成模型可以设置尺寸',
       });
     }
-    if ((format.kind === 'rerank' || format.kind === 'document_ocr') && !command.api_key) {
+    if (
+      (format.kind === 'rerank' ||
+        format.kind === 'document_ocr' ||
+        format.kind === 'audio_transcription') &&
+      !command.api_key
+    ) {
       context.addIssue({ code: 'custom', path: ['api_key'], message: '此接口需要 API Key' });
     }
     return { ...command, base_url: baseUrl };

@@ -424,7 +424,9 @@ export class CanvasCardPresentation {
   ): boolean {
     const card = this.options.cards.get(id);
     const view = this.options.views.get(id);
-    if (!card || !view || card.revision !== revision || this.options.context.readDestroyed()) {
+    const { readDestroyed, readContextLost } = this.options.context;
+    // 丢失期间出的图多半是空白，也没有地方上传；恢复后重新出。
+    if (!card || !view || card.revision !== revision || readDestroyed() || readContextLost()) {
       tiles.forEach(tile => tile.bitmap.close());
       return false;
     }
@@ -656,24 +658,5 @@ export class CanvasCardPresentation {
   }
   clearTitles(): void {
     this.identityTitles.clear();
-  }
-  destroyBackgrounds(): void {
-    const bg = this.options.backgrounds;
-    for (const texture of [
-      bg.section,
-      bg.sectionBorderLight,
-      bg.sectionBorderDark,
-      bg.paper,
-      bg.paperBorderLight,
-      bg.paperBorderDark,
-      bg.paperShadow,
-      bg.paperShadowDark,
-      bg.card,
-      bg.cardBorderLight,
-      bg.cardBorderDark,
-      bg.shadow,
-      bg.shadowDark,
-    ])
-      texture.destroy(true);
   }
 }

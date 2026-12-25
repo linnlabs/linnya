@@ -1,7 +1,7 @@
 import type { ModelPickerSnapshot } from '@app/schemas/model-picker';
 
 /**
- * 用户在模型管理里关掉的模型：模型自身关闭，或它所属的 Provider 整个关闭。
+ * 用户在“对话模型”页关掉的模型：模型自身关闭，或它所属的 Provider 整个关闭。
  * 只看用户的显隐偏好；凭据缺失、运行不可用属于另一类事实，不在这里合并。
  * 快照还没读到时返回空集合，调用方按“没有隐藏偏好”处理。
  */
