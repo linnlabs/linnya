@@ -91,9 +91,17 @@ async function createCommand(f: ReturnType<typeof fixture>, expression = '*/5 * 
 
 describe('scheduled programs without a conversation', () => {
   it('preserves independent receipts after interruption and rolls back an unconfirmed submission', async () => {
+    const snapshots: string[] = [];
     const f = fixture(':memory:', undefined, {
       async execute({ runId }) {
-        const record = createScheduledDeliveryRecorder(f.db);
+        const record = createScheduledDeliveryRecorder(f.db, () => {
+          expect(f.db.inTransaction).toBe(false);
+          const row = f.db.prepare<[string], { status: string }>(`
+            SELECT json_extract(deliveries_json, '$[#-1].result.status') AS status
+            FROM scheduled_task_runs WHERE id = ? AND status = 'admitted'
+          `).get(runId);
+          if (row) snapshots.push(row.status);
+        });
         const request: DataEntryRequest = { pluginId: 'example', targetId: 't1', ruleId: 'r', batchId: 'b', action: 'commit', rows: [] };
         record(runId, request, () => ({
           status: 'committed', committedAt: START, replayed: false, sourceId: 'stock',
@@ -121,7 +129,9 @@ describe('scheduled programs without a conversation', () => {
         { targetId: 't3', result: { status: 'unconfirmed' } },
       ],
     });
-    const record = createScheduledDeliveryRecorder(f.db);
+    expect(snapshots).toEqual(['committed', 'rejected', 'unconfirmed']);
+    const publish = vi.fn();
+    const record = createScheduledDeliveryRecorder(f.db, publish);
     const request: DataEntryRequest = { pluginId: 'example', targetId: 't2', ruleId: 'r', batchId: 'retry', action: 'commit', rows: [] };
     expect(record(run.id, request, () => { throw new Error('already stopped'); })).toMatchObject({ code: 'run_finished' });
     expect(() => record(undefined, request, () => {
@@ -129,6 +139,7 @@ describe('scheduled programs without a conversation', () => {
       throw new Error('external failed');
     })).toThrow('external failed');
     expect(f.db.prepare('SELECT * FROM assets').all()).toEqual([]);
+    expect(publish).not.toHaveBeenCalled();
   });
 
   it('runs at five minute intervals without a model, preserves the command across restarts and never marks it unread', async () => {

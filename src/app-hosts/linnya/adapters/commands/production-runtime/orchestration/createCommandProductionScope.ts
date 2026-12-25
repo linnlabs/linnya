@@ -225,7 +225,8 @@ export async function createCommandProductionScope(input: {
     },
   });
   const submitDataEntry = createDataEntryReceiver(
-    pluginCliInvocationDependencies, createScheduledDeliveryRecorder(input.db),
+    pluginCliInvocationDependencies,
+    createScheduledDeliveryRecorder(input.db, () => input.readScheduledTasks?.()?.publish()),
     (error, request, scope) => logger.error('数据录入未取得回执', {
       pluginId: request.pluginId, targetId: request.targetId, batchId: request.batchId,
       projectId: scope.projectId, runId: scope.scheduled?.runId, action: request.action, error,

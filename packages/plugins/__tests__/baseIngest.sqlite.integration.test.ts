@@ -86,7 +86,7 @@ it('无会话进程、外部调用和会话内命令共享正式回执及自动�
     internalDataContext: p.context,
   };
   const report = vi.fn();
-  const submit = createDataEntryReceiver(dependencies, createScheduledDeliveryRecorder(p.db), report);
+  const submit = createDataEntryReceiver(dependencies, createScheduledDeliveryRecorder(p.db, vi.fn()), report);
   const bridge = await startPluginCliShellBridgeRuntime({
     ...dependencies, diagnostics: { recordUnexpectedFailure: report },
   });
