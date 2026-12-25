@@ -100,6 +100,20 @@ async function listSwitch(name) {
   return evaluate(`return document.querySelector('input[aria-label="启用“${name}”"]').checked;`);
 }
 
+/** 以任务信息卡的左右外边为 0，量下面两块的外框、各列起点和右侧文字。 */
+const alignment = () => evaluate(`const card = document.querySelector('.scheduled-task-brief').getBoundingClientRect();
+  const edges = selector => [...document.querySelectorAll(selector)].map(node => node.getBoundingClientRect())
+    .map(rect => [Math.round(rect.left - card.left), Math.round(card.right - rect.right)]);
+  const starts = selector => edges(selector).map(([left]) => left);
+  const row = '.scheduled-task-run.is-selected';
+  return {
+    frames: [row, '.scheduled-command-card'].flatMap(edges),
+    facts: starts('.scheduled-task-brief__facts dt').slice(0, 3),
+    result: starts('.scheduled-command-card dt').slice(0, 3),
+    row: starts(row + ' .scheduled-task-run__time, ' + row + ' .scheduled-task-run__result'),
+    ends: [row + ' .scheduled-task-run__tokens', '.scheduled-command-card .scheduled-command-pill'].flatMap(edges).map(([, right]) => right),
+  };`);
+
 /** 提示几秒后就收起，从现在起记下出现过的每一条。 */
 const recordNotices = () => evaluate(`window.__noticeRecorder?.observer.disconnect();
   const texts = [];
@@ -173,11 +187,15 @@ try {
     await run('shot', '--selector', '.scheduled-task-detail');
     const shown = { duration: await text('scheduled-command-duration'), permission: await text('scheduled-command-permission') };
     const milliseconds = task.last_run.ended_at - task.last_run.started_at;
-    evidence.json('approved-run', { shown, milliseconds, run: task.last_run, task_permission: task.permission_level });
+    const layout = await alignment();
+    evidence.json('approved-run', { shown, milliseconds, run: task.last_run, task_permission: task.permission_level, layout });
     assert.ok(milliseconds < APPROVAL_WAIT_MS / 2, `耗时 ${milliseconds} 毫秒，不应包含等待批准的 20 秒`);
     assert.match(shown.duration, /^(不到 1|\d(\.\d)?) 秒$/u);
     assert.equal(shown.permission, '标准（原为只读，经批准仅本次放宽）');
     assert.equal(task.permission_level, 'read_only');
+    assert.deepEqual(layout.frames, [[0, 0], [0, 0]], '运行记录和结果卡与任务信息卡左右齐平');
+    assert.deepEqual([layout.result, layout.row], [layout.facts, layout.facts.slice(0, 2)], '三块的列起点一致');
+    assert.deepEqual(layout.ends, [layout.facts[0], layout.facts[0]], '右侧文字与左侧留同样的边距');
   });
 
   await check('用户点“拒绝”：不再提示未完成，记录写明是自己拒绝的且不写耗时；连续 3 次照常自动暂停并提示', async () => {

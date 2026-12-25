@@ -261,6 +261,18 @@
 
 /* ---------- 详情 ---------- */
 
+/*
+ * 只有两条竖线：标题和各个框贴着外沿，框里的文字一律从 --space-4 开始。
+ * 任务信息、运行记录和运行详情共用同一套列，字段才能上下对齐。
+ */
+.scheduled-task-detail {
+  --scheduled-task-columns: 5;
+}
+
+.scheduled-task-detail.is-command {
+  --scheduled-task-columns: 3;
+}
+
 .scheduled-task-detail__back {
   margin-bottom: var(--space-5);
   font-size: var(--font-size-body);
@@ -345,14 +357,9 @@
 
 .scheduled-task-brief__facts {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: var(--space-4);
-  margin: var(--space-4) 0 0;
-}
-
-.scheduled-task-brief__facts.is-command {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--scheduled-task-columns), minmax(0, 1fr));
   gap: var(--space-3) var(--space-4);
+  margin: var(--space-4) 0 0;
 }
 
 .scheduled-task-brief__args {

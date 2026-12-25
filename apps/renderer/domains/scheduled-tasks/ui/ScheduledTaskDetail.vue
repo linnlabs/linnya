@@ -1,6 +1,6 @@
 <!-- 一个任务的设置与运行记录。操作结果都以 App Server 返回的任务为准写回 store。 -->
 <template>
-  <div class="scheduled-task-detail" data-testid="scheduled-task-detail">
+  <div class="scheduled-task-detail" :class="{ 'is-command': task.command }" data-testid="scheduled-task-detail">
     <LinkButton class="scheduled-task-detail__back" tone="muted" data-testid="scheduled-task-back" @click="emit('back')">
       <template #icon><ChevronIcon direction="left" class="scheduled-task-detail__back-icon" /></template>
       {{ scheduledTaskMessage('scheduledTasks.title') }}
@@ -83,7 +83,7 @@
         <p class="scheduled-task-brief__prompt scheduled-command-mono" data-testid="scheduled-task-command-summary">
           {{ formatCommandLine(task.command) }}
         </p>
-        <dl class="scheduled-task-brief__facts is-command">
+        <dl class="scheduled-task-brief__facts">
           <div v-for="fact in facts" :key="fact.label">
             <dt>{{ fact.label }}</dt>
             <dd

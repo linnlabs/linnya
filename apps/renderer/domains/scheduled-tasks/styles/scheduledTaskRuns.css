@@ -9,14 +9,14 @@
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-4);
-  margin-bottom: var(--space-1);
+  margin-bottom: var(--space-2);
 }
 
 .scheduled-task-runs__title {
   margin: 0;
-  font-size: var(--font-size-prose);
+  font-size: var(--font-size-subtitle);
   font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-prose);
+  line-height: var(--line-height-subtitle);
 }
 
 .scheduled-task-runs__stats {
@@ -27,22 +27,24 @@
 
 .scheduled-task-runs__empty {
   margin: 0;
-  padding: var(--space-2) 0;
+  padding: var(--space-2) var(--space-4);
   color: var(--color-text-tertiary);
   font-size: var(--font-size-body);
 }
 
+/* 底色与上下的框左右齐平。时间占第一列，结果从第二列开始；窗口窄时第一列不小于今年日期的宽度。 */
 .scheduled-task-run {
   position: relative;
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: 168px minmax(0, 1fr) auto auto;
+  grid-template-columns:
+    minmax(max-content, max(calc((100% - (var(--scheduled-task-columns) - 1) * var(--space-4)) / var(--scheduled-task-columns)), 122px))
+    minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--space-4);
-  width: calc(100% + 2 * var(--space-3));
+  width: 100%;
   height: 40px;
-  margin-inline: calc(-1 * var(--space-3));
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-4);
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
@@ -76,7 +78,7 @@ button.scheduled-task-run.is-selected:focus-visible {
   white-space: nowrap;
 }
 
-/* 未看的圆点悬在正文左侧，时间仍与标题对齐。 */
+/* 未看的圆点和行尾的箭头各在左右内边距的正中，不挤动文字。 */
 .scheduled-task-run.is-unread .scheduled-task-run__time {
   color: var(--color-text-primary);
   font-weight: var(--font-weight-medium);
@@ -85,7 +87,7 @@ button.scheduled-task-run.is-selected:focus-visible {
 .scheduled-task-run.is-unread::before {
   position: absolute;
   top: calc(50% - 3px);
-  left: 2px;
+  left: calc((var(--space-4) - 6px) / 2);
   width: 6px;
   height: 6px;
   border-radius: var(--radius-full);
@@ -126,7 +128,7 @@ button.scheduled-task-run.is-selected:focus-visible {
 
 .scheduled-task-run__go {
   position: absolute;
-  right: calc(-1 * var(--space-1));
+  right: calc((var(--space-4) - 14px) / 2);
   width: 14px;
   height: 14px;
   color: var(--color-text-tertiary);
@@ -140,7 +142,7 @@ button.scheduled-task-run.is-selected:focus-visible {
 }
 
 .scheduled-task-runs__more {
-  margin-top: var(--space-2);
+  margin: var(--space-2) var(--space-4) 0;
   font-size: var(--font-size-body);
 }
 
@@ -240,7 +242,7 @@ button.scheduled-task-run.is-selected:focus-visible {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-4);
+  padding: calc(var(--space-4) - var(--border-width-hairline));
   border: var(--border-width-hairline) solid var(--color-border-light);
   border-radius: var(--radius-lg);
   background: var(--color-bg-surface);
@@ -265,6 +267,7 @@ button.scheduled-task-run.is-selected:focus-visible {
   flex: none;
   width: 16px;
   height: 16px;
+  margin-left: -3px; /* scale-exempt: 图形自带约 3px 留白，左移后笔画才和下面的文字对齐 */
   color: var(--color-text-secondary);
 }
 
@@ -337,8 +340,8 @@ button.scheduled-task-run.is-selected:focus-visible {
 
 .scheduled-command-kv {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2-5) var(--space-4);
+  grid-template-columns: repeat(var(--scheduled-task-columns), minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
   margin: 0;
 }
 
@@ -348,15 +351,15 @@ button.scheduled-task-run.is-selected:focus-visible {
 
 .scheduled-command-kv dt {
   color: var(--color-text-tertiary);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-caption);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
 }
 
 .scheduled-command-kv dd {
-  margin: var(--space-0-5) 0 0;
+  margin: 0;
   color: var(--color-text-primary);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
   overflow-wrap: anywhere;
 }
 

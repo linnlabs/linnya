@@ -11,7 +11,7 @@
     <header class="scheduled-command-inspector__header">
       <div class="scheduled-command-inspector__title-group">
         <h3 class="scheduled-command-inspector__title">{{ inspectorTitle }}</h3>
-        <StatusBadge :label="statusInfo.text" />
+        <span class="scheduled-command-pill" :class="`is-${statusInfo.tone}`" data-testid="scheduled-command-run-status">{{ statusInfo.text }}</span>
         <span class="scheduled-command-inspector__meta">{{ metaLine }}</span>
       </div>
 
@@ -196,7 +196,7 @@
 import { computed } from 'vue';
 import { useHistoryTime } from '@app/localization';
 import { describeScheduledCommandResult, type ScheduledCommandControl, type ScheduledTaskRun } from '@app/schemas/scheduled-tasks';
-import { BaseButton, IconButton, LinkButton, StatusBadge, useCopyFeedback } from '@linnya/renderer-ui';
+import { BaseButton, IconButton, LinkButton, useCopyFeedback } from '@linnya/renderer-ui';
 import { CheckmarkIcon, CopyIcon, StopCircleIcon, TableIcon, TerminalIcon } from '@linnya/renderer-ui/icons';
 import { useSettingsLocalization } from '@/domains/settings/public';
 import { formatCommandArgForDisplay, formatCommandLine } from '../functions/commandDraft';
