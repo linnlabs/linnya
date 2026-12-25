@@ -44,6 +44,13 @@ describe('normalizeMarkdownFileLocatorHref', () => {
     });
   });
 
+  it('文件名里的 # 不当成网页片段', () => {
+    expect(normalizeMarkdownFileLocatorHref('file:///Users/name/%E5%90%88%E5%90%8C%20#2.pdf')).toMatchObject({
+      ok: true,
+      parsed: { kind: 'file', locator: 'file:///Users/name/%E5%90%88%E5%90%8C%20%232.pdf' },
+    });
+  });
+
   it('拒绝编码后会变成路径分隔符的 segment', () => {
     expect(normalizeMarkdownFileLocatorHref('workspace:/folder%2Fsecret.slides')).toMatchObject({
       ok: false,

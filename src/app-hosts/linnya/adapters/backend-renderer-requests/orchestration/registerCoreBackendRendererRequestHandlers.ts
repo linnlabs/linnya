@@ -5,6 +5,7 @@ import { registerScheduledTaskRequests } from './registerScheduledTaskRequests';
 import type { CredentialStoragePort } from '../../../../../shared/credential-storage';
 import { registerProjectHandlers } from 'src/electron-main/ipc/handlers/projects/project-ipc';
 import { createProjectLifecycle } from 'src/domains/projects';
+import { createHostProjectLocalFolders } from '../../project-local-folder';
 import type { BackendRuntimeOwner } from '../../../backend-runtime/orchestration/backendRuntimeOwner';
 import { registerWorkspaceHandlers } from 'src/electron-main/ipc/handlers/workspace/workspace-ipc';
 import { registerAgentsHandlers } from 'src/electron-main/ipc/handlers/workspace/agents-ipc';
@@ -56,6 +57,7 @@ export async function registerCoreBackendRendererRequestHandlers(input: {
       createProjectLifecycle(database.getDb(), {
         publish: event => input.rendererIntegration.publishWorkspaceMutation(event),
       }),
+    () => createHostProjectLocalFolders(database.getDb()),
     ipc,
     input.runtimeOwner.getProjectDeletion(),
     getEnabledProjectTemplates

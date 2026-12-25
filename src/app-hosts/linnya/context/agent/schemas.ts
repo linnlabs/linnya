@@ -45,6 +45,7 @@ const ProjectMetadataSchema = z.object({
   id: z.string().optional(),
   name: z.string().optional(),
   description: z.string().optional(),
+  localFolder: z.object({ path: z.string(), available: z.boolean() }).optional(),
 });
 
 const DocumentMetadataSchema = z.object({

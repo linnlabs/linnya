@@ -204,6 +204,7 @@ describe('Summarization flow contract regression', () => {
       persistenceCoordinator,
       new FlowIncomingEventPreparer({ kind: 'disabled' }),
       runtime,
+      async () => undefined,
     );
 
     const request: ConversationNextRequest = {
@@ -351,6 +352,7 @@ describe('Summarization flow contract regression', () => {
       persistenceCoordinator,
       new FlowIncomingEventPreparer({ kind: 'disabled' }),
       runtime,
+      async () => undefined,
     );
 
     await orchestrator.next(

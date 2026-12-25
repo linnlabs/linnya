@@ -1,5 +1,11 @@
 import { errorToString as getErrorMessage } from '@linnya/foundation';
-import { DefaultProjectDeleteBlockedError, ProjectNameConflictError, ProjectNotFoundError } from 'src/domains/projects';
+import {
+  DefaultProjectDeleteBlockedError,
+  ProjectLocalFolderRejectedError,
+  ProjectNameConflictError,
+  ProjectNotFoundError,
+  type ProjectLocalFolderRejection,
+} from 'src/domains/projects';
 import { ProjectDeletionIncompleteError } from 'src/app-hosts/linnya/application/project-deletion';
 import {
   createOperationFailure,
@@ -27,6 +33,7 @@ export type WorkspaceOperationFallbackKey =
   | 'workspace.project.operation.createFailed'
   | 'workspace.project.operation.updateFailed'
   | 'workspace.project.operation.deleteFailed'
+  | 'workspace.project.operation.localFolderUnreadable'
   | 'workspace.sidebar.node.createFileFailed'
   | 'workspace.sidebar.node.createFolderFailed'
   | 'workspace.sidebar.node.deleteFailed'
@@ -35,6 +42,12 @@ export type WorkspaceOperationFallbackKey =
   | 'workspace.sidebar.node.transferFailed'
   | 'workspace.sidebar.node.duplicateFailed'
   | 'workspace.sidebar.node.operationFailed';
+
+const LOCAL_FOLDER_REJECTION_KEYS: Record<ProjectLocalFolderRejection, string> = {
+  not_found: 'workspace.project.operation.localFolderNotFound',
+  unreadable: 'workspace.project.operation.localFolderUnreadable',
+  location_not_allowed: 'workspace.project.operation.localFolderNotAllowed',
+};
 
 function failure(
   error: unknown,
@@ -66,6 +79,10 @@ export function createWorkspaceOperationFailure(
 
   if (error instanceof ProjectNotFoundError) {
     return failure(error, 'workspace.project.operation.projectNotFound');
+  }
+
+  if (error instanceof ProjectLocalFolderRejectedError) {
+    return failure(error, LOCAL_FOLDER_REJECTION_KEYS[error.reason]);
   }
 
   if (error instanceof DefaultProjectDeleteBlockedError) {

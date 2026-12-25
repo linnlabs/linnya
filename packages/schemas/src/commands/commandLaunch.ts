@@ -105,6 +105,8 @@ const CommandLaunchSnapshotBaseV1Schema = z.object({
   protocol_version: z.literal(COMMAND_RUNTIME_PROTOCOL_VERSION),
   proposal: ShellCommandProposalV1Schema,
   conversation_root: ShellWorkingDirectorySchema,
+  /** 用户给项目指定的本地文件夹；标准权限下除会话目录外唯一可写的位置。没有指定或当前找不到时不传。 */
+  local_folder: ShellWorkingDirectorySchema.optional(),
   permission: CommandPermissionSnapshotV1Schema,
   shell: CommandResolvedShellV1Schema,
   environment: CommandLaunchEnvironmentV1Schema,

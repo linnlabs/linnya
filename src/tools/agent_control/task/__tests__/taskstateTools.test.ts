@@ -128,6 +128,7 @@ describe('TaskState tools (task_write/read)', () => {
       'workspace:/研究/report.md',
       'conversation:/artifacts/chart.png',
       'file:///Users/test/Downloads/reference.png',
+      'file:///Users/test/合同/云服务 续签#2.txt',
     ]) {
       await expect(tool.run({
         ...validArgs,

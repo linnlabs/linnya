@@ -50,9 +50,14 @@ parse input
 默认 cwd 是当前 conversation 的共享根目录。同一对话的所有 Agent 共享这个真实目录；一次 Shell 调用里的 `cd` 只影响该次进程，下一次调用仍从默认启动目录开始。工具不会伪造持久 shell session，也不会把一个 Agent 的当前目录泄漏给另一个对话。
 
 cwd admission 只冻结进程从哪里启动，不授予该目录写权限。`requires_write_access` 也只参与授权，
-不能自行把 run 提升为 `standard` 或 `full_access`。当前 macOS 标准档唯一可写根是 conversation
-目录，因此新生成的临时文件默认优先省略 cwd 并使用相对路径；用户指定其他位置且当前权限允许时，
+不能自行把 run 提升为 `standard` 或 `full_access`。macOS 标准档可写的只有 conversation 目录和
+项目的本地文件夹，因此新生成的临时文件默认优先省略 cwd 并使用相对路径；用户指定其他位置且当前权限允许时，
 仍可使用对应绝对路径。外部绝对 cwd 本身不能被理解为写入授权。
+
+`readLocalFolder` 在授权之后、启动之前读取对话所属项目的[本地文件夹](../../../../../domains/projects/README.md#本地文件夹)：
+等待审批可能很久，用户在这期间换掉或清空它都要算数。没有指定或当前找不到时按没有处理；数据库读取失败则拒绝启动，不能当成没有。
+`rm`、`mv` 的免审批只限 conversation 目录，本地文件夹里是用户自己的文件，照常审批。
+Windows 标准档没有系统级写入边界，本地文件夹只用来告诉 Agent 位置。
 
 只有 `conversation-files` domain 能决定目录是否安全、是否已初始化和是否处于 cleanup gate。shell runtime 不能自行 `mkdir` 或拼接 appData 路径。
 

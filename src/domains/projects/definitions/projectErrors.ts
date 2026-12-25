@@ -1,3 +1,5 @@
+import type { ProjectLocalFolderRejection } from './projectLocalFolder';
+
 export class ProjectNameConflictError extends Error {
   constructor(readonly projectName: string) {
     super(`Project name already exists: ${projectName}`);
@@ -33,5 +35,12 @@ export class DefaultProjectDeleteBlockedError extends ProjectDeleteBlockedError 
   constructor(projectId: string) {
     super(projectId, `Default project cannot be deleted: ${projectId}`);
     this.name = 'DefaultProjectDeleteBlockedError';
+  }
+}
+
+export class ProjectLocalFolderRejectedError extends Error {
+  constructor(readonly folderPath: string, readonly reason: ProjectLocalFolderRejection) {
+    super(`Project local folder rejected (${reason}): ${folderPath}`);
+    this.name = 'ProjectLocalFolderRejectedError';
   }
 }

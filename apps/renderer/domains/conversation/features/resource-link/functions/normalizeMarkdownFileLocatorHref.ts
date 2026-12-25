@@ -1,4 +1,5 @@
 import {
+  normalizeHostFileLocatorInput,
   normalizeMarkdownLogicalFileLocator,
   parseFileLocator,
   type ParsedFileLocator,
@@ -42,7 +43,7 @@ export function normalizeMarkdownFileLocatorHref(
         if (/^file:\/\/localhost(?:\/|$)/u.test(unwrapped)) {
           throw new Error('本地文件请使用 file:///，不能使用 localhost 别名。');
         }
-        const parsedUrl = new URL(unwrapped);
+        const parsedUrl = new URL(normalizeHostFileLocatorInput(unwrapped));
         // URL 会把 file://localhost 静默折叠成 file:///，不能在规范化时洗掉共享合同明确拒绝的别名。
         if (parsedUrl.hostname === 'localhost') {
           throw new Error('本地文件请使用 file:///，不能使用 localhost 别名。');

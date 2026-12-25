@@ -8,6 +8,7 @@ import { HistoryBuilder } from 'src/app-hosts/linnya/adapters/flow/flow.history-
 import { HistoryHandlerService } from 'src/app-hosts/linnya/adapters/flow/flow.history-handler.service';
 import type { FlowExecutionResult } from 'src/app-hosts/linnya/adapters/flow/flow.schemas';
 import type { FlowIncomingEventBatch } from './incoming-events/definitions/flowIncomingEventBatch';
+import type { ProjectMetadataReader } from './definitions/projectMetadataReader';
 import { FlowIncomingEventPreparer } from './incoming-events/orchestration/prepareFlowIncomingEventBatch';
 import { isStandaloneRun } from './functions/isStandaloneRun';
 import { resolveAgentHostEntry } from '../../agent-registry/resolveAgentHostEntry';
@@ -62,7 +63,8 @@ export type FlowRunPreparationResult =
 export class FlowRunPreparationService {
   constructor(
     private readonly historyHandler: HistoryHandlerService,
-    private readonly incomingEventPreparer: FlowIncomingEventPreparer
+    private readonly incomingEventPreparer: FlowIncomingEventPreparer,
+    private readonly readProjectMetadata: ProjectMetadataReader
   ) {}
 
   async prepareForRun(
@@ -107,7 +109,7 @@ export class FlowRunPreparationService {
     );
     return {
       kind: 'execute',
-      prepared: this.buildPreparedRunInput(
+      prepared: await this.buildPreparedRunInput(
         req,
         conversationId,
         incomingBatch,
@@ -133,13 +135,13 @@ export class FlowRunPreparationService {
     };
   }
 
-  private buildPreparedRunInput(
+  private async buildPreparedRunInput(
     req: ConversationNextRequest,
     conversationId: string,
     incomingBatch: FlowIncomingEventBatch,
     postOperationHistory: readonly RuntimeEvent[],
     admitNewRequest: boolean
-  ): PreparedFlowRunInput {
+  ): Promise<PreparedFlowRunInput> {
     const contextOptions = req.options;
     const isHistoryIsolated = contextOptions?.history_mode === 'isolated';
     const contextHistoryEvents = isHistoryIsolated ? [] : [...postOperationHistory];
@@ -176,7 +178,7 @@ export class FlowRunPreparationService {
 
     if (admitNewRequest) assertAgentNewRunAvailable(builtRequest.promptKey);
     const agentInvokeReq = admitNewRequest
-      ? resolveAgentRequestAdmission(builtRequest, {
+      ? resolveAgentRequestAdmission(await this.withStoredProject(builtRequest, req.project_id), {
           history: contextHistoryEvents,
           hostToolCall: effectiveOptions?.host_tool_call,
         })
@@ -198,5 +200,24 @@ export class FlowRunPreparationService {
         : effectiveOptions,
       incomingBatch,
     };
+  }
+
+  /**
+   * 所有入口在这里汇合，项目名称、描述以数据库为准：有的入口只带编号，界面带来的也可能是改名前的。
+   * 接纳后随原请求冻结，继续与审批响应不重读，所以改动从下一条消息生效。
+   */
+  private async withStoredProject(
+    request: AgentInvokeRequest,
+    conversationProjectId: string | undefined
+  ): Promise<AgentInvokeRequest> {
+    const metadataId = request.project_metadata?.id;
+    const projectId = conversationProjectId ?? metadataId;
+    if (!projectId) return request;
+    const project = await this.readProjectMetadata(projectId);
+    // 名称、目录和文件清单来自同一份界面上下文，不能把上一个项目的材料带进当前会话。
+    if (metadataId && metadataId !== projectId) {
+      return { ...request, project_metadata: project, document_list: undefined };
+    }
+    return project ? { ...request, project_metadata: project } : request;
   }
 }

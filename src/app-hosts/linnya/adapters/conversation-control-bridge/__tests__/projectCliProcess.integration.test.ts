@@ -164,6 +164,10 @@ describe('Project CLI process → real HTTP bridge → Project SQLite', () => {
     for (const command of [
       { action: 'create', input: { name: 'Injected', system_role: 'default' } },
       { action: 'update', project_id: id, updates: {} },
+      // 本地文件夹决定标准权限能写哪里，只有用户能在界面里设置；命令行能改就等于 Agent 自己扩大范围。
+      { action: 'create', input: { name: 'Injected', localFolder: root } },
+      { action: 'update', project_id: id, updates: { name: 'First', localFolder: root } },
+      { action: 'update', project_id: id, updates: { name: 'First', metadata_json: JSON.stringify({ local_folder: root }) } },
     ]) {
       const result = await fetch(commandUrl, {
         method: 'POST',

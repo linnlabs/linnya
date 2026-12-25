@@ -402,6 +402,7 @@ export async function runProductionAgentCommandScenario(input: {
     }),
     new FlowIncomingEventPreparer({ kind: 'disabled' }),
     agentRuntime,
+    async () => undefined,
   );
 
   try {

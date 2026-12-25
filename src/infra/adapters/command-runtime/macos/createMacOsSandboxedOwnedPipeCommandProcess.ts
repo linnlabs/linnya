@@ -17,6 +17,7 @@ export interface MacOsSandboxedOwnedPipeCommandProcessLaunch
   extends OwnedPipeProcessLaunch {
   readonly permissionLevel: CommandPermissionLevel;
   readonly conversationRoot: string;
+  readonly localFolder?: string;
 }
 
 export type MacOsOwnedPipeCommandProcessLaunchFailureStage =
@@ -146,6 +147,7 @@ export async function createMacOsSandboxedOwnedPipeCommandProcess(
       environment: launch.environment,
       permissionLevel: launch.permissionLevel,
       conversationRoot: launch.conversationRoot,
+      localFolder: launch.localFolder,
       abortSignal: options.abortSignal,
     });
   } catch (error) {

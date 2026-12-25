@@ -15,6 +15,7 @@ export async function updateProjectCatalog(
       projectId,
       name: updates.name,
       description: updates.description,
+      localFolder: updates.localFolder,
     });
 
     if (result.success) {

@@ -45,7 +45,8 @@ describe('FlowRunPreparationService history isolation', () => {
       try {
         const service = new FlowRunPreparationService(
           new HistoryHandlerService(port),
-          new FlowIncomingEventPreparer({ kind: 'disabled' })
+          new FlowIncomingEventPreparer({ kind: 'disabled' }),
+          async () => undefined
         );
         const req: ConversationNextRequest = {
           conversation_id: 'conversation',
@@ -103,7 +104,8 @@ describe('FlowRunPreparationService history isolation', () => {
     };
     const service = new FlowRunPreparationService(
       new HistoryHandlerService(historyAccessPort),
-      new FlowIncomingEventPreparer({ kind: 'disabled' })
+      new FlowIncomingEventPreparer({ kind: 'disabled' }),
+      async () => undefined
     );
     const request: ConversationNextRequest = {
       conversation_id: conversationId,
@@ -169,7 +171,8 @@ describe('Flow Agent request admission', () => {
         truncateFromEvent: vi.fn(),
         readForegroundFrom: vi.fn(async () => ({ events: [], revision: 0 })),
       }),
-      new FlowIncomingEventPreparer({ kind: 'disabled' })
+      new FlowIncomingEventPreparer({ kind: 'disabled' }),
+      async () => undefined
     );
   }
   it('scope 经过 wire、请求构建、首次接纳及 descriptor schema 保留；持久化刷新不再接纳', async () => {
