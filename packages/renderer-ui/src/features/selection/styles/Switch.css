@@ -1,5 +1,7 @@
 /* Renderer UI selection feature：保留迁移前 selector 与 computed style。 */
+/* 隐藏的输入框以控件自身定位。否则它会撑出外层容器，获得焦点时浏览器会滚动整页去找它。 */
 .switch-control {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
