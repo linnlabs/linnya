@@ -5,11 +5,12 @@
       <span class="scheduled-task-row__main">
         <span class="scheduled-task-row__name">
           <span class="scheduled-task-row__title">{{ task.name }}</span>
+          <StatusBadge v-if="task.command" :label="scheduledTaskMessage('scheduledTasks.mode.command')" />
           <span v-if="task.permission_level === 'full_access'" class="scheduled-task-tag">
             {{ scheduledTaskMessage('scheduledTasks.tag.fullAccess') }}
           </span>
         </span>
-        <span class="scheduled-task-row__meta">{{ scheduleText }}</span>
+        <span class="scheduled-task-row__meta">{{ metaText }}</span>
       </span>
       <span v-if="task.unread_count > 0" class="scheduled-task-row__unread">
         {{ scheduledTaskMessage('scheduledTasks.list.unread', { count: task.unread_count }) }}
@@ -38,9 +39,15 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useHistoryTime } from '@app/localization';
-import { describeSchedule, type ScheduledTask } from '@app/schemas/scheduled-tasks';
-import { Switch } from '@linnya/renderer-ui';
-import { isTaskEnabled, presentTaskState, type ScheduledTaskPresentation } from '../functions/presentScheduledTask';
+import type { ScheduledTask } from '@app/schemas/scheduled-tasks';
+import { StatusBadge, Switch } from '@linnya/renderer-ui';
+import { formatCommandTarget } from '../functions/commandDraft';
+import {
+  describeTaskSchedule,
+  isTaskEnabled,
+  presentTaskState,
+  type ScheduledTaskPresentation,
+} from '../functions/presentScheduledTask';
 import DeleteScheduledTaskDialog from './DeleteScheduledTaskDialog.vue';
 import ScheduledTaskMoreMenu, { type ScheduledTaskMenuAction } from './ScheduledTaskMoreMenu.vue';
 import { useScheduledTaskActions } from './useScheduledTaskActions';
@@ -55,7 +62,13 @@ const { busy, setEnabled, runNow, deleteTask } = useScheduledTaskActions(() => p
 
 const deleteOpen = ref(false);
 const enabled = computed(() => isTaskEnabled(props.task));
-const scheduleText = computed(() => describeSchedule(props.task.schedule, { locale: currentLocale.value, now: now.value }));
+const scheduleText = computed(() =>
+  describeTaskSchedule(props.task, currentLocale.value, now.value, scheduledTaskMessage));
+const metaText = computed(() => (
+  props.task.command
+    ? `${scheduleText.value} · ${formatCommandTarget(props.task.command)}`
+    : scheduleText.value
+));
 /** 列头已经写了“下次运行”，排好时间的任务这里只写时刻；模型不可用时写明，到点会失败。 */
 const state = computed<ScheduledTaskPresentation>(() => {
   if (props.task.state !== 'scheduled') return presentTaskState(props.task, scheduledTaskMessage, null);

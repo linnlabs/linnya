@@ -12,6 +12,7 @@ export const DataEntryRequestSchema = z.discriminatedUnion('action', [
 export type DataEntryRequest = z.infer<typeof DataEntryRequestSchema>;
 
 const summary = z.strictObject({
+  targetName: z.string().optional(),
   ruleName: id,
   sourceId: id,
   sourceLabel: z.string().optional(),

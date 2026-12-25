@@ -3,10 +3,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScheduledTask } from '@app/schemas/scheduled-tasks';
 import { useNotificationStore } from '@/app/notification';
 
-const mocks = vi.hoisted(() => ({ runNow: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  runNow: vi.fn(),
+  controlCommand: vi.fn(),
+  list: vi.fn(),
+}));
 
 vi.mock('../../adapters/scheduledTasksClient', () => ({
-  scheduledTasksClient: { runNow: mocks.runNow },
+  scheduledTasksClient: {
+    runNow: mocks.runNow,
+    controlCommand: mocks.controlCommand,
+    list: mocks.list,
+  },
 }));
 
 vi.mock('../useScheduledTaskLocalization', () => ({
@@ -50,6 +58,13 @@ describe('定时任务立即运行提示', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     mocks.runNow.mockReset();
+    mocks.controlCommand.mockReset();
+    mocks.list.mockReset().mockResolvedValue({
+      tasks: [],
+      settings: { max_concurrent_runs: 5 },
+      running_count: 0,
+      scheduler_enabled: true,
+    });
   });
 
   it('真正开始运行时不弹成功提示', async () => {
@@ -82,5 +97,30 @@ describe('定时任务立即运行提示', () => {
     ]);
     expect(useNotificationStore().visible[0]?.type).toBe('error');
     expect(useScheduledTasksStore().taskById('t1')).toBeNull();
+  });
+
+  it('本地命令审批与停止成功后刷新快照；失效时给出明确提示，名额满等待继续时提示等待空位', async () => {
+    const store = useScheduledTasksStore();
+    const actions = useScheduledTaskActions(() => task('awaiting_approval'));
+
+    mocks.controlCommand.mockResolvedValueOnce(true);
+    mocks.list.mockResolvedValueOnce({
+      tasks: [task('awaiting_approval')],
+      settings: { max_concurrent_runs: 1 },
+      running_count: 1,
+      scheduler_enabled: true,
+    });
+    expect(await actions.controlCommand('run-1', 'allow_once')).toBe(true);
+    expect(mocks.controlCommand).toHaveBeenCalledWith({ task_id: 't1', run_id: 'run-1', action: 'allow_once' });
+    expect(store.changeSeq).toBe(1);
+    expect(useNotificationStore().visible.map(item => item.message)).toEqual([
+      'scheduledTasks.command.allowOnceWaitingSlot',
+    ]);
+
+    mocks.controlCommand.mockResolvedValueOnce(false);
+    expect(await actions.controlCommand('run-1', 'stop')).toBe(false);
+    const lastNotice = useNotificationStore().visible[useNotificationStore().visible.length - 1];
+    expect(lastNotice?.message).toBe('scheduledTasks.command.controlStaleStop');
+    expect(lastNotice?.type).toBe('warning');
   });
 });

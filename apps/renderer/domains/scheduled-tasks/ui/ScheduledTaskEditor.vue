@@ -1,84 +1,149 @@
 <!--
-  定时任务的表单：左边像写消息一样写任务，右边定时间。
+  定时任务的表单：左边按执行方式填写 Agent 指令或本地命令，右边定时间。
   下次运行、月历上的运行日期与时间表校验一律问 App Server（previewSchedule），这里不推算。
 -->
 <template>
   <form class="scheduled-task-editor" novalidate @submit.prevent="save">
-    <div class="scheduled-task-editor__brief">
-      <CustomTextInput
-        ref="nameInput"
-        v-model="name"
-        control-class="scheduled-task-editor__name"
-        :bordered="false"
-        :maxlength="SCHEDULED_TASK_NAME_MAX_CHARS"
-        :placeholder="scheduledTaskMessage('scheduledTasks.editor.namePlaceholder')"
-        :aria-label="scheduledTaskMessage('scheduledTasks.editor.name')"
-        data-testid="scheduled-task-name"
-      />
-      <p v-if="nameError" class="scheduled-task-editor__error is-inset">{{ nameError }}</p>
-      <p v-if="promptError" class="scheduled-task-editor__error is-inset">{{ promptError }}</p>
-      <CustomTextarea
-        v-model="prompt"
-        class="scheduled-task-editor__prompt-field"
-        control-class="scheduled-task-editor__prompt"
-        :bordered="false"
-        :rows="6"
-        :maxlength="SCHEDULED_TASK_PROMPT_MAX_CHARS"
-        :placeholder="scheduledTaskMessage('scheduledTasks.editor.promptPlaceholder')"
-        :aria-label="scheduledTaskMessage('scheduledTasks.editor.prompt')"
-        data-testid="scheduled-task-prompt"
-      />
-
-      <div class="scheduled-task-editor__bar">
-        <CustomSelect
-          v-model="projectId"
-          v-bind="barSelect"
-          min-width="180px"
-          :options="projectOptions"
+    <div class="scheduled-task-editor__left">
+      <div class="scheduled-task-editor__mode-row">
+        <OptionGroup
+          v-model="executionMode"
+          :options="modeOptions"
           :disabled="!isNew"
-          :trigger-aria-label="scheduledTaskMessage('scheduledTasks.editor.project')"
-          :trigger-tooltip="scheduledTaskMessage('scheduledTasks.editor.project')"
+          :label="scheduledTaskMessage('scheduledTasks.editor.modeLabel')"
+          data-testid="scheduled-task-execution-mode"
         />
-        <CustomSelect
-          v-model="agent"
-          v-bind="barSelect"
-          min-width="140px"
-          :options="agentOptions"
-          :trigger-aria-label="scheduledTaskMessage('scheduledTasks.editor.agent')"
-          :trigger-tooltip="scheduledTaskMessage('scheduledTasks.editor.agent')"
+      </div>
+
+      <div class="scheduled-task-editor__brief">
+        <CustomTextInput
+          ref="nameInput"
+          v-model="name"
+          control-class="scheduled-task-editor__name"
+          :bordered="false"
+          :maxlength="SCHEDULED_TASK_NAME_MAX_CHARS"
+          :placeholder="scheduledTaskMessage('scheduledTasks.editor.namePlaceholder')"
+          :aria-label="scheduledTaskMessage('scheduledTasks.editor.name')"
+          data-testid="scheduled-task-name"
         />
-        <CustomSelect
-          v-model="modelChoice"
-          v-bind="barSelect"
-          min-width="240px"
-          option-label-overflow="ellipsis"
-          :options="modelOptions"
-          :trigger-aria-label="scheduledTaskMessage('scheduledTasks.editor.model')"
-          :trigger-tooltip="scheduledTaskMessage('scheduledTasks.editor.model')"
-        />
-        <CustomSelect
-          v-bind="barSelect"
-          min-width="300px"
-          :class="{ 'is-full-access': permissionLevel === 'full_access' }"
-          :model-value="permissionLevel"
-          :options="permissionOptions"
-          :trigger-aria-label="scheduledTaskMessage('scheduledTasks.editor.permission')"
-          :trigger-tooltip="scheduledTaskMessage('scheduledTasks.editor.permission')"
-          data-testid="scheduled-task-permission"
-          @update:model-value="chooseLevel"
-        />
+        <p v-if="nameError" class="scheduled-task-editor__error is-inset">{{ nameError }}</p>
+
+        <template v-if="executionMode === 'command'">
+          <ScheduledCommandFields
+            :command-draft="commandDraft"
+            @patch="patchCommandDraft"
+            @add-arg="addCommandArg"
+            @update-arg="updateCommandArg"
+            @remove-arg="removeCommandArg"
+            v-model:expanded="commandDetailsOpen"
+            :command-errors="commandErrors"
+          />
+
+          <div class="scheduled-task-editor__bar">
+            <CustomSelect
+              v-model="projectId"
+              v-bind="barSelect"
+              min-width="180px"
+              :options="projectOptions"
+              :disabled="!isNew"
+              :trigger-aria-label="scheduledTaskMessage('scheduledTasks.editor.project')"
+              :trigger-tooltip="scheduledTaskMessage('scheduledTasks.editor.project')"
+            />
+            <CustomSelect
+              v-bind="barSelect"
+              min-width="300px"
+              :class="{ 'is-full-access': permissionLevel === 'full_access' }"
+              :model-value="permissionLevel"
+              :options="permissionOptions"
+              :trigger-aria-label="scheduledTaskMessage('scheduledTasks.editor.permission')"
+              :trigger-tooltip="scheduledTaskMessage('scheduledTasks.editor.permission')"
+              data-testid="scheduled-task-permission"
+              @update:model-value="chooseLevel"
+            />
+          </div>
+        </template>
+
+        <template v-else>
+          <p v-if="promptError" class="scheduled-task-editor__error is-inset">{{ promptError }}</p>
+          <CustomTextarea
+            v-model="prompt"
+            class="scheduled-task-editor__prompt-field"
+            control-class="scheduled-task-editor__prompt"
+            :bordered="false"
+            :rows="6"
+            :maxlength="SCHEDULED_TASK_PROMPT_MAX_CHARS"
+            :placeholder="scheduledTaskMessage('scheduledTasks.editor.promptPlaceholder')"
+            :aria-label="scheduledTaskMessage('scheduledTasks.editor.prompt')"
+            data-testid="scheduled-task-prompt"
+          />
+
+          <div class="scheduled-task-editor__bar">
+            <CustomSelect
+              v-model="projectId"
+              v-bind="barSelect"
+              min-width="180px"
+              :options="projectOptions"
+              :disabled="!isNew"
+              :trigger-aria-label="scheduledTaskMessage('scheduledTasks.editor.project')"
+              :trigger-tooltip="scheduledTaskMessage('scheduledTasks.editor.project')"
+            />
+            <CustomSelect
+              v-model="agent"
+              v-bind="barSelect"
+              min-width="140px"
+              :options="agentOptions"
+              :trigger-aria-label="scheduledTaskMessage('scheduledTasks.editor.agent')"
+              :trigger-tooltip="scheduledTaskMessage('scheduledTasks.editor.agent')"
+            />
+            <CustomSelect
+              v-model="modelChoice"
+              v-bind="barSelect"
+              min-width="240px"
+              option-label-overflow="ellipsis"
+              :options="modelOptions"
+              :trigger-aria-label="scheduledTaskMessage('scheduledTasks.editor.model')"
+              :trigger-tooltip="scheduledTaskMessage('scheduledTasks.editor.model')"
+            />
+            <CustomSelect
+              v-bind="barSelect"
+              min-width="300px"
+              :class="{ 'is-full-access': permissionLevel === 'full_access' }"
+              :model-value="permissionLevel"
+              :options="permissionOptions"
+              :trigger-aria-label="scheduledTaskMessage('scheduledTasks.editor.permission')"
+              :trigger-tooltip="scheduledTaskMessage('scheduledTasks.editor.permission')"
+              data-testid="scheduled-task-permission"
+              @update:model-value="chooseLevel"
+            />
+          </div>
+        </template>
       </div>
     </div>
 
     <div class="scheduled-task-editor__when">
-      <RecurrenceFields v-model="draft" :hourly-intervals="SCHEDULED_TASK_HOURLY_INTERVALS" />
+      <template v-if="executionMode === 'command'">
+        <CustomSelect
+          :model-value="commandScheduleMode"
+          use-portal-to-body
+          :options="commandScheduleOptions"
+          :trigger-aria-label="scheduledTaskMessage('scheduledTasks.schedule.commandPresetLabel')"
+          data-testid="scheduled-task-command-frequency"
+          @update:model-value="chooseCommandScheduleMode"
+        />
+        <RecurrenceFields
+          v-if="commandScheduleMode === 'recurrence'"
+          v-model="draft"
+          :hourly-intervals="SCHEDULED_TASK_HOURLY_INTERVALS"
+        />
+      </template>
+      <RecurrenceFields v-else v-model="draft" :hourly-intervals="SCHEDULED_TASK_HOURLY_INTERVALS" />
 
       <MonthCalendar
         v-model:month="displayMonth"
         :model-value="onceDate"
-        :selectable="draft.kind === 'once'"
+        :selectable="isOnceSchedule"
         :min-date="today"
-        :is-marked="draft.kind === 'once' ? undefined : isRunDay"
+        :is-marked="isOnceSchedule ? undefined : isRunDay"
         @update:model-value="date => patchDraft({ date: toLocalDate(date) })"
       />
 
@@ -119,21 +184,44 @@ import {
   CustomTextInput,
   localDateTimeToDate,
   MonthCalendar,
+  OptionGroup,
   RecurrenceFields,
   useTimer,
   type CustomSelectOption,
+  type OptionGroupItem,
 } from '@linnya/renderer-ui';
+import ScheduledCommandFields from './ScheduledCommandFields.vue';
 import { requestConversationCommandPermission } from '@/app/workflows/command-permissions';
-import { PERMISSION_LEVEL_DESCRIPTION_KEYS, PERMISSION_LEVEL_LABEL_KEYS } from '../functions/permissionLevelMessages';
-import { buildConversationModelSelectOptions, listConversationModelNames, useModelCatalogReadModel, useModelPickerReadModel } from '@/domains/model-configuration';
+import {
+  buildConversationModelSelectOptions,
+  listConversationModelNames,
+  useModelCatalogReadModel,
+  useModelPickerReadModel,
+} from '@/domains/model-configuration';
 import { confirmPermissionLevelExpansion, useSettingsLocalization } from '@/domains/settings/public';
 import { useWorkspaceProjectsStore } from '@/domains/workspace/store';
 import { scheduledTasksClient } from '../adapters/scheduledTasksClient';
+import type { ScheduledTaskMessageKey } from '../definitions/scheduledTaskMessages';
 import {
+  buildScheduledTaskCreatePayload,
+  buildScheduledTaskUpdatePayload,
+  createCommandDraft,
+  validateCommandDraft,
+  type CommandDraft,
+  type CommandDraftErrors,
+  type ScheduledTaskSaveInput,
+  type TaskExecutionMode,
+} from '../functions/commandDraft';
+import { PERMISSION_LEVEL_DESCRIPTION_KEYS, PERMISSION_LEVEL_LABEL_KEYS } from '../functions/permissionLevelMessages';
+import {
+  applyCommandScheduleMode,
+  COMMAND_MINUTE_PRESETS,
+  commandScheduleModeFromSchedule,
   createScheduleDraft,
   scheduleFromDraft,
   toLocalDate,
   toLocalMonthRange,
+  type CommandScheduleMode,
   type ScheduleDraft,
 } from '../functions/scheduleDraft';
 import { useScheduledTaskLocalization } from './useScheduledTaskLocalization';
@@ -168,13 +256,25 @@ const isNew = computed(() => props.task === null);
  * 保存必须仍拿打开时的版本去比，才能报冲突，而不是用表单里的旧值静默盖掉别处的修改。
  */
 const baseRevision = props.task?.revision ?? 0;
+let argIdSeq = 0;
+const nextArgId = (): number => {
+  argIdSeq += 1;
+  return argIdSeq;
+};
+
+const executionMode = ref<TaskExecutionMode>(props.task?.command ? 'command' : 'agent');
 const name = ref(props.task?.name ?? '');
 const prompt = ref(props.task?.prompt ?? '');
+const commandDraft = ref<CommandDraft>(createCommandDraft(props.task?.command, nextArgId));
+const commandDetailsOpen = ref(false);
 const projectId = ref<string | null>(props.task?.project_id ?? props.defaultProjectId ?? projectsStore.projects[0]?.id ?? null);
 const agent = ref<ScheduledTaskAgent>(props.task?.agent ?? 'default');
 const modelChoice = ref<string>(props.task?.model_config_id ?? DEFAULT_MODEL);
 const missedPolicy = ref<ScheduledTaskMissedPolicy>(props.task?.missed_policy ?? 'run_latest');
 const draft = ref<ScheduleDraft>(createScheduleDraft(props.task?.schedule ?? null, new Date()));
+const commandScheduleMode = ref<CommandScheduleMode>(
+  commandScheduleModeFromSchedule(props.task?.schedule ?? null),
+);
 
 /** 全局档位：新建默认跟它一致，但最高到“标准”；完全访问必须手动选。 */
 const globalLevel = ref<CommandPermissionLevel>('standard');
@@ -196,9 +296,53 @@ function patchDraft(patch: Partial<ScheduleDraft>): void {
   draft.value = { ...draft.value, ...patch };
 }
 
+function patchCommandDraft(patch: Partial<CommandDraft>): void {
+  commandDraft.value = { ...commandDraft.value, ...patch };
+}
+
+function addCommandArg(): void {
+  patchCommandDraft({ args: [...commandDraft.value.args, { id: nextArgId(), value: '' }] });
+}
+
+function updateCommandArg(id: number, value: string): void {
+  patchCommandDraft({
+    args: commandDraft.value.args.map(arg => (arg.id === id ? { ...arg, value } : arg)),
+  });
+}
+
+function removeCommandArg(id: number): void {
+  patchCommandDraft({ args: commandDraft.value.args.filter(arg => arg.id !== id) });
+}
+
+function chooseCommandScheduleMode(next: CommandScheduleMode): void {
+  commandScheduleMode.value = next;
+  if (next !== 'recurrence') {
+    draft.value = applyCommandScheduleMode(draft.value, next);
+  }
+}
+
+const modeOptions = computed<OptionGroupItem<TaskExecutionMode>[]>(() => [
+  { value: 'agent', label: scheduledTaskMessage('scheduledTasks.editor.modeAgent') },
+  { value: 'command', label: scheduledTaskMessage('scheduledTasks.editor.modeCommand') },
+]);
+
+const commandScheduleOptions = computed<CustomSelectOption<CommandScheduleMode>[]>(() => [
+  ...COMMAND_MINUTE_PRESETS.map(minutes => ({
+    value: `every_${minutes}m` as const,
+    text: scheduledTaskMessage('scheduledTasks.schedule.everyMinutes', { minutes }),
+  })),
+  {
+    value: 'recurrence',
+    text: scheduledTaskMessage('scheduledTasks.schedule.otherRecurrence'),
+  },
+]);
+
 const today = new Date();
+const isOnceSchedule = computed(() =>
+  (executionMode.value === 'agent' || commandScheduleMode.value === 'recurrence') && draft.value.kind === 'once',
+);
 /** 只有“仅一次”在月历上选日子；其余方式月历只标出会运行的日子。 */
-const onceDate = computed(() => (draft.value.kind === 'once' ? localDateTimeToDate(draft.value.date, '00:00') : null));
+const onceDate = computed(() => (isOnceSchedule.value ? localDateTimeToDate(draft.value.date, '00:00') : null));
 
 /** 任务框底部一排选择器的共同写法：只有文字，与对话输入框一致。 */
 const barSelect = {
@@ -272,12 +416,21 @@ async function chooseLevel(next: CommandPermissionLevel): Promise<void> {
   if (next === 'full_access' && permissionLevel.value !== 'full_access') {
     const confirmed = await confirmPermissionLevelExpansion(settingsMessage, 'full_access', {
       title: scheduledTaskMessage('scheduledTasks.editor.fullAccessTitle'),
-      riskAppendix: scheduledTaskMessage('scheduledTasks.editor.fullAccessWarning'),
+      riskAppendix: scheduledTaskMessage(
+        executionMode.value === 'command'
+          ? 'scheduledTasks.editor.fullAccessWarningCommand'
+          : 'scheduledTasks.editor.fullAccessWarning',
+      ),
     });
     if (!confirmed) return;
   }
   permissionLevel.value = next;
 }
+
+// 完全访问的确认语对应特定执行方式。切换后恢复标准，避免把旧确认用于另一种执行方式。
+watch(executionMode, () => {
+  if (permissionLevel.value === 'full_access') permissionLevel.value = 'standard';
+});
 
 // ---- 时间表：随改随问 App Server ----
 
@@ -287,9 +440,19 @@ let previewSeq = 0;
 // 随改随问做防抖；useTimer 在组件卸载时自动取消。
 const previewTimer = useTimer();
 
-watch(draft, () => previewTimer.start(() => void runPreview().then(showNextRunMonth), 150), { immediate: true });
+watch(
+  [draft, executionMode],
+  ([nextDraft, mode], previous) => {
+    const previousMode = previous?.[1];
+    if (mode === 'command' && previousMode !== undefined && previousMode !== 'command') {
+      commandScheduleMode.value = commandScheduleModeFromSchedule(scheduleFromDraft(nextDraft));
+    }
+    previewTimer.start(() => void runPreview().then(showNextRunMonth), 150);
+  },
+  { immediate: true },
+);
 watch(() => (displayMonth.value ? toLocalMonthRange(displayMonth.value).from : null), (_month, previous) => {
-  if (previous && draft.value.kind !== 'once') void runPreview();
+  if (previous && !isOnceSchedule.value) void runPreview();
 });
 onBeforeUnmount(() => {
   previewSeq += 1;
@@ -304,6 +467,7 @@ async function runPreview(): Promise<ScheduledTaskPreviewScheduleResult | null> 
   }
   try {
     const result = await scheduledTasksClient.previewSchedule({
+      ...(executionMode.value === 'command' ? { execution: 'command' as const } : {}),
       schedule,
       ...(schedule.kind !== 'once' && displayMonth.value ? { run_days_in: toLocalMonthRange(displayMonth.value) } : {}),
     });
@@ -318,7 +482,7 @@ async function runPreview(): Promise<ScheduledTaskPreviewScheduleResult | null> 
 
 /** 改了时间表后，月历翻到下次运行所在的月份；用户自己翻月时不干预。 */
 function showNextRunMonth(result: ScheduledTaskPreviewScheduleResult | null): void {
-  const next = result?.ok && draft.value.kind !== 'once' ? result.next_runs[0] : undefined;
+  const next = result?.ok && !isOnceSchedule.value ? result.next_runs[0] : undefined;
   if (next !== undefined) displayMonth.value = new Date(next);
 }
 
@@ -333,11 +497,14 @@ const SCHEDULE_ERROR_MESSAGES = {
   too_frequent: 'scheduledTasks.scheduleError.tooFrequent',
   in_the_past: 'scheduledTasks.scheduleError.inThePast',
   never_runs: 'scheduledTasks.scheduleError.neverRuns',
-} as const satisfies Record<Extract<ScheduledTaskPreviewScheduleResult, { ok: false }>['code'], string>;
+} as const satisfies Record<Extract<ScheduledTaskPreviewScheduleResult, { ok: false }>['code'], ScheduledTaskMessageKey>;
 
 const scheduleError = computed(() => {
   const result = preview.value;
   if (!result || result.ok) return '';
+  if (result.code === 'too_frequent' && executionMode.value === 'command') {
+    return scheduledTaskMessage('scheduledTasks.scheduleError.tooFrequentCommand');
+  }
   return scheduledTaskMessage(SCHEDULE_ERROR_MESSAGES[result.code]);
 });
 
@@ -355,32 +522,60 @@ const nameError = computed(() => (
   attempted.value && !name.value.trim() ? scheduledTaskMessage('scheduledTasks.editor.nameRequired') : ''
 ));
 const promptError = computed(() => (
-  attempted.value && !prompt.value.trim() ? scheduledTaskMessage('scheduledTasks.editor.promptRequired') : ''
+  attempted.value && executionMode.value === 'agent' && !prompt.value.trim()
+    ? scheduledTaskMessage('scheduledTasks.editor.promptRequired')
+    : ''
 ));
+const commandValidation = computed(() => validateCommandDraft(commandDraft.value));
+const commandErrors = computed<CommandDraftErrors>(() => {
+  if (!attempted.value || executionMode.value !== 'command' || commandValidation.value.ok) return {};
+  return commandValidation.value.errors;
+});
 
 async function save(): Promise<void> {
   if (saving.value) return;
   attempted.value = true;
   saveError.value = '';
-  if (nameError.value || promptError.value || !projectId.value) return;
+  if (nameError.value || !projectId.value) return;
+
+  let saveInput: ScheduledTaskSaveInput;
+  if (executionMode.value === 'command') {
+    const validated = commandValidation.value;
+    if (!validated.ok) {
+      if (validated.hasDetailsError) commandDetailsOpen.value = true;
+      return;
+    }
+    saveInput = {
+      mode: 'command',
+      name: name.value.trim(),
+      command: validated.command,
+      schedule: scheduleFromDraft(draft.value),
+      missedPolicy: missedPolicy.value,
+      permissionLevel: permissionLevel.value,
+    };
+  } else {
+    if (promptError.value) return;
+    saveInput = {
+      mode: 'agent',
+      name: name.value.trim(),
+      prompt: prompt.value.trim(),
+      agent: agent.value,
+      modelConfigId: modelChoice.value === DEFAULT_MODEL ? null : modelChoice.value,
+      schedule: scheduleFromDraft(draft.value),
+      missedPolicy: missedPolicy.value,
+      permissionLevel: permissionLevel.value,
+    };
+  }
+
   saving.value = true;
   try {
     // 保存前用当前草稿再问一次，避免拿着几百毫秒前的结果放行。
     const checked = await runPreview();
     if (!checked) saveError.value = scheduledTaskMessage('scheduledTasks.editor.checkFailed');
     if (!checked?.ok) return;
-    const fields = {
-      name: name.value.trim(),
-      prompt: prompt.value.trim(),
-      agent: agent.value,
-      model_config_id: modelChoice.value === DEFAULT_MODEL ? null : modelChoice.value,
-      schedule: scheduleFromDraft(draft.value),
-      missed_policy: missedPolicy.value,
-      permission_level: permissionLevel.value,
-    };
     const result = props.task
-      ? await scheduledTasksClient.update({ task_id: props.task.id, expected_revision: baseRevision, ...fields })
-      : await scheduledTasksClient.create({ project_id: projectId.value, ...fields });
+      ? await scheduledTasksClient.update(buildScheduledTaskUpdatePayload(props.task.id, baseRevision, saveInput))
+      : await scheduledTasksClient.create(buildScheduledTaskCreatePayload(projectId.value, saveInput));
     if (result.ok) {
       emit('saved', result.task, props.task === null);
       return;

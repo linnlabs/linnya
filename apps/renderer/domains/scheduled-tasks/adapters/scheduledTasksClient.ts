@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import {
   ConversationRunScheduledTasksSchema,
   ScheduledTaskDeleteResultSchema,
@@ -9,6 +10,7 @@ import {
   ScheduledTasksListResultSchema,
   type ConversationRunScheduledTasks,
   type ConversationRunScheduledTasksRequest,
+  type ScheduledCommandControl,
   type ScheduledTaskCreateRequest,
   type ScheduledTaskDeleteRequest,
   type ScheduledTaskDeleteResult,
@@ -23,6 +25,8 @@ import {
   type ScheduledTasksListResult,
   type ScheduledTaskUpdateRequest,
 } from '@app/schemas/scheduled-tasks';
+
+const CommandControlResultSchema = z.boolean();
 
 /**
  * Renderer 到 App Server 的唯一入口：经 preload 调 channel，结果一律按合同解析后才交出去。
@@ -50,6 +54,9 @@ export const scheduledTasksClient = {
   },
   async runNow(taskId: string): Promise<ScheduledTaskMutationResult> {
     return ScheduledTaskMutationResultSchema.parse(await api().runNow({ task_id: taskId }));
+  },
+  async controlCommand(request: ScheduledCommandControl): Promise<boolean> {
+    return CommandControlResultSchema.parse(await api().controlCommand(request));
   },
   async delete(request: ScheduledTaskDeleteRequest): Promise<ScheduledTaskDeleteResult> {
     return ScheduledTaskDeleteResultSchema.parse(await api().delete(request));
