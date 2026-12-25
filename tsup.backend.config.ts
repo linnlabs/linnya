@@ -1,3 +1,4 @@
+import { defineCommonJsModuleUrl } from './scripts/build/functions/defineCommonJsModuleUrl';
 import { defineConfig, type Options } from 'tsup';
 
 import { desktopAppServer } from './scripts/build/definitions/desktopDistOutputs.mjs';
@@ -44,6 +45,7 @@ export const backendBuildOptions: Options = {
     // 压缩空白与语法但保留标识符，兼顾包体/V8 冷解析提速与崩溃堆栈可读性、边界守卫稳定。
     options.minifyWhitespace = true;
     options.minifySyntax = true;
+    defineCommonJsModuleUrl(options);
   },
 };
 

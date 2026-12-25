@@ -4,7 +4,7 @@ import { storeReferenceCells } from './records/referenceValues';
 import type { SemanticValue } from '@app/schemas/semantic-field-values';
 import type Database from 'better-sqlite3';
 
-import { createRunAgentsReader, currentActionActor } from '../../../action-ledger';
+import { actionActorRun, createRunAgentsReader, currentActionActor } from '../../../action-ledger';
 import type { SemanticObjectKind } from '../../definitions/semanticLayer';
 import type { SemanticChangeActor } from '../../features/schema-changes/definitions/semanticSchemaChanges';
 
@@ -107,8 +107,7 @@ export function createSemanticActorReader(db: Database.Database): () => Semantic
   const readRunAgents = createRunAgentsReader(db);
   return () => {
     const actor = currentActionActor();
-    const run = actor?.kind === 'run' || actor?.kind === 'subrun' ? actor
-      : actor?.kind === 'external' ? actor.run : undefined;
+    const run = actionActorRun(actor);
     const agents = run ? readRunAgents(run) : { agentId: null, rootAgentId: null };
     return {
       kind: actor?.kind ?? 'user',

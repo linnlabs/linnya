@@ -1,4 +1,6 @@
+import type { DataEntryRequest } from '@app/schemas';
 import Database from 'better-sqlite3';
+import { createScheduledDeliveryRecorder } from '../../../adapters/persistence/scheduled-tasks/recordScheduledDelivery';
 import { mkdtempSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -88,6 +90,47 @@ async function createCommand(f: ReturnType<typeof fixture>, expression = '*/5 * 
 }
 
 describe('scheduled programs without a conversation', () => {
+  it('preserves independent receipts after interruption and rolls back an unconfirmed submission', async () => {
+    const f = fixture(':memory:', undefined, {
+      async execute({ runId }) {
+        const record = createScheduledDeliveryRecorder(f.db);
+        const request: DataEntryRequest = { pluginId: 'example', targetId: 't1', ruleId: 'r', batchId: 'b', action: 'commit', rows: [] };
+        record(runId, request, () => ({
+          status: 'committed', committedAt: START, replayed: false, sourceId: 'stock',
+          ruleName: '库存', createdCount: 1, changedCount: 0, unchangedCount: 0,
+        }));
+        record(runId, { ...request, targetId: 't2' }, () => ({ status: 'rejected', code: 'disabled', message: '暂停' }));
+        expect(() => record(runId, { ...request, targetId: 't3' }, () => {
+          f.db.exec("INSERT INTO assets VALUES ('rolled-back')");
+          throw new Error('receiver stopped');
+        })).toThrow('receiver stopped');
+        return { kind: 'interrupted' };
+      },
+    });
+    const task = await createCommand(f);
+    await f.start();
+    await f.at(300_000);
+    await f.tasks.tick();
+    await f.tasks.lifecycle.stop();
+    const [run] = (await f.owner().runs(task.id, 10)).runs;
+    expect(run).toMatchObject({
+      command_result: { kind: 'interrupted' },
+      deliveries: [
+        { targetId: 't1', result: { status: 'committed', createdCount: 1 } },
+        { targetId: 't2', result: { status: 'rejected', code: 'disabled' } },
+        { targetId: 't3', result: { status: 'unconfirmed' } },
+      ],
+    });
+    const record = createScheduledDeliveryRecorder(f.db);
+    const request: DataEntryRequest = { pluginId: 'example', targetId: 't2', ruleId: 'r', batchId: 'retry', action: 'commit', rows: [] };
+    expect(record(run.id, request, () => { throw new Error('already stopped'); })).toMatchObject({ code: 'run_finished' });
+    expect(() => record(undefined, request, () => {
+      f.db.exec("INSERT INTO assets VALUES ('external')");
+      throw new Error('external failed');
+    })).toThrow('external failed');
+    expect(f.db.prepare('SELECT * FROM assets').all()).toEqual([]);
+  });
+
   it('runs at five minute intervals without a model, preserves the command across restarts and never marks it unread', async () => {
     const execute = vi.fn<ScheduledCommandPort['execute']>(async () => ({ kind: 'exited', exit_code: 0 }));
     const f = fixture(':memory:', undefined, { execute });

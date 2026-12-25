@@ -209,6 +209,7 @@ export const rendererUiRuntimeEntries = Object.freeze([
     'LinnyaLoadingIcon',
     'LoadingIcon',
     'LocateIcon',
+    'LockIcon',
     'MergeCellsIcon',
     'MicrophoneIcon',
     'MicroscopeIcon',

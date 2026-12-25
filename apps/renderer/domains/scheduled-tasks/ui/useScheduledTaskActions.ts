@@ -1,7 +1,12 @@
 import { ref } from 'vue';
-import type { ScheduledTask, ScheduledTaskMutationResult } from '@app/schemas/scheduled-tasks';
+import type {
+  ScheduledCommandControl,
+  ScheduledTask,
+  ScheduledTaskMutationResult,
+} from '@app/schemas/scheduled-tasks';
 import { useNotificationStore } from '@/app/notification';
 import { scheduledTasksClient } from '../adapters/scheduledTasksClient';
+import { refreshScheduledTasks } from '../orchestration/refreshScheduledTasks';
 import { useScheduledTasksStore } from '../store/scheduledTasksStore';
 import { useScheduledTaskLocalization } from './useScheduledTaskLocalization';
 
@@ -55,6 +60,36 @@ export function useScheduledTaskActions(readTask: () => ScheduledTask) {
     notifications.show(scheduledTaskMessage('scheduledTasks.runNow.queued'), 'success');
   }
 
+  /** 控制正在运行或待批准的本地命令运行：允许本次标准权限执行、拒绝或停止。 */
+  async function controlCommand(
+    runId: string,
+    action: ScheduledCommandControl['action'],
+  ): Promise<boolean> {
+    const taskId = readTask().id;
+    const accepted = await exclusively(async () => {
+      const ok = await scheduledTasksClient.controlCommand({ task_id: taskId, run_id: runId, action });
+      store.noteChanged();
+      await refreshScheduledTasks();
+      return ok;
+    });
+    if (accepted === null) return false;
+    if (!accepted) {
+      notifications.show(
+        scheduledTaskMessage(
+          action === 'stop'
+            ? 'scheduledTasks.command.controlStaleStop'
+            : 'scheduledTasks.command.controlStaleApproval',
+        ),
+        'warning',
+      );
+      return false;
+    }
+    if (action === 'allow_once' && store.taskById(taskId)?.state === 'awaiting_approval') {
+      notifications.show(scheduledTaskMessage('scheduledTasks.command.allowOnceWaitingSlot'), 'info');
+    }
+    return true;
+  }
+
   /** 返回是否已删除；任务已经不在了也算。 */
   async function deleteTask(stopRunning: boolean): Promise<boolean> {
     const taskId = readTask().id;
@@ -68,5 +103,5 @@ export function useScheduledTaskActions(readTask: () => ScheduledTask) {
     return true;
   }
 
-  return { busy, setEnabled, runNow, deleteTask };
+  return { busy, setEnabled, runNow, controlCommand, deleteTask };
 }

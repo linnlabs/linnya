@@ -96,3 +96,11 @@ App Host 内部记录关联号、失败阶段、父 execution identity、plugin/
 
 
 插件 CLI execute context 的 `agentRunId` 与 `conversationId` 来自已授权父 Shell 的冻结 identity，`projectId` 由 Conversation owner 查询。它们不从 argv 或客户端 header 接纳。internalDataContext 仍只在原权限门禁通过后提供；新增身份字段不扩大数据库或网络权限。需要关联受管子结果的插件可使用 `@plugin/backend/childRunDelivery` 窄只读端口，而非直接查询 EventStore/RunRegistry 的表。
+
+## 独立批次入口
+
+接收方通过插件 CLI 贡献的可选 receiveBatch 注册同步批次处理，随插件启停。宿主只传项目、运行来源、连接和取消信号，不传 argv 或会话文件权限。提交、预览和查询合同见 packages/schemas/src/data-entry.ts。接收方负责目标归属、规则、去重、数据校验及正式回执。只有真实提交写操作记录，执行者为自动化。会话内通过插件命令提交时由插件计划声明数据录入，仍过原有访问审批，原调用方信息随批次保存。
+
+定时命令从环境读取 LINNYA_DATA_ENTRY_URL 与 LINNYA_DATA_ENTRY_TOKEN。向该地址发送 JSON POST，Authorization 使用 Bearer 令牌。令牌仅在这次运行中有效，不能调用 Shell 桥，不得输出或存盘。外部程序沿用本机控制连接，向 /api/v1/conversation-control/data-entry/{projectId} 发送同样的请求，使用控制连接的 x-linnya-cli-token 请求头。两个入口都不需要对话，单次请求上限 10 MiB。应用未运行时外部入口不可用。
+
+请求体必须提供 action、pluginId、targetId、ruleId、batchId。preview 和 commit 另需 rows 对象数组，receipt 查询不带数据行。请求体不接受执行者、权限、项目和调度身份。进程退出码、输出文本均不能当作提交凭据。未收到响应时保留原批次号并查询回执，只能以相同内容重送。

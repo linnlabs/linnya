@@ -282,7 +282,7 @@ export interface BaseRowBacklink {
 
 /** 改动记录里的“谁”：Agent 带当前显示名和所在对话，插件带插件 ID，外部执行者带自报名称。 */
 export interface BaseRowHistoryActor {
-  readonly kind: 'user' | 'agent' | 'plugin' | 'external';
+  readonly kind: 'user' | 'agent' | 'plugin' | 'external' | 'automation';
   readonly name: string | null;
   readonly conversationId: string | null;
 }

@@ -1,10 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import type { ScheduledTask, ScheduledTaskRun } from '@app/schemas/scheduled-tasks';
-import { SCHEDULED_TASK_MESSAGE_FALLBACKS } from '../definitions/scheduledTaskMessageCatalog';
+import type { ScheduledCommandResult, ScheduledTask, ScheduledTaskRun } from '@app/schemas/scheduled-tasks';
+import { SCHEDULED_TASK_MESSAGE_CATALOG, SCHEDULED_TASK_MESSAGE_FALLBACKS } from '../definitions/scheduledTaskMessageCatalog';
 import type { ScheduledTaskMessageResolver } from '../definitions/scheduledTaskMessages';
-import { createScheduleDraft, scheduleFromDraft, toLocalMonthRange } from './scheduleDraft';
+import {
+  buildScheduledTaskCreatePayload,
+  buildScheduledTaskUpdatePayload,
+  createCommandDraft,
+  formatCommandLine,
+  summarizeCommandDetails,
+  validateCommandDraft,
+} from './commandDraft';
+import {
+  applyCommandScheduleMode,
+  commandScheduleModeFromSchedule,
+  createScheduleDraft,
+  parseEveryMinutesCron,
+  scheduleFromDraft,
+  toLocalMonthRange,
+} from './scheduleDraft';
 import { formatScheduledTaskNotification } from './formatScheduledTaskNotification';
-import { groupTasksByProject, presentRun, presentTaskState, resolveTaskBanner } from './presentScheduledTask';
+import {
+  describeTaskSchedule,
+  findActiveCommandRun,
+  formatCommandDuration,
+  groupTasksByProject,
+  pickDefaultSelectedCommandRunId,
+  presentRun,
+  presentTaskState,
+  resolveTaskBanner,
+} from './presentScheduledTask';
 
 const message: ScheduledTaskMessageResolver = (key, params) =>
   SCHEDULED_TASK_MESSAGE_FALLBACKS[key].replace(/\{(\w+)\}/gu, (_, name: string) => String(params?.[name] ?? ''));
@@ -106,5 +130,167 @@ describe('时钟异常横幅文案', () => {
   it('说明系统显示的日期、到点不会运行与“立即运行”仍可用', () => {
     const text = message('scheduledTasks.clockAnomaly', { date: '1997年1月1日' });
     expect(text).toBe('检测到系统时间异常（当前显示为 1997年1月1日），恢复正常前不会按计划运行；“立即运行”仍可用。');
+  });
+});
+
+describe('本地命令草稿、周期与呈现', () => {
+  it('回显与校验保留独立参数边界，拒绝空字符与非法超时，并按执行方式隔离保存字段', () => {
+    let seq = 0;
+    const command = {
+      program: 'node',
+      entry: 'scripts/sync.mjs',
+      cwd: '/workspace/商品 库存',
+      args: ['华 东', '--flag=a b', '$(echo hello)', ''],
+      timeout_seconds: 90,
+    };
+    const draft = createCommandDraft(command, () => ++seq);
+    expect(draft.args.map(arg => arg.value)).toEqual(command.args);
+    expect(formatCommandLine({ ...command, program: '/工作 目录/node', entry: '每日 库存.mjs', args: ['含 空格'] }))
+      .toBe('"/工作 目录/node" "每日 库存.mjs" "含 空格"');
+    expect(formatCommandLine(command)).toBe('node scripts/sync.mjs "华 东" "--flag=a b" "$(echo hello)" ""');
+    expect(summarizeCommandDetails(draft, message)).toBe('4 个参数 · 目录 /workspace/商品 库存 · 超时 90 秒');
+
+    const valid = validateCommandDraft(draft);
+    expect(valid).toEqual({ ok: true, command });
+
+    const withoutEntry = validateCommandDraft({ ...draft, entry: '   ' });
+    expect(withoutEntry.ok).toBe(true);
+    if (withoutEntry.ok) expect('entry' in withoutEntry.command).toBe(false);
+
+    const invalid = validateCommandDraft({
+      program: ' ',
+      entry: 'ok\0bad',
+      cwd: ' ',
+      args: [{ id: 9, value: 'bad\0arg' }],
+      timeoutSeconds: 601,
+    });
+    expect(invalid.ok).toBe(false);
+    if (!invalid.ok) {
+      expect(invalid.hasDetailsError).toBe(true);
+      expect(invalid.errors).toEqual({
+        program: 'scheduledTasks.editor.commandProgramRequired',
+        entry: 'scheduledTasks.editor.commandInvalidNullByte',
+        cwd: 'scheduledTasks.editor.commandCwdRequired',
+        args: 'scheduledTasks.editor.commandInvalidNullByte',
+        timeoutSeconds: 'scheduledTasks.editor.commandTimeoutInvalid',
+      });
+    }
+
+    const createPayload = buildScheduledTaskCreatePayload('p1', {
+      mode: 'command',
+      name: '同步库存',
+      command,
+      schedule: { kind: 'cron', expression: '*/5 * * * *' },
+      missedPolicy: 'run_latest',
+      permissionLevel: 'standard',
+    });
+    expect('prompt' in createPayload).toBe(false);
+    expect('model_config_id' in createPayload).toBe(false);
+    expect(createPayload).toMatchObject({ project_id: 'p1', command });
+
+    const updatePayload = buildScheduledTaskUpdatePayload('t1', 2, {
+      mode: 'command',
+      name: '同步库存',
+      command,
+      schedule: { kind: 'cron', expression: '*/5 * * * *' },
+      missedPolicy: 'skip',
+      permissionLevel: 'read_only',
+    });
+    expect('prompt' in updatePayload).toBe(false);
+    expect('agent' in updatePayload).toBe(false);
+    expect('model_config_id' in updatePayload).toBe(false);
+    expect(updatePayload).toMatchObject({ task_id: 't1', expected_revision: 2, command });
+  });
+
+  it('识别本地命令分钟快捷频率并保持 Agent 周期写法不变', () => {
+    expect(parseEveryMinutesCron('*/5 * * * *')).toBe(5);
+    expect(parseEveryMinutesCron('*/4 * * * *')).toBeNull();
+    expect(commandScheduleModeFromSchedule({ kind: 'cron', expression: '*/15 * * * *' })).toBe('every_15m');
+    expect(commandScheduleModeFromSchedule({ kind: 'cron', expression: '*/7 * * * *' })).toBe('recurrence');
+    const draft = applyCommandScheduleMode(createScheduleDraft(null, now), 'every_5m');
+    expect(scheduleFromDraft(draft)).toEqual({ kind: 'cron', expression: '*/5 * * * *' });
+
+    const cmdSchedule = { kind: 'cron', expression: '*/5 * * * *' } as const;
+    expect(describeTaskSchedule(
+      { schedule: cmdSchedule, command: { program: 'node', cwd: '.', args: [], timeout_seconds: 60 } },
+      'zh-CN',
+      now.getTime(),
+      message,
+    )).toBe('每 5 分钟');
+    expect(describeTaskSchedule({ schedule: cmdSchedule }, 'zh-CN', now.getTime(), message)).toBe('自定义：*/5 * * * *');
+  });
+
+  it('按真实命令结果呈现成功、非零退出、超时、目录/脚本/程序不可用、权限与中断', () => {
+    const commandBanner = resolveTaskBanner({
+      state: 'awaiting_approval',
+      model_unavailable: false,
+      model_config_id: null,
+      consecutive_failures: 0,
+      command: { program: 'node', cwd: '.', args: [], timeout_seconds: 60 },
+    }, message);
+    expect(commandBanner?.action.kind).toBe('command_approval');
+
+    expect(presentRun(run({
+      conversation_id: null,
+      command_result: { kind: 'exited', exit_code: 0 },
+    }), message)).toMatchObject({ resultText: '进程已正常退出（退出码 0）', tone: 'success' });
+
+    const failures: readonly [ScheduledCommandResult, string][] = [
+      [{ kind: 'exited', exit_code: 7, stderr: 'missing module' }, '失败：进程退出码 7'],
+      [{ kind: 'timed_out' }, '失败：执行超时'],
+      [{ kind: 'directory_unavailable' }, '失败：工作目录不可用'],
+      [{ kind: 'program_unavailable' }, '失败：程序不可用'],
+      [{ kind: 'entry_unavailable' }, '失败：入口脚本不可用'],
+      [{ kind: 'permission_denied' }, '失败：权限被拒绝'],
+      [{ kind: 'output_limit_exceeded' }, '失败：输出超出上限'],
+      [{ kind: 'launch_failed' }, '失败：启动失败'],
+    ];
+    for (const [commandResult, expected] of failures) {
+      expect(presentRun(run({
+        status: 'failed',
+        reason: 'run_failed',
+        conversation_id: null,
+        command_result: commandResult,
+      }), message)).toMatchObject({ resultText: expected, tone: 'error' });
+    }
+
+    expect(presentRun(run({
+      status: 'interrupted',
+      reason: 'stopped_by_user',
+      conversation_id: null,
+      command_result: { kind: 'interrupted' },
+    }), message)).toMatchObject({ resultText: '中断：你已停止此次运行', tone: 'warning' });
+    expect(presentRun(run({
+      status: 'interrupted',
+      reason: null,
+      conversation_id: null,
+      command_result: { kind: 'interrupted' },
+    }), message)).toMatchObject({ resultText: '中断：进程已中断', tone: 'warning' });
+  });
+
+  it('后续计划被跳过时仍能定位活动命令运行，并格式化命令耗时', () => {
+    const skipped = run({ id: 'r-skip', status: 'skipped', reason: 'previous_awaiting_approval', conversation_id: null });
+    const pending = run({ id: 'r-pending', status: 'awaiting_approval', conversation_id: null });
+    const done = run({ id: 'r-done', status: 'completed', conversation_id: null });
+    expect(findActiveCommandRun([skipped, pending, done], skipped)?.id).toBe('r-pending');
+    const retry = { ...done, id: 'retry', trigger: 'manual' as const };
+    expect(pickDefaultSelectedCommandRunId([retry, done], done.id, done.id)).toBe('retry');
+    expect(pickDefaultSelectedCommandRunId([skipped, pending, done], done.id, pending.id)).toBe(done.id);
+    expect(pickDefaultSelectedCommandRunId([skipped, pending, done], null)).toBe('r-pending');
+    expect(pickDefaultSelectedCommandRunId([skipped, pending, done], 'r-done')).toBe('r-done');
+
+    expect(formatCommandDuration(450, message)).toBe('不到 1 秒');
+    expect(formatCommandDuration(1_400, message)).toBe('1.4 秒');
+    expect(formatCommandDuration(65_000, message)).toBe('1 分 5 秒');
+  });
+
+  it('中英文文案字典键集合完全一致且非空', () => {
+    const zh = SCHEDULED_TASK_MESSAGE_CATALOG.catalogs['zh-CN'] ?? {};
+    const en = SCHEDULED_TASK_MESSAGE_CATALOG.catalogs['en-US'] ?? {};
+    expect(Object.keys(en).sort()).toEqual(Object.keys(zh).sort());
+    for (const key of Object.keys(zh)) {
+      expect(zh[key]?.trim().length).toBeGreaterThan(0);
+      expect(en[key]?.trim().length).toBeGreaterThan(0);
+    }
   });
 });

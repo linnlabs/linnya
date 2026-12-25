@@ -1,3 +1,4 @@
+import type { DataEntryResult } from '@app/schemas';
 import type { ScheduledCommandPort } from '../../../../application/scheduled-tasks';
 import type { ShellToolRuntimePort } from '../../shell-runtime';
 import type { CommandRunnerPrewarmMetricsSnapshot } from '../../runner-runtime';
@@ -21,6 +22,7 @@ export interface CommandAppOwnerLifecyclePort {
  * 都只能通过窄 port 注入自己的展示与 runner adapter。
  */
 export interface CommandProductionScope extends CommandAppOwnerLifecyclePort {
+  submitDataEntry(body: unknown, scope: { projectId: string; signal: AbortSignal }): DataEntryResult;
   readonly scheduledCommand: ScheduledCommandPort;
   readonly shellToolRuntime: ShellToolRuntimePort;
   /** 外部命令行 plugin_cli 工具的插件命令入口；与 Shell 桥共用执行规则。 */

@@ -296,4 +296,181 @@ describe('定时任务编辑表单', () => {
     const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
     expect(options.filter(option => option.getAttribute('aria-disabled') === 'true')).toEqual([]);
   });
+
+  it('新建任务可切换本地命令与 Agent，隐藏无关字段，按模式校验 5 分钟与 1 小时下限，无模型可保存且无假试跑按钮', async () => {
+    const { emitted } = mount({ task: null, defaultProjectId: 'p1' });
+    await settlePreview();
+
+    const modeGroup = host.querySelector('[data-testid="scheduled-task-execution-mode"]')!;
+    const commandModeButton = modeGroup.querySelector<HTMLButtonElement>('[data-option-value="command"]')!;
+    const agentModeButton = modeGroup.querySelector<HTMLButtonElement>('[data-option-value="agent"]')!;
+
+    mocks.confirmExpansion.mockResolvedValueOnce(true);
+    await choose(host, '命令权限', FULL_ACCESS);
+    expect(permissionText(host)).toBe(FULL_ACCESS);
+
+    // 切到本地命令须重新确认完全访问。隐藏提示词、Agent 和模型选择器。
+    commandModeButton.click();
+    await settlePreview();
+    expect(permissionText(host)).toBe('settings.commandPermission.level.standard');
+    expect(host.querySelector('[data-testid="scheduled-task-prompt"]')).toBeNull();
+    expect(host.querySelector('.select-trigger[aria-label="Agent"]')).toBeNull();
+    expect(host.querySelector('.select-trigger[aria-label="模型"]')).toBeNull();
+    expect(host.textContent).not.toContain('试运行');
+    expect(mocks.previewSchedule).toHaveBeenLastCalledWith(expect.objectContaining({ execution: 'command' }));
+
+    // 选择每 5 分钟：命令模式传 execution: 'command'。
+    await choose(host, '执行频率', '每 5 分钟');
+    await settlePreview();
+    expect(mocks.previewSchedule).toHaveBeenLastCalledWith(expect.objectContaining({
+      execution: 'command',
+      schedule: { kind: 'cron', expression: '*/5 * * * *' },
+    }));
+
+    // 切回 Agent：不传 execution，若后端报太频繁则提示 Agent 1 小时下限。
+    mocks.previewSchedule.mockResolvedValue({ ok: false, code: 'too_frequent', message: 'too frequent' });
+    agentModeButton.click();
+    await settlePreview();
+    expect(host.querySelector('[data-testid="scheduled-task-prompt"]')).not.toBeNull();
+    expect(mocks.previewSchedule).toHaveBeenLastCalledWith(expect.objectContaining({
+      schedule: { kind: 'cron', expression: '*/5 * * * *' },
+    }));
+    const lastAgentPreviewCall = mocks.previewSchedule.mock.calls[mocks.previewSchedule.mock.calls.length - 1];
+    expect(lastAgentPreviewCall?.[0]).not.toHaveProperty('execution');
+    expect(host.querySelector('[data-testid="scheduled-task-schedule-error"]')?.textContent).toContain('最短为 1 小时');
+
+    // 再切回本地命令：报太频繁时提示本地命令 5 分钟下限。
+    commandModeButton.click();
+    await settlePreview();
+    expect(host.querySelector('[data-testid="scheduled-task-schedule-error"]')?.textContent).toContain('最短为 5 分钟');
+
+    // 恢复通过校验；在没有任何模型配置时仍可创建本地命令，并保留独立参数边界。
+    mocks.previewSchedule.mockResolvedValue({ ok: true, next_runs: [NOW + 300_000] });
+    await settlePreview();
+
+    // 本地命令切换完全访问同样需要二次确认，并附带本地命令风险说明；取消时保持原档位。
+    mocks.confirmExpansion.mockResolvedValueOnce(false);
+    await choose(host, '命令权限', FULL_ACCESS);
+    expect(mocks.confirmExpansion).toHaveBeenCalledWith(
+      expect.any(Function),
+      'full_access',
+      expect.objectContaining({
+        riskAppendix: expect.stringContaining('定时本地命令'),
+      }),
+    );
+    expect(permissionText(host)).toBe('settings.commandPermission.level.standard');
+
+    const setInput = (input: HTMLInputElement, value: string) => {
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    setInput(host.querySelector<HTMLInputElement>('[data-testid="scheduled-task-name"]')!, '同步库存');
+    setInput(host.querySelector<HTMLInputElement>('[data-testid="scheduled-task-command-program"]')!, 'node');
+    setInput(host.querySelector<HTMLInputElement>('[data-testid="scheduled-task-command-entry"]')!, 'scripts/sync.mjs');
+
+    host.querySelector<HTMLButtonElement>('[data-testid="scheduled-task-command-details-toggle"]')!.click();
+    await flush();
+    host.querySelector<HTMLButtonElement>('[data-testid="scheduled-task-command-add-arg"]')!.click();
+    host.querySelector<HTMLButtonElement>('[data-testid="scheduled-task-command-add-arg"]')!.click();
+    await flush();
+    const argInputs = [...host.querySelectorAll<HTMLInputElement>('[data-testid="scheduled-task-command-arg"]')];
+    expect(argInputs).toHaveLength(2);
+    setInput(argInputs[0]!, '华 东');
+    setInput(argInputs[1]!, '$(echo literal)');
+    setInput(host.querySelector<HTMLInputElement>('[data-testid="scheduled-task-command-cwd"]')!, 'scripts');
+    setInput(host.querySelector<HTMLInputElement>('[data-testid="scheduled-task-command-timeout"]')!, '120');
+
+    const savedTask = task({
+      id: 't-cmd',
+      name: '同步库存',
+      prompt: '',
+      model_config_id: null,
+      schedule: { kind: 'cron', expression: '*/5 * * * *' },
+      command: {
+        program: 'node',
+        entry: 'scripts/sync.mjs',
+        cwd: '/project/scripts',
+        args: ['华 东', '$(echo literal)'],
+        timeout_seconds: 120,
+      },
+    });
+    mocks.create.mockResolvedValueOnce({ ok: true, task: savedTask } satisfies ScheduledTaskMutationResult);
+
+    await submit(host);
+    expect(mocks.create).toHaveBeenCalledWith({
+      project_id: 'p1',
+      name: '同步库存',
+      command: {
+        program: 'node',
+        entry: 'scripts/sync.mjs',
+        cwd: 'scripts',
+        args: ['华 东', '$(echo literal)'],
+        timeout_seconds: 120,
+      },
+      schedule: { kind: 'cron', expression: '*/5 * * * *' },
+      missed_policy: 'run_latest',
+      permission_level: 'standard',
+    });
+    expect(emitted.saved).toHaveLength(1);
+  });
+
+  it('编辑已有本地命令时锁定执行方式，完整回显并保留独立参数边界与原权限，非法目录或超时自动展开提示', async () => {
+    const existing = task({
+      id: 't-cmd-edit',
+      name: '库存巡检',
+      prompt: '',
+      model_config_id: null,
+      permission_level: 'read_only',
+      schedule: { kind: 'cron', expression: '*/5 * * * *' },
+      revision: 5,
+      command: {
+        program: 'node',
+        entry: '同步.mjs',
+        cwd: '/project/商品 库存',
+        args: ['华 东', '--mode=a b', ''],
+        timeout_seconds: 90,
+      },
+    });
+    mount({ task: existing, defaultProjectId: 'p1' });
+    await settlePreview();
+
+    const modeButtons = [...host.querySelectorAll<HTMLButtonElement>('[data-testid="scheduled-task-execution-mode"] button')];
+    expect(modeButtons.every(button => button.disabled)).toBe(true);
+    expect(host.querySelector('[data-testid="scheduled-task-execution-mode"] [data-option-value="command"]')?.getAttribute('aria-checked')).toBe('true');
+    expect(selectTrigger(host, '执行频率').textContent?.trim()).toBe('每 5 分钟');
+    expect(permissionText(host)).toBe('settings.commandPermission.level.readOnly');
+
+    // 不展开折叠区直接修改名称并保存：原参数边界、目录、超时和只读权限均原样保留。
+    const nameInput = host.querySelector<HTMLInputElement>('[data-testid="scheduled-task-name"]')!;
+    nameInput.value = '库存巡检 V2';
+    nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+
+    mocks.update.mockResolvedValueOnce({ ok: true, task: { ...existing, name: '库存巡检 V2', revision: 6 } } satisfies ScheduledTaskMutationResult);
+    await submit(host);
+    expect(mocks.update).toHaveBeenCalledWith({
+      task_id: 't-cmd-edit',
+      expected_revision: 5,
+      name: '库存巡检 V2',
+      command: existing.command,
+      schedule: { kind: 'cron', expression: '*/5 * * * *' },
+      missed_policy: 'run_latest',
+      permission_level: 'read_only',
+    });
+
+    // 展开检查回显，填入越界超时应阻止保存并显示错误。
+    host.querySelector<HTMLButtonElement>('[data-testid="scheduled-task-command-details-toggle"]')!.click();
+    await flush();
+    expect([...host.querySelectorAll<HTMLInputElement>('[data-testid="scheduled-task-command-arg"]')].map(el => el.value))
+      .toEqual(['华 东', '--mode=a b', '']);
+    expect(host.querySelector<HTMLInputElement>('[data-testid="scheduled-task-command-cwd"]')?.value).toBe('/project/商品 库存');
+    expect(host.querySelector<HTMLInputElement>('[data-testid="scheduled-task-command-timeout"]')?.value).toBe('90');
+
+    const timeoutInput = host.querySelector<HTMLInputElement>('[data-testid="scheduled-task-command-timeout"]')!;
+    timeoutInput.value = '601';
+    timeoutInput.dispatchEvent(new Event('input', { bubbles: true }));
+    mocks.update.mockClear();
+    await submit(host);
+    expect(host.querySelector('[data-testid="scheduled-task-command-timeout-error"]')?.textContent).toContain('1 至 600');
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
 });

@@ -68,7 +68,7 @@ interface TagRow {
   readonly created_agent_id: string | null;
   readonly created_root_agent_id: string | null;
 }
-const CREATOR_KINDS = ['user', 'run', 'subrun', 'plugin', 'external'] as const;
+const CREATOR_KINDS = ['user', 'run', 'subrun', 'plugin', 'external', 'automation'] as const;
 
 function toCreator(row: TagRow): SemanticCreator | undefined {
   const kind = CREATOR_KINDS.find(candidate => candidate === row.created_by_kind);

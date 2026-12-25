@@ -1,5 +1,5 @@
 import type { BackendPluginUploadContext } from './pluginIpcRuntime';
-import type { ConversationExternalSender, ModelPurposeSnapshot } from '@app/schemas';
+import type { ConversationExternalSender, DataEntryRequest, DataEntryResult, ModelPurposeSnapshot } from '@app/schemas';
 import type { PluginInferenceOperation, PluginInferencePort } from './inferenceRuntime';
 import type { BackendPluginDocumentChangeRecorder } from './documentChange';
 
@@ -59,6 +59,8 @@ export interface BackendPluginCliExecutionContext {
 }
 
 export interface BackendPluginCliPlan {
+  /** 插件确认是已配置规则的批次提交时声明。仍保留本次调用的会话及权限。 */
+  readonly operation?: 'data_entry';
   readonly access: BackendPluginCliAccessPlan;
   execute(context: BackendPluginCliExecutionContext): Promise<BackendPluginCliResult>;
 }
@@ -72,6 +74,13 @@ export type BackendPluginCliPreparation =
  * stdout/stderr 语义归插件；当前 App bridge 和 standalone command mode 只是两个宿主 adapter。
  */
 export interface BackendPluginCliContribution {
+  /** 独立数据入口。与命令行共用插件生命周期，不能执行 argv，也不需要会话或 Agent。 */
+  receiveBatch?(request: DataEntryRequest, context: {
+    readonly projectId: string;
+    readonly scheduled?: { readonly taskId: string; readonly runId: string };
+    readonly hostContext: unknown;
+    readonly signal: AbortSignal;
+  }): DataEntryResult;
   prepare(input: {
     readonly argv: readonly string[];
     readonly invocationId: string;
