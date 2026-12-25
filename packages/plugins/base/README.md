@@ -221,7 +221,7 @@
 
 列菜单的改名、删除、改型预览与确认、撤回和“不允许重复”设置经 `dist/backend/field-work.cjs` 在工作区字段线程执行。线程只通过记录窗口读取领取和交付状态，复制列仍由主线程执行。插件在同一连接上复核布局修订、改字段值、保存展示快照、布局与撤回凭据，并登记此次文档修改。线程提交后，Host 把字段和文档通知送回现有订阅。视图中的列顺序、生成设置和格式可随撤回恢复，布局修订号继续递增。复制表的原关联目标保留在正文，活动列的关联约束始终取当前字段。
 
-百万条实机回归使用隔离的隐藏 Desktop。把新实例的 `probe up` JSON 交给 `scripts/benchmark/seedColumnMenuRetype.ts`，第二个参数为夹具信息输出路径。夹具通过 Desktop 创建报价表和列，打印新表 ID。用 `probe open <表 ID>` 打开表后，运行 `scripts/benchmark/column-menu-retype.mjs`，依次传入 up JSON、夹具信息和截图及测量文件的输出前缀。`--verify-rollback` 会在撤回的文档细账写入阶段注入失败，并在核对恢复前的状态后重新从工具栏撤回。
+百万条实机回归使用隔离的隐藏 Desktop。把新实例的 `probe up` JSON 交给 `scripts/benchmark/seedColumnMenuRetype.ts`，第二个参数为夹具信息输出路径。夹具通过 Desktop 创建报价表和列，打印新表 ID。用 `probe open <表 ID>` 打开表后，运行 `scripts/benchmark/column-menu-retype.mjs`，依次传入 up JSON、夹具信息和截图及测量文件的输出前缀。`--verify-rollback` 会在撤回的文档操作明细写入阶段注入失败，并在核对恢复前的状态后重新从工具栏撤回。
 
 网格从 `source.columnOperations` 取得标签列表、改型预览和列变更入口，确认和撤回带当前布局版本。CLI 的 `read column-tags`、`read column-preview` 与 `structure column-*` 走同一后端。命令行列参数先按字段 ID 查找，再按本表唯一列名查找。规格和视图文件内的字段引用仍使用稳定 ID。建列参数和会话文件样例见 `linnya-base structure column-add --help`。文档 Hook 只能读取插件保存的展示快照，打开页面和 `read structure` 会通过完整连接重新读取宿主定义。其他入口改动字段后，离线文本投影可能落后于实时结构。
 
@@ -259,7 +259,7 @@
 
 `read row` 和 `read rows` 默认省略每格来源，只在加 `--sources` 时按所读字段 ID 返回 `sources`（每格来源约 250 字节，成页读时比内容还大）。值、版本和来源取自同一 SQLite 读事务；未写过或没有可读来源时为 `null`。`user` 表示人，`run` 携带宿主绑定的 `runId`，`generation` 携带批次、模型和输入、设置版本。清格也可能有来源。宿主在单元格写入时登记 `writtenAt`（Unix 毫秒）。旧来源可能没有时间。相同值由另一个执行者写入时，来源可以改变而内容版本保持原值。
 
-外部 CLI 调用的工具回执同时给出 `run_id` 和命令 `argv`，可以与单元格的 `runId` 对照。一个 Agent 运行里可以有多次工具调用。按格区分具体 Agent 或命令，需要宿主提供与该次写入关联、按项目裁剪的执行者和工具调用身份。行的回收、恢复与字段写入由宿主账本登记。
+外部 CLI 调用的工具回执同时给出 `run_id` 和命令 `argv`，可以与单元格的 `runId` 对照。一个 Agent 运行里可以有多次工具调用。按格区分具体 Agent 或命令，需要宿主提供与该次写入关联、按项目裁剪的执行者和工具调用身份。行的回收、恢复与字段写入由宿主记入操作记录。
 
 ## Agent 改动审阅
 

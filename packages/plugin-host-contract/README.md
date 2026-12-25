@@ -104,7 +104,7 @@ Renderer 不放行 `clipboard-read`，插件需要按钮或菜单主动发起粘
 - `readCaller()` 返回本次 Host 调用的运行、对话和具名 Agent 身份，无对应身份时相应 ID 为 `null`。用 `claim` 和 `release` 带行 ID 和期望版本提交，领取者取当前对话。缺对话返回 `caller_unavailable`，占用者为其他对话时返回 `claimed_by_other` 和当前版本。相同状态和当前版本可重复提交，只有归属改变才占一个版本。插件可在同连接的写事务里一起提交字段值、领取和自己的回执。
 - 删除对话收尾时，文档类型的可选 `readRecordClaimReleasePatch` 同步读取本容器的业务信息和该行当前字段，返回随收回一起写入的字段值。只读取插件自己的数据，不自行提交。没有关联字段的类型可省略此钩子。Host 按实际领取选择行并验证写入，包含回收中的记录，不需要界面授权，也不给已删除的对话发通知。
 - 用户点击或按键时用 `invokeRendererPluginClaimRevocation` 调用插件 handler。每个目标指定项目、记录 ID、期望版本，以及可选的 `notice` 和 `stopActiveRun`。批量确认可以传目标数组，每条记录只授权一次。handler 用原始事件调用当前项目的 `revokeClaim(event, change)`，交回行 ID、同一期望版本、同一通知与停答选项、`cells` 和必填的 `summary`。插件后端按写入时的记录生成摘要，提供本插件文案表的键和参数。缺省名称可用一层文案键引用，随界面语言解析。只收回时传空格子集合。`notice` 去除首尾空白后须为 1–500 个 UTF-16 代码单元。省略时由 Host 生成给模型的通用正文，插件仍须提供摘要。`stopActiveRun` 省略等同于 `false`。
-- Host 在同一事务内清除领取者与活动时间、写格子、登记用户收回的细账，并为原对话保存通知，内容版本前进一次。插件可用同一连接的外层事务提交多条收回和业务回执，回滚会一并撤销通知。`stopActiveRun: true` 会在写入成功后等待当时的执行中前台根运行完成取消屏障，通知在该对话下一次回复起点随初始断点提交。没有执行中前台根运行时，停答选项无作用。原对话已删除时仍可收回领取。旧版本返回 `revision_conflict`，当前版本无人领取返回 `not_claimed`。普通插件 IPC、命令、工具、后台调用和重复消费同一记录授权均返回 `user_interface_required`。通知的送达点见 [对话生命周期](../../docs/conversation-platform/08-lifecycle.md#381-领取结束通知)。
+- Host 在同一事务内清除领取者与活动时间、写格子、登记用户收回的操作明细，并为原对话保存通知，内容版本前进一次。插件可用同一连接的外层事务提交多条收回和业务回执，回滚会一并撤销通知。`stopActiveRun: true` 会在写入成功后等待当时的执行中前台根运行完成取消屏障，通知在该对话下一次回复起点随初始断点提交。没有执行中前台根运行时，停答选项无作用。原对话已删除时仍可收回领取。旧版本返回 `revision_conflict`，当前版本无人领取返回 `not_claimed`。普通插件 IPC、命令、工具、后台调用和重复消费同一记录授权均返回 `user_interface_required`。通知的送达点见 [对话生命周期](../../docs/conversation-platform/08-lifecycle.md#381-领取结束通知)。
 - 被收回的对话继续写或释放时收到 `claim_revoked` 和当前版本，重新点读也一样。应停止本次提交；要开始新的领取，显式用当前版本再 `claim`。已提交的格子值和来源保留。带意图键重放之前已经结算的命令，仍会收到原回执。
 - 成功领取时，`lastActivityAt` 记下领取时刻。此后，领取对话对活动行提交写入或再次显式领取时，距上次更新满 60 秒才刷新时间。其他对话写入保留该时间。所有读取都只返回已存状态，包括点读、窗口、计数、定位、查找、分组、关系、格来源及收到订阅通知后的重读。释放会清空领取者和活动时间。
 - 每格只保留当前来源。改值和来源同提交，值相同而来源改变时保留行版本。普通写入由调用上下文记为人或运行，有工具调用编号时一并保留，生成写入可附批次、设置版本、输入版本和模型 ID。来源按 UTF-8 JSON 限为 4 KiB。
@@ -205,7 +205,7 @@ Host 仅提供 `{ runId, toolCallId }`，与 `conversationId` 分别声明；不
 
 Plugin CLI 的 execute context 可包含 `conversationId` 和 `projectId`。前者由已授权父 Shell 的冻结身份提供，后者在 internal-data 权限通过后由 App 查询 Conversation 正式归属；插件不能用 argv 自报项目替代。两字段对旧 Host 可缺省，依赖它们的插件必须明确报告接入缺失。它们是上下文，不扩大 CLI access plan 的权限。
 
-申报 `internalDataAccess: write` 的命令另有 `recordDocumentChange`：插件在自己的提交事务里登记改了哪份用户文档，进 Host 的行动账本。执行者与项目由 Host 绑定，插件只给文档、动作、部分、版本引用与计数；它同步写入 `hostContext` 给的同一个数据库连接，随插件事务提交或回滚。没有行动账本的宿主不提供，插件照常提交、不入账。
+申报 `internalDataAccess: write` 的命令另有 `recordDocumentChange`：插件在自己的提交事务里登记改了哪份用户文档，写入 Host 的操作记录。执行者与项目由 Host 绑定，插件只给文档、动作、部分、版本引用与计数；它同步写入 `hostContext` 给的同一个数据库连接，随插件事务提交或回滚。未接入操作记录的宿主不提供，插件照常提交但不登记。
 
 官方内置 backend contribution 可以提供一个 `pluginCli`。它只接收 opaque `argv`、invocation ID 和
 conversation root；prepare 阶段只解析参数并返回 access plan，不得接触 DB、coordinator 或 worker。
@@ -284,7 +284,7 @@ Composer 的页面命令端口只开放引用增删和 `focusComposerInput()`。
 
 `DocumentHistoryCapability.restore` 的可选第二个参数为 `recordDocumentChange`，由历史面板请求绑定执行者。插件在真正写入新版本的同一个事务内登记一次，带上恢复前后的版本身份。文档类型 hook 的 `createDocument` / `writeDocument` 参数也可带它，由文件工具绑定执行者，规则相同。
 
-`DocumentVersionSummary.change` 是插件给的这一版改动概要（新建共几页、改了 / 新增哪几页并删了几页、整体改动），相对提交当时的上一版；没有时界面只显示时间。“谁改的”由 Host 从行动账本按版本身份查出，插件不提供。
+`DocumentVersionSummary.change` 是插件给的这一版改动概要（新建共几页、改了 / 新增哪几页并删了几页、整体改动），相对提交当时的上一版；没有时界面只显示时间。“谁改的”由 Host 从操作记录按版本身份查出，插件不提供。
 
 `DocumentTypeContribution.historyClientSessionId(documentId)` 可在打开历史面板时提供当前文档编辑会话身份。Host 固定该身份并在用户确认恢复时通过通用 `clientSessionId` 字段透传；插件自己拥有会话注册及撤销栈，Core 不解释其格式。未提供回调或返回 null 时省略身份。
 
