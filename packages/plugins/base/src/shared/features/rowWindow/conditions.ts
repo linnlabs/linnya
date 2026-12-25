@@ -23,7 +23,7 @@ const condition = z.discriminatedUnion('kind', [
     kind: z.literal('actor_is'),
     actor: z.union([
       z.strictObject({ kind: z.enum(['agent', 'user']), id }),
-      z.strictObject({ kind: z.literal('external') }),
+      z.strictObject({ kind: z.enum(['external', 'automation', 'plugin']) }),
     ]),
   }),
 ]) satisfies z.ZodType<SemanticRecordCondition>;

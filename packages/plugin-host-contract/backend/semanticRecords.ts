@@ -17,7 +17,7 @@ export type SemanticRecordValue =
   | { readonly kind: 'assets'; readonly assetIds: readonly string[]; readonly selectedAssetId: string | null }
   | {
     readonly kind: 'actor';
-    readonly actor: { readonly kind: 'user' | 'agent'; readonly id: string } | { readonly kind: 'external' };
+    readonly actor: { readonly kind: 'user' | 'agent'; readonly id: string } | { readonly kind: 'external' | 'automation' | 'plugin' };
   }
   | { readonly kind: 'schedule'; readonly schedule: ScheduledTaskSchedule | null; readonly nextAt: number | null };
 
@@ -102,6 +102,8 @@ export interface SemanticRecordCaller extends Pick<SemanticCreator, 'kind' | 'co
 export type SemanticRecordCellSource = { readonly writtenAt?: number } & (
   | { readonly kind: 'user' }
   | { readonly kind: 'run'; readonly runId: string; readonly toolCallId?: string }
+  | { readonly kind: 'external'; readonly runId?: string; readonly toolCallId?: string }
+  | { readonly kind: 'plugin'; readonly pluginId: string }
   | SemanticRecordGeneratedSource
   | SemanticRecordAutomationSource);
 

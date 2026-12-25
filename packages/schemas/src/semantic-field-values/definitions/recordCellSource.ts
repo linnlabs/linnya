@@ -21,5 +21,7 @@ export const SemanticRecordCellSourceSchema = z.discriminatedUnion('kind', [
   SemanticRecordGeneratedSourceSchema.extend(time),
   SemanticRecordAutomationSourceSchema.extend(time),
   z.strictObject({ kind: z.literal('user'), ...time }),
+  z.strictObject({ kind: z.literal('plugin'), pluginId: z.string(), ...time }),
+  z.strictObject({ kind: z.literal('external'), runId: z.string().optional(), toolCallId: z.string().optional(), ...time }),
   z.strictObject({ kind: z.literal('run'), runId: z.string(), toolCallId: z.string().optional(), ...time }),
 ]);

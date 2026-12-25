@@ -45,7 +45,7 @@ export interface ParsedAssetsValue {
 
 export type ParsedActorIdentity =
   | { readonly kind: 'user' | 'agent'; readonly id: string }
-  | { readonly kind: 'external' };
+  | { readonly kind: 'external' | 'automation' | 'plugin' };
 
 export interface ParsedActorValue {
   readonly kind: 'actor';
@@ -466,8 +466,8 @@ export function appendAssetsToValue(
 export function parseActorValue(value: JsonValue | undefined): ParsedActorValue | null {
   if (!isRecord(value) || value.kind !== 'actor' || !isRecord(value.actor)) return null;
   const actor = value.actor;
-  if (actor.kind === 'external') {
-    return { kind: 'actor', actor: { kind: 'external' } };
+  if (actor.kind === 'external' || actor.kind === 'automation' || actor.kind === 'plugin') {
+    return { kind: 'actor', actor: { kind: actor.kind } };
   }
   if (
     (actor.kind === 'user' || actor.kind === 'agent') &&
@@ -481,14 +481,14 @@ export function parseActorValue(value: JsonValue | undefined): ParsedActorValue 
 
 export function buildActorJsonValue(actor: ParsedActorIdentity | null): JsonValue {
   if (!actor) return null;
-  return actor.kind === 'external'
-    ? { kind: 'actor', actor: { kind: 'external' } }
+  return !('id' in actor)
+    ? { kind: 'actor', actor: { kind: actor.kind } }
     : { kind: 'actor', actor: { kind: actor.kind, id: actor.id } };
 }
 
 export function actorIdentityKey(actor: ParsedActorIdentity | null): string {
   if (!actor) return '';
-  return actor.kind === 'external' ? 'external' : `${actor.kind}:${actor.id}`;
+  return !('id' in actor) ? actor.kind : `${actor.kind}:${actor.id}`;
 }
 
 function createDefaultRecurrenceDraft(now: Date): BaseRecurrenceDraft {

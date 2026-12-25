@@ -21,12 +21,19 @@ export function recordRequestHash(request: unknown) {
 
 export function recordCaller(actor: ActionActor | undefined | null) {
   const run = actionActorRun(actor);
+  const runRef = run ? { runId: run.runId, ...(run.toolCallId && { toolCallId: run.toolCallId }) } : undefined;
+  // 外部调用可能挂在无模型运行上。保留运行编号用于追溯，不能因此改记为 Agent。
+  function source() {
+    if (actor?.kind === 'external') return { kind: 'external' as const, ...runRef };
+    if (actor?.kind === 'plugin') return { kind: 'plugin' as const, pluginId: actor.pluginId };
+    return runRef ? { kind: 'run' as const, ...runRef } : { kind: 'user' as const };
+  }
   // 工具调用编号可能在重送时变化，意图作用域绑定运行或插件本身。
   return {
     key: JSON.stringify([
       actor?.kind ?? 'user',
       run?.runId ?? (actor?.kind === 'plugin' ? actor.pluginId : null),
     ]),
-    source: run ? ({ kind: 'run', runId: run.runId, ...(run.toolCallId ? {toolCallId:run.toolCallId} : {}) } as const) : ({ kind: 'user' } as const),
+    source: source(),
   };
 }

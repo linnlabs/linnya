@@ -13,7 +13,7 @@ export interface GridFilterDraftRow {
   readonly optionIds: readonly string[];
   readonly targetKind: 'record' | 'document';
   readonly targetId: string;
-  readonly actorKind: 'user' | 'agent' | 'external';
+  readonly actorKind: 'user' | 'agent' | 'external' | 'automation' | 'plugin';
   readonly actorId: string;
   readonly asOfMs: number;
   readonly relativeDaysText: string;
