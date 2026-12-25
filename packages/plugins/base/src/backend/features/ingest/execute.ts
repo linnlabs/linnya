@@ -21,6 +21,7 @@ import {
 import { createCellPreparation, InputFailure, resolveColumn } from '../recordWrites/prepareChange';
 import type { BaseRowsFor } from '../rowWindow/runtime';
 import { TaskFailure } from '../tasks/functions/resolveTaskBindings';
+import { publishIngestChanged } from './events';
 import {
   insertIngestBatch,
   listIngestBatches,
@@ -234,7 +235,7 @@ export function commitIngestBatch(
   const { rows } = ingestPayloadSchema.parse(rawPayload);
   const digest = batchDigest(rows);
   try {
-    return createWorkspaceWriteTransaction(runtime.db, () => {
+    const outcome = createWorkspaceWriteTransaction(runtime.db, () => {
       requireBaseProject(runtime.db, tableId, runtime.projectId);
       const rule = resolveRuleForTable(runtime.db, tableId, ruleKey);
       // 已提交的重发只读旧回执，不产生写入；暂停只能阻止新批次。
@@ -367,6 +368,15 @@ export function commitIngestBatch(
       const result: BaseIngestCommitResult = { ...batchReceipt, replayed: false };
       return { ok: true as const, result };
     })();
+    // 改动了记录的批次，已打开的表格会收到记录变更通知。内容都没变时只多了一份回执，要单独通知。
+    if (
+      outcome.ok &&
+      !outcome.result.replayed &&
+      outcome.result.createdCount === 0 &&
+      outcome.result.changedCount === 0
+    )
+      publishIngestChanged(runtime.projectId, tableId);
+    return outcome;
   } catch (error) {
     if (!(error instanceof InputFailure || error instanceof TaskFailure)) throw error;
     return {

@@ -1,15 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
-import { Logger, publishWorkspaceDocumentUpdated } from '@plugin/backend/workspaceRuntime';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import { isSystemColumn } from '../../../shared/definitions/columnTypes';
 import type { BaseIngestMode, BaseIngestRuleView } from '../../../shared/definitions/ingest';
 import { ingestRuleSpecSchema } from '../../../shared/features/ingest/messages';
-import { baseFileType } from '../../../shared/manifest/basePlugin';
 import { readLayout, requireBaseProject } from '../baseDocument/content';
 import type { BaseLayout } from '../baseDocument/layout';
 import { matchingColumn } from '../recordWrites/matchRows';
 import { InputFailure, resolveColumn } from '../recordWrites/prepareChange';
+import { publishIngestChanged } from './events';
 import { sourceDisplayName } from './locks';
 import {
   protectedFieldsBySource,
@@ -28,7 +27,7 @@ import {
   type StoredIngestRule,
 } from './repository';
 
-/** 规则和列锁不在文档正文里，布局版本不会变。命令行与界面都从这里提交，写锁释放后通知已打开的表格重读。 */
+/** 命令行与界面都从这里提交规则和列锁的改动，提交后通知已打开的表格。 */
 function commitRuleChange<T>(
   db: PluginSqliteDatabasePort,
   projectId: string,
@@ -39,19 +38,7 @@ function commitRuleChange<T>(
     requireBaseProject(db, tableId, projectId);
     return change();
   })();
-  try {
-    publishWorkspaceDocumentUpdated({
-      projectId,
-      documentId: tableId,
-      nodeType: baseFileType.nodeType,
-      mutationKind: 'incremental',
-    });
-  } catch (error) {
-    new Logger('BaseIngest').error('录入规则已提交，文档更新通知失败', {
-      documentId: tableId,
-      error: String(error),
-    });
-  }
+  publishIngestChanged(projectId, tableId);
   return result;
 }
 

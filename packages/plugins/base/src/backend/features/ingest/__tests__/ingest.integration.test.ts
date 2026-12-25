@@ -1,3 +1,4 @@
+import * as workspaceRuntime from '@plugin/backend/workspaceRuntime';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { baseManifest } from '../../../../shared/manifest/basePlugin';
@@ -460,6 +461,41 @@ describe('多维表格自动录入规则与批次写入', () => {
     expect(await fx.cli(['ingest', 'batch-get', fx.tableId, '每日订单', 'order-1'])).toMatchObject({
       provenance: { sourceLabel: '订单系统' },
     });
+  });
+
+  it('没有改动记录的批次单独通知已打开的表格，重放和被拒的批次不通知', async ({
+    onTestFinished,
+  }) => {
+    const fx = await createIngestFixture();
+    onTestFinished(fx.close);
+    await fx.cli(['ingest', 'rule-save', fx.tableId, '--file', fx.locator], {
+      input: {
+        name: '每日订单',
+        sourceId: 'orders',
+        mode: 'upsert',
+        matchField: '订单号',
+        writableFields: ['订单号', '金额'],
+      },
+    });
+    await fx.cli(['ingest', 'rule-enable', fx.tableId, '每日订单']);
+    const publish = vi.mocked(workspaceRuntime.publishWorkspaceDocumentUpdated);
+    const commit = async (batch: string, input: unknown, expectedExitCode = 0) => {
+      publish.mockClear();
+      await fx.cli(
+        ['ingest', 'commit', fx.tableId, '每日订单', '--batch', batch, '--file', fx.locator],
+        { input, expectedExitCode }
+      );
+      return publish.mock.calls.map(([event]) => event.documentId);
+    };
+    const rows = [{ 订单号: '001', 金额: 10 }];
+
+    // 新增和改动了记录时，由记录写入负责通知，这里不重复。
+    expect(await commit('order-1', rows)).toEqual([]);
+    expect(await commit('order-2', rows)).toEqual([fx.tableId]);
+    expect(await commit('order-3', [])).toEqual([fx.tableId]);
+    expect(await commit('order-4', [{ 订单号: '001', 金额: 11 }])).toEqual([]);
+    expect(await commit('order-2', rows)).toEqual([]);
+    expect(await commit('order-5', [{ 订单号: '001', 金额: '不是数字' }], 1)).toEqual([]);
   });
 
   it('混合失败原子回滚、越界拦截、跨对话原样重放、改内容拒绝与新批次提交', async ({
