@@ -1,3 +1,4 @@
+import { defineCommonJsModuleUrl } from './scripts/build/functions/defineCommonJsModuleUrl';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { defineConfig } from 'tsup';
@@ -39,17 +40,8 @@ export default defineConfig({
   esbuildPlugins: [zodLocalePlugin(), ...bundleTrace.esbuildPlugins],
   plugins: bundleTrace.plugins,
   esbuildOptions(options) {
-    // SRT 的平台辅助模块会在加载时读取 import.meta.url。CJS 没有该元数据，
-    // 但 __filename 表达同一个“当前 bundle 文件”事实；显式注入避免 packaged
-    // utility 在真正接收命令前因 undefined URL 崩溃。
     options.minifyWhitespace = true;
     options.minifySyntax = true;
-    options.define = {
-      ...options.define,
-      'import.meta.url': '__linnyaCommandRunnerModuleUrl',
-    };
-    options.banner = {
-      js: "const __linnyaCommandRunnerModuleUrl = require('node:url').pathToFileURL(__filename).href;",
-    };
+    defineCommonJsModuleUrl(options);
   },
 });

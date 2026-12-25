@@ -231,3 +231,5 @@ macOS 标准档只能写对话目录和 launch snapshot 里的 `local_folder`（
 | `output/orchestration/createPipeCommandTextProjectionSession.ts` | decoder→parser→logical line→preview |
 | `pty/orchestration/createPtyScreenProjection.ts` | PTY screen session |
 | `environment/functions/buildShellEnvironmentSnapshot.ts` | 环境快照 |
+
+App Server 的非交互本地命令通过 [macOS 隔离参数入口](./macos/seatbelt.ts) 准备调用。进程树仍由本地进程运行时持有。仅命令运行器可以从 macos 聚合入口加载 PTY，避免 App Server 提前装载终端原生库。

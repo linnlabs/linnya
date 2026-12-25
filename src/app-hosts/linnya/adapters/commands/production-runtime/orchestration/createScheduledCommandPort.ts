@@ -2,7 +2,7 @@ import { access, constants, mkdir, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { matchFixedRiskRule, runOwnedCommand } from 'src/domains/commands';
 import type { ProjectLocalFolders } from 'src/domains/projects';
-import { prepareMacOsSeatbeltCommandInvocation } from 'src/infra/adapters/command-runtime/macos';
+import { prepareMacOsSeatbeltCommandInvocation } from 'src/infra/adapters/command-runtime/macos/seatbelt';
 import { createLocalProcessPlatformLauncher } from 'src/infra/adapters/local-process-runtime/production-runtime';
 import type { ScheduledCommandPort } from '../../../../application/scheduled-tasks';
 import type { CommandRuntimeFacts } from '../definitions/commandRuntimeFacts';
