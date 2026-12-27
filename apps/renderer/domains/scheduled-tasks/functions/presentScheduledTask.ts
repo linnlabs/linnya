@@ -155,8 +155,9 @@ const COMMAND_RESULT_DESCRIPTION_KEYS = {
   timed_out: 'scheduledTasks.inspector.desc.timedOut',
   output_limit_exceeded: 'scheduledTasks.inspector.desc.outputLimitExceeded',
   launch_failed: 'scheduledTasks.inspector.desc.launchFailed',
+  observation_failed: 'scheduledTasks.inspector.desc.observationFailed',
   interrupted: 'scheduledTasks.inspector.desc.interrupted',
-} as const satisfies Record<Exclude<ScheduledCommandResult['kind'], 'exited'>, ScheduledTaskMessageKey>;
+} as const satisfies Record<Exclude<ScheduledCommandResult['kind'], 'exited' | 'cleanup_failed'>, ScheduledTaskMessageKey>;
 
 export function commandResultDescription(
   result: ScheduledCommandResult,
@@ -166,6 +167,9 @@ export function commandResultDescription(
     return result.exit_code === 0
       ? null
       : message('scheduledTasks.inspector.desc.exitedNonZero', { code: result.exit_code });
+  }
+  if (result.kind === 'cleanup_failed') {
+    return message(result.tree_empty ? 'scheduledTasks.inspector.desc.releaseFailed' : 'scheduledTasks.inspector.desc.treeUnconfirmed');
   }
   return message(COMMAND_RESULT_DESCRIPTION_KEYS[result.kind]);
 }
