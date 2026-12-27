@@ -1,3 +1,5 @@
+import { Readable } from 'node:stream';
+import { runOwnedCommand } from 'src/domains/commands';
 import type { DataEntryRequest } from '@app/schemas';
 import Database from 'better-sqlite3';
 import { createScheduledDeliveryRecorder } from '../../../adapters/persistence/scheduled-tasks/recordScheduledDelivery';
@@ -18,7 +20,8 @@ const START = Date.parse('2026-11-01T00:00:00Z');
 const closers: Array<() => void> = [];
 afterEach(() => { for (const close of closers.splice(0)) close(); });
 
-function fixture(databasePath = ':memory:', buildTime?: number, command?: Pick<ScheduledCommandPort, 'execute'>) {
+function fixture(databasePath = ':memory:', buildTime?: number, command?: Pick<ScheduledCommandPort, 'execute'>,
+  logError: (message: string, error: unknown) => void = (message: string, error: unknown) => { throw new Error(`${message}: ${String(error)}`); }) {
   const db = new Database(databasePath);
   closers.push(() => db.close());
   db.exec('CREATE TABLE projects(id TEXT PRIMARY KEY); CREATE TABLE assets(id TEXT PRIMARY KEY); INSERT INTO projects VALUES (\'project\')');
@@ -59,7 +62,7 @@ function fixture(databasePath = ':memory:', buildTime?: number, command?: Pick<S
       },
       settings: { read: () => ({ max_concurrent_runs: concurrency }), write: settings => { concurrency = settings.max_concurrent_runs ?? concurrency; } },
       usage: () => null, storage: () => null, publish, notify: async event => { notifications.push(event); },
-      logError: (message, error) => { throw new Error(`${message}: ${String(error)}`); },
+      logError,
     });
   }
   const tasks = owner();
@@ -181,6 +184,52 @@ describe('scheduled programs without a conversation', () => {
     for (const run of runs) expect(run).toMatchObject({ command_result: { kind: 'exited', exit_code: 0 },
       conversation_id: null, model_config_id: null, unread: false, status: 'completed' });
   });
+  it.each([
+    { cancel: false, failure: 'none' }, { cancel: false, failure: 'tree' }, { cancel: true, failure: 'tree' },
+    { cancel: false, failure: 'release' }, { cancel: true, failure: 'release' },
+  ])('records process cleanup independently of cancellation: %o', async ({ failure, cancel }) => {
+    const log = vi.fn();
+    const ok = { status: 'succeeded' } as const;
+    const failed = { status: 'failed', error: new Error('platform cleanup failed') } as const;
+    const tree = failure === 'tree' ? failed : ok;
+    const release = vi.fn(async () => failure === 'release' ? failed : ok);
+    const f = fixture(':memory:', undefined, { execute: ({ signal }) => runOwnedCommand({
+      spec: { argv: [], cwd: '/', executablePath: 'fixture', environment: {} },
+      timeoutMs: 5000, signal,
+      launch: async () => ({
+        stdout: Readable.from([]), stderr: Readable.from([]),
+        rootExit: cancel ? new Promise(resolve => {
+          const stopped = () => resolve({ exitCode: null, signal: 'SIGTERM' });
+          if (signal.aborted) stopped();
+          else signal.addEventListener('abort', stopped, { once: true });
+        }) : Promise.resolve({ exitCode: 0, signal: null }),
+        rootClose: Promise.resolve(), treeEmpty: Promise.resolve(tree),
+        stopAndWaitForTreeEmpty: async () => tree, release,
+      }),
+    }) }, log);
+    const task = await createCommand(f);
+    await f.start();
+    await f.tasks.runNow(task.id);
+    if (cancel) {
+      const [run] = f.store.pendingRuns();
+      await f.tasks.controlCommand({ task_id: task.id, run_id: run.id, action: 'stop' });
+    }
+    await vi.waitFor(async () => {
+      await f.tasks.tick();
+      expect(f.store.pendingRuns()).toHaveLength(0);
+    });
+    const [run] = f.store.readRuns(task.id, 1);
+    expect(run.status).toBe(failure === 'none' ? 'completed' : 'failed');
+    expect(run.command_result).toMatchObject(failure === 'none' ? { kind: 'exited', exit_code: 0 } : {
+      kind: 'cleanup_failed', tree_empty: failure !== 'tree', resources_released: failure !== 'release',
+      ...(cancel ? { stop_cause: 'interrupted' } : { exit_code: 0 }),
+    });
+    expect(f.store.read(task.id)?.enabled).toBe(failure !== 'tree');
+    expect(release).toHaveBeenCalledOnce();
+    expect(log).toHaveBeenCalledTimes(failure === 'none' ? 0 : 1);
+    await f.tasks.lifecycle.stop();
+  });
+
   it.each(['quit', 'project', 'task'])('skips overlap and waits for process shutdown on %s', async mode => {
     const stopped: string[] = [];
     const f = fixture(':memory:', undefined, { execute: ({ signal, runId }) => new Promise(resolve => {

@@ -1,3 +1,4 @@
+import { OwnedCommandCleanupError } from 'src/domains/commands';
 import type { ScheduledCommand, ScheduledCommandResult } from '@app/schemas/scheduled-tasks';
 import type {
   ScheduledExecutionFact,
@@ -55,6 +56,10 @@ export function createScheduledCommandRuns(ports: ScheduledTaskPorts, changed: (
         signal,
       });
     } catch (error) {
+      if (error instanceof OwnedCommandCleanupError) {
+        ports.logError('Scheduled command cleanup failed (' + runId + ')', error);
+        return { kind: 'cleanup_failed', ...error.facts };
+      }
       if (signal.aborted) return { kind: 'interrupted' };
       ports.logError('Scheduled command failed to start (' + runId + ')', error);
       return { kind: 'launch_failed' };

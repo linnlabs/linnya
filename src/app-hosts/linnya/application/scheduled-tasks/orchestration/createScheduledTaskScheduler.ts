@@ -36,8 +36,11 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
 
   function finish(run: ScheduledRunRecord, status: 'completed' | 'failed' | 'interrupted', reason: ScheduledTaskRunReason | null): boolean {
     const { now, anomaly } = readScheduledClock(ports);
-    const outcome = anomaly && status === 'failed' ? 'interrupted' : status;
     const commandResult = commands.release(run.id);
+    // 用户停止和退出应用也要看真实收尾结果。未确认树已空时，不能继续自动派发同一脚本。
+    const cleanupFailed = commandResult?.kind === 'cleanup_failed';
+    const treeUnconfirmed = cleanupFailed && !commandResult.tree_empty;
+    const outcome = cleanupFailed ? 'failed' : anomaly && status === 'failed' ? 'interrupted' : status;
     ownedAdmissions.delete(run.id);
     pausingForAppExit.delete(run.id);
     approvalsWaitingForSlot.delete(run.id);
@@ -56,7 +59,7 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
       const oneShot = !anomaly && task.enabled
         && task.schedule.kind === 'once' && run.schedule_generation === task.schedule_generation
         && (outcome === 'completed' || run.trigger !== 'manual');
-      const autoPause = outcome === 'failed' && failures >= SCHEDULED_TASK_FAILURE_PAUSE_COUNT && task.enabled && !oneShot;
+      const autoPause = (treeUnconfirmed || (outcome === 'failed' && failures >= SCHEDULED_TASK_FAILURE_PAUSE_COUNT)) && task.enabled && !oneShot;
       store.writeRun({ ...run, status: outcome, reason, ended_at: now, approval_pending: 0,
         ...(commandResult && { command_result: commandResult }),
         unread_since_at: run.conversation_id && outcome === 'completed' && !anomaly ? now : null });
@@ -67,6 +70,7 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
     if (!result) return false;
     ports.publish();
     const { task, autoPause } = result;
+    if (treeUnconfirmed) discardAutomaticQueue(task.id);
     if (task.deleted_at !== null) return true;
     if (run.conversation_id && outcome !== 'interrupted' && ports.measureStorage) {
       void ports.measureStorage(task.project_id, run.conversation_id).then(ports.publish)

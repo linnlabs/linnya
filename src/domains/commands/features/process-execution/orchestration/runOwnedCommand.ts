@@ -1,7 +1,9 @@
 import { StringDecoder } from 'node:string_decoder';
 import type { LaunchOwnedPipeProcess, OwnedPipeProcessLaunch } from 'src/shared/process-runtime';
 
-type StopCause = 'timed_out' | 'interrupted' | 'output_limit_exceeded';
+import { OwnedPipeProcessStartupCleanupError, type OwnedProcessRootExit, type OwnedProcessTreeStopResult } from 'src/shared/process-runtime';
+import { OwnedCommandCleanupError, type StopCause } from '../definitions/ownedCommandCleanup';
+
 type Outcome =
   | { kind: StopCause }
   | { kind: 'exited'; exit_code: number; stderr?: string }
@@ -14,7 +16,14 @@ export async function runOwnedCommand(input: {
   timeoutMs: number;
   signal: AbortSignal;
 }): Promise<Outcome> {
-  const child = await input.launch(input.spec, { abortSignal: input.signal });
+  const child = await input.launch(input.spec, { abortSignal: input.signal }).catch((error: unknown) => {
+    if (error instanceof OwnedPipeProcessStartupCleanupError) {
+      throw new OwnedCommandCleanupError(error.treeCleanup, error.resourceRelease, input.signal.aborted ? 'interrupted' : undefined);
+    }
+    throw error;
+  });
+  let exit: OwnedProcessRootExit | undefined;
+  let tree: OwnedProcessTreeStopResult | undefined;
   let stopped: StopCause | undefined;
   let stopping: ReturnType<typeof child.stopAndWaitForTreeEmpty> | undefined;
   let outputBytes = 0;
@@ -24,7 +33,7 @@ export async function runOwnedCommand(input: {
   const stop = (cause: StopCause) => {
     if (stopped) return;
     stopped = cause;
-    stopping = child.stopAndWaitForTreeEmpty();
+    stopping ??= child.stopAndWaitForTreeEmpty();
   };
   const onAbort = () => stop('interrupted');
   const timer = setTimeout(() => stop('timed_out'), input.timeoutMs);
@@ -41,8 +50,8 @@ export async function runOwnedCommand(input: {
   input.signal.addEventListener('abort', onAbort, { once: true });
   if (input.signal.aborted) onAbort();
   try {
-    const exit = await child.rootExit;
-    const tree = await (stopping ?? child.stopAndWaitForTreeEmpty());
+    exit = await child.rootExit;
+    tree = await (stopping ??= child.stopAndWaitForTreeEmpty());
     if (tree.status === 'failed') throw tree.error;
     await child.rootClose;
     if (stopped) return { kind: stopped };
@@ -57,6 +66,8 @@ export async function runOwnedCommand(input: {
     clearTimeout(timer);
     input.signal.removeEventListener('abort', onAbort);
     const release = await child.release();
-    if (release.status === 'failed') throw release.error;
+    if (tree && (tree.status === 'failed' || release.status === 'failed')) {
+      throw new OwnedCommandCleanupError(tree, release, stopped, exit);
+    }
   }
 }

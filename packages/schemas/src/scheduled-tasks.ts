@@ -181,6 +181,11 @@ export const ScheduledCommandSchema = z.object({
 export type ScheduledCommand = z.infer<typeof ScheduledCommandSchema>;
 
 export const ScheduledCommandResultSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('cleanup_failed'), tree_empty: z.boolean(), resources_released: z.boolean(), started: z.boolean(),
+    stop_cause: z.enum(['timed_out', 'interrupted', 'output_limit_exceeded']).optional(),
+    exit_code: z.number().int().nullable().optional(), signal: z.string().nullable().optional(),
+  }),
   z.object({ kind: z.literal('exited'), exit_code: z.number().int(), stderr: z.string().max(2048).optional() }).strict(),
   /** 脚本自己崩溃，或被系统、别的程序结束。由 Linnya 停下的记 interrupted、timed_out 或 output_limit_exceeded。 */
   z.object({ kind: z.literal('killed_by_signal'), signal: NonEmptyStringSchema.max(32), stderr: z.string().max(2048).optional() }).strict(),
@@ -490,7 +495,7 @@ export const ScheduledTaskNotificationSchema = z.discriminatedUnion('kind', [
 
 // ---- 本地命令结果的一句话说法 ----
 
-type CommandResultWords = Readonly<Record<Exclude<ScheduledCommandResult['kind'], 'exited' | 'killed_by_signal'>, string>> & {
+type CommandResultWords = Readonly<Record<Exclude<ScheduledCommandResult['kind'], 'exited' | 'killed_by_signal' | 'cleanup_failed'>, string>> & {
   readonly succeeded: string;
   readonly exited: (code: number) => string;
   readonly killedBySignal: (signal: string) => string;
@@ -530,6 +535,13 @@ const COMMAND_RESULT_EN: CommandResultWords = {
 export function describeScheduledCommandResult(result: ScheduledCommandResult, locale: string): string {
   const words = locale.toLowerCase().startsWith('zh') ? COMMAND_RESULT_ZH : COMMAND_RESULT_EN;
   switch (result.kind) {
+    case 'cleanup_failed': {
+      const chinese = locale.toLowerCase().startsWith('zh');
+      const detail = result.tree_empty
+        ? (chinese ? '进程已退出，资源释放失败' : 'Process tree stopped, resource release failed')
+        : (chinese ? '无法确认子进程已退出，请检查后再运行' : 'Cannot confirm all processes stopped. Check before running again.');
+      return result.stop_cause ? `${words[result.stop_cause]} · ${detail}` : detail;
+    }
     case 'exited': return result.exit_code === 0 ? words.succeeded : words.exited(result.exit_code);
     case 'killed_by_signal': return words.killedBySignal(result.signal);
     default: return words[result.kind];
