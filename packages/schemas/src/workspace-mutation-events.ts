@@ -91,9 +91,9 @@ export const WorkspaceDocumentUpdatedEventSchema = WorkspaceMutationBaseSchema.e
 /** 共用评论表里这份文档的评论变了。内容没有变：只有显示评论的地方要重读，别处不处理。 */
 export const WorkspaceCommentsUpdatedEventSchema = WorkspaceMutationBaseSchema.extend({
   type: z.literal('workspace.comments.updated'),
-  projectId: z.string().trim().min(1).nullable(),
-  documentId: z.string().trim().min(1),
-  nodeType: z.string().trim().min(1),
+  projectId: TrimmedStringSchema.nullable(),
+  documentId: TrimmedStringSchema,
+  nodeType: TrimmedStringSchema,
 });
 
 export const WorkspaceMutationEventSchema = z.discriminatedUnion('type', [

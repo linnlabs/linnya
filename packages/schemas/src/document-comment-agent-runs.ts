@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, TrimmedStringSchema } from './scalar-schemas';
 import { ConversationSelectedAgentIdSchema } from './conversation/selected-agent';
 import { DocumentCommentFailureCodeSchema } from './document-comments';
 import { ReasoningEffortSchema } from './model-picker';
@@ -16,8 +17,8 @@ export const DOCUMENT_COMMENT_AGENT_RUN_THREAD_LIMIT = 50;
 /** 多条时给 Agent 的一句说明，只是一条普通消息的长度。 */
 export const DOCUMENT_COMMENT_AGENT_RUN_MESSAGE_MAX_LENGTH = 2_000;
 
-const DocumentIdSchema = z.string().trim().min(1);
-const ThreadIdsSchema = z.array(z.string().trim().min(1).max(128)).min(1).max(DOCUMENT_COMMENT_AGENT_RUN_THREAD_LIMIT)
+const DocumentIdSchema = TrimmedStringSchema;
+const ThreadIdsSchema = z.array(TrimmedStringSchema.max(128)).min(1).max(DOCUMENT_COMMENT_AGENT_RUN_THREAD_LIMIT)
   .refine(ids => new Set(ids).size === ids.length, { message: '讨论编号不能重复' });
 
 /** 失败的原因；具体错误在对话里看。 */
@@ -35,15 +36,15 @@ export const DocumentCommentAgentRunFailureReasonSchema = z.enum([
  */
 export const DocumentCommentAgentRunSchema = z.discriminatedUnion('status', [
   z.object({
-    threadId: z.string().min(1),
+    threadId: NonEmptyStringSchema,
     agentId: ConversationSelectedAgentIdSchema,
-    conversationId: z.string().min(1),
+    conversationId: NonEmptyStringSchema,
     status: z.enum(['running', 'needs_user', 'stopped', 'no_reply']),
   }).strict(),
   z.object({
-    threadId: z.string().min(1),
+    threadId: NonEmptyStringSchema,
     agentId: ConversationSelectedAgentIdSchema,
-    conversationId: z.string().min(1),
+    conversationId: NonEmptyStringSchema,
     status: z.literal('failed'),
     reason: DocumentCommentAgentRunFailureReasonSchema,
   }).strict(),
@@ -55,11 +56,11 @@ export const DocumentCommentAgentRunsStartRequestSchema = z.object({
   documentId: DocumentIdSchema,
   threadIds: ThreadIdsSchema,
   agentId: ConversationSelectedAgentIdSchema,
-  modelId: z.string().trim().min(1),
+  modelId: TrimmedStringSchema,
   /** null 表示按模型默认的思考强度。 */
   reasoningEffort: ReasoningEffortSchema.nullable(),
   /** 只有一条时 Agent 收到的就是评论原话，不带说明；多条时必须给一句。 */
-  message: z.string().trim().min(1).max(DOCUMENT_COMMENT_AGENT_RUN_MESSAGE_MAX_LENGTH).nullable(),
+  message: TrimmedStringSchema.max(DOCUMENT_COMMENT_AGENT_RUN_MESSAGE_MAX_LENGTH).nullable(),
 }).strict().refine(request => (request.threadIds.length > 1) === (request.message !== null), {
   message: '一次交多条时必须带说明，只交一条时不带',
   path: ['message'],

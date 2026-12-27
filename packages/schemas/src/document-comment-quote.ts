@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema, PositiveIntegerSchema } from './scalar-schemas';
 
 /**
  * 评论的文字定位：评论说的是一段文字里的哪几个字。
@@ -25,12 +26,12 @@ const DISTINCTIVE_TEXT_LENGTH = 8;
 /** 范围里增减过段落时，找结尾最多看到预期那一段后面这么多段。 */
 const END_SEARCH_BLOCKS_AFTER = 8;
 
-const QuoteTextSchema = z.string().min(1).max(DOCUMENT_COMMENT_QUOTE_TEXT_LENGTH);
+const QuoteTextSchema = NonEmptyStringSchema.max(DOCUMENT_COMMENT_QUOTE_TEXT_LENGTH);
 const QuoteContextSchema = z.string().max(DOCUMENT_COMMENT_QUOTE_CONTEXT_LENGTH);
 
 export const DocumentCommentQuoteSchema = z.object({
   /** 选区开头在评论所在那一段里的位置。 */
-  start: z.number().int().nonnegative(),
+  start: NonNegativeIntegerSchema,
   /** 选区开头的原文。 */
   text: QuoteTextSchema,
   /** 紧挨在选区前面的文字；比上限短说明已经到段首。 */
@@ -40,9 +41,9 @@ export const DocumentCommentQuoteSchema = z.object({
   /** 选区超过 `text` 的上限，或跨到后面几段时，另记结尾。 */
   end: z.object({
     /** 结尾在往后第几段，0 是同一段。 */
-    block: z.number().int().nonnegative(),
+    block: NonNegativeIntegerSchema,
     /** 结尾在那一段里的位置（不含）。 */
-    offset: z.number().int().positive(),
+    offset: PositiveIntegerSchema,
     /** 结尾之前的原文。 */
     text: QuoteTextSchema,
   }).strict().optional(),

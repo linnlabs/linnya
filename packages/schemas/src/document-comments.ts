@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema, TrimmedStringSchema } from './scalar-schemas';
 import { DocumentCommentQuoteSchema } from './document-comment-quote';
 import { UserFacingMessageSchema } from './user-facing-message';
 
@@ -14,18 +15,18 @@ export const DOCUMENT_COMMENT_BODY_MAX_LENGTH = 20_000;
 /** 一次最多标记这么多条讨论。 */
 export const DOCUMENT_COMMENT_BATCH_LIMIT = 500;
 
-const DocumentIdSchema = z.string().trim().min(1);
-const CommentIdSchema = z.string().trim().min(1).max(128);
-const CommentTimeSchema = z.number().int().nonnegative();
+const DocumentIdSchema = TrimmedStringSchema;
+const CommentIdSchema = TrimmedStringSchema.max(128);
+const CommentTimeSchema = NonNegativeIntegerSchema;
 
 /** 文档里可以挂评论的一部分：段落、格子、元素、卡片等。编号由文档类型定义，其他代码不解析它。 */
-export const DocumentCommentPartSchema = z.string().min(1).max(512);
+export const DocumentCommentPartSchema = NonEmptyStringSchema.max(512);
 
 /** 正文是 Markdown 文字，可以有链接和 @，不放图片。 */
-export const DocumentCommentBodySchema = z.string().trim().min(1).max(DOCUMENT_COMMENT_BODY_MAX_LENGTH);
+export const DocumentCommentBodySchema = TrimmedStringSchema.max(DOCUMENT_COMMENT_BODY_MAX_LENGTH);
 
 /** 固定文案（例如“第 3 页”）用本地化消息，用户自己的内容（例如记录标题）直接给文字。 */
-export const DocumentCommentLabelSchema = z.union([z.string().min(1), UserFacingMessageSchema]);
+export const DocumentCommentLabelSchema = z.union([NonEmptyStringSchema, UserFacingMessageSchema]);
 
 /**
  * 谁写的。`name` 是写评论时的名字：角色后来改名或删除，旧评论仍说得出是谁写的。
@@ -37,14 +38,14 @@ export const DocumentCommentAuthorSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('user') }).strict(),
   z.object({
     kind: z.literal('agent'),
-    agentId: z.string().min(1).nullable(),
-    name: z.string().min(1),
-    conversationId: z.string().min(1).nullable(),
+    agentId: NonEmptyStringSchema.nullable(),
+    name: NonEmptyStringSchema,
+    conversationId: NonEmptyStringSchema.nullable(),
   }).strict(),
   z.object({
     kind: z.literal('external'),
-    name: z.string().min(1).nullable(),
-    conversationId: z.string().min(1).nullable(),
+    name: NonEmptyStringSchema.nullable(),
+    conversationId: NonEmptyStringSchema.nullable(),
   }).strict(),
 ]);
 
@@ -55,7 +56,7 @@ export const DocumentCommentTargetSchema = z.object({
   quote: DocumentCommentQuoteSchema.nullable(),
   label: DocumentCommentLabelSchema,
   /** 选中的文字或这一部分开头的文字；图片、连线等没有文字的为 null。 */
-  excerpt: z.string().min(1).nullable(),
+  excerpt: NonEmptyStringSchema.nullable(),
 }).strict();
 
 /**
