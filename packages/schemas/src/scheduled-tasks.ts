@@ -195,7 +195,7 @@ export const ScheduledCommandResultSchema = z.discriminatedUnion('kind', [
     'permission_denied',
     /** 用户拒绝了这次审批，脚本没有启动。 */
     'approval_rejected',
-    'timed_out', 'output_limit_exceeded', 'launch_failed', 'interrupted',
+    'timed_out', 'output_limit_exceeded', 'launch_failed', 'observation_failed', 'interrupted',
   ]) }).strict(),
 ]);
 export type ScheduledCommandResult = z.infer<typeof ScheduledCommandResultSchema>;
@@ -513,6 +513,7 @@ const COMMAND_RESULT_ZH: CommandResultWords = {
   timed_out: '执行超时',
   output_limit_exceeded: '输出超出上限',
   launch_failed: '启动失败',
+  observation_failed: '进程已结束，无法确认执行结果',
   interrupted: '进程已中断',
 };
 
@@ -528,6 +529,7 @@ const COMMAND_RESULT_EN: CommandResultWords = {
   timed_out: 'Timed out',
   output_limit_exceeded: 'Output limit exceeded',
   launch_failed: 'Failed to start',
+  observation_failed: 'Process stopped, result unavailable',
   interrupted: 'Process interrupted',
 };
 

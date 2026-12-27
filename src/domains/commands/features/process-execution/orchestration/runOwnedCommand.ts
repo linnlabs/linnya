@@ -1,11 +1,11 @@
 import { StringDecoder } from 'node:string_decoder';
 import type { LaunchOwnedPipeProcess, OwnedPipeProcessLaunch } from 'src/shared/process-runtime';
 
-import { OwnedPipeProcessStartupCleanupError, type OwnedProcessRootExit, type OwnedProcessTreeStopResult } from 'src/shared/process-runtime';
+import { OwnedPipeProcessStartupCleanupError } from 'src/shared/process-runtime';
 import { OwnedCommandCleanupError, type StopCause } from '../definitions/ownedCommandCleanup';
 
 type Outcome =
-  | { kind: StopCause }
+  | { kind: StopCause | 'observation_failed' }
   | { kind: 'exited'; exit_code: number; stderr?: string }
   | { kind: 'killed_by_signal'; signal: string; stderr?: string };
 
@@ -22,8 +22,7 @@ export async function runOwnedCommand(input: {
     }
     throw error;
   });
-  let exit: OwnedProcessRootExit | undefined;
-  let tree: OwnedProcessTreeStopResult | undefined;
+  let observationFailed = false;
   let stopped: StopCause | undefined;
   let stopping: ReturnType<typeof child.stopAndWaitForTreeEmpty> | undefined;
   let outputBytes = 0;
@@ -41,6 +40,14 @@ export async function runOwnedCommand(input: {
     outputBytes += chunk.length;
     if (outputBytes > 1024 * 1024) stop('output_limit_exceeded');
   };
+  // 原生观察器失败会同时拒绝 rootExit、关闭输出流。此时进程已启动，仍要收树并归还资源。
+  const onObservationFailure = () => {
+    observationFailed = true;
+    stopping ??= child.stopAndWaitForTreeEmpty();
+    return null;
+  };
+  child.stdout.once('error', onObservationFailure);
+  child.stderr.once('error', onObservationFailure);
   child.stdout.on('data', count);
   child.stderr.on('data', (chunk: Buffer) => {
     count(chunk);
@@ -49,25 +56,22 @@ export async function runOwnedCommand(input: {
   });
   input.signal.addEventListener('abort', onAbort, { once: true });
   if (input.signal.aborted) onAbort();
-  try {
-    exit = await child.rootExit;
-    tree = await (stopping ??= child.stopAndWaitForTreeEmpty());
-    if (tree.status === 'failed') throw tree.error;
-    await child.rootClose;
-    if (stopped) return { kind: stopped };
-    const stderr = diagnostic ? { stderr: diagnostic } : {};
-    if (exit.exitCode !== null) {
-      return { kind: 'exited', exit_code: exit.exitCode, ...(exit.exitCode !== 0 && stderr) };
-    }
-    // 不是这里停的：进程自己崩溃，或被系统、别的程序结束。调用方要按失败处理。
-    if (exit.signal === null) throw new Error('命令进程已结束，但系统没有给出退出码或信号。');
-    return { kind: 'killed_by_signal', signal: exit.signal, ...stderr };
-  } finally {
-    clearTimeout(timer);
-    input.signal.removeEventListener('abort', onAbort);
-    const release = await child.release();
-    if (tree && (tree.status === 'failed' || release.status === 'failed')) {
-      throw new OwnedCommandCleanupError(tree, release, stopped, exit);
-    }
+  const exit = await child.rootExit.catch(onObservationFailure);
+  const tree = await (stopping ??= child.stopAndWaitForTreeEmpty());
+  if (tree.status === 'succeeded') await child.rootClose.catch(onObservationFailure);
+  clearTimeout(timer);
+  input.signal.removeEventListener('abort', onAbort);
+  const release = await child.release();
+  if (tree.status === 'failed' || release.status === 'failed') {
+    throw new OwnedCommandCleanupError(tree, release, stopped, exit);
   }
+  if (!exit || observationFailed) return { kind: 'observation_failed' };
+  if (stopped) return { kind: stopped };
+  const stderr = diagnostic ? { stderr: diagnostic } : {};
+  if (exit.exitCode !== null) {
+    return { kind: 'exited', exit_code: exit.exitCode, ...(exit.exitCode !== 0 && stderr) };
+  }
+  // 不是这里停的：进程自己崩溃，或被系统、别的程序结束。调用方要按失败处理。
+  if (exit.signal === null) return { kind: 'observation_failed' };
+  return { kind: 'killed_by_signal', signal: exit.signal, ...stderr };
 }

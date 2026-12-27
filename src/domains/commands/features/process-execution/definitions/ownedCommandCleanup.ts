@@ -8,7 +8,7 @@ export class OwnedCommandCleanupError extends Error {
   readonly errors: readonly Error[];
   constructor(
     tree: OwnedProcessTreeStopResult, release: OwnedProcessResourceReleaseResult,
-    stopped?: StopCause, exit?: OwnedProcessRootExit,
+    stopped?: StopCause, exit?: OwnedProcessRootExit | null,
   ) {
     super(tree.status === 'failed' ? 'Cannot confirm process tree is empty' : 'Failed to release process resources');
     this.errors = [tree, release].flatMap(result => result.status === 'failed' ? [result.error] : []);

@@ -230,6 +230,35 @@ describe('scheduled programs without a conversation', () => {
     await f.tasks.lifecycle.stop();
   });
 
+  it.each([true, false])('still releases the owner when the native exit observer fails (tree empty: %s)', async treeEmpty => {
+    const failure = new Error('native observer exited');
+    const tree = treeEmpty ? { status: 'succeeded' } as const : { status: 'failed', error: failure } as const;
+    const release = vi.fn(async () => tree);
+    const log = vi.fn();
+    const f = fixture(':memory:', undefined, { execute: ({ signal }) => runOwnedCommand({
+      spec: { argv: [], cwd: '/', executablePath: 'fixture', environment: {} }, timeoutMs: 5000, signal,
+      launch: async () => {
+        const stdout = Readable.from([]);
+        const rootExit = Promise.resolve().then(() => { stdout.destroy(failure); throw failure; });
+        return { stdout, stderr: Readable.from([]), rootExit, rootClose: rootExit,
+          treeEmpty: Promise.resolve(tree), stopAndWaitForTreeEmpty: async () => tree, release };
+      },
+    }) }, log);
+    const task = await createCommand(f);
+    await f.start();
+    await f.tasks.runNow(task.id);
+    await vi.waitFor(async () => {
+      await f.tasks.tick();
+      expect(f.store.pendingRuns()).toHaveLength(0);
+    });
+    expect(f.store.readRuns(task.id, 1)[0].command_result).toMatchObject(treeEmpty
+      ? { kind: 'observation_failed' }
+      : { kind: 'cleanup_failed', started: true, tree_empty: false, resources_released: false });
+    expect(f.store.read(task.id)?.enabled).toBe(treeEmpty);
+    expect(release).toHaveBeenCalledOnce();
+    await f.tasks.lifecycle.stop();
+  });
+
   it.each(['quit', 'project', 'task'])('skips overlap and waits for process shutdown on %s', async mode => {
     const stopped: string[] = [];
     const f = fixture(':memory:', undefined, { execute: ({ signal, runId }) => new Promise(resolve => {
