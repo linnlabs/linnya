@@ -1,5 +1,5 @@
+import { NonNegativeIntegerSchema, PositiveIntegerSchema, TrimmedStringSchema } from './scalar-schemas';
 import { z } from 'zod';
-import { NonNegativeIntegerSchema, TrimmedStringSchema } from './scalar-schemas';
 
 export const INBOX_OVERVIEW = 'inbox:overview';
 export const INBOX_PENDING_TOTAL = 'inbox:pending-total';
@@ -74,7 +74,7 @@ export const InboxConfigureRequestSchema = z.strictObject({
   project_id: id, muted: z.boolean().optional(), conversation_id: id.nullable().optional(),
 }).refine(value => value.muted !== undefined || value.conversation_id !== undefined);
 export type InboxConfigureRequest = z.infer<typeof InboxConfigureRequestSchema>;
-export const InboxNoticeSchema = z.strictObject({ project_id: id, item_id: id.nullable(), count: z.number().int().positive() });
+export const InboxNoticeSchema = z.strictObject({ project_id: id, item_id: id.nullable(), count: PositiveIntegerSchema });
 export type InboxNotice = z.infer<typeof InboxNoticeSchema>;
 export const InboxSignalSchema = z.strictObject({ project_id: id, notice: InboxNoticeSchema.optional() });
 export type InboxSignal = z.infer<typeof InboxSignalSchema>;

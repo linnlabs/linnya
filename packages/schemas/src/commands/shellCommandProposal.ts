@@ -1,5 +1,5 @@
+import { NonEmptyStringSchema, TrimmedStringSchema } from '../scalar-schemas';
 import { z } from 'zod';
-import { NonEmptyStringSchema } from '../scalar-schemas';
 
 import {
   COMMAND_RUNTIME_PROTOCOL_VERSION,
@@ -16,10 +16,7 @@ export const SHELL_DESCRIPTION_MAX_LENGTH = 200;
  * 模型可能传出空串、换行或超长文本；在 schema 边界收敛成缺省值，
  * 避免因为展示字段拒绝本来可以执行的命令。
  */
-export const ShellCommandDescriptionSchema = z
-  .string()
-  .trim()
-  .min(1)
+export const ShellCommandDescriptionSchema = TrimmedStringSchema
   .max(SHELL_DESCRIPTION_MAX_LENGTH)
   .regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u, 'shell description must be a single line of visible text')
   .optional()

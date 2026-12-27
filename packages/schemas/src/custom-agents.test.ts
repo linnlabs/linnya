@@ -39,40 +39,40 @@ describe('custom agent contract', () => {
 
   it('名称去首尾空白后 1–40 字且不含控制字符；说明与提示词有上下界', () => {
     expect(CustomAgentDefinitionSchema.parse(definition({ name: '  Named  ' })).name).toBe('Named');
-    expect(CustomAgentDefinitionSchema.safeParse(definition({ name: '   ' })).success).toBe(false);
+    expect(CustomAgentDefinitionSchema.safeParse({ ...definition(), name: '   ' }).success).toBe(false);
     expect(CustomAgentDefinitionSchema.safeParse(definition({ name: 'a'.repeat(40) })).success).toBe(true);
-    expect(CustomAgentDefinitionSchema.safeParse(definition({ name: 'a'.repeat(41) })).success).toBe(false);
-    expect(CustomAgentDefinitionSchema.safeParse(definition({ name: 'bad\nname' })).success).toBe(false);
-    expect(CustomAgentDefinitionSchema.safeParse(definition({ name: 'bad\tname' })).success).toBe(false);
-    expect(CustomAgentDefinitionSchema.safeParse(definition({ description: '' })).success).toBe(false);
+    expect(CustomAgentDefinitionSchema.safeParse({ ...definition(), name: 'a'.repeat(41) }).success).toBe(false);
+    expect(CustomAgentDefinitionSchema.safeParse({ ...definition(), name: 'bad\nname' }).success).toBe(false);
+    expect(CustomAgentDefinitionSchema.safeParse({ ...definition(), name: 'bad\tname' }).success).toBe(false);
+    expect(CustomAgentDefinitionSchema.safeParse({ ...definition(), description: '' }).success).toBe(false);
     expect(CustomAgentDefinitionSchema.safeParse(definition({ description: 'd'.repeat(200) })).success).toBe(true);
-    expect(CustomAgentDefinitionSchema.safeParse(definition({ description: 'd'.repeat(201) })).success).toBe(false);
-    expect(CustomAgentDefinitionSchema.safeParse(definition({ systemPrompt: '' })).success).toBe(false);
+    expect(CustomAgentDefinitionSchema.safeParse({ ...definition(), description: 'd'.repeat(201) }).success).toBe(false);
+    expect(CustomAgentDefinitionSchema.safeParse({ ...definition(), systemPrompt: '' }).success).toBe(false);
     expect(CustomAgentDefinitionSchema.safeParse(definition({ systemPrompt: 's'.repeat(40_000) })).success).toBe(true);
-    expect(CustomAgentDefinitionSchema.safeParse(definition({ systemPrompt: 's'.repeat(40_001) })).success).toBe(false);
+    expect(CustomAgentDefinitionSchema.safeParse({ ...definition(), systemPrompt: 's'.repeat(40_001) }).success).toBe(false);
   });
 
   it('技能、模型、颜色、权限与项目列表严格校验并去重', () => {
     expect(CustomAgentDefinitionSchema.safeParse(definition({ skills: { mode: 'none' } })).success).toBe(true);
     expect(CustomAgentDefinitionSchema.safeParse(definition({ skills: { mode: 'selected', names: ['a', 'b'] } })).success).toBe(true);
-    expect(CustomAgentDefinitionSchema.safeParse(definition({ skills: { mode: 'selected', names: [] } })).success).toBe(false);
-    expect(CustomAgentDefinitionSchema.safeParse(definition({ skills: { mode: 'selected', names: ['a', 'a'] } })).success).toBe(false);
+    expect(CustomAgentDefinitionSchema.safeParse({ ...definition(), skills: { mode: 'selected', names: [] } }).success).toBe(false);
+    expect(CustomAgentDefinitionSchema.safeParse({ ...definition(), skills: { mode: 'selected', names: ['a', 'a'] } }).success).toBe(false);
     expect(CustomAgentDefinitionSchema.safeParse(definition({
       skills: { mode: 'selected', names: Array.from({ length: CUSTOM_AGENT_MAX_SELECTED_SKILLS + 1 }, (_, index) => `s${index}`) },
     })).success).toBe(false);
     expect(CustomAgentDefinitionSchema.safeParse(definition({ model: { kind: 'fixed', modelConfigId: 'model-1' } })).success).toBe(true);
-    expect(CustomAgentDefinitionSchema.safeParse(definition({ model: { kind: 'fixed' } })).success).toBe(false);
-    expect(CustomAgentDefinitionSchema.safeParse(definition({ color: { background: 'red', tone: 'soft', glyph: null } })).success).toBe(false);
+    expect(CustomAgentDefinitionSchema.safeParse({ ...definition(), model: { kind: 'fixed' } }).success).toBe(false);
+    expect(CustomAgentDefinitionSchema.safeParse({ ...definition(), color: { background: 'red', tone: 'soft', glyph: null } }).success).toBe(false);
     expect(CustomAgentDefinitionSchema.safeParse(definition({ color: { background: 'teal', tone: 'solid', glyph: 'rose' } })).success).toBe(true);
     expect(CustomAgentDefinitionSchema.safeParse(definition({ color: { background: 'teal', tone: 'solid', glyph: null } })).success).toBe(true);
-    expect(CustomAgentDefinitionSchema.safeParse(definition({ color: { background: 'teal', tone: 'medium', glyph: null } })).success).toBe(false);
-    expect(CustomAgentDefinitionSchema.safeParse(definition({ color: { background: 'teal', tone: 'soft', glyph: 'red' } })).success).toBe(false);
-    expect(CustomAgentDefinitionSchema.safeParse(definition({ color: { background: 'teal', tone: 'soft', glyph: null, extra: true } })).success).toBe(false);
+    expect(CustomAgentDefinitionSchema.safeParse({ ...definition(), color: { background: 'teal', tone: 'medium', glyph: null } }).success).toBe(false);
+    expect(CustomAgentDefinitionSchema.safeParse({ ...definition(), color: { background: 'teal', tone: 'soft', glyph: 'red' } }).success).toBe(false);
+    expect(CustomAgentDefinitionSchema.safeParse({ ...definition(), color: { background: 'teal', tone: 'soft', glyph: null, extra: true } }).success).toBe(false);
     expect(CustomAgentDefinitionSchema.safeParse({ ...definition(), color: 'blue' }).success).toBe(false);
     expect(CustomAgentDefinitionSchema.safeParse(definition({ permissionCap: 'read_only' })).success).toBe(true);
-    expect(CustomAgentDefinitionSchema.safeParse(definition({ permissionCap: 'full' })).success).toBe(false);
-    expect(CustomAgentDefinitionSchema.safeParse(definition({ invocable: 'yes' })).success).toBe(false);
-    expect(CustomAgentDefinitionSchema.safeParse(definition({ projectIds: ['p1', 'p1'] })).success).toBe(false);
+    expect(CustomAgentDefinitionSchema.safeParse({ ...definition(), permissionCap: 'full' }).success).toBe(false);
+    expect(CustomAgentDefinitionSchema.safeParse({ ...definition(), invocable: 'yes' }).success).toBe(false);
+    expect(CustomAgentDefinitionSchema.safeParse({ ...definition(), projectIds: ['p1', 'p1'] }).success).toBe(false);
     expect(CustomAgentDefinitionSchema.safeParse(definition({
       projectIds: Array.from({ length: 51 }, (_, index) => `p${index}`),
     })).success).toBe(false);
@@ -109,7 +109,7 @@ describe('custom agent contract', () => {
     expect(CustomAgentChangeActorSchema.parse({ kind: 'user' })).toEqual({ kind: 'user' });
     expect(CustomAgentChangeActorSchema.parse({
       kind: 'agent', agentId: null, conversationId: 'c', runId: 'r',
-    }).agentId).toBeNull();
+    })).toMatchObject({ kind: 'agent', agentId: null });
     expect(CustomAgentChangeActorSchema.parse({ kind: 'external', name: null })).toEqual({ kind: 'external', name: null });
     expect(CustomAgentChangeActorSchema.safeParse({ kind: 'agent', agentId: null, conversationId: 'c' }).success).toBe(false);
     expect(CustomAgentChangeActorSchema.safeParse({ kind: 'external', name: null, runId: 'r' }).success).toBe(false);

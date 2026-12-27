@@ -138,7 +138,7 @@ Protocol 7 要求每个请求和响应都有 `list / get / create / update / del
 | `src/conversation/message-identity.ts` | Conversation 产品 read model 的消息身份 |
 | `src/conversation/visual-turn-identity.ts` | Conversation 视觉分组、timeline 与虚拟化导航身份 |
 | `src/conversation/subrun-trace-summary.ts` | 父工具行上的轻量 subrun 清单与事件计数 |
-| `src/conversation/file-link.ts` | Conversation 文件链接 resolve、reveal 和用户主动 open 的 IPC DTO、状态与失败码。open 只返回 opened 或 revealed |
+| `src/conversation/file-link.ts` | 子路径 `@app/schemas/conversation/file-link`，Conversation 文件链接 resolve、reveal 和用户主动 open 的 IPC DTO、状态与失败码。open 只返回 opened 或 revealed |
 | `src/tools/subrun-batch.ts` | 系统 batch 的输入、逐项结果和整体结果合同 |
 | `src/tools/subagent.ts` | 通用子 Agent 协作的参数、唯一终态与正式 artifact 结果合同 |
 | `src/tools/agent-todo.ts` | Linnya Todo 普通工具的参数与结构化结果合同；不是 Runtime 状态 |

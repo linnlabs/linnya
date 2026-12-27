@@ -1,4 +1,4 @@
-import { ConversationFileLinkOpenResultSchema } from '@app/schemas';
+import { ConversationFileLinkOpenResultSchema } from '@app/schemas/conversation/file-link';
 import { z } from 'zod';
 import type { AppServerRpcPeer, AppServerRpcHandler, AppServerRpcHandlerRegistry } from '../../app-server-rpc';
 import type { DesktopFileRevealPort } from '../definitions/desktopFileRevealPort';

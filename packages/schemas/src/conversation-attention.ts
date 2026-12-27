@@ -1,5 +1,5 @@
+import { NonEmptyStringSchema, NonNegativeIntegerSchema } from './scalar-schemas';
 import { z } from 'zod';
-import { NonEmptyStringSchema } from './scalar-schemas';
 
 import { ConversationExternalSenderSchema } from './conversation/external-sender';
 
@@ -41,9 +41,9 @@ export type ConversationAttentionSource = z.infer<typeof ConversationAttentionSo
 
 /** 本次停下新触发的各类待处理事项数；同一次停下有多件事时合并成一条通知。 */
 export const ConversationAttentionCountsSchema = z.object({
-  approval: z.number().int().nonnegative(),
-  answer: z.number().int().nonnegative(),
-  decision: z.number().int().nonnegative(),
+  approval: NonNegativeIntegerSchema,
+  answer: NonNegativeIntegerSchema,
+  decision: NonNegativeIntegerSchema,
 }).strict().refine(
   counts => counts.approval + counts.answer + counts.decision > 0,
   'At least one waiting attention item is required',
@@ -63,9 +63,9 @@ export const ConversationAttentionNotificationSchema = z.object({
   project_name: NonEmptyStringSchema.nullable(),
   conversation_title: z.string().nullable(),
   /** 含待处理决策卡时带上卡片编号，点击通知打开对话后由决策卡界面定位；提问和审批为 null。 */
-  decision_card_id: z.string().min(1).nullable(),
+  decision_card_id: NonEmptyStringSchema.nullable(),
   /** 含待处理决策卡时带上主卡标题，用于一句话说明什么事在等；不含命令原文。 */
-  decision_title: z.string().min(1).nullable(),
+  decision_title: NonEmptyStringSchema.nullable(),
   source: ConversationAttentionSourceSchema,
 }).strict();
 export type ConversationAttentionNotification = z.infer<typeof ConversationAttentionNotificationSchema>;
@@ -84,6 +84,6 @@ export type ConversationAttentionSettingsSetRequest = z.infer<typeof Conversatio
 
 export const ConversationAttentionVisibilityReportSchema = z.object({
   window_focused: z.boolean(),
-  visible_conversation_id: z.string().min(1).nullable(),
+  visible_conversation_id: NonEmptyStringSchema.nullable(),
 }).strict();
 export type ConversationAttentionVisibilityReport = z.infer<typeof ConversationAttentionVisibilityReportSchema>;
