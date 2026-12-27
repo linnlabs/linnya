@@ -25,7 +25,7 @@ import { useWorkbenchStore } from '../store/workbenchStore';
 import OverviewDisplaySettings from './OverviewDisplaySettings.vue';
 import { useWorkbenchLocalization } from './useWorkbenchLocalization';
 
-defineProps<{ page: OverviewPage }>();
+const props = defineProps<{ page: OverviewPage; inboxCount?: number }>();
 const emit = defineEmits<{ select: [page: OverviewPage] }>();
 const { workbenchMessage } = useWorkbenchLocalization();
 const store = useWorkbenchStore();
@@ -36,6 +36,7 @@ const tabs = computed(() => {
   const counts: Record<OverviewPage, number | undefined> = {
     needs: store.isNeedsCountPartial ? undefined : store.needsUserCount,
     projects: store.summary?.projects.length,
+    inbox: props.inboxCount,
     activity: undefined,
   };
   return OVERVIEW_PAGES.map(id => ({

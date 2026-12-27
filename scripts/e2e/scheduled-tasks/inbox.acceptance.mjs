@@ -122,6 +122,69 @@ try {
   await count(11);
   assert.equal(inputs.length, beforeNotice);
   evidence.json('notice', { notice, visible });
+
+  // 两个项目收到相同的外部编号。总览只聚合，所有动作回到各自原件。
+  await run('press', 'Escape');
+  const other = (await cli(['projects', 'create', '展览筹备'])).project.project_id;
+  const conversations = () => cli(['list', '--project', other]);
+  const initial = await conversations();
+  const original = () => inbox('list', { item_id: id }).then(page => page.items[0]);
+  const beforeOther = await original();
+  // 用桌面文档接口登记进展，避免用 CLI 工具会话伪造工作记录。
+  await evaluate(`
+    const projectId = ${json(other)};
+    const doc = await window.electronAPI['workspace:create-document']({
+      projectId, name:'布展进度', markdown:'已完成展位初选，等待确认样品运输时间。'
+    });
+    if (!doc.success) throw new Error('create progress document');
+    const session = await window.electronAPI.invoke('api:get-port');
+    const response = await fetch('http://127.0.0.1:'+session.port+'/api/v1/workbench/projects/'+projectId+'/progress-document',{
+      method:'PUT',headers:{'X-API-Token':session.token,'content-type':'application/json'},
+      body:JSON.stringify({document_node_id:doc.data.documentId})
+    });
+    if (!response.ok) throw new Error('designate progress document');
+    return true;`);
+  await probe.clickNamed('button', '返回', 'aside');
+  await probe.clickNamed('button', /^总览/u, 'aside');
+  await run('wait', '--selector', '.workbench-header', '--timeout', '15000');
+  const tab = name => probe.clickNamed('tab', name, '.workbench-header');
+  await tab(/^项目/u);
+  await run('wait', '--selector', '.workbench-project');
+  await until(() => evaluate("return document.querySelector('main').innerText;"), text => text.includes('展览筹备'), 'project progress');
+  await tab(/^收件箱/u);
+  const rows = () => evaluate("return [...document.querySelectorAll('.inbox-overview__row')].map(row => row.dataset.itemId);");
+  const rowCount = size => until(rows, values => values.length === size, 'overview rows');
+  await rowCount(11);
+  const { results: [copy] } = await cli(['inbox', 'receive', '--project', other], first);
+  assert.notEqual(copy.id, id);
+  assert.equal((await rowCount(12))[0], copy.id);
+  const header = () => evaluate("return document.querySelector('.workbench-header')?.innerText;");
+  await until(header, text => /收件箱\s*12/u.test(text), 'live pending total');
+  await click('.inbox-overview__project button');
+  await probe.clickNamed('option', /展览筹备/u);
+  assert.deepEqual(await rowCount(1), [copy.id]);
+  const otherPage = () => inbox('list', { project_id: other });
+  assert.equal((await otherPage()).unread_count, 1);
+  await click('.inbox-overview__open');
+  await run('wait', '--selector', `.project-inbox-row.is-selected[data-item-id="${copy.id}"]`);
+  assert.equal(await evaluate("return document.querySelector('[data-testid=inbox-modal-project-name]').innerText;"), '展览筹备');
+  await until(otherPage, page => page.unread_count === 0 && page.pending_count === 1, 'read original');
+  await run('press', 'Escape');
+  const toggle = () => click('.inbox-overview__row > button:last-child');
+  await toggle();
+  await rowCount(0);
+  await until(header, text => /收件箱\s*11/u.test(text), 'updated total');
+  await probe.clickNamed('tab', '已处理', '.inbox-overview__tools');
+  assert.deepEqual(await rowCount(1), [copy.id]);
+  await toggle();
+  await rowCount(0);
+  await probe.clickNamed('tab', '全部', '.inbox-overview__tools');
+  assert.deepEqual(await rowCount(1), [copy.id]);
+  assert.equal((await otherPage()).pending_count, 1);
+  assert.deepEqual(await original(), beforeOther);
+  assert.deepEqual(await conversations(), initial);
+  assert.equal(inputs.length, beforeNotice);
+  evidence.json('overview', { first: id, second: copy.id, header: await header() });
   assert.deepEqual(fixture.errors, []);
   evidence.json('receipt', { results, delivery: await delivery(), modelRequests: inputs.length });
 } catch (error) {

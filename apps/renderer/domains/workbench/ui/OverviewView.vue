@@ -9,7 +9,7 @@
       </div>
       <SkeletonRows v-else-if="!summary" class="workbench-view__skeleton" :rows="5" :label="workbenchMessage('workbench.title')" />
       <template v-else>
-        <OverviewHeader :page="view.page" @select="selectPage" />
+        <OverviewHeader :page="view.page" :inbox-count="inboxCount" @select="selectPage" />
         <div v-if="readProblem" class="workbench-view__partial" role="status" data-testid="workbench-partial">
           <span>{{ readProblem }}</span>
           <BaseButton variant="plain" size="sm" @click="emit('retry')">{{ workbenchMessage('workbench.retry') }}</BaseButton>
@@ -29,6 +29,7 @@
         >
           <template v-if="$slots.excerpt" #excerpt="slotProps"><slot name="excerpt" v-bind="slotProps" /></template>
         </OverviewProjectsPage>
+        <slot v-else-if="view.page === 'inbox'" name="inbox" />
         <OverviewActivityPage
           v-else
           :summary="summary"
@@ -64,6 +65,7 @@ const props = defineProps<{
   summary: WorkbenchSummary | null;
   loadState: WorkbenchLoadState;
   returning: boolean;
+  inboxCount?: number;
 }>();
 const emit = defineEmits<{
   open: [target: WorkbenchTarget];
@@ -71,7 +73,7 @@ const emit = defineEmits<{
   'choose-progress': [project: WorkbenchProject];
   'clear-progress': [project: WorkbenchProject];
 }>();
-defineSlots<OverviewNeedSlots & { excerpt?: (props: { markdown: string }) => unknown }>();
+defineSlots<OverviewNeedSlots & { inbox?: () => unknown; excerpt?: (props: { markdown: string }) => unknown }>();
 
 const { workbenchMessage } = useWorkbenchLocalization();
 const { historyTime } = useHistoryTime();

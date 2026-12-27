@@ -174,7 +174,7 @@ export function useProjectInboxController(options: ProjectInboxControllerOptions
         if (!isCurrent(generation, projectId)) return;
         applyPageMeta(projectId, targetedPage);
         options.onTargetConsumed?.();
-        const found = targetedPage.items.find((item: InboxItem) => item.id === targetItemId) ?? targetedPage.items[0] ?? null;
+        const found = targetedPage.items.find((item: InboxItem) => item.id === targetItemId);
         if (found) {
           pinnedItem.value = found;
           selectedItemId.value = found.id;
@@ -363,7 +363,7 @@ export function useProjectInboxController(options: ProjectInboxControllerOptions
     } catch (error: unknown) {
       if (!isCurrent(generation, projectId)) return { ok: false };
       const reason = errorToString(error);
-      console.warn('[inbox] 手工交接收件箱来件失败', { projectId, itemId, conversationId: trimmedConversationId, error });
+      console.warn('[inbox] 添加来件引用失败', { projectId, itemId, conversationId: trimmedConversationId, error });
       return { ok: false, error: options.message('inbox.deliver.failed', { reason }) };
     } finally {
       if (currentSession === session) {
@@ -403,25 +403,19 @@ export function useProjectInboxController(options: ProjectInboxControllerOptions
     }
   }
 
+  // 打开时项目可能已有变更记录。把会话身份和变更序号一起观察，避免第二次刷新取消按编号定位。
   watch(
-    [options.visible, options.projectId, options.openSeq],
-    ([visible, projectId]) => {
+    [options.visible, options.projectId, options.openSeq, () => store.changeSeqOf(options.projectId.value)],
+    ([visible, projectId, openSeq], [wasVisible, previousProject, previousOpen]) => {
       if (!visible || !projectId) {
         resetSession();
-        return;
+      } else if (!wasVisible || projectId !== previousProject || openSeq !== previousOpen) {
+        void loadInitialForProject(projectId, options.targetItemId.value);
+      } else {
+        void reload(true);
       }
-      void loadInitialForProject(projectId, options.targetItemId.value);
     },
     { immediate: true },
-  );
-
-  // 当前已打开的项目收到后端变更推送时，静默刷新当前页并保留已展开条数。
-  watch(
-    () => (options.visible.value && options.projectId.value ? store.changeSeqOf(options.projectId.value) : 0),
-    (seq, previous) => {
-      if (!options.visible.value || !options.projectId.value || seq === 0 || seq === previous) return;
-      void reload(true);
-    },
   );
 
   onScopeDispose(() => {

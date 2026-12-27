@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { NonNegativeIntegerSchema, TrimmedStringSchema } from './scalar-schemas';
 
+export const INBOX_OVERVIEW = 'inbox:overview';
+export const INBOX_PENDING_TOTAL = 'inbox:pending-total';
 export const INBOX_LIST = 'inbox:list';
 export const INBOX_UPDATE = 'inbox:update';
 export const INBOX_CONFIGURE = 'inbox:configure';
@@ -50,6 +52,20 @@ export const InboxListRequestSchema = z.strictObject({
   cursor: id.optional(), status: z.enum(['all','pending','handled']).optional(),
 });
 export type InboxListRequest = z.infer<typeof InboxListRequestSchema>;
+// 跨项目只读投影只供桌面总览。项目命令仍强制携带项目身份，不能用省略项目的方式扩大查询范围。
+export const InboxOverviewRequestSchema = InboxListRequestSchema.omit({ item_id: true }).partial({ project_id: true });
+export type InboxOverviewRequest = z.infer<typeof InboxOverviewRequestSchema>;
+const overviewItem = InboxItemSchema.pick({
+  id: true, project_id: true, source: true, sender: true, title: true, summary: true, direction: true,
+  received_at: true, read_at: true, handled_at: true,
+});
+export type InboxOverviewItem = z.infer<typeof overviewItem>;
+export const InboxOverviewPageSchema = z.strictObject({
+  items: z.array(overviewItem), next_cursor: id.nullable(),
+});
+export type InboxOverviewPage = z.infer<typeof InboxOverviewPageSchema>;
+export const InboxPendingTotalSchema = time;
+
 export const InboxUpdateRequestSchema = z.strictObject({
   project_id: id, item_id: id, action: z.enum(['read','handle','reopen','deliver']), conversation_id: id.optional(),
 }).refine(value => (value.action === 'deliver') === (value.conversation_id !== undefined));

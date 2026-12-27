@@ -7,6 +7,7 @@
 <template>
   <WorkbenchView
     :summary="summary"
+    :inbox-count="inboxCount"
     :load-state="store.loadState"
     :returning="scene.returning"
     @open="openTarget"
@@ -14,6 +15,7 @@
     @choose-progress="chooseProgress"
     @clear-progress="project => saveProgress(() => clearProgressDocument(project.project_id))"
   >
+    <template #inbox><InboxOverview :projects="inboxProjects" /></template>
     <template #excerpt="{ markdown }">
       <MarkstreamRenderer :content="markdown" />
     </template>
@@ -71,6 +73,7 @@
 </template>
 
 <script setup lang="ts">
+import { InboxOverview, useInboxPendingTotal } from '@/domains/inbox';
 import { computed, defineAsyncComponent, onBeforeUnmount, provide, shallowRef } from 'vue';
 import type { DocumentReferenceCandidate } from '@app/schemas';
 import type { WorkbenchProject } from '@app/schemas/workbench';
@@ -125,6 +128,8 @@ const summary = computed(() => store.summary && hideSeenNotices(store.summary, n
   && isInterruptionSeen({ conversationId: notice.conversation_id, runId: notice.id, endedAt: notice.at })
 )));
 
+const inboxProjects = computed(() => summary.value?.projects ?? []);
+const inboxCount = useInboxPendingTotal(inboxProjects);
 const decisionCardPort = findDecisionCardPort();
 const trackApproval = useWorkbenchApprovalCompletion();
 const { statusOf } = useConversationRunStatus();

@@ -1,4 +1,4 @@
-<!-- 单条手工「交给 Agent」确认弹窗：选择当前项目已有对话并明确说明为下次读取而非立即运行。 -->
+<!-- 只允许选择已有的项目对话，不把收件当成新会话的启动指令。 -->
 <template>
   <Modal
     :is-visible="visible"
@@ -15,7 +15,7 @@
       </p>
 
       <div v-if="item" class="project-inbox-deliver__item">
-        <span class="project-inbox-deliver__label">{{ inboxMessage('inbox.deliver.itemLabel') }}</span>
+        <span class="project-inbox-deliver__label">{{ inboxMessage('inbox.deliver.itemLabel', { project: projectName }) }}</span>
         <span class="project-inbox-deliver__item-title">{{ item.title }}</span>
       </div>
 
@@ -89,6 +89,7 @@ import { useInboxLocalization } from './useInboxLocalization';
 const props = defineProps<{
   readonly visible: boolean;
   readonly item: InboxItem | null;
+  readonly projectName: string;
   readonly defaultConversationId: string | null;
   readonly conversations: readonly InboxConversationOption[];
   readonly conversationsLoading: boolean;
@@ -114,13 +115,17 @@ function resolveInitialConversationId(): string | null {
   if (props.defaultConversationId && availableIds.has(props.defaultConversationId)) {
     return props.defaultConversationId;
   }
-  return props.conversations[0]?.id ?? null;
+  // 项目第一条对话可能只是终端操作记录，不能替用户选择引用目标。
+  return null;
 }
 
 watch(
   [() => props.visible, () => props.item?.id, () => props.conversations],
   ([visible]) => {
-    if (!visible) return;
+    if (!visible) {
+      selectedConversationId.value = null;
+      return;
+    }
     const availableIds = new Set(props.conversations.map(item => item.id));
     if (selectedConversationId.value && availableIds.has(selectedConversationId.value)) {
       return;

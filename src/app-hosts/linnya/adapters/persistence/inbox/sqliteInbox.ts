@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { generateRuntimeEventId } from '@linnlabs/linnkit/contracts';
-import type { InboxItem, InboxSettings } from '@app/schemas/inbox';
+import type { InboxItem, InboxOverviewItem, InboxSettings } from '@app/schemas/inbox';
 import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import type { InboxStore } from '../../../application/inbox';
 
@@ -9,6 +9,12 @@ const itemFields = `id, project_id, source, account, external_id, direction, tit
   occurred_at, received_at, read_at, handled_at, conversation_id,
   CASE WHEN delivered_at IS NOT NULL THEN 'delivered'
     WHEN conversation_id IS NOT NULL THEN 'pending' ELSE 'none' END AS delivery`;
+
+function statusFilter(status: 'pending' | 'handled' | 'all' | undefined) {
+  if (status === 'pending') return ' AND handled_at IS NULL';
+  if (status === 'handled') return ' AND handled_at IS NOT NULL';
+  return '';
+}
 
 export function createSqliteInbox(db: Database.Database, clock: () => number = Date.now): InboxStore {
   function settings(projectId: string): InboxSettings {
@@ -58,8 +64,29 @@ export function createSqliteInbox(db: Database.Database, clock: () => number = D
       if (!existing) throw new Error('Inbox identity disappeared inside the receipt transaction');
       return { id: existing.id, status: 'duplicate' };
     },
+    // 总览不跨项目拼接多个首页。按宿主的全局收件序号稳定翻页，同毫秒到达也不会重排。
+    overview({ project_id: project, cursor, status, limit = 50 }) {
+      const filter = statusFilter(status);
+      const rows = db.prepare<[string | null, string | null, string | null, string | null, number], InboxOverviewItem>(
+        `SELECT i.id, i.project_id, i.source, i.sender, i.title, i.summary, i.direction,
+                i.received_at, i.read_at, i.handled_at
+         FROM project_inbox i JOIN projects p ON p.id = i.project_id
+         WHERE p.deleted_at IS NULL AND (? IS NULL OR i.project_id = ?) ${filter}
+           AND (? IS NULL OR i.ordinal < (SELECT ordinal FROM project_inbox WHERE id = ?))
+         ORDER BY i.ordinal DESC LIMIT ?`,
+      ).all(project ?? null, project ?? null, cursor ?? null, cursor ?? null, limit + 1);
+      return { items: rows.slice(0, limit), next_cursor: rows.length > limit ? rows[limit - 1].id : null };
+    },
+    pendingTotal() {
+      const result = db.prepare<[], { total: number }>(
+        `SELECT COUNT(*) AS total FROM project_inbox i JOIN projects p ON p.id = i.project_id
+         WHERE p.deleted_at IS NULL AND i.handled_at IS NULL`,
+      ).get();
+      if (!result) throw new Error('Cannot count pending inbox items');
+      return result.total;
+    },
     list({ project_id: project, item_id: itemId, cursor, status, limit = 50 }) {
-      const filter = status === 'pending' ? ' AND handled_at IS NULL' : status === 'handled' ? ' AND handled_at IS NOT NULL' : '';
+      const filter = statusFilter(status);
       const page = db.prepare<[string, string | null, string | null, string | null, string, string | null, number], InboxItem>(
         `SELECT ${itemFields} FROM project_inbox WHERE project_id = ? ${filter}
         AND (? IS NULL OR id = ?) AND (? IS NULL OR ordinal < (SELECT ordinal FROM project_inbox WHERE project_id = ? AND id = ?))

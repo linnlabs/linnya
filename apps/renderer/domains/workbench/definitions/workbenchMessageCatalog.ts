@@ -62,6 +62,7 @@ export const WORKBENCH_MESSAGE_FALLBACKS = {
 
   'workbench.empty.noProject': '还没有项目。',
 
+  'workbench.section.inbox': '收件箱',
   'workbench.section.activity': '工作记录',
   'workbench.display.timeline': '时间线',
   'workbench.display.log': '清单',
@@ -340,6 +341,7 @@ const EN: Record<WorkbenchMessageKey, string> = {
 
   'workbench.empty.noProject': 'No projects yet.',
 
+  'workbench.section.inbox': 'Inbox',
   'workbench.section.activity': 'Activity',
   'workbench.display.timeline': 'Timeline',
   'workbench.display.log': 'List',

@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { InboxPageSchema, type InboxSignal } from '@app/schemas/inbox';
+import { InboxOverviewPageSchema, InboxPageSchema, type InboxSignal } from '@app/schemas/inbox';
 import { createProjectInbox, type ProjectInbox } from '..';
 import { inboxSchema } from '../../../adapters/persistence/inbox/schema';
 import { createSqliteInbox } from '../../../adapters/persistence/inbox/sqliteInbox';
@@ -77,4 +77,28 @@ it('无目标只保留，手工送达可重试，事务失败不会发布假提�
   expect(() => inbox.receive('a', { entries: ['second', 'third'].map(external_id => ({ ...message, external_id })) })).toThrow('disk failure');
   expect(inbox.list({ project_id: 'a' }).items).toHaveLength(1);
   expect(signals).toEqual([]);
+});
+
+it('总览跨项目稳定翻页；处理仍受原项目限制，项目删除后列表和计数同步移除', () => {
+  inbox.receive('a', { entries: [message] });
+  inbox.receive('b', { entries: [message] });
+  inbox.receive('a', { entries: [{ ...message, external_id: 'third' }] });
+  const first = InboxOverviewPageSchema.parse(inbox.overview({ status: 'pending', limit: 2 }));
+  expect(first.items.map(row => row.project_id)).toEqual(['a', 'b']);
+  const fromB = first.items[1];
+  if (!first.next_cursor) throw Error('missing next page');
+  inbox.receive('b', { entries: [{ ...message, external_id: 'fourth' }] });
+  expect(inbox.overview({ cursor: first.next_cursor }).items.map(row => row.project_id)).toEqual(['a']);
+  expect(inbox.pendingTotal()).toBe(4);
+  expect(() => inbox.update({ project_id: 'a', item_id: fromB.id, action: 'handle' })).toThrow('item_unavailable');
+  inbox.update({ project_id: 'b', item_id: fromB.id, action: 'read' });
+  expect(inbox.pendingTotal()).toBe(4);
+  inbox.update({ project_id: 'b', item_id: fromB.id, action: 'handle' });
+  expect(inbox.overview({ status: 'handled', project_id: 'b' }).items.map(row => row.id)).toEqual([fromB.id]);
+  expect(inbox.list({ project_id: 'b' }).pending_count).toBe(1);
+  expect(inbox.pendingTotal()).toBe(3);
+  db.prepare("UPDATE projects SET deleted_at = 1001 WHERE id = 'b'").run();
+  expect(inbox.overview({ status: 'all' }).items.map(row => row.project_id)).toEqual(['a', 'a']);
+  expect(inbox.pendingTotal()).toBe(2);
+  expect(() => inbox.overview({ project_id: 'b' })).toThrow('project_unavailable');
 });

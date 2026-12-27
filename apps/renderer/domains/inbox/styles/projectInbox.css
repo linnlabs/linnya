@@ -471,7 +471,7 @@
   overflow-clip-margin: var(--space-1);
 }
 
-/* ---------- 手工「交给 Agent」确认弹窗 ---------- */
+/* ---------- 引用到已有对话的确认弹窗 ---------- */
 
 .project-inbox-deliver {
   display: flex;

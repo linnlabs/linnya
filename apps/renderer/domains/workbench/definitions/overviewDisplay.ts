@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** 页签和启动页选项共用这份顺序，只登记已经能打开的页面。 */
-export const OVERVIEW_PAGES = ['needs', 'projects', 'activity'] as const;
+export const OVERVIEW_PAGES = ['needs', 'projects', 'inbox', 'activity'] as const;
 export const START_PAGES = [...OVERVIEW_PAGES, 'last'] as const;
 export const NEED_SORTS = ['priority', 'oldest', 'newest'] as const;
 export const NEED_GROUPS = ['none', 'project', 'kind'] as const;

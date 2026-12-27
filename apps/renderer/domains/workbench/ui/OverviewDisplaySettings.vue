@@ -44,7 +44,7 @@
           {{ t(`workbench.display.${view}`) }}
         </button>
       </div>
-      <div v-if="page !== 'activity'" class="workbench-display__row" data-setting="sort">
+      <div v-if="page === 'needs' || page === 'projects'" class="workbench-display__row" data-setting="sort">
         <span>{{ t('workbench.display.sort') }}</span>
         <CustomSelect
           v-if="page === 'needs'"
@@ -73,7 +73,7 @@
           @update:model-value="group => store.update({ needs: { ...display.needs, group } })"
         />
       </div>
-      <div class="workbench-display__fields" role="group" :aria-label="t('workbench.display.fields')">
+      <div v-if="page !== 'inbox'" class="workbench-display__fields" role="group" :aria-label="t('workbench.display.fields')">
         <span>{{ t('workbench.display.fields') }}</span>
         <div class="workbench-display__chips">
           <button
@@ -139,7 +139,7 @@ type Choice = typeof NEED_SORTS[number] | typeof PROJECT_SORTS[number] | typeof 
 function options<T extends Choice>(values: readonly T[]) {
   return values.map(value => {
     const id: Choice = value;
-    const text = id === 'needs' || id === 'projects' || id === 'activity' ? t(`workbench.section.${id}`) : t(`workbench.display.${id}`);
+    const text = id === 'needs' || id === 'projects' || id === 'activity' || id === 'inbox' ? t(`workbench.section.${id}`) : t(`workbench.display.${id}`);
     return { value, text, label: text };
   });
 }
@@ -176,6 +176,7 @@ const fields = computed(() => {
 });
 
 function resetPage(): void {
+  if (props.page === 'inbox') return;
   store.update({ [props.page]: DEFAULT_DISPLAY[props.page] });
   panel.value?.focus();
 }

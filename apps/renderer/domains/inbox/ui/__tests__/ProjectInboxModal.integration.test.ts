@@ -76,6 +76,8 @@ describe('项目收件箱弹层交互', () => {
   let host: HTMLDivElement;
 
   beforeEach(() => {
+    // jsdom 不提供下拉选项滚动，真实选择与焦点由桌面验收覆盖。
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: () => undefined });
     setActivePinia(createPinia());
     mocks.list.mockReset();
     mocks.update.mockReset();
@@ -208,8 +210,8 @@ describe('项目收件箱弹层交互', () => {
     expect(document.body.querySelector('[data-testid="inbox-list-empty"]')).not.toBeNull();
   });
 
-  it('支持静音开关、默认送达目标配置与清除，以及单条手工「交给 Agent」确认（说明下次读取非立即运行）', async () => {
-    const item = makeItem({ id: 'item-deliver' });
+  it('支持静音开关、默认送达目标配置与清除，以及单条手工「引用到已有对话」确认（说明下次读取非立即运行）', async () => {
+    const item = makeItem({ id: 'item-deliver', read_at: 100 });
     mocks.list.mockResolvedValueOnce(makePage({
       items: [item],
       settings: { muted: false, conversation_id: 'c1' },
@@ -230,13 +232,21 @@ describe('项目收件箱弹层交互', () => {
     await flush();
     expect(mocks.configure).toHaveBeenCalledWith({ project_id: 'p1', conversation_id: null });
 
-    // 打开单条「交给 Agent」确认框：明确说明不会立即新运行，而是下一次对话运行读取。
+    // 打开单条「引用到已有对话」确认框：明确说明不会立即新运行，而是下一次对话运行读取。
     document.body.querySelector<HTMLButtonElement>('[data-testid="inbox-action-deliver"]')!.click();
     await flush();
     const deliverDesc = document.body.querySelector('[data-testid="inbox-deliver-description"]')?.textContent ?? '';
-    expect(deliverDesc).toContain('不会立即发起新运行');
+    expect(deliverDesc).toContain('不会新建对话、启动运行或调用外部 Agent');
     expect(deliverDesc).toContain('下一次运行时读取');
 
+    expect(document.body.querySelector<HTMLButtonElement>('#inbox-deliver-confirm')!.disabled).toBe(true);
+    const select = document.body.querySelector<HTMLElement>('[data-testid="inbox-deliver-conversation-select"] button')!;
+    select.click();
+    await flush();
+    const choice = Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]'))
+      .find(option => option.textContent?.includes('合同审阅对话'));
+    choice!.click();
+    await flush();
     mocks.update.mockResolvedValueOnce({ ...item, conversation_id: 'c1', delivery: 'pending' });
     document.body.querySelector<HTMLButtonElement>('#inbox-deliver-confirm')!.click();
     await flush();
@@ -246,7 +256,7 @@ describe('项目收件箱弹层交互', () => {
       action: 'deliver',
       conversation_id: 'c1',
     });
-    expect(document.body.querySelector('[data-testid="inbox-detail-delivery-status"]')?.textContent?.trim()).toBe('待下次读取');
+    expect(document.body.querySelector('[data-testid="inbox-detail-delivery-status"]')?.textContent?.trim()).toBe('等待对话运行');
   });
 
   it('按 item_id 定位任意来件（默认 status all），并在项目切换时隔离旧项目在途响应', async () => {
@@ -256,7 +266,14 @@ describe('项目收件箱弹层交互', () => {
       .mockResolvedValueOnce(makePage({ items: [handledTarget], pending_count: 0, unread_count: 1 }));
     mocks.update.mockResolvedValueOnce({ ...handledTarget, read_at: NOW });
 
-    const { state, emitted } = mountModal({ projectId: 'p1', targetItemId: 'item-99', openSeq: 1 });
+    // 全局弹层常驻。收件时弹层关闭，随后从总览点进历史条目，不能用旧事件覆盖定位请求。
+    const { state, emitted } = mountModal({ isVisible: false, projectId: null, openSeq: 0 });
+    useInboxStore().noteProjectChanged('p1');
+    await flush();
+    state.projectId = 'p1';
+    state.targetItemId = 'item-99';
+    state.openSeq = 1;
+    state.isVisible = true;
     await flush();
 
     // 首次调用按合同只带 project_id 与 item_id（status 默认 all）。

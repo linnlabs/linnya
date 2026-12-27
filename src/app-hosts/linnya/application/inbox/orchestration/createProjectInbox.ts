@@ -2,7 +2,7 @@ import type { InboxStore } from '../definitions/inbox';
 import { InboxRequestError } from '../definitions/inbox';
 import {
   InboxEntrySchema, InboxReceiveSchema,
-  type InboxConfigureRequest, type InboxListRequest, type InboxReceipt, type InboxUpdateRequest,
+  type InboxConfigureRequest, type InboxListRequest, type InboxOverviewRequest, type InboxReceipt, type InboxUpdateRequest,
   type InboxSignal,
 } from '@app/schemas/inbox';
 
@@ -40,6 +40,11 @@ export function createProjectInbox(store: InboxStore, publish: (signal: InboxSig
       }
       return { results };
     },
+    overview(request: InboxOverviewRequest) {
+      if (request.project_id) requireProject(request.project_id);
+      return store.overview(request);
+    },
+    pendingTotal: () => store.pendingTotal(),
     list(request: InboxListRequest) {
       requireProject(request.project_id);
       return store.list(request);

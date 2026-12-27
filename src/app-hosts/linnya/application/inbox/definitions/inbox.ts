@@ -1,5 +1,5 @@
 import type {
-  InboxConfigureRequest, InboxEntry, InboxItem, InboxListRequest, InboxPage, InboxSettings, InboxUpdateRequest,
+  InboxConfigureRequest, InboxEntry, InboxItem, InboxListRequest, InboxOverviewPage, InboxOverviewRequest, InboxPage, InboxSettings, InboxUpdateRequest,
 } from '@app/schemas/inbox';
 
 export interface InboxStore {
@@ -9,6 +9,8 @@ export interface InboxStore {
   settings(projectId: string): InboxSettings;
   configure(input: InboxConfigureRequest): InboxSettings;
   insert(projectId: string, entry: InboxEntry, target: string | null): { id: string; status: 'created' | 'duplicate' };
+  overview(input: InboxOverviewRequest): InboxOverviewPage;
+  pendingTotal(): number;
   list(input: InboxListRequest): InboxPage;
   item(projectId: string, id: string): InboxItem | undefined;
   update(input: InboxUpdateRequest): InboxItem;

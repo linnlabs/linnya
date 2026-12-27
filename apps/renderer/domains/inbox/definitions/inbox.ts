@@ -1,6 +1,11 @@
 import type { InboxItem, InboxListRequest, InboxUpdateRequest } from '@app/schemas/inbox';
 export type { InboxConfigureRequest, InboxListRequest, InboxSettings, InboxUpdateRequest } from '@app/schemas/inbox';
 
+export interface InboxOverviewProject {
+  readonly project_id: string;
+  readonly name: string;
+}
+
 export type InboxStatusFilter = NonNullable<InboxListRequest['status']>;
 export type InboxUpdateAction = InboxUpdateRequest['action'];
 
@@ -19,7 +24,7 @@ export interface InboxProjectCounts {
 /** 默认每页加载条数。 */
 export const INBOX_DEFAULT_PAGE_LIMIT = 30;
 
-/** 交给 Agent / 默认送达等界面投影复用的窄状态色调。 */
+/** 来件状态与对话引用共用的展示色调。 */
 export type InboxTone = 'neutral' | 'accent' | 'success' | 'warning' | 'error' | 'muted';
 
 export type InboxItemDelivery = InboxItem['delivery'];

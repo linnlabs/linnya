@@ -80,9 +80,9 @@ describe('收件箱呈现、分页合并与计数推导', () => {
     expect(presentInboxDirection('outgoing', message)).toEqual({ text: '发件', tone: 'muted' });
     expect(presentInboxHandledState(null, message)).toEqual({ text: '待处理', tone: 'accent' });
     expect(presentInboxHandledState(1_700_000_010_000, message)).toEqual({ text: '已处理', tone: 'muted' });
-    expect(presentInboxDelivery('none', message)).toEqual({ text: '未交接', tone: 'muted' });
-    expect(presentInboxDelivery('pending', message)).toEqual({ text: '待下次读取', tone: 'warning' });
-    expect(presentInboxDelivery('delivered', message)).toEqual({ text: '对话已读取', tone: 'success' });
+    expect(presentInboxDelivery('none', message)).toEqual({ text: '未引用', tone: 'muted' });
+    expect(presentInboxDelivery('pending', message)).toEqual({ text: '等待对话运行', tone: 'warning' });
+    expect(presentInboxDelivery('delivered', message)).toEqual({ text: '引用已送达', tone: 'success' });
   });
 
   it('分页合并按 id 去重并用新数据替换已有条目', () => {

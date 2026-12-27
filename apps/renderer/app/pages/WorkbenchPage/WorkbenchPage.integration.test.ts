@@ -678,7 +678,7 @@ describe('总览页面', () => {
     const summary = workbenchScenarios.twentyFiveProjects(NOW);
     await open(summary);
     await click(settings);
-    await choose('start', 4);
+    await choose('start', 5);
     await click(projectsTab);
     await click('[data-project-id=project-launch]');
     element('[data-testid=workbench-list]').scrollTop = 41;

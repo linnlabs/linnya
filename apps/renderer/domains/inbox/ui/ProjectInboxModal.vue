@@ -1,4 +1,4 @@
-<!-- 项目收件箱弹层：装配状态筛选页签、项目设置条、左右分栏列表/详情与手工交接确认框。 -->
+<!-- 项目收件箱弹层：装配状态筛选页签、项目设置条、左右分栏列表/详情与对话引用确认框。 -->
 <template>
   <Modal
     :is-visible="isVisible"
@@ -90,6 +90,7 @@
   <ProjectInboxDeliverDialog
     :visible="deliverItemTarget !== null"
     :item="deliverItemTarget"
+    :project-name="displayProjectName"
     :default-conversation-id="controller.settings.value.conversation_id"
     :conversations="conversations"
     :conversations-loading="conversationsLoading"
@@ -205,7 +206,7 @@ async function confirmDeliver(conversationId: string): Promise<void> {
   deliverError.value = outcome.error ?? '';
 }
 
-// 切换项目或关闭收件箱时立即关闭交接弹窗，避免把旧项目的来件带入新项目。
+// 切换项目或关闭收件箱时立即关闭引用弹窗，避免把旧项目的来件带入新项目。
 watch([() => props.isVisible, () => props.projectId], ([visible]) => {
   if (!visible || deliverItemTarget.value?.project_id !== props.projectId) {
     closeDeliverDialog();

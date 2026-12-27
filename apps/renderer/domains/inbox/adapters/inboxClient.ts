@@ -2,6 +2,10 @@ import {
   InboxItemSchema,
   InboxNoticeSchema,
   InboxPageSchema,
+  InboxOverviewPageSchema,
+  InboxPendingTotalSchema,
+  type InboxOverviewPage,
+  type InboxOverviewRequest,
   InboxSettingsSchema,
   type InboxItem,
   type InboxNotice,
@@ -25,6 +29,14 @@ function api() {
 export const inboxClient = {
   isAvailable(): boolean {
     return Boolean(window.electronAPI?.inbox);
+  },
+
+  async pendingTotal(): Promise<number> {
+    return InboxPendingTotalSchema.parse(await api().pendingTotal());
+  },
+
+  async overview(request: InboxOverviewRequest): Promise<InboxOverviewPage> {
+    return InboxOverviewPageSchema.parse(await api().overview(request));
   },
 
   async list(request: InboxListRequest): Promise<InboxPage> {
