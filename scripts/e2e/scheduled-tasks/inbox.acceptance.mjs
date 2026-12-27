@@ -101,6 +101,27 @@ try {
     await click('[data-testid="inbox-settings-mute"]');
     await until(() => inbox('list'), page => page.settings.muted === muted, 'mute');
   }
+  // 真机前台提示必须可点回项目。外部标题只属于收件箱，不能泄露到提醒。
+  await run('press', 'Escape');
+  await until(() => evaluate('return !document.querySelector(\'[data-testid="project-inbox-modal"]\');'),
+    Boolean, 'inbox closed');
+  const beforeNotice = inputs.length;
+  const batch = Array.from({ length: 10 }, (_, index) => ({
+    ...first, notify: true, external_id: `sample-${index}`, title: `本季样品报价 ${index}`,
+  }));
+  const received = await cli(receive, batch);
+  assert.equal(received.results.filter(row => row.status === 'created').length, 10);
+  const notice = await until(() => evaluate(
+    "return document.querySelector('.global-notifications .notification-content')?.innerText ?? '';"),
+    text => text.includes('10 条新来件'), 'grouped project notice', 8_000);
+  assert.ok(!notice.includes('本季样品报价'));
+  await click('.global-notifications .notification-bar button:first-of-type');
+  const visible = await until(() => evaluate(
+    "return [...document.querySelectorAll('.project-inbox-row')].filter(row => row.innerText.includes('本季样品报价')).length;"),
+    size => size === 10, 'open grouped notice');
+  await count(11);
+  assert.equal(inputs.length, beforeNotice);
+  evidence.json('notice', { notice, visible });
   assert.deepEqual(fixture.errors, []);
   evidence.json('receipt', { results, delivery: await delivery(), modelRequests: inputs.length });
 } catch (error) {
