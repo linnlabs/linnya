@@ -160,6 +160,7 @@ export type ScheduledTaskSaveInput =
   | (CommonSaveFields & {
     readonly mode: 'command';
     readonly command: ScheduledCommand;
+    readonly watchFolder?: boolean;
   });
 
 export function buildScheduledTaskCreatePayload(
@@ -174,6 +175,7 @@ export function buildScheduledTaskCreatePayload(
       schedule: input.schedule,
       missed_policy: input.missedPolicy,
       permission_level: input.permissionLevel,
+      ...(input.watchFolder !== undefined ? { watch_folder: input.watchFolder } : {}),
     };
   }
   return {
@@ -202,6 +204,7 @@ export function buildScheduledTaskUpdatePayload(
       schedule: input.schedule,
       missed_policy: input.missedPolicy,
       permission_level: input.permissionLevel,
+      ...(input.watchFolder !== undefined ? { watch_folder: input.watchFolder } : {}),
     };
   }
   return {

@@ -489,4 +489,64 @@ describe('定时任务编辑表单', () => {
       expect(host.textContent).not.toContain('English for agents');
     }
   });
+
+  it('周期本地命令支持开启或关闭「文件夹变化时也运行」，展示监听规则且不改变权限，一次性任务与 Agent 不启用', async () => {
+    const existing = task({
+      id: 't-watch',
+      name: '发票归档',
+      prompt: '',
+      model_config_id: null,
+      permission_level: 'standard',
+      schedule: { kind: 'cron', expression: '*/10 * * * *' },
+      revision: 4,
+      command: {
+        program: 'node',
+        entry: 'scripts/import.mjs',
+        cwd: 'inbox-files',
+        args: [],
+        timeout_seconds: 60,
+      },
+      watch_folder: false,
+    });
+    mount({ task: existing, defaultProjectId: 'p1' });
+    await settlePreview();
+
+    const rulesText = host.querySelector('[data-testid="scheduled-task-watch-rules"]')?.textContent ?? '';
+    expect(rulesText).toContain('当前工作目录第一层');
+    expect(rulesText).toContain('每分钟最多额外触发一次');
+    expect(rulesText).toContain('应用退出时停止监听');
+    expect(rulesText).toContain('输入目录之外');
+    expect(rulesText).toContain('重复核对');
+
+    const watchInput = host.querySelector<HTMLInputElement>('[data-testid="scheduled-task-watch-folder"] input[type="checkbox"]')!;
+    expect(watchInput.checked).toBe(false);
+    expect(watchInput.disabled).toBe(false);
+
+    // 开启目录触发不改权限，保存带 watch_folder: true。
+    watchInput.click();
+    await flush();
+    expect(permissionText(host)).toBe('settings.commandPermission.level.standard');
+    mocks.update.mockResolvedValueOnce({ ok: true, task: { ...existing, watch_folder: true, revision: 5 } } satisfies ScheduledTaskMutationResult);
+    await submit(host);
+    expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({
+      task_id: 't-watch',
+      expected_revision: 4,
+      permission_level: 'standard',
+      watch_folder: true,
+    }));
+
+    // 切到一次性周期时禁用目录触发并说明仅适用于周期命令。
+    await choose(host, '执行频率', '按小时、天、周、月或自定义');
+    await choose(host, '重复方式', '仅一次');
+    await settlePreview();
+    const disabledWatchInput = host.querySelector<HTMLInputElement>('[data-testid="scheduled-task-watch-folder"] input[type="checkbox"]')!;
+    expect(disabledWatchInput.disabled).toBe(true);
+    expect(host.querySelector('[data-testid="scheduled-task-watch-unsupported"]')?.textContent).toContain('周期执行的本地命令');
+
+    // Agent 任务不展示目录触发选项。
+    app?.unmount();
+    mount({ task: task(), defaultProjectId: 'p1' });
+    await flush();
+    expect(host.querySelector('[data-testid="scheduled-task-watch-section"]')).toBeNull();
+  });
 });

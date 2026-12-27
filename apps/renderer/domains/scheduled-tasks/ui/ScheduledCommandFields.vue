@@ -133,12 +133,38 @@
         </div>
       </div>
     </div>
+
+    <div class="scheduled-task-editor__watch" data-testid="scheduled-task-watch-section">
+      <Switch
+        :model-value="watchSupported && watchFolder"
+        :disabled="!watchSupported"
+        :ariaLabel="scheduledTaskMessage('scheduledTasks.watch.aria')"
+        data-testid="scheduled-task-watch-folder"
+        @update:model-value="emit('update:watchFolder', $event)"
+      >
+        {{ scheduledTaskMessage('scheduledTasks.watch.label') }}
+      </Switch>
+      <p
+        v-if="!watchSupported"
+        class="scheduled-task-editor__field-hint"
+        data-testid="scheduled-task-watch-unsupported"
+      >
+        {{ scheduledTaskMessage('scheduledTasks.watch.onceUnsupported') }}
+      </p>
+      <p
+        v-else
+        class="scheduled-task-editor__field-hint"
+        data-testid="scheduled-task-watch-rules"
+      >
+        {{ scheduledTaskMessage('scheduledTasks.watch.rules') }}
+      </p>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { BaseButton, CustomNumberInput, CustomTextInput, IconButton } from '@linnya/renderer-ui';
+import { BaseButton, CustomNumberInput, CustomTextInput, IconButton, Switch } from '@linnya/renderer-ui';
 import { AddIcon, ChevronIcon, CloseIcon } from '@linnya/renderer-ui/icons';
 import {
   COMMAND_TIMEOUT_MAX_SECONDS,
@@ -149,12 +175,18 @@ import {
 } from '../functions/commandDraft';
 import { useScheduledTaskLocalization } from './useScheduledTaskLocalization';
 
-const props = defineProps<{ commandDraft: CommandDraft; commandErrors: CommandDraftErrors }>();
+const props = defineProps<{
+  commandDraft: CommandDraft;
+  commandErrors: CommandDraftErrors;
+  watchFolder: boolean;
+  watchSupported: boolean;
+}>();
 const emit = defineEmits<{
   patch: [patch: Partial<CommandDraft>];
   addArg: [];
   updateArg: [id: number, value: string];
   removeArg: [id: number];
+  'update:watchFolder': [value: boolean];
 }>();
 const commandDetailsOpen = defineModel<boolean>('expanded', { required: true });
 const { scheduledTaskMessage } = useScheduledTaskLocalization();

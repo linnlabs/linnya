@@ -262,11 +262,28 @@ export function runStatusText(
   return { text: message(item.key), tone: item.tone };
 }
 
+/** 将运行触发来源统一投影为界面文案，列表行与运行详情共用这一份规则。 */
+export function runTriggerLabel(
+  trigger: ScheduledTaskRun['trigger'],
+  message: ScheduledTaskMessageResolver,
+): string {
+  switch (trigger) {
+    case 'manual':
+      return message('scheduledTasks.runs.manual');
+    case 'catch_up':
+      return message('scheduledTasks.runs.catchUp');
+    case 'folder_change':
+      return message('scheduledTasks.runs.folderChange');
+    case 'schedule':
+      return message('scheduledTasks.runs.triggerSchedule');
+  }
+}
+
 export interface ScheduledTaskRunPresentation {
   /** 这次的结果：完成写用时或进程退出结果，其余写状态和原因。 */
   readonly resultText: string;
   readonly tone: ScheduledTaskTone;
-  /** 手动 / 补跑的小标记。 */
+  /** 手动 / 补跑 / 文件夹变化的小标记；普通计划运行不重复标注。 */
   readonly triggerText: string | null;
   /** 比计划晚了一分钟以上才开始、结果里又没写排队多久时，另写开始时刻；否则为 null。 */
   readonly lateStartAt: number | null;
@@ -277,9 +294,7 @@ const MINUTE_MS = 60_000;
 /** 运行记录一行的结果。计划时刻与开始时刻由视图按时间格式另行显示。 */
 export function presentRun(run: ScheduledTaskRun, message: ScheduledTaskMessageResolver, locale: string): ScheduledTaskRunPresentation {
   const status = RUN_STATUS[run.status];
-  const triggerText = run.trigger === 'manual'
-    ? message('scheduledTasks.runs.manual')
-    : run.trigger === 'catch_up' ? message('scheduledTasks.runs.catchUp') : null;
+  const triggerText = run.trigger === 'schedule' ? null : runTriggerLabel(run.trigger, message);
   const waited = run.started_at === null ? 0 : run.started_at - run.planned_at;
   let lateStartAt = waited >= MINUTE_MS ? run.started_at : null;
   let detail = '';

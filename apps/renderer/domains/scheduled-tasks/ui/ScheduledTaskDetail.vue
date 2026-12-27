@@ -15,7 +15,7 @@
         <Switch
           class="scheduled-task-detail__switch"
           :model-value="task.enabled"
-          :ariaLabel="scheduledTaskMessage('scheduledTasks.detail.enabled')"
+          :ariaLabel="scheduledTaskMessage(task.command ? 'scheduledTasks.detail.pauseTaskAria' : 'scheduledTasks.detail.enabled')"
           :disabled="task.state === 'finished' || busy"
           @update:model-value="setEnabled"
         />
@@ -104,6 +104,52 @@
             >{{ formatCommandArgForDisplay(arg) }}</code>
           </span>
         </div>
+        <div class="scheduled-task-watch" data-testid="scheduled-task-watch-section">
+          <div class="scheduled-task-watch__head">
+            <div class="scheduled-task-watch__title-group">
+              <span class="scheduled-task-watch__title">{{ scheduledTaskMessage('scheduledTasks.watch.detailTitle') }}</span>
+              <span
+                class="scheduled-command-pill"
+                :class="`is-${watchStatusPresentation.tone}`"
+                data-testid="scheduled-task-watch-status"
+              >
+                {{ watchStatusPresentation.text }}
+              </span>
+            </div>
+            <BaseButton
+              v-if="watchSupported"
+              variant="ghost"
+              size="sm"
+              :disabled="busy"
+              data-testid="scheduled-task-watch-toggle"
+              @click="setWatchFolder(!task.watch_folder)"
+            >
+              {{ scheduledTaskMessage(task.watch_folder ? 'scheduledTasks.watch.turnOff' : 'scheduledTasks.watch.turnOn') }}
+            </BaseButton>
+          </div>
+          <p
+            v-if="task.watch_reason"
+            class="scheduled-task-watch__reason"
+            :class="`is-${watchStatusPresentation.tone}`"
+            data-testid="scheduled-task-watch-reason"
+          >
+            {{ task.watch_reason }}
+          </p>
+          <p v-if="!watchSupported" class="scheduled-task-watch__note">
+            {{ scheduledTaskMessage('scheduledTasks.watch.onceUnsupported') }}
+          </p>
+          <template v-else>
+            <p class="scheduled-task-watch__note">
+              {{ scheduledTaskMessage('scheduledTasks.watch.detailDir', { cwd: task.command.cwd }) }}
+            </p>
+            <p class="scheduled-task-watch__note">
+              {{ scheduledTaskMessage('scheduledTasks.watch.rules') }}
+            </p>
+            <p class="scheduled-task-watch__note" data-testid="scheduled-task-watch-control-hint">
+              {{ scheduledTaskMessage('scheduledTasks.watch.detailControlHint') }}
+            </p>
+          </template>
+        </div>
       </template>
       <template v-else>
         <p class="scheduled-task-brief__prompt">{{ task.prompt }}</p>
@@ -144,6 +190,7 @@ import { BaseButton, LinkButton, Switch } from '@linnya/renderer-ui';
 import { ChevronIcon, StopCircleIcon } from '@linnya/renderer-ui/icons';
 import { useSettingsLocalization } from '@/domains/settings/public';
 import { formatCommandArgForDisplay, formatCommandLine } from '../functions/commandDraft';
+import { presentWatchStatus, resolveTaskWatchStatus, supportsFolderWatch } from '../functions/folderWatch';
 import { PERMISSION_LEVEL_LABEL_KEYS } from '../functions/permissionLevelMessages';
 import {
   findActiveCommandRun,
@@ -181,7 +228,7 @@ const emit = defineEmits<{
 const { currentLocale, scheduledTaskMessage } = useScheduledTaskLocalization();
 const { now, scheduledTime } = useHistoryTime();
 const { settingsMessage } = useSettingsLocalization();
-const { busy, setEnabled, runNow, controlCommand, deleteTask } = useScheduledTaskActions(() => props.task);
+const { busy, setEnabled, setWatchFolder, runNow, controlCommand, deleteTask } = useScheduledTaskActions(() => props.task);
 
 const deleteOpen = ref(false);
 const loadedRuns = ref<readonly ScheduledTaskRun[]>([]);
@@ -190,6 +237,10 @@ watch(() => props.task.id, () => {
 });
 
 const banner = computed(() => resolveTaskBanner(props.task, scheduledTaskMessage));
+const watchSupported = computed(() =>
+  supportsFolderWatch(props.task.command ? 'command' : 'agent', props.task.schedule.kind));
+const watchStatus = computed(() => resolveTaskWatchStatus(props.task));
+const watchStatusPresentation = computed(() => presentWatchStatus(watchStatus.value, scheduledTaskMessage));
 const activeCommandRun = computed(() =>
   props.task.command ? findActiveCommandRun(loadedRuns.value, props.task.last_run) : null);
 const runningCommandRun = computed(() =>
@@ -244,6 +295,11 @@ const facts = computed<readonly FactItem[]>(() => {
       },
       permissionFact,
       missedFact,
+      {
+        label: scheduledTaskMessage('scheduledTasks.fact.watchFolder'),
+        value: watchStatusPresentation.value.text,
+        ...(watchStatusPresentation.value.tone === 'error' ? { tone: 'error' as const } : {}),
+      },
     ];
   }
 

@@ -103,6 +103,8 @@
       :project-name="projectKnowledgeBaseModalStore.projectName"
       @close="projectKnowledgeBaseModalStore.close"
     />
+
+    <ProjectInboxModalHost v-if="hasOpenedProjectInbox" />
   </Teleport>
 </template>
 
@@ -120,6 +122,10 @@ import { SettingsModal } from '@/domains/settings';
 import { ExportSettingsModal } from '@/domains/workspace/features/import-export';
 import { useProjectKnowledgeBaseModalStore } from '@/domains/workspace/features/project-overview/store/projectKnowledgeBaseModalStore';
 import ProjectKnowledgeBaseModal from '@/domains/workspace/features/project-overview/ui/ProjectKnowledgeBaseModal.vue';
+import { useInboxModalStore } from '@/domains/inbox';
+const ProjectInboxModalHost = defineAsyncComponent(
+  () => import('@/app/workflows/inbox/ui/ProjectInboxModalHost.vue'),
+);
 import UpdateRestartConfirmDialog from '@/app/update/ui/UpdateRestartConfirmDialog.vue';
 import { useFindReplaceStore } from '@/domains/editor/features/FindReplace/store/useFindReplaceStore';
 import { useCitationPanelStore } from '@/domains/editor/features/citation/store/useCitationPanelStore';
@@ -156,6 +162,9 @@ watch(() => citationStore.visible, (visible) => { if (visible) hasOpenedCitation
 watch(() => citationStore.popoverVisible, (visible) => { if (visible) hasOpenedCitationPopover.value = true; }, { immediate: true });
 watch(() => citationStore.editPanelVisible, (visible) => { if (visible) hasOpenedCitationEditPanel.value = true; }, { immediate: true });
 const projectKnowledgeBaseModalStore = useProjectKnowledgeBaseModalStore();
+const inboxModalStore = useInboxModalStore();
+const hasOpenedProjectInbox = ref(false);
+watch(() => inboxModalStore.visible, (visible) => { if (visible) hasOpenedProjectInbox.value = true; }, { immediate: true });
 const navigationScope = useNavigationScope();
 const navigation = getWorkspaceNavigationPort();
 const applicationSurface = useApplicationSurface('knowledge-base');

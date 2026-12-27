@@ -209,6 +209,8 @@ apps/renderer/domains/<domain>/
   - 相关全局文档：`apps/renderer/docs/STREAMING_PARSER_GUIDE.md`、`apps/renderer/docs/PLUGIN_INTERACTION_GUIDE.md`、`apps/renderer/docs/KEYBOARD_HANDLING_GUIDE.md`
 - **Workspace**：`apps/renderer/domains/workspace/README.md`
   - 文件管理与会话打开：`apps/renderer/domains/workspace/services/file-manager/README.md`
+- **Inbox**：`apps/renderer/domains/inbox/README.md`（项目收件箱弹层、未处理计数快照、安全外链与手工交给 Agent；不新增全局场景）
+- **Scheduled Tasks**：`apps/renderer/domains/scheduled-tasks/README.md`（定时 Agent 与本地命令、目录变化触发及运行记录）
 - **Conversation（AI 助手）**：`apps/renderer/domains/conversation/docs/README.md`
 - **KnowledgeBase**：`packages/plugins/knowledge/src/renderer/README.md`
 - **Settings**：`apps/renderer/domains/settings/`（设置壳、contribution registry、Settings Kit 与本地化集成）

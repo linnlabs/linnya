@@ -28,6 +28,7 @@
         'is-selected': isCommand && item.run.id === selectedRunId,
       }"
       :aria-pressed="isCommand ? item.run.id === selectedRunId : undefined"
+      :data-run-trigger="item.run.trigger"
       data-testid="scheduled-task-run"
       @click="handleRowClick(item.run)"
     >

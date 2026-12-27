@@ -49,6 +49,7 @@ import type { HistoryLoadingIntent } from '@/domains/conversation/history/defini
 import { useAssistantStore } from '@/domains/conversation/store/assistantStore';
 import { startDraftConversation } from '@/domains/conversation/services/orchestration/startDraftConversation';
 import { useProjectKnowledgeBaseModalStore } from '@/domains/workspace/features/project-overview/store/projectKnowledgeBaseModalStore';
+import { useInboxModalStore } from '@/domains/inbox';
 
 /** 一次要换掉或离开当前文档的导航。同一时间只有最后一次有效。 */
 interface DocumentOpenIntent {
@@ -255,6 +256,7 @@ function setNavigationScope(scope: WorkspaceNavigationScope): void {
 
 function setWorkspaceView(scope: WorkspaceNavigationScope): void {
   useProjectKnowledgeBaseModalStore().close();
+  useInboxModalStore().close();
   setNavigationScope(scope);
 }
 
@@ -649,6 +651,7 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
         if (!isCurrentDocumentOpenIntent(intent)) return false;
         return closeDocumentThen(intent, rememberWorkspaceThen(() => {
           useProjectKnowledgeBaseModalStore().close();
+          useInboxModalStore().close();
           useLayoutStore().openBypassView({ type: 'knowledge-base' });
         }));
       });
@@ -658,6 +661,7 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
       return enterFullPage(() => {
         const layoutStore = useLayoutStore();
         useProjectKnowledgeBaseModalStore().close();
+        useInboxModalStore().close();
         setNavigationScope({ kind: 'project', projectId });
         layoutStore.setSidebarNav('project');
         layoutStore.openBypassView({ type: 'project-overview', projectId });
@@ -668,6 +672,7 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
       return enterFullPage(() => {
         const layoutStore = useLayoutStore();
         useProjectKnowledgeBaseModalStore().close();
+        useInboxModalStore().close();
         if (projectId) {
           setNavigationScope({ kind: 'project', projectId });
           layoutStore.setSidebarNav('project');
@@ -682,6 +687,7 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
       return enterFullPage(() => {
         const layoutStore = useLayoutStore();
         useProjectKnowledgeBaseModalStore().close();
+        useInboxModalStore().close();
         layoutStore.setSidebarNav('list');
         layoutStore.openBypassView({ type: 'plugin-store' });
       });

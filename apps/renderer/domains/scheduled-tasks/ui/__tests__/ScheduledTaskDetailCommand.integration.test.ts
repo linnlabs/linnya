@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   runNow: vi.fn(),
   controlCommand: vi.fn(),
   setEnabled: vi.fn(),
+  update: vi.fn(),
   deleteTask: vi.fn(),
 }));
 
@@ -28,6 +29,7 @@ vi.mock('../../adapters/scheduledTasksClient', () => ({
     runNow: mocks.runNow,
     controlCommand: mocks.controlCommand,
     setEnabled: mocks.setEnabled,
+    update: mocks.update,
     delete: mocks.deleteTask,
   },
 }));
@@ -130,6 +132,7 @@ describe('本地命令任务详情、运行记录、审批、停止、故障与�
     mocks.runNow.mockReset();
     mocks.controlCommand.mockReset().mockResolvedValue(true);
     mocks.setEnabled.mockReset();
+    mocks.update.mockReset();
     mocks.deleteTask.mockReset().mockResolvedValue({ ok: true, stopped_runs: 1 } satisfies ScheduledTaskDeleteResult);
     host = document.createElement('div');
     document.body.append(host);
@@ -584,5 +587,63 @@ describe('本地命令任务详情、运行记录、审批、停止、故障与�
     expect(host.querySelector('[data-testid="scheduled-command-run-inspector"]')).toBeNull();
     host.querySelector<HTMLButtonElement>('[data-testid="scheduled-task-run"]')!.click();
     expect(emitted.openConversation).toEqual(['conv-1']);
+  });
+
+  it('本地命令详情展示目录触发状态与原因、区分暂停整条/关闭目录/终止本次，并标出 folder_change 运行来源', async () => {
+    const folderRun = commandRun({
+      id: 'run-folder-1',
+      trigger: 'folder_change',
+      status: 'running',
+      ended_at: null,
+      command_result: undefined,
+    });
+    mocks.runs.mockResolvedValue({ runs: [folderRun], has_more: false });
+
+    const watchedTask = commandTask({
+      state: 'running',
+      revision: 6,
+      last_run: folderRun,
+      watch_folder: true,
+      watch_status: 'unavailable',
+      watch_reason: '监听目录不存在',
+    });
+
+    // 列表行展示目录触发状态标签。
+    app = createApp({
+      render: () => h(ScheduledTaskListRow, { task: watchedTask, onOpen: () => undefined, onEdit: () => undefined }),
+    });
+    app.use(createPinia());
+    app.mount(host);
+    await flush();
+    expect(host.querySelector('[data-testid="scheduled-task-row-watch"]')?.textContent).toContain('监听不可用');
+    app.unmount();
+
+    // 详情页展示目录监听状态、原因、规则及三种操作的区分说明。
+    mountDetail(watchedTask);
+    await flush();
+    expect(host.querySelector('[data-testid="scheduled-task-watch-status"]')?.textContent?.trim()).toBe('监听不可用');
+    expect(host.querySelector('[data-testid="scheduled-task-watch-reason"]')?.textContent?.trim()).toBe('监听目录不存在');
+    expect(host.querySelector('[data-testid="scheduled-task-watch-control-hint"]')?.textContent).toContain('关闭目录触发');
+    expect(host.querySelector('[data-testid="scheduled-task-watch-control-hint"]')?.textContent).toContain('暂停整条任务');
+    expect(host.querySelector('[data-testid="scheduled-task-watch-control-hint"]')?.textContent).toContain('停止运行仅终止当前这一次');
+
+    // 运行记录行与详情区均明确标出「文件夹变化」运行来源。
+    expect(host.querySelector('[data-testid="scheduled-task-run"]')?.textContent).toContain('文件夹变化');
+    expect(host.querySelector('[data-testid="scheduled-command-trigger"]')?.textContent?.trim()).toBe('文件夹变化');
+
+    // 单独点击「关闭目录触发」只发 update({ watch_folder: false })，不调用 setEnabled 或 stop。
+    mocks.update.mockResolvedValueOnce({
+      ok: true,
+      task: { ...watchedTask, watch_folder: false, watch_status: 'off', watch_reason: undefined, revision: 7 },
+    } satisfies ScheduledTaskMutationResult);
+    host.querySelector<HTMLButtonElement>('[data-testid="scheduled-task-watch-toggle"]')!.click();
+    await flush();
+    expect(mocks.update).toHaveBeenCalledWith({
+      task_id: 'cmd-1',
+      expected_revision: 6,
+      watch_folder: false,
+    });
+    expect(mocks.setEnabled).not.toHaveBeenCalled();
+    expect(mocks.controlCommand).not.toHaveBeenCalled();
   });
 });
