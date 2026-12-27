@@ -185,7 +185,6 @@ const props = withDefaults(defineProps<{
   showCreateMenu: boolean;
   createOptions: ProjectCreateOption[];
 }>(), {
-  scheduledTasksSelected: false,
   scheduledTasksUnread: 0,
   inboxSelected: false,
   inboxPendingCount: 0,

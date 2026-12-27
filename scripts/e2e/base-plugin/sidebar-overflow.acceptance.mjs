@@ -191,7 +191,7 @@ try {
     await run('wait', '--selector', '.base-agent-review__bar', '--state', 'visible');
     const countText = (await run('eval', 'document.querySelector("[data-grid-record-count]")?.textContent.trim()')).value;
     assert.match(countText, /共 2 条记录/u);
-    const triggerSelector = `[data-summary-column-trigger="${titleColId}"]`;
+    const triggerSelector = `[data-summary-column-trigger="${titleColId}"] button`;
     await run('click', '--selector', triggerSelector);
     await run('wait', '--expr', `document.querySelector(${JSON.stringify(triggerSelector)})?.getAttribute('aria-expanded') === 'true'`);
     await run('press', 'Escape');

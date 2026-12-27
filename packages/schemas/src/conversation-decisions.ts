@@ -1,3 +1,4 @@
+import { NonEmptyStringSchema, NonNegativeIntegerSchema, TrimmedStringSchema } from './scalar-schemas';
 import { z } from 'zod';
 import { ConversationExternalSenderSchema } from './conversation/external-sender';
 import { ConversationFileLocatorSchema, HostFileLocatorSchema } from './file-locator';
@@ -10,7 +11,7 @@ import { ConversationFileLocatorSchema, HostFileLocatorSchema } from './file-loc
  * 卡片属于发起它的对话，随对话和那次运行一起保留、截断或删除。
  */
 
-const text = (max: number) => z.string().trim().min(1).max(max);
+const text = (max: number) => TrimmedStringSchema.max(max);
 
 export const DecisionOptionSchema = z.object({
   id: z.string().trim().regex(/^[a-z0-9][a-z0-9_-]{0,31}$/),
@@ -39,9 +40,9 @@ export const DecisionMaterialSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('document'), ...reference,
     /** 文档按节点身份定位；路径只用于显示，改名或移动后仍指向同一份。 */
-    node_id: z.string().min(1), path: z.string().regex(/^workspace:\/.+/),
+    node_id: NonEmptyStringSchema, path: z.string().regex(/^workspace:\/.+/),
     /** 提卡时的版本。文档类型没有版本、或内容本来就随工作不断更新（例如任务表）时为 null，不判断是否变过。 */
-    version: z.string().min(1).nullable(),
+    version: NonEmptyStringSchema.nullable(),
   }).strict(),
   z.object({
     /** 真实文件，例如 HTML 预览或 Markdown。只认入口文件，不追踪它引用的资源。 */
@@ -75,14 +76,14 @@ export function hasStaleDecisionMaterials(states: readonly DecisionMaterialState
   return states.some(state => state !== 'current');
 }
 
-const MaterialsRevisionSchema = z.string().min(1);
+const MaterialsRevisionSchema = NonEmptyStringSchema;
 
 export const DecisionProposalSchema = z.object({
   title: text(120),
   /** Markdown 说明，写什么由提卡的一方按需要定：文字、图片、链接、表格、代码块都可以。 */
   body: text(20_000),
   options: z.array(DecisionOptionSchema).min(2).max(6),
-  recommended_option_id: z.string().min(1).nullable(),
+  recommended_option_id: NonEmptyStringSchema.nullable(),
   /** 不等答复时 Agent 先怎么做；null 表示它等这个决定。 */
   meanwhile: text(600).nullable(),
   /** 说明里引用到的图片、文档和文件，每个地址一项。 */
@@ -110,10 +111,10 @@ export type DecisionResponsible = z.infer<typeof DecisionResponsibleSchema>;
 
 export const DecisionAnswerSchema = z.object({
   /** null 表示几个方案都没选，`note` 里是答复人的要求。 */
-  option_id: z.string().min(1).nullable(),
-  note: z.string().trim().min(1).max(4000).nullable(),
+  option_id: NonEmptyStringSchema.nullable(),
+  note: TrimmedStringSchema.max(4000).nullable(),
   answered_by: z.enum(['user', 'lead']),
-  answered_at: z.number().int().nonnegative(),
+  answered_at: NonNegativeIntegerSchema,
   /** 选定、送达、执行是三件事：这里只说提卡的一方拿到答复没有。外部 Agent 的卡以它读取答复为准。 */
   delivery: z.enum(['pending', 'delivered', 'failed']),
 }).strict();
@@ -123,30 +124,30 @@ export type DecisionAnswer = z.infer<typeof DecisionAnswerSchema>;
 export const DecisionRecommendationSchema = text(4000);
 
 export const DecisionCardSchema = z.object({
-  id: z.string().min(1),
-  conversation_id: z.string().min(1),
-  project_id: z.string().min(1).nullable(),
+  id: NonEmptyStringSchema,
+  conversation_id: NonEmptyStringSchema,
+  project_id: NonEmptyStringSchema.nullable(),
   /** 发起它的根运行；卡片在对话里跟着这一轮回复显示。 */
-  run_id: z.string().min(1),
-  created_at: z.number().int().nonnegative(),
+  run_id: NonEmptyStringSchema,
+  created_at: NonNegativeIntegerSchema,
   status: DecisionStatusSchema,
   responsible: DecisionResponsibleSchema,
   /** 由外部 Agent 经命令行提出时是它的入口和自报名称，只用于展示；Linnya 对话里的 Agent 提的为 null。 */
   external_sender: ConversationExternalSenderSchema.nullable(),
   /** 提出它的那次运行用的 Agent，null 是默认 Agent。外部 Agent 提的看 `external_sender`。只用于展示。 */
-  agent_id: z.string().min(1).nullable(),
+  agent_id: NonEmptyStringSchema.nullable(),
   proposal: DecisionProposalSchema,
   /** 与 `proposal.materials` 同序。 */
   material_states: z.array(DecisionMaterialStateSchema),
   /** 服务端根据此卡全部材料的当前版本计算，调用者只原样回传。 */
   materials_revision: MaterialsRevisionSchema,
-  replaced_by: z.string().min(1).nullable(),
+  replaced_by: NonEmptyStringSchema.nullable(),
   /** 主控转交时引用原卡并附自己的意见，不产生第二张能回答的卡。 */
   forward: z.object({
-    conversation_id: z.string().min(1),
-    run_id: z.string().min(1),
+    conversation_id: NonEmptyStringSchema,
+    run_id: NonEmptyStringSchema,
     recommendation: DecisionRecommendationSchema,
-    forwarded_at: z.number().int().nonnegative(),
+    forwarded_at: NonNegativeIntegerSchema,
   }).strict().nullable(),
   answer: DecisionAnswerSchema.nullable(),
 }).strict();
@@ -169,8 +170,8 @@ export const DecisionCardListSchema = z.object({ cards: z.array(DecisionCardSche
 export type DecisionCardList = z.infer<typeof DecisionCardListSchema>;
 
 export const DecisionAnswerRequestSchema = z.object({
-  option_id: z.string().min(1).nullable(),
-  note: z.string().trim().min(1).max(4000).nullable(),
+  option_id: NonEmptyStringSchema.nullable(),
+  note: TrimmedStringSchema.max(4000).nullable(),
   /** 只有在看到材料变化后仍要选定才回传看到的版本，普通提交为 null。 */
   materials_revision: MaterialsRevisionSchema.nullable(),
 }).strict().superRefine((request, context) => {

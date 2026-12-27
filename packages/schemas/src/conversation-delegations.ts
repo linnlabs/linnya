@@ -1,3 +1,4 @@
+import { NonEmptyStringSchema, NonNegativeIntegerSchema, TrimmedStringSchema } from './scalar-schemas';
 import { z } from 'zod';
 
 /**
@@ -13,25 +14,25 @@ export const DELEGATION_PROJECT_RUN_LIMIT = 3;
 /** 每次派单或续接对应一次实际运行；用户后来自己发起的运行不算。 */
 export const DelegationDispatchSchema = z.object({
   /** 请求编号。同号同内容重试返回原回执，不会再开一段对话或一次运行。 */
-  request_id: z.string().min(1),
+  request_id: NonEmptyStringSchema,
   kind: z.enum(['start', 'continue']),
-  created_at: z.number().int().nonnegative(),
+  created_at: NonNegativeIntegerSchema,
   /** accepted：Host 已记下、等对话能收；started：已有明确运行；failed：没能启动，原因在 failure。 */
   state: z.enum(['accepted', 'started', 'failed', 'cancelled']),
-  run_id: z.string().min(1).nullable(),
-  failure: z.string().min(1).nullable(),
+  run_id: NonEmptyStringSchema.nullable(),
+  failure: NonEmptyStringSchema.nullable(),
 }).strict();
 export type DelegationDispatch = z.infer<typeof DelegationDispatchSchema>;
 
 export const ConversationDelegationSchema = z.object({
-  id: z.string().min(1),
-  project_id: z.string().min(1),
-  title: z.string().trim().min(1).max(120),
-  agent_id: z.string().min(1),
+  id: NonEmptyStringSchema,
+  project_id: NonEmptyStringSchema,
+  title: TrimmedStringSchema.max(120),
+  agent_id: NonEmptyStringSchema,
   /** 派它的对话已删除时为 null；被派对话照常存在。 */
-  lead_conversation_id: z.string().min(1).nullable(),
-  conversation_id: z.string().min(1),
-  created_at: z.number().int().nonnegative(),
+  lead_conversation_id: NonEmptyStringSchema.nullable(),
+  conversation_id: NonEmptyStringSchema,
+  created_at: NonNegativeIntegerSchema,
   dispatches: z.array(DelegationDispatchSchema).min(1),
 }).strict();
 export type ConversationDelegation = z.infer<typeof ConversationDelegationSchema>;
@@ -39,8 +40,8 @@ export type ConversationDelegation = z.infer<typeof ConversationDelegationSchema
 /** 侧栏折叠与首页标注“谁派的”只需要这份关系，不带运行明细。 */
 export const ConversationDelegationLinkListSchema = z.object({
   links: z.array(z.object({
-    conversation_id: z.string().min(1),
-    lead_conversation_id: z.string().min(1),
+    conversation_id: NonEmptyStringSchema,
+    lead_conversation_id: NonEmptyStringSchema,
   }).strict()),
 }).strict();
 export type ConversationDelegationLinkList = z.infer<typeof ConversationDelegationLinkListSchema>;

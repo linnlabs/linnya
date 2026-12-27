@@ -1,3 +1,4 @@
+import { NonEmptyStringSchema, NonNegativeIntegerSchema } from './scalar-schemas';
 import { z } from 'zod';
 
 /**
@@ -5,19 +6,19 @@ import { z } from 'zod';
  * 同一时刻最多有一份等确认的清单。它不落库：应用退出后没有一份过期的“同意”等着被执行。
  */
 
-const id = z.string().min(1);
+const id = NonEmptyStringSchema;
 
-const project = { project_id: id, project_name: z.string().min(1) };
+const project = { project_id: id, project_name: NonEmptyStringSchema };
 
 /** 确认后会做什么。任务一律是“通过”，决策卡带上将要选的方案。 */
 export const WorkbenchBatchItemSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('task'), id, ...project, title: z.string().nullable(),
-    document_node_id: id, record_id: id, revision: z.number().int().nonnegative(),
+    document_node_id: id, record_id: id, revision: NonNegativeIntegerSchema,
   }).strict(),
   z.object({
-    kind: z.literal('decision'), id, ...project, title: z.string().min(1), conversation_id: id,
-    option_id: id, option_label: z.string().min(1),
+    kind: z.literal('decision'), id, ...project, title: NonEmptyStringSchema, conversation_id: id,
+    option_id: id, option_label: NonEmptyStringSchema,
   }).strict(),
 ]);
 export type WorkbenchBatchItem = z.infer<typeof WorkbenchBatchItemSchema>;
@@ -28,11 +29,11 @@ export type WorkbenchBatchSkipReason = z.infer<typeof WorkbenchBatchSkipReasonSc
 
 export const WorkbenchBatchSchema = z.object({
   id,
-  created_at: z.number().int().nonnegative(),
+  created_at: NonNegativeIntegerSchema,
   /** 谁请求的。外部名称由调用方自报，没有自报时为 null。 */
   requester: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('conversation'), conversation_id: id }).strict(),
-    z.object({ kind: z.literal('external'), name: z.string().min(1).nullable() }).strict(),
+    z.object({ kind: z.literal('external'), name: NonEmptyStringSchema.nullable() }).strict(),
   ]),
   items: z.array(WorkbenchBatchItemSchema).min(1),
   skipped: z.array(z.object({

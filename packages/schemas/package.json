@@ -321,6 +321,12 @@
       "require": "./dist/provider-outbound-audit/index.js",
       "default": "./dist/esm/provider-outbound-audit/index.js"
     },
+    "./conversation/file-link": {
+      "types": "./dist/conversation/file-link.d.ts",
+      "import": "./dist/esm/conversation/file-link.js",
+      "require": "./dist/conversation/file-link.js",
+      "default": "./dist/esm/conversation/file-link.js"
+    },
     "./conversation/selected-agent": {
       "types": "./dist/conversation/selected-agent.d.ts",
       "import": "./dist/esm/conversation/selected-agent.js",
