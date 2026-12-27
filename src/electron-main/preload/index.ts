@@ -1,3 +1,4 @@
+import { buildInboxPreloadApi } from './modules/inbox-preload';
 /**
  * @file src/electron-main/preload/index.ts
  *
@@ -23,7 +24,9 @@ import { buildMediaUrlPreloadApi } from './modules/media-url';
 import { buildConversationFileLinkPreloadApi } from './modules/conversation-file-link-preload';
 import { buildConversationRunDocumentChangesPreloadApi } from './modules/conversation-run-document-changes-preload';
 import { buildScheduledTasksPreloadApi } from './modules/scheduled-tasks-preload';
+import { buildCustomAgentsPreloadApi } from './modules/custom-agents-preload';
 import { buildConversationAttentionPreloadApi } from './modules/conversation-attention-preload';
+import { buildMarkdownRevisionSettingsPreloadApi } from './modules/markdown-revision-settings-preload';
 import { buildAgentSkillSetupPreloadApi } from './modules/agent-skill-setup-preload';
 import { buildProjectOverviewPreloadApi } from './modules/project-overview-preload';
 import { buildWindowPastePreloadApi } from './modules/window-paste-preload';
@@ -54,8 +57,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   ...buildConversationRunDocumentChangesPreloadApi(ipcRenderer),
   ...buildProjectOverviewPreloadApi(ipcRenderer),
   ...buildWindowPastePreloadApi(ipcRenderer),
+  inbox: buildInboxPreloadApi(ipcRenderer),
   scheduledTasks: buildScheduledTasksPreloadApi(ipcRenderer),
+  customAgents: buildCustomAgentsPreloadApi(ipcRenderer),
   conversationAttention: buildConversationAttentionPreloadApi(ipcRenderer),
+  markdownRevisionSettings: buildMarkdownRevisionSettingsPreloadApi(ipcRenderer),
   agentSkillSetup: buildAgentSkillSetupPreloadApi(ipcRenderer),
 });
 

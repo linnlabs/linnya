@@ -74,6 +74,23 @@ describe('conversation import source ownership', () => {
     expect(await readFile(source, 'utf8')).toBe('# retained source');
   });
 
+  it('相对路径与 conversation:/ 地址读到同一份文件；目录外的写法一律拒绝', async () => {
+    const f = await fixture();
+    await mkdir(path.join(f.sourceRoot, 'inputs'));
+    await writeFile(path.join(f.sourceRoot, 'inputs', 'batch.json'), '[1]');
+    await writeFile(path.join(f.root, 'outside.json'), 'outside');
+    for (const filePath of ['conversation:/inputs/batch.json', 'inputs/batch.json', './inputs/batch.json']) {
+      const staged = await f.session.stage(filePath);
+      expect(await readFile(staged.file.path, 'utf8'), filePath).toBe('[1]');
+    }
+    for (const filePath of [
+      '../outside.json', 'inputs/../../outside.json', path.join(f.root, 'outside.json'),
+      path.join(f.sourceRoot, 'inputs', 'batch.json'), 'workspace:/batch.json', 'C:/batch.json', '.', '',
+    ]) {
+      await expect(f.session.stage(filePath), filePath).rejects.toMatchObject({ code: 'READ_FILE_LOCATOR_INVALID' });
+    }
+  });
+
   it('拒绝越界 locator、链接和超过上传上限的文件，不留下暂存副本', async () => {
     const f = await fixture();
     await writeFile(path.join(f.root, 'outside.md'), 'outside');

@@ -8,7 +8,7 @@ DTO 提取可核对事实，不读取模型自述，不写评分、人工审阅�
 接受 scope（conversationId、rootRunId、documentId、workspace
 locators）、auditFile、messageFiles。新目录已有即拒绝覆盖，原始证据不改动，输出 inspection.json 和 trace.json。
 
-目前只接纳独立字面量 `linnya-canvas apply/arrange/check/render` 和带引号的 cat
+目前只接纳独立字面量 `linnya canvas apply/arrange/check/render` 和带引号的 cat
 here-doc 文件写入。动态变量、循环、管道、Python 生成载荷以及其他混合输出明确交人工核验；不会从看起来像正式响应的 echo 内容认定提交。未记录载荷的请求仍可接纳唯一正式回执，但不能臆断它是否为修正重提。stdio 必须是完整且关闭的 pipe 投影，stdout 只解析 CLI 正式单行 JSON。
 
 dryRuns 与正式 attempts 分开保留，pending 仅证明校验接纳，commits 仅从真实 committed 回执产生。同 requestId 的相同回执只记 replay；参数验证错误与未知 operation_failed 分开。修正仅在同一请求或文件载荷可证明改变时计算，原样稳定ID重试不算修正。

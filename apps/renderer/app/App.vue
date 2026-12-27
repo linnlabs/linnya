@@ -11,7 +11,9 @@ const WorkspaceStage = defineAsyncComponent(() => import('./pages/WorkspaceStage
 const KnowledgeBasePage = defineAsyncComponent(() => import('./pages/KnowledgeBasePage/KnowledgeBasePage.vue'));
 const PluginStorePage = defineAsyncComponent(() => import('./pages/PluginStorePage/PluginStorePage.vue'));
 const ProjectOverviewPage = defineAsyncComponent(() => import('./pages/ProjectOverviewPage/ProjectOverviewPage.vue'));
+const WorkbenchPage = defineAsyncComponent(() => import('./pages/WorkbenchPage/WorkbenchPage.vue'));
 const ScheduledTasksPage = defineAsyncComponent(() => import('./pages/ScheduledTasksPage/ScheduledTasksPage.vue'));
+const CustomAgentsPage = defineAsyncComponent(() => import('./pages/CustomAgentsPage/CustomAgentsPage.vue'));
 
 // Stores
 import { useLayoutStore } from './layout/store/layoutStore';
@@ -69,6 +71,12 @@ import { registerRunDocumentChangesPort } from '@/domains/conversation/features/
 import { createRunDocumentChangesPort } from './workflows/conversation-run-document-changes/orchestration/createRunDocumentChangesPort';
 import { registerRunScheduledTasksPort } from '@/domains/conversation/features/run-scheduled-tasks';
 import { createRunScheduledTasksPort } from './workflows/conversation-run-scheduled-tasks/orchestration/createRunScheduledTasksPort';
+import { registerDecisionCardPort } from '@/domains/conversation/features/decision-cards/port';
+import { createDecisionCardPort } from './workflows/conversation-decision-cards/orchestration/createDecisionCardPort';
+import { registerRunCustomAgentsPort } from '@/domains/conversation/features/run-custom-agents';
+import { createRunCustomAgentsPort } from './workflows/conversation-run-custom-agents/orchestration/createRunCustomAgentsPort';
+import { registerUserAgentDirectoryPort } from '@/domains/conversation/features/user-agents';
+import { createUserAgentDirectoryPort } from './workflows/user-agent-directory/orchestration/createUserAgentDirectoryPort';
 
 const layoutStore = useLayoutStore();
 // 整个应用共享一个悬停提示服务：任何带 data-linnya-tooltip 的元素（含图标按钮、编辑器工具条）都由它绘制。
@@ -92,6 +100,9 @@ registerConversationResourceLinkPort(createConversationResourceLinkPort());
 registerDocumentTypePresentationPort({ readIcon: readDocumentTypeIcon, readPreviewComponent: readDocumentTypePreviewComponent, readRecoveryAction: readDocumentTypeRecoveryAction });
 registerRunDocumentChangesPort(createRunDocumentChangesPort());
 registerRunScheduledTasksPort(createRunScheduledTasksPort());
+registerDecisionCardPort(createDecisionCardPort());
+registerRunCustomAgentsPort(createRunCustomAgentsPort());
+registerUserAgentDirectoryPort(createUserAgentDirectoryPort());
 useWorkspaceVfsRuntimeContextSync();
 useProjectDocumentSurfacePreparation();
 useWorkspaceMutationSubscription();
@@ -133,7 +144,9 @@ const isPluginStoreView = computed(() => scene.value.kind === 'plugin-store');
 const projectOverviewProjectId = computed(() => (
   scene.value.kind === 'project-overview' ? scene.value.projectId : null
 ));
+const workbenchScene = computed(() => (scene.value.kind === 'workbench' ? scene.value : null));
 const scheduledTasksScene = computed(() => (scene.value.kind === 'scheduled-tasks' ? scene.value : null));
+const customAgentsScene = computed(() => (scene.value.kind === 'custom-agents' ? scene.value : null));
 // 浮动工具条仅服务于编辑器选区；在首次打开 Markdown 编辑器时再加载并常驻，避免首屏拉入编辑器依赖与 CSS。
 const shouldMountFloatingToolbar = ref(false);
 watch(
@@ -252,6 +265,11 @@ onUnmounted(() => {
     <ScheduledTasksPage
       v-else-if="scheduledTasksScene"
       :scene="scheduledTasksScene"
+    />
+    <WorkbenchPage v-else-if="workbenchScene" :scene="workbenchScene" />
+    <CustomAgentsPage
+      v-else-if="customAgentsScene"
+      :scene="customAgentsScene"
     />
   </AppLayout>
   <FloatingToolbarContainer v-if="shouldMountFloatingToolbar" />

@@ -4,8 +4,9 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { RunIdSchema, ToolCallIdSchema } from '@linnlabs/linnkit/contracts';
 import {
-  CoreCliToolStructuredResultSchema,
-  type CoreCliToolResultData,
+  LINNYA_COMMAND_TOOL_NAME,
+  LinnyaCommandToolStructuredResultSchema,
+  type LinnyaCommandToolResultData,
 } from '@app/schemas';
 import { CommandAgentRunIdSchema } from '@app/schemas/commands';
 import {
@@ -32,11 +33,11 @@ import {
   unregisterDocumentTypeBackendHook,
   type DocumentTypeBackendHook,
 } from 'src/plugin-sdk/backend/documentTypeBackendHook';
-import { CoreCliTool } from 'src/tools/commands/core_cli';
+import { LinnyaCommandTool } from 'src/tools/commands/linnya_command';
 import type { ToolContext } from 'src/tools/types';
 import { createNodePhysicalFileReader } from '../../../adapters/file-read';
 import { createVisionForegroundMask } from '../../../adapters/foreground-mask';
-import { createCoreCliToolRuntime } from '../../core-cli-tool';
+import { createLinnyaCommandRuntime } from '../../linnya-command';
 import { invokePluginCliContribution } from '../../plugin-cli-shell-bridge';
 import { createCoreCli } from '../orchestration/createCoreCli';
 
@@ -74,7 +75,8 @@ function createPermission(level: 'read_only' | 'standard' = 'standard') {
 describe('Core CLI linnya history / diff / restore (real SQLite + dual-entry parity)', () => {
   let db: Database.Database;
   let conversationRoot: string;
-  let coreCli: ReturnType<typeof createCoreCli>;
+  let shellCli: ReturnType<typeof createCoreCli>;
+  let terminalCli: ReturnType<typeof createCoreCli>;
   let registeredHook: DocumentTypeBackendHook | undefined;
   let pluginEnabled = true;
   const publish = vi.fn();
@@ -146,7 +148,7 @@ describe('Core CLI linnya history / diff / restore (real SQLite + dual-entry par
     registerDocumentTypeBackendHook(registeredHook);
 
     conversationRoot = await fsp.mkdtemp(path.join(os.tmpdir(), 'linnya-core-cli-history-diff-'));
-    coreCli = createCoreCli(
+    const createFor = (environment: 'agent_shell' | 'terminal') => createCoreCli(
       db,
       4000,
       createNodePhysicalFileReader(),
@@ -155,7 +157,10 @@ describe('Core CLI linnya history / diff / restore (real SQLite + dual-entry par
         runs: { readCandidates: async () => new Map() },
         approvals: { readControlPending: () => [] },
       },
+      { environment },
     );
+    shellCli = createFor('agent_shell');
+    terminalCli = createFor('terminal');
   });
 
   afterEach(async () => {
@@ -186,7 +191,7 @@ describe('Core CLI linnya history / diff / restore (real SQLite + dual-entry par
         signals: [],
       },
       dependencies: {
-        coreCli,
+        coreCli: shellCli,
         resolveCli: () => undefined,
         readConversationProjectId: async () => 'proj-a',
         internalDataContext: Object.freeze({ databaseService: Object.freeze({ getDb: () => db }) }),
@@ -195,10 +200,10 @@ describe('Core CLI linnya history / diff / restore (real SQLite + dual-entry par
     });
   }
 
-  async function runViaExternalCoreCliTool(
+  async function runFromTerminal(
     argv: readonly string[],
     level: 'read_only' | 'standard' = 'standard',
-  ): Promise<CoreCliToolResultData> {
+  ): Promise<LinnyaCommandToolResultData> {
     const admission = {
       async withAdmission<T>(_req: { readonly conversationId: string }, fn: (dir: { identity: ReturnType<typeof deriveConversationWorkDirectoryIdentity>; absolutePath: string; status: 'existing' }) => Promise<T>) {
         return fn({
@@ -208,9 +213,9 @@ describe('Core CLI linnya history / diff / restore (real SQLite + dual-entry par
         });
       },
     };
-    const runtime = createCoreCliToolRuntime({
+    const runtime = createLinnyaCommandRuntime({
       dependencies: {
-        coreCli,
+        coreCli: terminalCli,
         resolveCli: () => undefined,
         readConversationProjectId: async () => 'proj-a',
         internalDataContext: Object.freeze({ databaseService: Object.freeze({ getDb: () => db }) }),
@@ -225,24 +230,24 @@ describe('Core CLI linnya history / diff / restore (real SQLite + dual-entry par
       conversationId: 'conv-1',
       runId: RunIdSchema.parse('run_cli_history_diff'),
       parentToolCallId: toolCallId,
-      authorizedHostToolCall: { toolName: 'core_cli', toolCallId },
+      authorizedHostToolCall: { toolName: LINNYA_COMMAND_TOOL_NAME, toolCallId },
       commandRunPermission: { status: 'available', snapshot: createPermission(level) },
-      coreCliToolRuntime: runtime,
+      linnyaCommandRuntime: runtime,
     };
-    const raw = await withActionActor({ kind: 'external' }, () => new CoreCliTool().run({ argv }, context));
-    return CoreCliToolStructuredResultSchema.parse(JSON.parse(raw)).data;
+    const raw = await withActionActor({ kind: 'external' }, () => new LinnyaCommandTool().run({ argv }, context));
+    return LinnyaCommandToolStructuredResultSchema.parse(JSON.parse(raw)).data;
   }
 
-  it('produces identical structured JSON across Shell and external core_cli for history & diff', async () => {
+  it('produces identical structured JSON in a conversation Shell and from a terminal for history & diff', async () => {
     const shellHistory = await runViaShell(['history', 'workspace:/notes.md']);
-    const toolHistory = await runViaExternalCoreCliTool(['history', 'workspace:/notes.md']);
+    const toolHistory = await runFromTerminal(['history', 'workspace:/notes.md']);
     expect(shellHistory.exitCode).toBe(0);
     expect(toolHistory.stdout).toBe(shellHistory.stdout);
     const parsedHistory = DocumentVersionHistoryReportSchema.parse(JSON.parse(shellHistory.stdout));
     expect(parsedHistory.versions.map(v => v.order)).toEqual([2, 1]);
 
     const shellDiff = await runViaShell(['diff', 'workspace:/notes.md']);
-    const toolDiff = await runViaExternalCoreCliTool(['diff', 'workspace:/notes.md']);
+    const toolDiff = await runFromTerminal(['diff', 'workspace:/notes.md']);
     expect(shellDiff.exitCode).toBe(0);
     expect(toolDiff.stdout).toBe(shellDiff.stdout);
     const parsedDiff = DocumentVersionDiffReportSchema.parse(JSON.parse(shellDiff.stdout));
@@ -260,7 +265,7 @@ describe('Core CLI linnya history / diff / restore (real SQLite + dual-entry par
     const args = ['diff', 'workspace:/notes.md', '--from', alias, '--to', '4'];
     const shell = await runViaShell(args);
     expect(shell.exitCode).toBe(0);
-    const external = await runViaExternalCoreCliTool(args);
+    const external = await runFromTerminal(args);
     expect(external.stdout).toBe(shell.stdout);
     const report = DocumentVersionDiffReportSchema.parse(JSON.parse(shell.stdout));
     expect(report.from.order).toBe(2);
@@ -271,7 +276,7 @@ describe('Core CLI linnya history / diff / restore (real SQLite + dual-entry par
 
   it('restores committed Markdown and preserves its source even after that source is pruned', async () => {
     const path = 'workspace:/notes.md';
-    const result = await runViaExternalCoreCliTool(['restore', path, '--to', '1', '--yes']);
+    const result = await runFromTerminal(['restore', path, '--to', '1', '--yes']);
     const restored = { order: 3, isCurrent: true, restoredFrom: { versionId: 'v1', createdAt: 1000 } };
     expect(JSON.parse(result.stdout)).toMatchObject({ documentId: 'md-1', current: restored });
     expect(record).toHaveBeenCalledExactlyOnceWith({
@@ -284,19 +289,19 @@ describe('Core CLI linnya history / diff / restore (real SQLite + dual-entry par
     expect(publish).toHaveBeenCalledWith(expect.objectContaining({
       type: 'workspace.document.updated', source: 'tool', documentId: 'md-1', versionNumber: 3,
     }));
-    const diff = await runViaExternalCoreCliTool(['diff', path, '--from', '1', '--to', '3', '--raw']);
+    const diff = await runFromTerminal(['diff', path, '--from', '1', '--to', '3', '--raw']);
     expect(DocumentVersionDiffReportSchema.parse(JSON.parse(diff.stdout)).stats.changed).toBe(false);
 
     db.prepare('DELETE FROM document_versions WHERE id = ?').run('v1');
-    const history = await runViaExternalCoreCliTool(['history', path]);
+    const history = await runFromTerminal(['history', path]);
     const report = DocumentVersionHistoryReportSchema.parse(JSON.parse(history.stdout));
     expect(report.versions).toMatchObject([{ ...restored, revisionKind: 'restore' }, { versionId: 'v2' }]);
   });
 
   it('rolls back content and provenance together when the ledger fails', async () => {
     record.mockImplementationOnce(() => { throw new Error('ledger write failed'); });
-    await expect(runViaExternalCoreCliTool(['restore', 'workspace:md-1', '--to', '1', '--yes'])).rejects.toThrow('restore_failed');
-    const history = await runViaExternalCoreCliTool(['history', 'workspace:/notes.md']);
+    await expect(runFromTerminal(['restore', 'workspace:md-1', '--to', '1', '--yes'])).rejects.toThrow('restore_failed');
+    const history = await runFromTerminal(['history', 'workspace:/notes.md']);
     expect(DocumentVersionHistoryReportSchema.parse(JSON.parse(history.stdout)).versions.map(v => v.order)).toEqual([2, 1]);
     expect(db.prepare('SELECT COUNT(*) FROM markdown_version_restores').pluck().get()).toBe(0);
     expect(publish).not.toHaveBeenCalled();
@@ -304,8 +309,8 @@ describe('Core CLI linnya history / diff / restore (real SQLite + dual-entry par
 
   it('requires both confirmation and internal write permission before restoring', async () => {
     const argv = ['restore', 'workspace:/notes.md', '--to', '1'];
-    await expect(runViaExternalCoreCliTool(argv)).rejects.toThrow('--yes');
-    await expect(runViaExternalCoreCliTool([...argv, '--yes'], 'read_only')).rejects.toThrow('permission_denied');
+    await expect(runFromTerminal(argv)).rejects.toThrow('--yes');
+    await expect(runFromTerminal([...argv, '--yes'], 'read_only')).rejects.toThrow('permission_denied');
     expect(publish).not.toHaveBeenCalled();
   });
 
@@ -315,7 +320,7 @@ describe('Core CLI linnya history / diff / restore (real SQLite + dual-entry par
     ['trashed.md', '1', 'document_not_found'],
     ['secret.md', '1', 'document_not_found'],
   ])('rejects restore of %s to version %s without writing', async (name, order, code) => {
-    await expect(runViaExternalCoreCliTool(['restore', `workspace:/${name}`, '--to', order, '--yes'])).rejects.toThrow(code);
+    await expect(runFromTerminal(['restore', `workspace:/${name}`, '--to', order, '--yes'])).rejects.toThrow(code);
     expect(publish).not.toHaveBeenCalled();
     expect(db.prepare('SELECT COUNT(*) FROM document_versions').pluck().get()).toBe(2);
   });
@@ -326,7 +331,7 @@ describe('Core CLI linnya history / diff / restore (real SQLite + dual-entry par
 
     await expect(runViaShell(['diff', 'workspace:/notes.md', '--out'], 'read_only'))
       .rejects.toMatchObject({ code: 'permission_denied' });
-    await expect(runViaExternalCoreCliTool(['diff', 'workspace:/notes.md', '--out'], 'read_only'))
+    await expect(runFromTerminal(['diff', 'workspace:/notes.md', '--out'], 'read_only'))
       .rejects.toThrow('permission_denied');
     expect(await fsp.readdir(conversationRoot)).toEqual([]);
   });

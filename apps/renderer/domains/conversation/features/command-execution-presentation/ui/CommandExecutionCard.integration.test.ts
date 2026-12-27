@@ -358,7 +358,7 @@ describe('CommandExecutionCard', () => {
     const projected = projectCommandExecutionPresentation({
       sourceToolName: 'shell',
       uiKey: 'shell',
-      args: { command: 'mv a.txt b.txt', interactive: false },
+      args: { command: 'mv a.txt b.txt', description: 'Rename the generated file', interactive: false },
       status: 'success',
       phase: 'complete',
       result: {
@@ -384,6 +384,7 @@ describe('CommandExecutionCard', () => {
     app.mount(container);
     await nextTick();
 
+    expect(container.querySelector('.command-execution-card__command')?.textContent).toBe('mv a.txt b.txt');
     expect(container.querySelector('.command-execution-card__output')).toBeNull();
     expect(container.querySelector('.command-execution-card__empty')?.textContent?.trim()).toBe(
       '未获批准，命令未执行',

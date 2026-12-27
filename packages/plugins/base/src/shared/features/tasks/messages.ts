@@ -41,6 +41,7 @@ export const taskRow = z.strictObject({
     .strictObject({
       kind: z.enum(['claimed', 'delivered']),
       agentLabel: z.string().nullable(),
+      external: z.literal(true).optional(),
       conversationId: id,
       conversationTitle: z.string().nullable(),
       at: z.number().nullable(),

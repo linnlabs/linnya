@@ -1,4 +1,5 @@
 import { taskColumnsMigration } from './features/baseDocument/taskColumnsMigration';
+import { ingestMigration } from './features/ingest';
 import { upsertMigration } from './features/recordWrites/upsert';
 import { creatorMigration } from './features/projectManagement/creator';
 import { csvIpc } from './adapters/csvIpc';
@@ -16,6 +17,7 @@ import path from 'node:path';
 import { reviewMigration, reviewAuthorMigration } from './features/tasks/reviews';
 import { rowChanged } from '../shared/features/rowWindow/messages';
 import { createRowSubscriptions } from './adapters/rowSubscriptions';
+import { projectWorkItems } from './features/projectManagement/workItems';
 import { projectTemplates } from './features/projectTemplates/initialize';
 import { rowIpc } from './adapters/rowIpc';
 import { agentReviewMigration, agentReviewRecordsMigration } from './features/agentReview';
@@ -55,6 +57,7 @@ export function createBaseBackendPlugin(
   let serviceManager: unknown;
   return {
     projectTemplates: projectTemplates(() => workspaceDatabase(serviceManager)),
+    projectWorkItems: projectWorkItems(() => workspaceDatabase(serviceManager), open),
     ipc: {
       ...ipc,
       register(manager, registrar) {
@@ -92,6 +95,7 @@ export function createBaseBackendPlugin(
       taskColumnsMigration,
       reviewAuthorMigration,
       columnFormatUndoMigration,
+      ingestMigration,
     ],
     documentTypeHooks: [createBaseDocumentHook(open)],
     pluginCli: createBaseCli(rowsFor),

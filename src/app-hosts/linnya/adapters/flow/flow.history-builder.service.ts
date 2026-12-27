@@ -8,7 +8,8 @@ import { buildBaseAgentInvokeRequest } from './history-builder/build-base-agent-
 import { ensureBuiltinHistoryBuilderExtendersRegistered } from 'src/app-hosts/linnya/agent-registry/builtin';
 import type { AgentConfiguration, AgentDefinition } from 'src/app-hosts/linnya/agent-registry/types';
 import { PromptKeys } from 'src/app-hosts/linnya/agent-registry/prompt.types';
-import { UserQuoteSchema, type UserQuoteData } from '@app/schemas';
+import { MentionedAgentsSchema, UserQuoteSchema, type MentionedAgent, type UserQuoteData } from '@app/schemas';
+import { withoutTargetlessSubagent } from 'src/app-hosts/linnya/agent-registry/agentDelegationScope';
 import { Logger } from 'src/shared/logger';
 import type {
   RuntimeEvent,
@@ -46,12 +47,17 @@ interface HistoryUserInput {
   readonly timestamp: number;
   readonly id?: string;
   readonly content: string;
+  readonly rawContent: string;
   readonly attachments?: RuntimeResourceRef[];
   readonly metadata?: Record<string, unknown>;
 }
 
 function parseOptionalUserQuote(value: unknown): UserQuoteData | undefined {
   return value === undefined ? undefined : UserQuoteSchema.parse(value);
+}
+
+function parseOptionalMentionedAgents(value: unknown): MentionedAgent[] | undefined {
+  return value === undefined ? undefined : MentionedAgentsSchema.parse(value);
 }
 
 function normalizeAvailableTools(value: unknown): string[] | undefined {
@@ -119,7 +125,13 @@ export class HistoryBuilder {
     options: ConversationNextRequest['options'],
   ): AgentInvokeRequest {
     // 尚未发送下一条消息。空 query 让 Linnkit 保留已落库历史，而不补造用户事件或重复本轮引用。
-    return this.buildFromUserInput(conversationId, { content: '', timestamp: Date.now() }, options);
+    return this.buildWithoutUserInput(conversationId, options);
+  }
+
+  static buildWithoutUserInput(
+    conversationId: string, options: ConversationNextRequest['options'], content = '',
+  ): AgentInvokeRequest {
+    return this.buildFromUserInput(conversationId, { content, rawContent: content, timestamp: Date.now() }, options);
   }
   
   // ===========================================
@@ -214,6 +226,7 @@ export class HistoryBuilder {
         id: last.id,
         timestamp,
         content: createModelFacingUserInput({ rawContent, timestamp }).content,
+        rawContent,
         ...(last.attachments?.length
           ? { attachments: RuntimeResourceRefSchema.array().parse(last.attachments) }
           : {}),
@@ -255,11 +268,14 @@ export class HistoryBuilder {
     // 🔥 权威来源：工具白名单由后端 AgentRegistry 定义决定；调用方允许“收缩工具集”（只能变少，不能扩权）
     // wire 允许插件自定义字符串，运行期按注册定义解析 promptKey。
     const agentDef = findAgentDefinition(resolvedPromptKey);
+    const mentionedAgents = parseOptionalMentionedAgents(
+      getRecordProperty(lastUser.metadata, 'mentioned_agents')
+    );
     const requestedAvailableTools = normalizeAvailableTools(options?.availableTools);
     const enableTools =
       options?.enableTools === false ? false : (agentDef?.config?.enableTools ?? true);
     const registryAvailableTools = agentDef?.config?.availableTools;
-    const availableTools = (() => {
+    const baseAvailableTools = (() => {
       if (enableTools === false) {
         return undefined;
       }
@@ -278,6 +294,11 @@ export class HistoryBuilder {
       // 2) 否则使用 registry 默认工具集
       return registryAvailableTools ? Array.from(registryAvailableTools) : undefined;
     })();
+    const availableTools = withoutTargetlessSubagent(
+      agentDef,
+      baseAvailableTools,
+      mentionedAgents !== undefined
+    );
 
     const knowledgeBaseId =
       options?.knowledge_base_id ??
@@ -350,6 +371,9 @@ export class HistoryBuilder {
       documentMetadata: options?.document_metadata,
       // 上游只从 user_input metadata 忠实传递本轮引用；寿命控制交给下游。
       userQuote,
+      mentionedAgents,
+      // 原文只用来交给被点名的 Agent，没有点名就不重复存一份。
+      rawUserContent: mentionedAgents ? lastUser.rawContent : undefined,
       reasoningEffort: options?.reasoning_effort,
     });
 

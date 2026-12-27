@@ -1,16 +1,6 @@
 import { parseArgs } from 'node:util';
 
-export const COMMENTS_USAGE = [
-  'linnya comments list <workspace:/path> [--resolved | --all] [--json]',
-  'linnya comments show <workspace:/path> <comment-id> [--json]',
-  'linnya comments reply <workspace:/path> <comment-id> --text <text> [--text-file <conversation:/path>]',
-  'linnya comments add <workspace:/path> --at <part> [--quote <text>] --text <text> [--text-file <conversation:/path>]',
-  'linnya comments delete <workspace:/path> <comment-id-or-reply-id>',
-  'list defaults to unresolved threads; --resolved lists only resolved threads, --all lists both.',
-  '--text accepts multi-line text. For long text, put a UTF-8 file in the conversation directory and use --text-file.',
-  '--at accepts a Markdown block ref from read_file (for example #aZ3kP9) or the full block id; other document types use their own part id.',
-  'Resolving, reopening, editing and undoing comments are actions for the user in the app; the CLI only lists, shows, replies, adds and deletes.',
-].join('\n');
+export { COMMENTS_USAGE } from '@app/schemas/linnya-command-usage';
 
 export type CommentsListFilter = 'unresolved' | 'resolved' | 'all';
 

@@ -653,7 +653,7 @@ async function handleBacklinkClick(item: BaseRecordDetailBacklinkItem): Promise<
       projectId: source.projectId,
       documentId: source.containerId,
       displayName: source.tableName,
-      parameters: { rowId: source.rowId },
+      parameters: { recordId: source.rowId },
     })
   );
 }

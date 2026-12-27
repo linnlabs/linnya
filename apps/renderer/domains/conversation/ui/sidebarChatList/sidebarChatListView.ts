@@ -19,10 +19,17 @@ export function filterSidebarConversations(
 
 export function getVisibleSidebarConversations(
   conversations: ConversationListItem[],
-  options: { bypassCollapse: boolean; expanded: boolean },
+  options: {
+    bypassCollapse: boolean;
+    expanded: boolean;
+    /** 正打开的对话折在它下面：排在后面也要列出，否则整组都看不到。 */
+    activeLeadId: string | null;
+  },
 ): ConversationListItem[] {
   if (options.bypassCollapse || options.expanded) return conversations;
-  return conversations.slice(0, collapsedConversationCount);
+  return conversations.filter((conversation, index) => (
+    index < collapsedConversationCount || conversation.conversation_id === options.activeLeadId
+  ));
 }
 
 export function shouldShowSidebarExpandControl(

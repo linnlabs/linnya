@@ -1,8 +1,9 @@
 import type { CustomSelectOption } from '@linnya/renderer-ui';
 import { ExternalLinkIcon } from '@linnya/renderer-ui/icons';
-import type { BaseSort } from '@plugin/base/shared';
+import type { BaseSort, BaseView } from '@plugin/base/shared';
 import { generationSourceRole } from '../../../../shared/features/generation/inputTypes';
 import type {
+  ColumnChoiceFilterState,
   GridColumnMenuActionId,
   GridColumnMenuActionItem,
   GridColumnMenuCommand,
@@ -14,9 +15,13 @@ import type { GenerationHeaderState } from '../definitions/generationTypes';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
+  resolveGridText,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
+import { readColumnChoiceFilter } from './columnChoiceFilter';
+import { formatColumnMenuMessage } from '../definitions/columnMenuMessages';
+import { columnIngestSourceName } from './columnIngestSource';
 import {
   columnMenuSpecialItems,
   columnSortLabels,
@@ -24,9 +29,11 @@ import {
 } from './columnMenuRegistry';
 import {
   getAvailableComparisonsForColumn,
+  getComparisonMessageKey,
   isColumnGroupable,
   isColumnSortable,
 } from './gridViewQuery';
+import { optionColorDot } from './optionColorDot';
 
 type MenuOption = CustomSelectOption<string>;
 
@@ -45,6 +52,7 @@ export function buildColumnMenuQueryActions(params: {
   readonly column: BaseGridColumn;
   readonly sorts?: readonly BaseSort[];
   readonly groupColumnId?: string;
+  readonly filter?: BaseView['filter'];
   readonly translate?: GridTranslateFn;
 }): readonly GridColumnMenuQueryActionItem[] {
   const translate = params.translate ?? defaultGridMessageTranslate;
@@ -70,9 +78,11 @@ export function buildColumnMenuQueryActions(params: {
   }
 
   if (getAvailableComparisonsForColumn(params.column.type).length > 0) {
+    const choiceFilter = readColumnChoiceFilter(params.filter, params.column);
     items.push({
       id: 'filterBy',
       label: formatGridMessage(translate, 'base.grid.column.menu.filterBy'),
+      ...(choiceFilter ? { choiceFilter } : {}),
     });
   }
 
@@ -160,12 +170,23 @@ export function buildColumnMenuOptions(input: ColumnMenuOptionsInput): ColumnMen
     ...(item.danger ? { variant: 'danger' as const } : {}),
   });
 
-  const queryOption = (item: GridColumnMenuQueryActionItem): MenuOption => ({
-    value: register(`query:${item.id}`, { kind: 'query', action: item.id }),
-    text: item.label,
-    selected: Boolean(item.active),
-    className: `base-grid__menu-opt--query-${item.id}`,
-  });
+  const queryOption = (item: GridColumnMenuQueryActionItem): MenuOption => {
+    const className = `base-grid__menu-opt--query-${item.id}`;
+    if (item.choiceFilter) {
+      return {
+        value: `query:${item.id}`,
+        text: item.label,
+        className,
+        children: choiceFilterOptions(input, item.choiceFilter, register),
+      };
+    }
+    return {
+      value: register(`query:${item.id}`, { kind: 'query', action: item.id }),
+      text: item.label,
+      selected: Boolean(item.active),
+      className,
+    };
+  };
 
   const special = columnMenuSpecialItems({
     column: input.column,
@@ -174,6 +195,33 @@ export function buildColumnMenuOptions(input: ColumnMenuOptionsInput): ColumnMen
     pendingFileLinks: input.pendingFileLinks,
     ...(input.relationTarget ? { relationTarget: input.relationTarget } : {}),
   }).map(specialOption);
+
+  if (input.column.ingestSource) {
+    const ingestSource = input.column.ingestSource;
+    special.push({
+      value: 'column-source',
+      text: formatColumnMenuMessage(input.translate, 'base.grid.column.menu.dataSource'),
+      className: 'base-grid__menu-opt--column-source',
+      children: [
+        {
+          value: register('source:manage', {
+            kind: 'manageColumnSource',
+            sourceId: ingestSource.sourceId,
+          }),
+          text: formatColumnMenuMessage(input.translate, 'base.grid.column.menu.manageDataSource'),
+          description: columnIngestSourceName(ingestSource),
+          className: 'base-grid__menu-opt--manage-source',
+        },
+        {
+          value: register('source:lock', { kind: 'toggleSourceLock' }),
+          text: formatColumnMenuMessage(input.translate, 'base.grid.column.menu.lockEditing'),
+          toggle: true,
+          selected: ingestSource.locked,
+          className: 'base-grid__menu-opt--lock-source',
+        },
+      ],
+    });
+  }
 
   const edit = input.columnActions.filter(item => item.id === 'edit').map(actionOption);
   const structure = STRUCTURE_ACTION_ORDER.flatMap(id => {
@@ -205,6 +253,50 @@ function hasSelectedOption(options: readonly MenuOption[]): boolean {
       (option.selected === true && option.toggle !== true) ||
       hasSelectedOption(option.children ?? [])
   );
+}
+
+/** 标签列“按此列筛选 ›”：逐个勾选标签，勾选立即生效、菜单不关；清除后没有可接着做的事，照常关闭。 */
+function choiceFilterOptions(
+  input: ColumnMenuOptionsInput,
+  state: ColumnChoiceFilterState,
+  register: (value: string, command: GridColumnMenuCommand) => string
+): MenuOption[] {
+  const tags = (input.column.options ?? []).flatMap((option): MenuOption[] =>
+    option.id === undefined
+      ? []
+      : [
+          {
+            value: register(`filter:option:${option.id}`, {
+              kind: 'choiceFilter',
+              change: { kind: 'option', optionId: option.id },
+            }),
+            text: option.name,
+            iconComponent: optionColorDot(option.color),
+            className: 'base-grid__menu-opt--filter-option',
+            selected: state.optionIds.includes(option.id),
+            toggle: true,
+            keepOpen: true,
+          },
+        ]
+  );
+  return [
+    ...tags,
+    { isSeparator: true },
+    {
+      value: register('filter:empty', { kind: 'choiceFilter', change: { kind: 'empty' } }),
+      text: resolveGridText(input.translate, getComparisonMessageKey('empty')),
+      className: 'base-grid__menu-opt--filter-empty',
+      selected: state.empty,
+      toggle: true,
+      keepOpen: true,
+    },
+    {
+      value: register('filter:clear', { kind: 'choiceFilter', change: { kind: 'clear' } }),
+      text: formatGridMessage(input.translate, 'base.grid.column.menu.clearFilter'),
+      className: 'base-grid__menu-opt--filter-clear',
+      disabled: !state.empty && state.optionIds.length === 0,
+    },
+  ];
 }
 
 /**

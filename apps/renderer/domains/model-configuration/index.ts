@@ -28,6 +28,7 @@ export {
   buildConversationModelSelectOptions,
   groupPickerModelsByBrand,
   listConversationModelNames,
+  resolveConversationModelStatus,
   loadModelPicker,
   setModelPickerModelVisibility,
   setModelPickerProviderVisibility,

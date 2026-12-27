@@ -24,6 +24,7 @@ export function gridColumnOf(col: BaseColumn, storedWidth: number | undefined): 
     options: col.options ? toTaskOptions(col.options, col.unclaimableOptionIds) : col.options,
     generation: col.generation,
     ...(agentLock ? { agentLock } : {}),
+    ...(col.ingestSource ? { ingestSource: col.ingestSource } : {}),
     ...(col.unique ? { unique: col.unique } : {}),
     ...(col.taskRole ? { taskRole: col.taskRole } : {}),
     ...(col.acceptance ? { acceptance: col.acceptance } : {}),

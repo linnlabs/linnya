@@ -86,12 +86,17 @@ export async function initializeAppServerBackend(
           register: (runs, subscribe) => runtimeOwner.registerCommentAgentRuns(runs, subscribe),
         },
         subscribeWorkspaceMutations: hostDependencies.subscribeWorkspaceMutations,
+        conversationAttentionRegistration: {
+          register: control => runtimeOwner.registerConversationAttention(control),
+        },
+        registerMarkdownRevisionSettings: settings => runtimeOwner.registerMarkdownRevisionSettings(settings),
         notifyScheduledTask: hostDependencies.notifyScheduledTask,
         notifyConversationAttention: hostDependencies.notifyConversationAttention,
         readScheduledTaskTimezone: hostDependencies.readScheduledTaskTimezone,
         projectDeletionRegistration: {
           register: deletion => runtimeOwner.registerProjectDeletion(deletion),
         },
+        registerDelegations: runtime => runtimeOwner.registerDelegations(runtime),
         registerClaimRevocationCancel: cancel => runtimeOwner.registerClaimRevocationCancel(cancel),
         agentToolEnvironment: hostDependencies.agentToolEnvironment,
         commandApprovalControl: hostDependencies.commandApprovalControl,
@@ -113,6 +118,9 @@ export async function initializeAppServerBackend(
         },
         agentRunActivityRegistration: {
           register: activity => runtimeOwner.registerAgentRunActivity(activity),
+        },
+        userCustomizationsRegistration: {
+          register: services => runtimeOwner.registerUserCustomizations(services),
         },
       };
       const routeResult = await apiServer.configureRoutes(routeDependencies);

@@ -47,7 +47,7 @@ export const gridMessageSchema = z.discriminatedUnion('op', [
   }),
   z.strictObject({
     op: z.literal('relationCandidates'),
-    request: container.extend({ columnId: id, query: z.string() }),
+    request: container.extend({ columnId: id, query: z.string(), rowId: id.optional() }),
   }),
   z.strictObject({
     op: z.literal('addRow'),
@@ -58,7 +58,12 @@ export const gridMessageSchema = z.discriminatedUnion('op', [
   }),
   z.strictObject({
     op: z.literal('createLinkedRow'),
-    request: row.extend({ columnId: id, targetTableId: id, title: z.string().trim().min(1) }),
+    request: row.extend({
+      columnId: id,
+      targetTableId: id,
+      title: z.string().trim().min(1),
+      expectedValue: JsonValueSchema.optional(),
+    }),
   }),
   z.strictObject({
     op: z.literal('appendRow'),

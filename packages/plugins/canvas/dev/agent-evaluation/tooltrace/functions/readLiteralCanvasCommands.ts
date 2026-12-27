@@ -27,7 +27,7 @@ function readInvocation(
   // 这里只认直接字面命令；变量、控制流或管道必须人工复核，不实现第二套shell解释器。
   if (/[`$;&|<>]/.test(line)) return null;
   const match = new RegExp(
-    `^\\s*linnya-canvas\\s+(apply|arrange|check|render)\\s+${argument}(?=\\s|$)`
+    `^\\s*linnya\\s+canvas\\s+(apply|arrange|check|render)\\s+${argument}(?=\\s|$)`
   ).exec(line);
   if (!match) return null;
   const kind = match[1],

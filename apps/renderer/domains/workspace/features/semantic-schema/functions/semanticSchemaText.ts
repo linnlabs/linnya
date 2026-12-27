@@ -60,6 +60,7 @@ export function actorText(actor: SemanticSchemaActor, context: SemanticSchemaTex
     switch (actor.kind) {
       case 'user': return message('workspace.semanticSchema.actor.user');
       case 'plugin': return message('workspace.semanticSchema.actor.plugin');
+      case 'automation': return message('workspace.actor.automation');
       case 'external': return message('workspace.semanticSchema.actor.external');
       case 'run':
       case 'subrun':

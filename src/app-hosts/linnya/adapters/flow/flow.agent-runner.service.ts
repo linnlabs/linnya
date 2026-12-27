@@ -12,6 +12,7 @@
 import { Logger } from 'src/shared/logger';
 import type { PendingUserInputRegistry } from './pending-user-inputs/pendingUserInputRegistry';
 import { linnyaFenceRegistry } from '../../context/agent/registerLinnyaFences';
+import type { ConversationDeliveryStore } from '../persistence/conversation-delivery';
 import { bindPendingNotifications } from './agent-runner/bindPendingNotifications';
 import type { ClaimRevocationNoticeStore } from '../persistence/claim-revocation-notices';
 import { clearDocumentReferenceMarkdownReader } from 'src/plugin-sdk/backend/documentReferences';
@@ -60,12 +61,14 @@ import type { RegisteredChildRunInvokerPort } from 'src/app-hosts/linnya/adapter
 import type { LinnyaRunCostCollector } from 'src/app-hosts/linnya/adapters/token-accounting';
 import type { CommandPermissionSettingsPort } from 'src/domains/commands/ports';
 import type { ToolContext } from 'src/tools/types';
-import type { ConversationCommandPermissionSelection } from '@app/schemas/commands';
+import type {
+  CommandPermissionLevel,
+  ConversationCommandPermissionSelection,
+} from '@app/schemas/commands';
 import { resolveCommandRunPermissionContext } from 'src/app-hosts/linnya/adapters/context-injection/commandRunPermissionContextBinding';
 import { CommandAgentRunIdSchema, CommandConversationIdSchema } from '@app/schemas/commands';
 import type { ShellToolRuntimePort } from 'src/app-hosts/linnya/adapters/commands/shell-runtime/definitions';
-import type { CoreCliToolRuntimePort } from 'src/app-hosts/linnya/application/core-cli-tool';
-import type { PluginCliToolRuntimePort } from 'src/app-hosts/linnya/application/plugin-cli-tool';
+import type { LinnyaCommandRuntimePort } from 'src/app-hosts/linnya/application/linnya-command';
 import type { PhysicalFileReaderPort } from 'src/app-hosts/linnya/application/file-read';
 import type { ConversationWorkDirectoryAdmissionPort } from 'src/app-hosts/linnya/application/conversation-lifecycle';
 import type {
@@ -73,6 +76,9 @@ import type {
   CommandAgentRunLifecyclePort,
 } from 'src/app-hosts/linnya/adapters/commands/process-owner';
 import { freezeAgentRunInput } from '../../agent-registry/freezeAgentRunInput';
+import { findRegisteredAgentDefinitionByPromptKey } from '../../agent-registry/agentDefinitionResolver';
+import { resolveModelIdFromPolicy } from '../../agent-registry/modelPolicyResolver';
+import { modelCatalog } from 'src/domains/model-catalog';
 import { createDefaultModelResolver } from '../runtime-assembly/graphRuntimeFactory';
 import {
   RunDescriptorSchema,
@@ -91,6 +97,12 @@ import { resolveFixedMarkdownReadScope } from './agent-runner/resolveFixedMarkdo
 const logger = new Logger('AgentRunnerService');
 type GraphExecutor = graph.GraphExecutor;
 
+function commandPermissionCapForPromptKey(
+  promptKey: string,
+): CommandPermissionLevel | undefined {
+  return findRegisteredAgentDefinitionByPromptKey(promptKey)?.config?.commandPermissionCap;
+}
+
 export interface AgentRunnerRuntimePort {
   readonly recovery?: {
     readonly bindings: ExecutionCheckpointBindings;
@@ -101,11 +113,14 @@ export interface AgentRunnerRuntimePort {
   readonly costCollector: LinnyaRunCostCollector;
   /** 前台运行的待送达插话；子运行不经过本服务，不接收插话。 */
   readonly pendingUserInputs?: Pick<PendingUserInputRegistry, 'portFor'>;
+  readonly inboxNotifications?: (conversationId: string) => ReturnType<ClaimRevocationNoticeStore['pending']>;
+  readonly deliveries?: Pick<ConversationDeliveryStore, 'pending'>;
   readonly claimRevocationNotices?: Pick<ClaimRevocationNoticeStore, 'pending'>;
   readonly registeredChildRunInvoker: RegisteredChildRunInvokerPort;
   readonly commandPermissionSettings: CommandPermissionSettingsPort;
   readonly readConversationCommandPermission?: (conversationId: string) => ConversationCommandPermissionSelection;
   readonly workspaceMutationPublisher: WorkspaceMutationPublisher;
+  readonly readMarkdownRevisionSettings?: ToolContext['readMarkdownRevisionSettings'];
   readonly physicalFileReader?: PhysicalFileReaderPort;
   readonly conversationWorkDirectoryAdmission?: ConversationWorkDirectoryAdmissionPort;
   readonly managedImageIngress?: ToolContext['managedImageIngress'];
@@ -115,8 +130,7 @@ export interface AgentRunnerRuntimePort {
     | {
         readonly kind: 'enabled';
         readonly shellToolRuntime: ShellToolRuntimePort;
-        readonly pluginCliToolRuntime: PluginCliToolRuntimePort;
-        readonly coreCliToolRuntime: CoreCliToolRuntimePort;
+        readonly linnyaCommandRuntime: LinnyaCommandRuntimePort;
         readonly agentRunLifecycle: CommandAgentRunLifecyclePort;
       };
 }
@@ -188,6 +202,22 @@ export class AgentRunnerService {
       runId: input.runId,
       request: input.request,
     });
+    const explicitModelId =
+      typeof input.options?.model_id === 'string' && input.options.model_id.length > 0
+        ? input.options.model_id
+        : undefined;
+    const definition = findRegisteredAgentDefinitionByPromptKey(bootstrap.finalReq.promptKey);
+    // 只检查来自 Agent 定义的固定模型：调用方显式传了 model_id 时仍以调用方为准，不改其它 Agent 的行为。
+    const fixedModelId = explicitModelId === undefined
+      ? resolveModelIdFromPolicy(definition?.config?.modelPolicy, {})
+      : undefined;
+    if (fixedModelId !== undefined && modelCatalog.getModel(fixedModelId) === undefined) {
+      const agentName =
+        definition?.displayName?.trim() || definition?.id || bootstrap.finalReq.promptKey;
+      throw new Error(
+        `Agent "${agentName}" 的固定模型 "${fixedModelId}" 不可用（已删除或已停用）；请修改这个 Agent 的模型设置。`
+      );
+    }
     const requestedModelId = bootstrap.finalReq.modelId ?? bootstrap.finalReq.model_id;
     // 不请求模型的运行不挑默认模型：没配置任何聊天模型的安装里，外部命令的直接调用也要能被接纳。
     // 调用方显式指定了模型时照常记录；其余运行没有可用模型就在这里失败，不发接纳回执。
@@ -208,6 +238,7 @@ export class AgentRunnerService {
       ),
       settingsPort: this.runtime.commandPermissionSettings,
       readConversation: this.runtime.readConversationCommandPermission?.bind(undefined, input.conversationId),
+      permissionCap: definition?.config?.commandPermissionCap,
     });
     const toolContextPatch = SerializableJsonRecord.parse(bootstrap.toolContextPatch);
     const scope = resolveFixedMarkdownReadScope({
@@ -252,7 +283,8 @@ export class AgentRunnerService {
     const signal = runHandle.signal;
     const { sequencer, realtimeSink, runtimeEventSink } = hostPorts;
     const executionStartedAtMs = Date.now();
-    const userMessageId = resolveExecutionUserMessageId(history, newEvents);
+    const openingNotificationId = runRequest.recoveryInputs?.deliveryEventIds?.[0];
+    const userMessageId = openingNotificationId ? undefined : resolveExecutionUserMessageId(history, newEvents);
     const lifecycleCoordinator = new RunLifecycleCoordinator({
       executionId: sequencer.getExecutionId(),
       conversationId,
@@ -260,14 +292,21 @@ export class AgentRunnerService {
       options,
       signal,
       ...(userMessageId ? { userMessageId } : {}),
+      ...(openingNotificationId ? { openingNotificationId } : {}),
     });
     const steers = this.runtime.pendingUserInputs?.portFor(runHandle.runId);
     const notices = this.runtime.claimRevocationNotices;
     const recoveryInputs = runRequest.recoveryInputs;
-    const notifications = notices && hostPorts.executionCheckpointPort && recoveryInputs
+    const deliveries = this.runtime.deliveries;
+    const notifications = (notices || deliveries) && hostPorts.executionCheckpointPort && recoveryInputs
       && recoveryInputs.options?.run_lane !== 'auxiliary' && recoveryInputs.options?.event_visibility !== 'none'
       && !runCompletesWithoutModel(recoveryInputs.options)
-      ? bindPendingNotifications(() => notices.pending(conversationId, runHandle.runId))
+      ? bindPendingNotifications(start => [
+          // 送达排在前面：它可能是开启这一轮的那条提醒，前面不能再有本轮的其他行。
+          ...(deliveries?.pending(recoveryInputs, start) ?? []),
+          ...(notices?.pending(conversationId, runHandle.runId) ?? []),
+          ...(this.runtime.inboxNotifications?.(conversationId) ?? []),
+        ])
       : undefined;
     const scopedRuntimeEventSink: graph.RuntimeEventSink = (event, source) =>
       runtimeEventSink(lifecycleCoordinator.enrichRuntimeEvent(event), source);
@@ -374,6 +413,7 @@ export class AgentRunnerService {
           ),
           settingsPort: this.runtime.commandPermissionSettings,
           readConversation: this.runtime.readConversationCommandPermission?.bind(undefined, conversationId),
+          permissionCap: commandPermissionCapForPromptKey(finalReq.promptKey),
         });
       /**
        * 统一 Audit Domain 的 run scope。
@@ -443,17 +483,14 @@ export class AgentRunnerService {
               hostServices: {
                 databaseService: this.databaseService,
                 workspaceMutationPublisher: this.runtime.workspaceMutationPublisher,
+                readMarkdownRevisionSettings: this.runtime.readMarkdownRevisionSettings,
                 shellToolRuntime:
                   this.runtime.commandRuntime.kind === 'enabled'
                     ? this.runtime.commandRuntime.shellToolRuntime
                     : undefined,
-                pluginCliToolRuntime:
+                linnyaCommandRuntime:
                   this.runtime.commandRuntime.kind === 'enabled'
-                    ? this.runtime.commandRuntime.pluginCliToolRuntime
-                    : undefined,
-                coreCliToolRuntime:
-                  this.runtime.commandRuntime.kind === 'enabled'
-                    ? this.runtime.commandRuntime.coreCliToolRuntime
+                    ? this.runtime.commandRuntime.linnyaCommandRuntime
                     : undefined,
                 physicalFileReader: this.runtime.physicalFileReader,
                 conversationWorkDirectoryAdmission: this.runtime.conversationWorkDirectoryAdmission,
@@ -496,7 +533,7 @@ export class AgentRunnerService {
 
               logger.info(`Starting execution from ${startNode} node`);
               // 起点通知由 Graph 随初始断点发布。恢复时只重新装配端口，已送达通知由历史提供。
-              const fences = execution.kind === 'start' && finalReq.currentUserEventId
+              const fences = execution.kind === 'start' && (finalReq.currentUserEventId || recoveryInputs?.deliveryEventIds)
                 ? notifications?.startFences() : undefined;
               const sessionLocal = {
                 request: fences?.length ? { ...finalReq, fences: [...(finalReq.fences ?? []), ...fences] } : finalReq,

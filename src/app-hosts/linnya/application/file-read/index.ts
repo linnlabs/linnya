@@ -25,3 +25,4 @@ export {
   readConversationImageBytes,
   resolveConversationFilePath,
 } from './orchestration/readConversationImageBytes';
+export { withPhysicalTarget } from './orchestration/withPhysicalTarget';

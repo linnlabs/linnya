@@ -29,7 +29,9 @@
   pointer-events: none;
 }
 
-.smart-code-block:hover .code-controls {
+.smart-code-block:hover .code-controls,
+.smart-code-block:focus-within .code-controls,
+.smart-code-block .code-controls.is-pinned {
   opacity: 1;
   visibility: visible;
   transition-delay: 0s;
@@ -77,6 +79,11 @@
 .smart-code-block .copy-button:hover {
   color: var(--smart-code-block-copy-hover-color);
   background-color: var(--smart-code-block-copy-hover-bg);
+}
+
+.smart-code-block .code-preview {
+  /* 让出上方的语言名和按钮。 */
+  padding-top: var(--space-10);
 }
 
 .smart-code-block .code-content {

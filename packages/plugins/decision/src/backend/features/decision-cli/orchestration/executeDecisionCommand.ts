@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { DecisionRecord, DecisionReportProvenance } from '../../../../shared';
 import type { InlineDecisionCliCommand } from '../functions/parseDecisionCli';
-import { DECISION_CLI_HELP } from '../functions/parseDecisionCli';
 import { projectDecisionCheckOutput } from '../functions/projectDecisionCheckOutput';
 import {
   validateDecisionModel, projectDecisionRecord, recordDecisionRecommendation,
@@ -20,7 +19,7 @@ export function executeDecisionCommand(
   projectId: string,
   reportProvenance?: DecisionReportProvenance,
 ) {
-  if (command.kind === 'help') return DECISION_CLI_HELP;
+  if (command.kind === 'help') return command.text;
   const repository = createDecisionRecordRepository(database, projectId);
   if (command.kind === 'list') {
     return repository.list().map(record => ({

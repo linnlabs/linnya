@@ -186,7 +186,7 @@ describe('decision prototype lifecycle through CLI and SQLite', () => {
     const created = viewSchema.parse(value);
     expect(created.evaluation.calculations.map(item => item.result.value)).toEqual([3300, 2300]);
     fs.writeFileSync(path.join(root, 'update.json'), JSON.stringify({ reason: '预算降低', inputs: [{ ...model.inputs[0], value: 2500 }] }));
-    const update = decisionPluginCli.prepare({ argv: ['update', created.record.id, '--expected-revision', '1', '--input', 'update.json'], invocationId: 'file-update', conversationRoot: root });
+    const update = decisionPluginCli.prepare({ argv: ['update', created.record.id, '--expected-revision', '1', '--input', 'conversation:/update.json'], invocationId: 'file-update', conversationRoot: root });
     if (update.status !== 'ready') throw new Error('Expected a ready update plan');
     expect((await update.plan.execute({ conversationId: 'conv-p1', projectId: 'p1', signal: new AbortController().signal, hostContext: { databaseService: { getDb: () => db } } })).exitCode).toBe(0);
     fs.writeFileSync(path.join(root, 'advice.json'), JSON.stringify(recommendation('B')));
@@ -200,7 +200,7 @@ describe('decision prototype lifecycle through CLI and SQLite', () => {
 
   it('rejects traversal and malformed file input without saving a record', async () => {
     fs.writeFileSync(path.join(root, 'broken.json'), '{');
-    for (const file of ['../outside.json', 'broken.json', 'missing.json']) {
+    for (const file of ['../outside.json', 'conversation:/../outside.json', 'broken.json', 'missing.json']) {
       const prepared = decisionPluginCli.prepare({ argv: ['create', '--input', file], invocationId: 'file-test', conversationRoot: root });
       if (prepared.status !== 'ready') throw new Error('Expected a ready plan');
       const result = await prepared.plan.execute({ conversationId: 'conv-p1', projectId: 'p1', signal: new AbortController().signal, hostContext: { databaseService: { getDb: () => db } } });

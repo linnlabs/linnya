@@ -74,6 +74,12 @@
 - 中央对话面板统一复用 `domains/conversation/ui/ConversationChatSurface.vue`，项目概览、知识库关联与统计保留在 workspace domain。
 - 项目对话容器 `WorkspaceConversationSurface/ProjectConversationSurface.vue` 只负责 app-level 装配：conversation 提供对话表面，workspace 提供项目与项目概览。知识库管理入口仅在相应应用表面可用时显示，首页不预热知识库数据；关联组件挂载后自己加载。
 
+### `WorkbenchPage`
+
+- **作用**：跨项目工作台的场景壳，异步加载。
+- 给 [workbench domain](../../domains/workbench/README.md) 提供它不拥有的说法和跳转：步骤与审批原因来自 Conversation，已看过的异常与侧栏红点共用一份记录，点击统一经 `workspaceNavigation`。
+- 打开文档走 `app/workflows/workspace-document-open`，与项目概览共用；任务带 `recordId`，由文档插件定位到那条记录。
+
 ### 插件文档 surface
 
 - **作用**：由插件 renderer contribution 向 `DocumentSurface` 注册具体页面组件、file handler、图标、外壳 class 与文档动作。

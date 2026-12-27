@@ -11,8 +11,10 @@
 | [`src/backend/features/recordQuery`](./src/backend/features/recordQuery)、[`rowWindow`](./src/backend/features/rowWindow) | 将视图条件翻译为记录查询，执行分页、定位、单格编辑，通过插件 IPC 交付窗口与变更。 |
 | [`src/backend/features/columnManagement`](./src/backend/features/columnManagement) | 在同一个工作区事务内调用字段端口，更新布局、展示投影和可撤回凭据。 |
 | [`src/backend/features/recordWrites`](./src/backend/features/recordWrites) | 按表绑定的列类型准备记录操作，调用记录端口原子提交，交付批次回执。 |
-| [`src/cli`](./src/cli) | `linnya-base` 解析视图、查询与行编辑命令，按每条命令实际需要声明项目与会话文件权限。 |
+| [`src/backend/features/ingest`](./src/backend/features/ingest) | 本表命名自动录入规则、按列写入来源锁定、只读预览、原子批次提交与跨对话回执查询。 |
+| [`src/cli`](./src/cli) | `linnya base` 解析视图、查询与行编辑命令，按每条命令实际需要声明项目与会话文件权限。 |
 | [`src/renderer/features/baseDocument`](./src/renderer/features/baseDocument) | 文件会话打开时读取布局。当前视图决定可见列、列宽、行高和查询条件；没有可见列时显示「暂无列」。 |
+| [`src/renderer/features/ingest`](./src/renderer/features/ingest) | 「数据接入」侧边面板：按表展示真实自动录入来源、规则、列修改锁定与已提交批次，提供暂停接收、启用/恢复规则、解除绑定与列锁切换。 |
 | [`src/renderer/dev`](./src/renderer/dev) | 开发页的挂载入口、合成数据源及其合同测试。独立页面的 HTML 和 Vite 配置在 [`dev/renderer`](./dev/renderer)。 |
 | [`src/shared`](./src/shared) | 跨层定义及从插件声明派生的元数据。插件使用现有 Workspace 文档接口，文本投影仅供读取。 |
 
@@ -21,7 +23,7 @@
 通过 `@plugin/base/shared` 取用以下类型。网格的数据读写只依赖 `BaseRowWindowSource`。
 
 - [列类型登记表](./src/shared/definitions/columnTypes.ts)定义 24 个标识及登记项，`BASE_COLUMN_STORAGE` 是每种列底层存储的唯一出处，`BASE_COLUMN_FORMAT_KEYS` 列出每种列可带的显示设置。每项声明校验、排序键、文字投影和可转换的目标类型。显示类型和存储分开命名：状态复用单选存储，货币、百分比、评分、自动编号复用数字存储，电话、邮箱、颜色复用文字存储，创建时间和修改时间复用时刻存储，修改人复用执行者存储。自动编号、创建时间、修改时间、修改人是系统列，值只由 Core 写；对应哪种 `generated` 记在 `BASE_SYSTEM_COLUMN_KINDS`，各处一律用 `isSystemColumn` 判断，不逐个比较类型。
-- [行窗口数据源](./src/shared/definitions/rowWindow.ts)定义按容器、筛选、排序和可见列读取窗口、计数、按稳定行 ID 定位、订阅变更和带期望行版本的单格写入。撤销和重做写回时，`writeCells` 的每格和 `moveBoardCard` 请求可带 `expectedValue`：行版本变了但这一格仍是这个值时，后端按当前版本写回；`writeCellChunks` 和单格 `write` 不接受这个字段。行号从零开始，`limit` 为正的最大行数，游标从上一页末行之后继续。末页返回 `null`。变更通知后重取受影响的窗口，取消订阅使用 `subscribe` 返回的函数。
+- [行窗口数据源](./src/shared/definitions/rowWindow.ts)定义按容器、筛选、排序和可见列读取窗口、计数、按稳定行 ID 定位、订阅变更和带期望行版本的单格写入。单格写入、新建并关联、`writeCells` 的每格和 `moveBoardCard` 可带 `expectedValue`，说明写入方依据的这一格的值：行版本变了但这一格仍是这个值时，后端按当前版本写入。界面改格传开始编辑时的值，撤销传那次写入后的值，重做传那次写入前的值；`writeCellChunks` 和命令行的单格 `write` 不接受这个字段，只认行版本。行号从零开始，`limit` 为正的最大行数，游标从上一页末行之后继续。末页返回 `null`。变更通知后重取受影响的窗口，取消订阅使用 `subscribe` 返回的函数。
 - [视图与命令回执](./src/shared/definitions/view.ts)定义网格、看板和画廊的布局描述，列的顺序与宽度、筛选、排序、单层分组和四档行高。筛选使用记录合同的 `all` / `any` 条件树，根下可以再嵌套一层。未设排序的视图没有排序条件，手动行序归记录。通用回执按 `ok` 区分成功结果与错误码、说明。布局写入后，同一文档可以保存多个独立视图。
 
 建列可在当前视图指定 `placement.anchorColumnId` 和 `placement.side`（`left` / `right`），锚点须可见。其他视图将新列追加至末尾；各视图分别保留隐藏列的槽位。
@@ -39,7 +41,7 @@
 | 单选、状态、多选 | 单选和状态用 `select`，多选用 `multi_select`。存稳定选项 ID；写入也接受本列唯一的选项名，校验前换成 ID。 | 显示选项名，单选和状态按定义次序排序。多选保留选择顺序。 |
 | 关系、图片 | `object_refs` 保存带种类的目标，`asset_refs` 保存资产 ID 及选定图片。 | 显示身份、保留次序，并标出选定图片。多选、关系和图片没有单值排序键。 |
 | 文件 | `file_links` 保存本机文件或文件夹的地址（`{ kind: 'files', locators }`），只记位置，不复制文件。写入只收绝对路径（POSIX、Windows 盘符、UNC）和规范的 `file:` 地址，相对路径和 `~` 开头的拒收；命令里写字符串或字符串数组。 | 显示文件名，按第一个文件的文件名（NFKC 小写）排序，可按文件名 `contains` 筛选，不能分组。给 Agent 和 CSV 的文字是完整路径一行一个；AI 列拿它作依据时只给文件名，不给完整路径，也不读文件内容。 |
-| 交给谁、周期 | `actor` 保存执行者身份，`schedule` 保存时间表和下次时刻。不重复用空时间表，每天、工作日、每周、每月复用现有时间表。 | 执行者按种类与 ID 排序，周期按下次时刻排序。 |
+| 交给谁、周期 | `actor` 保存执行者身份，写入时可直接写“用户”或“外部 Agent”。本机只有一位用户，编号由插件统一写成 `local`，不采用调用方填的编号，避免同一个人变成几个执行者。`schedule` 保存时间表和下次时刻。不重复用空时间表，每天、工作日、每周、每月复用现有时间表。 | 执行者按种类与 ID 排序，周期按下次时刻排序。 |
 | 货币、百分比、评分 | 数字存储。货币也认 `¥1,234.50`、`1234.5元`；百分比存小数（25% 存 0.25），命令里带 % 的按百分数；评分是 0 到列上限（3–10，默认 5）的整数，空表示没评。 | 同数字。显示 `¥1,234.50` / `25%` / 星形：没评的单元格平时不画星，悬停或选中时才出现空星供点选，0 分画全部空星。详情里的改动记录和被引用摘要用单元格的写法（评分写 `4/5`）。给 Agent 的文字是 `1234.50 CNY`、`25%`、`4/5`。 |
 | 自动编号 | 数字存储，字段带 Core 的 `generated: 'sequence'`。号码只由 Core 在新增行的同一次写入里分配，人和 Agent 的写入、清空一律拒绝；建列时已有行按创建时间编号。 | 按号码排序和筛选，显示与给 Agent 的文字是前缀加补零号码，例如 `HT-0012`。 |
 | 创建时间、修改时间、修改人 | 时刻和执行者存储，字段带 Core 的 `generated`。值由 Core 在新增行或行内容变化的同一次写入里写，人和 Agent 的写入、清空一律拒绝；建列时给已有行补值。什么算修改、执行者怎么认、怎么补值见[语义层](../../../src/domains/semantic-layer/README.md#系统写入的字段)。 | 两种时间与日期时间列一样排序、筛选和设置格式；修改人按执行者筛选，不排序。三种都不分组。 |
@@ -124,11 +126,11 @@
 1. 打开至少有两个状态选项、文本标题和图片列的表。新建看板，把一张有标题的卡片拖入另一分组。在表格中读回同一条记录的状态。把「分组依据」切换为另一个单选字段，再切回状态，核对各组的名称、数量和目标卡片。
 2. 在同表新建画廊。用本项目已登记的图片填写附件格，核对卡片封面。取消封面，再选回该图片列；在「卡片字段」调整显示内容，给画廊改名。重开表，从标签进入同一画廊，核对图片、字段和名称。删除一个临时视图，确认其余视图仍可打开。
 3. 把表格按状态分组，从一个组的最后一条记录选择「打开详情」，再点「下一条」和「上一条」。序号只数展开组内的数据行，跳过组头和折叠组。关系格显示目标的文本标题，无标题的记录显示“未命名记录”；回收的目标保留原标题并标出状态，不可见的目标显示身份与状态。
-4. 为另一张表添加任务状态列，登记一行待办。通过 Desktop 的 `tools call plugin_cli` 用两个不同会话同时执行 `task claim`，使用同一行版本，各自使用独立的幂等键。只有一方取得领取回执。让领取方 `task release`，另一方用新版本再领并 `task submit`，用 `task waiting` 核对这条记录已待审核。整个流程可用无模型工具调用复跑。
+4. 为另一张表添加任务状态列，登记一行待办。在终端里用两个不同会话（`--conversation`）同时执行 `linnya base task claim`，使用同一行版本，各自使用独立的幂等键。只有一方取得领取回执。让领取方 `task release`，另一方用新版本再领并 `task submit`，用 `task waiting` 核对这条记录已待审核。整个流程可用无模型工具调用复跑。
 
 ### CLI 与打开界面的联动
 
-1. 运行 `pnpm exec tsx packages/plugins/__tests__/fixtures/baseDesktopSmoke.ts create <实例>`。夹具经 `write_file` 建立 `验收.base`，经 `plugin_cli` 直接创建品名（文本）、金额（数字）、阶段（单选），并保存「全部」和「待审 · 金额降序」两个视图。记录输出的项目 ID 和文档 ID。后续每一步均以 `pnpm exec tsx packages/plugins/__tests__/fixtures/baseDesktopSmoke.ts <步骤> <实例> <项目ID> <文档ID>` 调用。
+1. 运行 `pnpm exec tsx packages/plugins/__tests__/fixtures/baseDesktopSmoke.ts create <实例>`。夹具经 `write_file` 建立 `验收.base`，经 `linnya base` 直接创建品名（文本）、金额（数字）、阶段（单选），并保存「全部」和「待审 · 金额降序」两个视图。记录输出的项目 ID 和文档 ID。后续每一步均以 `pnpm exec tsx packages/plugins/__tests__/fixtures/baseDesktopSmoke.ts <步骤> <实例> <项目ID> <文档ID>` 调用。
 2. 打开「表格冒烟」项目的「文件」及「验收」，确认三列表头已显示、数据行数为 0。保持这一页打开，运行 `populate`。夹具核对 4 批共 200 行的提交回执；页面应出现「样品 001 / 1 / 完成」。网格的 `aria-rowcount` 包含表头，此时为 201。
 3. 双击「样品 001」，全选并输入「页面已核验」，按 Enter 提交。运行 `edit`，它先从 CLI 读回页面所写值，再将同一行的金额改为 701。确认打开的页面同时显示「页面已核验」和 701。运行 `hide` 与 `show`，每步确认阶段列依次消失和恢复。这两个步骤经 CLI 保存当前视图的显示列。
 4. 在「全部」点选「样品 002」，按两次 Shift+↓ 扩展到「样品 004」。运行 `delete`，夹具从真实网格选区读取三个行 ID，按当前版本经 CLI 原子回收，窗口应剩 197 行。将它输出的 `recycled` 作为 `restore` 步骤的最后一个参数。夹具先按 ID 读到 `inTrash: true`，再按回收后的版本恢复该行。页面应重新出现「样品 002」，共有 198 行。
@@ -178,7 +180,7 @@
 
 工作区文档改名不改变引用它的行版本。页面按文档 ID 刷新引用它的关系窗口，重读的标题也用于后续增量读取。按关系分组时，只有改名文档对应当前组头才重取分组，折叠组也在内。
 
-输入期间保留草稿与开始编辑时的行版本。页面把收到的行身份合并，超过同一上限转为整窗失效；提交成功或取消后一次接纳待处理变更。同一行已由其他人修改时，提交显示版本冲突，草稿保留到用户取消。退出编辑时值没有变化就不写入，单元格保留原有的显示与来源，关联格仍显示目标标题；冲突后选“用我的”而草稿恰好等于对方的值时，按“用对方的”同步，不再写一次。
+输入期间保留草稿与开始编辑时的行版本。页面把收到的行身份合并，超过同一上限转为整窗失效；提交成功或取消后一次接纳待处理变更。提交时按这一格判断是否冲突：别人或自动更新只改了同一行的其他格，草稿照常保存，其他格的新值在编辑结束后显示；这一格本身已被改过才显示版本冲突，草稿保留到用户取消。改状态会结束别人的领取时例外，确认框弹出后这一行有任何改动都要重新确认。退出编辑时值没有变化就不写入，单元格保留原有的显示与来源，关联格仍显示目标标题；冲突后选“用我的”而草稿恰好等于对方的值时，按“用对方的”同步，不再写一次。
 
 
 ## 网格编辑入口
@@ -189,7 +191,7 @@
 
 `moveRows`、`deleteRows` 接受同表 1 至 500 个不同的活动行及各自版本。移动按传入次序把整个块放到选区外的锚点之后，`null` 为表头。成功回执与输入同序。目标已回收、跨表、版本冲突或没有位置间隙时整批保持原状；提交成功后才一次推送变更。
 
-`writeCells` 按行合并待写的单元格，一次提交。普通粘贴最多 500 个不同的行，单列批量任务状态编辑及其撤销最多 5,000 行。成功时每格获得规范化后的值与新行版本；业务拒绝时返回失败格与其余已回滚的单元格，顺序与输入一致。撤销/重做写回时每格可带 `expectedValue`，看板拖动同理；同一行提交的每一格都带了期望值且当前值都仍等于它时，行版本不同也按当前版本写入，否则保持提交的版本并照旧报版本冲突。传输失败或宿主没有确认提交时，调用方应重读窗口再决定是否重试。允许保留部分结果的大批粘贴显式调用 `writeCellChunks`，它不接受 `expectedValue`。它按输入中各行首次出现的次序提交，`committedRows` 是已确认的行数。同一行的多个单元格共用一个事务。
+`writeCells` 按行合并待写的单元格，一次提交。普通粘贴最多 500 个不同的行，单列批量任务状态编辑及其撤销最多 5,000 行。成功时每格获得规范化后的值与新行版本；业务拒绝时返回失败格与其余已回滚的单元格，顺序与输入一致。撤销/重做写回时每格带 `expectedValue`，看板拖动的撤销/重做同理；同一行提交的每一格都带了期望值且当前值都仍等于它时，行版本不同也按当前版本写入，否则保持提交的版本并照旧报版本冲突。传输失败或宿主没有确认提交时，调用方应重读窗口再决定是否重试。允许保留部分结果的大批粘贴显式调用 `writeCellChunks`，它不接受 `expectedValue`。它按输入中各行首次出现的次序提交，`committedRows` 是已确认的行数。同一行的多个单元格共用一个事务。
 
 单选、多选与状态列的 `choiceDisplay` 属于本表的呈现绑定。`structure column-display TABLE FIELD REV symbol_text|tag` 切换图形加文字或标签，`read structure` 可读回。未设置时使用列原有外观，切换不改字段定义、选项或记录版本。格内新增选项时，`options` 操作的回执包含已提交的完整选项及稳定 ID，当前编辑器可直接继续使用它们。
 
@@ -197,15 +199,15 @@
 
 ## 项目会话里的命令
 
-`linnya-base --help` 每条命令列一行，`linnya-base write --help` 只列写入命令。运行 `linnya-base write upsert --help` 等子命令帮助查看该命令的参数、示例和回执规则。`read structure` 读取本表绑定和布局修订，按首个视图的可见顺序列出字段，隐藏列按绑定顺序附在末尾。无视图时使用绑定顺序。`structure view-add`、`view-update`、`view-delete` 以该修订为前提。`read view` 取单个视图与布局修订，`read groups` 列出当前视图的组键与计数，`read find` 分页返回命中行号，`matches` 另给每个命中的行 ID、行版本 `version` 和标题，`--field` 可用列名或字段 ID。`read rows`、`read find` 可用 `--group-key` 指定返回的 JSON 组键。`read rows` 分页读取指定视图，`read row` 按稳定行 ID 取已绑定列。`write delete` 把行移入回收站。活动窗口随即移除这行，`read row` 仍可按 ID 读取其 `inTrash`、值、位置和新版本。`write restore` 用该版本恢复原行。移动修改手动行序，显式排序的视图仍按列值排序。数据命令由当前 App 的 CLI bridge 传入项目和执行者身份。独立程序可查看帮助。
+`linnya base --help` 每条命令列一行，`linnya base write --help` 只列写入命令。运行 `linnya base write upsert --help` 等子命令帮助查看该命令的参数、示例和回执规则。`read structure` 读取本表绑定和布局修订，按首个视图的可见顺序列出字段，隐藏列按绑定顺序附在末尾。无视图时使用绑定顺序。`structure view-add`、`view-update`、`view-delete` 以该修订为前提。`read view` 取单个视图与布局修订，`read groups` 列出当前视图的组键与计数，`read find` 分页返回命中行号，`matches` 另给每个命中的行 ID、行版本 `version` 和标题，`--field` 可用列名或字段 ID。`read rows`、`read find` 可用 `--group-key` 指定返回的 JSON 组键。`read rows` 分页读取指定视图，`read row` 按稳定行 ID 取已绑定列。`write delete` 把行移入回收站。活动窗口随即移除这行，`read row` 仍可按 ID 读取其 `inTrash`、值、位置和新版本。`write restore` 用该版本恢复原行。移动修改手动行序，显式排序的视图仍按列值排序。数据命令由当前 App 的 CLI bridge 传入项目和执行者身份。独立程序可查看帮助。
 
-按编号同步时，用 `write upsert TABLE --key 列 --file conversation:/rows.json [--idempotency-key 键]`。文件是和 `write add` 相同的一行格值或这样的行数组。匹配列接受字段 ID 或唯一列名。普通文本列按整表活动行精确比较原文，区分大小写、空格和前导零。开启[不允许重复](#列的不允许重复)的列直接查唯一键，比较规则与写入一致。空白键、同批重复键或一键命中多条都会拒绝，`ambiguous_match` 的 `rowIds` 给出全部命中行。没有匹配就新增，唯一匹配就只写传入的列，沿用普通写入的权限、任务和领取规则。提交在同一写事务中完成，`createdCount`、`updatedCount` 与按输入顺序排列的 `receipts`（`id`、`revision`、`op`）说明结果。传幂等键时，插件在 `base_upsert_receipts` 按表和对话保存成功回执。同键同内容重放原回执，换内容返回 `idempotency_conflict`。未开启唯一约束时，其他写入仍可以重复编号。
+按编号同步时，用 `write upsert TABLE --key 列 --file rows.json [--idempotency-key 键]`。文件是和 `write add` 相同的一行格值或这样的行数组。匹配列接受字段 ID 或唯一列名。普通文本列按整表活动行精确比较原文，区分大小写、空格和前导零。开启[不允许重复](#列的不允许重复)的列直接查唯一键，比较规则与写入一致。空白键、同批重复键或一键命中多条都会拒绝，`ambiguous_match` 的 `rowIds` 给出全部命中行。没有匹配就新增，唯一匹配就只写传入的列，沿用普通写入的权限、任务和领取规则。提交在同一写事务中完成，`createdCount`、`updatedCount` 与按输入顺序排列的 `receipts`（`id`、`revision`、`op`）说明结果。传幂等键时，插件在 `base_upsert_receipts` 按表和对话保存成功回执。同键同内容重放原回执，换内容返回 `idempotency_conflict`。未开启唯一约束时，其他写入仍可以重复编号。
 
 [同步预检](./src/backend/features/recordWrites/preflightRows.ts)供 `write upsert`、按列匹配及涉及唯一约束的 CSV 共用。`matchedCount` 是唯一匹配到已有记录的输入行数，包含随后因规则跳过的行。`updatedCount` 保留原义，统计通过检查的已有行，其中值发生变化的行数见 `changedCount`。相同值不改写来源。`userOverwritesTotal` 统计本次将覆盖的用户来源格，`userOverwrites` 最多列出前 20 格的输入行号、`matchValue` 和目标列名，`userOverwritesTruncated` 标记是否截断。导入重放返回原统计。
 
 `write upsert` 预检失败时整批不写。首项错误仍用从零起算的 `failedIndex` 定位，`issues` 按输入顺序给出前 20 个问题，`issuesTotal` 和 `issuesTruncated` 给出总数和截断标记。`row` 从 1 起算，CSV 包含表头，JSON 从第一个对象起算。
 
-视图规格、补丁、新行和批量操作从 `conversation:/` 文件读取。开启唯一约束的表上，`write batch` 和一次 `writeCellChunks` 请求按宿主上限分段，所有段共用一个事务，以免后续重复造成部分写入。显式允许部分提交的 Renderer 传输仍会拆为多次请求，不能跨请求撤回。其他表的 `write batch` 默认在 500 项以内一次原子提交，超过 500 项或显式 `--mode chunked` 时使用宿主的 `writeSemanticRecordChunks`。它每批至多写 50 项，批间释放写锁并等待至少 5 毫秒。导入先校验文件与列值，输入错误在首次写入前返回。开始分批后，每次等待结束都会再核对表归属、字段绑定和追加位置。发生业务拒绝时返回失败项下标和首个未提交下标，已提交的前缀保留。单批成功返回按输入顺序排列的行 ID 与版本，大文件分批成功返回批数和总项数。每个已提交批次向订阅中的页面推送一次变更集合。
+视图规格、补丁、新行和批量操作从 `--file` 给出的文件读取：对话里是会话目录中的文件，外部终端里是本机文件。开启唯一约束的表上，`write batch` 和一次 `writeCellChunks` 请求按宿主上限分段，所有段共用一个事务，以免后续重复造成部分写入。显式允许部分提交的 Renderer 传输仍会拆为多次请求，不能跨请求撤回。其他表的 `write batch` 默认在 500 项以内一次原子提交，超过 500 项或显式 `--mode chunked` 时使用宿主的 `writeSemanticRecordChunks`。它每批至多写 50 项，批间释放写锁并等待至少 5 毫秒。导入先校验文件与列值，输入错误在首次写入前返回。开始分批后，每次等待结束都会再核对表归属、字段绑定和追加位置。发生业务拒绝时返回失败项下标和首个未提交下标，已提交的前缀保留。单批成功返回按输入顺序排列的行 ID 与版本，大文件分批成功返回批数和总项数。每个已提交批次向订阅中的页面推送一次变更集合。
 
 [命令集成测试](../__tests__/baseCli.sqlite.integration.test.ts) 经宿主的 CLI bridge 和会话文件暂存，从预置字段的项目文档库与记录内存合同读写，核对 5,000 行报价分批后的次序、视图投影、版本冲突与失败回滚。[窗口集成测试](../__tests__/baseRowWindows.sqlite.integration.test.ts) 覆盖 Renderer 请求经插件 IPC 到达同一记录端口和提交后的推送。[视图集成测试](../__tests__/baseViews.sqlite.integration.test.ts) 覆盖布局与引用预览。
 
@@ -221,9 +223,9 @@
 
 列菜单的改名、删除、改型预览与确认、撤回和“不允许重复”设置经 `dist/backend/field-work.cjs` 在工作区字段线程执行。线程只通过记录窗口读取领取和交付状态，复制列仍由主线程执行。插件在同一连接上复核布局修订、改字段值、保存展示快照、布局与撤回凭据，并登记此次文档修改。线程提交后，Host 把字段和文档通知送回现有订阅。视图中的列顺序、生成设置和格式可随撤回恢复，布局修订号继续递增。复制表的原关联目标保留在正文，活动列的关联约束始终取当前字段。
 
-百万条实机回归使用隔离的隐藏 Desktop。把新实例的 `probe up` JSON 交给 `scripts/benchmark/seedColumnMenuRetype.ts`，第二个参数为夹具信息输出路径。夹具通过 Desktop 创建报价表和列，打印新表 ID。用 `probe open <表 ID>` 打开表后，运行 `scripts/benchmark/column-menu-retype.mjs`，依次传入 up JSON、夹具信息和截图及测量文件的输出前缀。`--verify-rollback` 会在撤回的文档细账写入阶段注入失败，并在核对恢复前的状态后重新从工具栏撤回。
+百万条实机回归使用隔离的隐藏 Desktop。把新实例的 `probe up` JSON 交给 `scripts/benchmark/seedColumnMenuRetype.ts`，第二个参数为夹具信息输出路径。夹具通过 Desktop 创建报价表和列，打印新表 ID。用 `probe open <表 ID>` 打开表后，运行 `scripts/benchmark/column-menu-retype.mjs`，依次传入 up JSON、夹具信息和截图及测量文件的输出前缀。`--verify-rollback` 会在撤回的文档操作明细写入阶段注入失败，并在核对恢复前的状态后重新从工具栏撤回。
 
-网格从 `source.columnOperations` 取得标签列表、改型预览和列变更入口，确认和撤回带当前布局版本。CLI 的 `read column-tags`、`read column-preview` 与 `structure column-*` 走同一后端。命令行列参数先按字段 ID 查找，再按本表唯一列名查找。规格和视图文件内的字段引用仍使用稳定 ID。建列参数和会话文件样例见 `linnya-base structure column-add --help`。文档 Hook 只能读取插件保存的展示快照，打开页面和 `read structure` 会通过完整连接重新读取宿主定义。其他入口改动字段后，离线文本投影可能落后于实时结构。
+网格从 `source.columnOperations` 取得标签列表、改型预览和列变更入口，确认和撤回带当前布局版本。CLI 的 `read column-tags`、`read column-preview` 与 `structure column-*` 走同一后端。命令行列参数先按字段 ID 查找，再按本表唯一列名查找。规格和视图文件内的字段引用仍使用稳定 ID。建列参数和会话文件样例见 `linnya base structure column-add --help`。文档 Hook 只能读取插件保存的展示快照，打开页面和 `read structure` 会通过完整连接重新读取宿主定义。其他入口改动字段后，离线文本投影可能落后于实时结构。
 
 ## 表标签与任务列
 
@@ -259,7 +261,7 @@
 
 `read row` 和 `read rows` 默认省略每格来源，只在加 `--sources` 时按所读字段 ID 返回 `sources`（每格来源约 250 字节，成页读时比内容还大）。值、版本和来源取自同一 SQLite 读事务；未写过或没有可读来源时为 `null`。`user` 表示人，`run` 携带宿主绑定的 `runId`，`generation` 携带批次、模型和输入、设置版本。清格也可能有来源。宿主在单元格写入时登记 `writtenAt`（Unix 毫秒）。旧来源可能没有时间。相同值由另一个执行者写入时，来源可以改变而内容版本保持原值。
 
-外部 CLI 调用的工具回执同时给出 `run_id` 和命令 `argv`，可以与单元格的 `runId` 对照。一个 Agent 运行里可以有多次工具调用。按格区分具体 Agent 或命令，需要宿主提供与该次写入关联、按项目裁剪的执行者和工具调用身份。行的回收、恢复与字段写入由宿主账本登记。
+外部 CLI 调用的工具回执同时给出 `run_id` 和命令 `argv`，可以与单元格的 `runId` 对照。一个 Agent 运行里可以有多次工具调用。按格区分具体 Agent 或命令，需要宿主提供与该次写入关联、按项目裁剪的执行者和工具调用身份。行的回收、恢复与字段写入由宿主记入操作记录。
 
 ## Agent 改动审阅
 
@@ -293,6 +295,49 @@ CLI 在其 Host 调用范围内为语义记录端口登记实际写入。批量�
 
 列权限仅可由用户通过界面的 `columnOperations.apply` 设置（`kind: agentAccess`）。命令行 `structure column-access` 返回 `user_interface_required`。`read structure` 的 `agentLockedColumns` 列出禁止 Agent 编辑的列和原因，`setting` 表示用户已关闭编辑权限，`acceptance` 表示验收列。复制表、撤回删除时保留这些设置。
 
+## 自动录入规则与批次写入
+
+`base` 在本表持久保存命名自动录入规则，供受管 CLI 按规则向多维表格写入结构化数据，不依赖插件内定时器。规则、列锁定与批次回执保存在插件自有表 `base_ingest_rules`、`base_ingest_column_locks` 与 `base_ingest_batches`（迁移 v16），随表文档永久删除级联清理；复制表不复制原表的自动录入规则与回执。Agent 写录入脚本时照抄技能 `base-tables` 里的骨架，改投递合同或骨架时，`ingestScriptGuide.integration.test.ts` 会取出原文用真实接收端运行。
+
+### 规则定义、模式与列归属
+
+- **稳定字段身份**：规则保存本表的稳定字段 ID（`matchFieldId`、`writableFieldIds`）。配置与提交输入均支持传入字段 ID 或当前唯一列名；列重命名后规则继续按原稳定字段 ID 生效，错误提示与列表投影显示当前列名。
+- **三种写入模式**：
+  - `insert_only`（仅新增）：只允许新增行。可选配置 `matchFieldId`；配置时若命中已有记录则拒绝（`record_already_exists`），未配置时直接新增。
+  - `update_only`（仅更新）：必须配置 `matchFieldId`；未命中已有记录时拒绝（`record_not_found`），不会新增。
+  - `upsert`（新增或更新）：必须配置 `matchFieldId`；唯一命中时仅更新传入的可写列，未命中时新增。
+- **匹配列只读复用**：匹配列复用核心匹配规则（普通文本列或已开启“不允许重复”的列，非生成列、非系统列）。`update_only` 模式下，`matchFieldId` 不必列入 `writableFieldIds`，此时仅用于只读匹配、不占用该列的写入来源归属，多个来源可复用同一匹配列。`upsert` 与带匹配列的 `insert_only` 因新增行需写入匹配键，要求 `matchFieldId` 包含在 `writableFieldIds` 中。
+- **可写列边界与单写入来源**：`writableFieldIds` 至少包含一列，且排除系统列、AI 生成列与验收列。首版同一张表的同一列至多绑定一个未解绑的写入来源（`sourceId`），不同来源尝试将同一列加入可写列时返回 `column_source_conflict`；同一来源的不同规则可共用同一可写列。只要有一条启用或暂停的规则使用该列，其他草稿就必须沿用它的锁定状态。用户可以从列设置修改。提交或预览数据中包含既非可写列又非只读匹配列的字段时，返回 `column_not_allowed`。自动录入仅开放新增与更新，不开放删除行或修改表结构。
+
+### 生命周期与按列写保护
+
+- **规则状态**：新建规则默认处于 `draft`（草稿），支持只读预览（`ingest preview`），不允许提交（`ingest commit` 返回 `rule_not_enabled`）。经 `ingest rule-enable` 启用后进入 `enabled` 状态方可提交。支持按规则暂停（`ingest rule-pause`）、按来源暂停（`ingest source-pause`）和按来源解绑（`ingest source-unbind`）。暂停只停止写入，列归属与修改锁定保持不变，可重新启用；解绑将规则标记为 `unbound`、释放列锁定与单来源槽位，并保留历史批次回执供查询。已启用的规则改变写入方式、匹配列或可写列后转为 `paused`，重新预览并启用后才能提交；只改名称或来源名不影响状态。
+- **解除锁定只归用户**：任何会放开生效中列锁的操作都只能由用户在界面上做。命令行从规则中移出仍锁定的列、解绑有已启用或已暂停规则的来源，均返回 `user_interface_required`；只有草稿的来源可由命令行解绑，用于清理未启用的配置。用户已解锁或已删除的列可以直接移出规则。
+- **按列锁定默认开**：写入列首次绑定来源时默认开启修改锁定（`locked: true`）。当列存在启用或暂停的规则且该列锁定为开时，所有正常直接写入（包括界面单格编辑、粘贴、填充、批量设值、看板拖动、新增带值行、关联新建、CSV 导入以及命令行 `write add/set/set-column/batch/upsert/link-new`）都会被拒绝并返回 `source_column_locked`，说明中列出当前列名、锁定来源与解锁途径；复制行会跳过已锁定列。Agent 对锁定列的删除、改类型、删去选项和撤回同样被拒，改名、格式、显示方式和新增选项不动已有值，仍可执行。任务状态列被锁定时，领取、释放、交付、通过、退回、移回待办和取消都返回 `source_column_locked`，`task list` 与 `task next` 不再列出这些行。只有显式经对应已启用规则执行 `ingest commit` 的批次不受该来源列锁约束。
+- **界面锁定修改合同**：活动布局投影在绑定列上附带只读 `ingestSource`（`sourceId`、`sourceLabel`、`locked`、`active`），`read structure` 另列出当前生效的 `sourceLockedColumns`。现有界面列操作通道 `columnOperations.apply` 支持 `{ kind: 'ingestLock', containerId, columnId, expectedLayoutRevision, locked }`，供正式 UI 用户动作开关单列锁定；命令行 `structure column-ingest-lock` 返回 `user_interface_required`。
+- **保留原有权限边界**：自动录入不自动修改任何列的 `agentEditable` 或任务设置。经 CLI 预览与提交时，仍完整执行 `agentEditable: false`（`agent_edit_disabled`）、验收列完成限制（`approval_required`）、其他对话领取保护（`already_claimed`）、唯一约束与列类型校验。
+
+### 预览、原子提交、去重与回执来源
+
+- **输入与语义区分**：预览与提交的文件接受 JSON 行数组（`[...]`）或 `{ "rows": [...] }`。完整区分四类输入：省略键（更新时保留原值与来源，新增时不填）、显式清空（`null` 或文本空串等，更新时清空原值）、真实零值与布尔假（`0`、`false` 按有效值写入和比较）、显式无数据批次（`[]` 或 `{ "rows": [] }`，标记 `noData: true`、不写记录但校验启用状态并持久化回执）。空对象 `{}` 拒绝为 `invalid_input`。
+- **原子提交与跨对话去重**：`ingest commit` 复用核心 `preflightRows` 与 `matchByIndex`，整批在同一个工作区写事务中完成记录写入与批次回执落盘，任一行预检或写入失败整批回滚且不占用批次号。回执按 `(table_id, source_id, rule_id, batch_id)` 去重：不同对话或会话原样重发同一批次号返回原回执（`replayed: true`），修改内容复用同一批次号返回 `idempotency_conflict`，更换新批次号正常提交新批次。
+- **批次回执与 Host 合同边界**：`ingest batch-get` 与 `ingest batch-list` 查询已持久化的批次回执，回执的 `provenance` 关联规则所属的 `sourceId`、`sourceLabel`、`ruleId`、`ruleName`、`ruleRevision`，并如实记录宿主当前交付的 `callerKind`、`conversationId`、`agentRunId`、`agentId` 与 `externalSender`。实际变更的单元格以 `automation` 保存来源、规则、批次编号和来源名，触发方仍由 Host 识别。普通用户与 Agent 修改不使用录入身份。会话文件只用于对话内的 CLI。无对话进程使用宿主独立批次入口，接收方按项目与表核对归属，使用同样的预检和回执。定时提交另存任务与运行编号。见 [脚本编写约定](./resources/skills/base-tables/SKILL.md#编写一次运行的录入脚本)。
+
+### 命令行入口
+
+| 命令 | 权限 | 说明 |
+| --- | --- | --- |
+| `ingest rule-save TABLE --file rule.json` | 写入 | 新建草稿规则或更新已有未解绑规则，持久化稳定字段 ID |
+| `ingest rule-list TABLE [--source SOURCE] [--include-unbound]` | 只读 | 列出本表录入规则、当前列名、状态与列锁定状态 |
+| `ingest rule-enable TABLE RULE` | 写入 | 启用草稿或已暂停规则（`RULE` 支持规则 ID 或唯一名称） |
+| `ingest rule-pause TABLE RULE` | 写入 | 暂停单条已启用规则 |
+| `ingest source-pause TABLE SOURCE` | 写入 | 暂停该来源在本表的全部已启用规则，保留列锁定 |
+| `ingest source-unbind TABLE SOURCE` | 写入 | 清理只有草稿规则的来源，释放列归属；有已启用或已暂停规则时须由用户在界面中解绑 |
+| `ingest preview TABLE RULE --file rows.json` | 只读 | 对草稿、已启用或已暂停规则做只读预检，不写入记录和回执 |
+| `ingest commit TABLE RULE --batch BATCH_ID --file rows.json` | 写入 | 通过已启用规则原子提交数据批次并保存可重放回执 |
+| `ingest batch-get TABLE RULE BATCH_ID` | 只读 | 查询单次已提交批次的完整回执与来源信息 |
+| `ingest batch-list TABLE [--rule RULE] [--source SOURCE] [--limit 20]` | 只读 | 按时间倒序列出本表已提交批次回执 |
+
 ## 任务行与审核
 
 本节逐条记录任务命令和审核规则。人和多个 Agent 在任务表上如何传递信息、在哪里看进度、谁会收到通知、能共享什么、还缺哪些能力，见专题[多维表格里的多 Agent 协作](./docs/multi-agent-collaboration.md)。读者是设计协作方式的人和接入新 Agent 的开发者；规则变化时先改本节，再同步专题。
@@ -301,7 +346,9 @@ CLI 在其 Host 调用范围内为语义记录端口登记实际写入。批量�
 
 完整删除对话时，主运行和子运行持有的进行中任务按释放规则回到待办，保留指派和说明。表或行在回收站里也一样。单独清空工作目录不会改变领取。删除失败时保留领取，在清理任务成功收尾时一起提交。
 
-Agent 自己动手的任务一律用 `task claim` 领取、用 `task submit` 交付。直接写状态只用于同步、整理和纠正。状态列允许 Agent 编辑时，`write add`、`write set`、`write batch`、`write upsert`、`write set-column` 和 CSV 新增、更新都能写任意状态选项，包括进行中和待审核。其他对话领着的行不能改状态。本表有验收列时，已完成类别只有人能选，Agent 收到 `approval_required` 后应交付并等待人审核。
+Agent 自己动手的任务一律用 `task claim` 领取、用 `task submit` 交付。直接写状态只用于同步、整理和纠正。状态列允许 Agent 编辑时，`write add`、`write set`、`write batch`、`write upsert`、`write set-column` 和 CSV 新增、更新共用任务写入规则。其他对话领着的行不能改状态。待审核的任务不能靠改格离开，没有验收列也一样：通过由用户决定，要重做用 `task return` 写明原因；只拦“改成已完成”会被“先改回待办、再改成已完成”绕开。有验收列时所有写入已完成的操作都只允许用户执行。Agent 和外部终端收到 `approval_required` 后要等用户通过。用户在当前对话明确要求一并同意时，可通过 [needs](../../../src/app-hosts/linnya/application/workbench/README.md#一并确认) 请求用户确认，仍走原审核事务。
+
+状态列由自动录入来源维护且锁定时，任务命令也不能改它：领取、释放、交付、通过、退回、移回待办和取消都返回 `source_column_locked`，列表不列出这些行。状态由外部系统决定的表用来查看，不用来派活；要在表里派活，由用户在列设置中解锁状态列，或把状态移出录入规则。规则见[数据来源与列锁定](#数据接入与列修改锁定)。
 
 登记时未填状态，默认取待办类别中第一个待分诊选项，没有就取第一个待办选项。人复制行和从关联列新建时取第一个可领取的待办选项，没有可领取选项时取待办类别第一个选项。更新时省略状态保留原值，显式清空任务状态会收到 `task_action_required`。状态列不允许 Agent 编辑时，显式写入返回 `agent_edit_disabled`，仍可使用任务命令。其他任务列的可写性同样由[列权限](#列权限)决定。
 
@@ -322,6 +369,8 @@ Agent 自己动手的任务一律用 `task claim` 领取、用 `task submit` 交
 交付时在同一事务把各活动产出文档的正文 `sourceKey` 记入回执。待审核时按最近一次交付比对，任一可读版本变化，网格行尾、看板审核菜单和详情交付说明旁都会提醒。后端投影带出改过的文档 ID，详情按本记录关系列已显示的文档标题点名是哪几份，取不到名字时只说产出文档有修改。改名、移动、未提供版本的文档和旧回执不据此推断变化。产出是多维表格时，单元格、行、行序和列定义（增删、改名、改类型、选项与格式）的改动算修改，列宽、筛选、排序、分组等视图设置不算。重送同一命令保留原版本，退回后重新交付才更新比较依据。提醒不改写交付说明，也不影响通过和退回。
 
 本地 Renderer 可通过 `base:tasks` 读取项目待处理项、发出通过或退回命令。待审核行即使没有交付记录，人也能通过或退回。审核会把行改到完成或待办，保留指派。通过时可以留一句话（请求的可选 `note`），不留也一步完成；这句话和退回意见、交付说明一起出现在行的审核记录里（`notes` 的 `kind: 'approve'`），命令行 `read row` 对活动任务行返回同样的 `taskNotes`。
+
+编辑关系格时，候选不列正在编辑的记录自己。前置任务列还在写入时拒绝指向本行（`self_prerequisite`），界面改格、粘贴、命令行、按编号同步和 CSV 导入都一样，因为这样的任务永远等不到自己完成，谁也领不了。其他关系列不做写入限制。规则见 [selfPrerequisite.ts](./src/backend/features/tasks/functions/selfPrerequisite.ts)。
 
 验收列用单选保存“通过”“未通过”。列上的 `acceptance.passedId`、`acceptance.rejectedId` 标识结论，允许用户改名和改色。Agent 可新建空验收列，不可写值、更改设置、删除或撤回该列的变更。用户通过或退回时自动记录结论，重新交付时清空。验收、任务状态与交接记录在同一事务提交。复制行时验收留空。
 
@@ -363,7 +412,7 @@ AI 列从依据列的列头菜单创建：文字类列可建文字或图片生�
 
 新建生成列时，弹窗按当前语言和生成类型提出列名，通过 `base:generation` 查询首个可用名称。宿主读取与建列一致的命名范围，使用同一字段校验。用户提交时仍按最新状态校验。保存失败时，弹窗在提交按钮旁显示原因并保留草稿。
 
-含任务状态列的表在行尾和详情里显示领取者、活动时间及可执行动作，看板的动作放在卡片菜单中。领取回执记录宿主给出的 Agent ID，页面按项目目录解析显示名。历史回执没有这项身份时显示领取对话 ID。同一个 Agent 可以同时在几个对话里做（例如两个都叫 Linnya Agent 的写手），所以“谁在做”显示为“Agent · 对话标题”：进行中取当前持有者，待审核和完成取最近一次交付；对话标题来自宿主只读投影 `readProjectConversationTitles`，详情里的对话名可点开回到那个对话看过程。页面处理人的移回待办、取消任务、通过和退回。对话通过 CLI 领取、提交和主动释放。
+含任务状态列的表在表尾“执行与审核”列和详情的同名分区里显示领取者、活动时间及可执行动作，看板的动作放在卡片菜单中。表尾列不是数据列：没人领取也没有交付的行留空，待审核的行常显“通过、退回”，进行中的动作在悬停或选中该行时出现。领取、接手和交付的回执各记执行者：受管 Agent 记宿主给出的 ID，页面按项目目录解析当前显示名；外部执行者（例如从终端调用命令的 Claude Code）记它自报的名称，只作显示，不参与领取权判断。外部命令由宿主会话代跑，会话的 Agent ID 不代表它，所以没有自报名称时显示“外部 Agent”，不去找宿主 Agent 的名字。交付先认交付回执自己的执行者，没有记录时取当时的持有者。两者都没有时显示对话。同一个 Agent 可以同时在几个对话里做（例如两个都叫 Linnya Agent 的写手），所以“谁在做”显示为“Agent · 对话标题”：进行中取当前持有者，待审核和完成取最近一次交付；对话标题来自宿主只读投影 `readProjectConversationTitles`，详情里的对话名可点开回到那个对话看过程。页面处理人的移回待办、取消任务、通过和退回。对话通过 CLI 领取、提交和主动释放。
 
 **隔离 Desktop 复跑**
 
@@ -388,6 +437,18 @@ AI 列从依据列的列头菜单创建：文字类列可建文字或图片生�
 
 项目管理页的“最近变化”取容器内最后一次写入记录的时间，未写入时留空。相对时间和完整时刻跟随宿主语言与共享时钟更新。负责人按当前项目目录显示 Agent 名称，目录已无此人时显示“未知执行者”；用户显示“我”。截止日期沿用产品的计划日期写法，当年显示月日，跨年显示年月日。
 
+跨项目总览经 [`workItems.ts`](./src/backend/features/projectManagement/workItems.ts) 读取活动行。状态类别与「等我处理」沿用项目管理页的规则。已取消的任务不计。未完成且有截止日的任务，早于本机今天算逾期，今天到后天算即将到期。没有截止列时两项为零。
+
+最近完成只看当前仍完成的行。每张表批量读取状态字段最后一次实际改值的时间，含宿主给的昨天零点。修改说明或重写相同状态不会刷新完成时间，重新打开再完成则按最后一次算。
+
+待审核行带当前版本和最近一次交付回执里的产出。按回执顺序去重，记录指向所属表，名称、项目归属和回收状态按打开总览时的文档核对。审核由 [`reviewWorkItem.ts`](./src/backend/features/projectManagement/reviewWorkItem.ts) 以用户身份交给 `actOnTask`。原事务先识别同一请求的回执，再核对行版本和审核条件，避免重试被误判为过期。
+
+总览的“已处理”经 [`handledWorkItems.ts`](./src/backend/features/projectManagement/handledWorkItems.ts) 读取活动任务表及活动行。审核只列有时刻、无 Agent 名称和对话署名的通过、退回、移回待办与取消。自动结束领取的说明和默认动作说明按写入模板排除，旧记录里与模板完全相同的手写内容无法区分，也不展示。
+
+表格批量改状态会在同一毫秒写下多条审核。单表按可打开的行确定第 `limit` 件动作的时刻，读完该毫秒的全部审核。跨表、跨项目合并后也保留边界上的整组动作，保证按时刻翻页时不漏任务。
+
+最近一次审核为退回、当前负责人是用户且状态为完成时，按状态列最后一次实际改值的时刻核对执行者。只有用户本人改成完成才另列一次完成。Agent 退回给人之后人做完的任务也适用。表被回收、撤掉任务状态列或行被回收后不再展示。审核、完成时刻和跨来源翻页见[总览工作项集成测试](../__tests__/baseWorkItems.sqlite.integration.test.ts)。
+
 ### 项目模板
 
 「小说写作」建立人物、设定、章节、人物变化及任务表；「长期研究」建立研究对象、信息源、资料、判断、成果及任务表。每张表有独立字段和视图，除任务表外各放一条示例。任务表直接创建除验收外的八种任务列；依据和产出不限目标，可同时关联文档和记录，前置指向任务表本身。任务表不放示例：待办的示例会被 Agent 当成真任务先领走。各表按模板中的原名建列，视图引用本表新建的字段 ID。初始化在一个 SQLite 写事务内完成；出错时撤回本次创建的文档和字段，宿主保留新项目并返回失败步骤。新研究项目的信息源视图按查看周期的下次时刻筛选已到期记录；一次查询共用同一截止时刻，重新进入视图会重新取时。资料表可按研究对象分组。已有项目保留自己的字段和视图。
@@ -406,7 +467,7 @@ AI 列从依据列的列头菜单创建：文字类列可建文字或图片生�
 
 命令行 `csv preview` 和 `csv import` 可同时加 `--match 列`，匹配规则与 `write upsert` 相同，`--key` 仍是导入幂等键。匹配列必须已映射，留空的格会清空已有值，未映射的列保持原样。`createdCount` 是可新增行数，`conflictCount` 统计冲突行，需用户完成的行单列为 `approvalRequiredCount`。严格模式有问题不写。预检和导入都可用 `--skip-invalid`，其他对话已领取时只跳过受保护的任务格，需用户确认完成时只跳过状态格。新增时省略状态按登记规则取默认值。`skippedCells` 列出部分写入时跳过的行、列与原因。没有其他可写变化、含无效格或违反列权限等规则时仍整行跳过，记入 `skipped`。指定匹配列后两份清单均带 `matchValue`。匹配导入在一个事务重新检查当前表并写入，期间没有其他写入插队。从预检到导入之间若数据有变，以导入时为准。追加涉及唯一列时也会预检整份文件并在同一事务提交，同批重复的各行都算冲突，`--skip-invalid` 可跳过。其他追加仍按批次断点续写。
 
-空表引导中的「导入 CSV」直接打开文件选择与预览弹窗，也可以从表文档右上角的菜单导入或导出。选择「导出 CSV」或 `linnya-base csv export TABLE [--view VIEW]`。导出固定筛选、排序及可见列顺序，分页中如果视图或记录版本变化就停止并提示重试。文件以 UTF-8 BOM 开头。CLI 将它写到当前会话并返回定位符，导入也接受无 BOM 的文件。导入已有表时先选文件预览，或用 `csv preview TABLE --file conversation:/rows.csv`。按目标表的列名精确匹配，预检给出字段类型、前 20 行、无效格总数及前 20 个问题。已匹配表头可以改映到本表另一列或跳过。未知表头可以新建文字、数字、日期、单选或多选列，选择项从文件值生成。Agent 从 CLI 导入任务表时，预检还按导入时的同一套任务规则逐行检查：写了禁止编辑的列、改其他对话领着的任务状态、本表有验收列时写入已完成都会给出行号和列。界面上的人导入不受这些规则限制。勾选跳过坏行后只导入可解析的整行，完成清单逐行给出含表头在内的记录序号及原因。语法损坏或列数不齐的文件仍须先修正。重复表头及列数不一致会报错。CSV 表头与目标列名不同的情况下，CLI 预检和导入均可传 `--fields '{"原表头":"目标字段ID"}'`。目标 ID 为 `null` 表示跳过。`--create-types` 接收表头到新列类型的 JSON 映射，`--percent-plain` 指定写进百分比列的表头里不带 % 的数怎么读（见下表“百分比”）。`committed` 统计已提交的记录数，含匹配后值未变的行；CLI 导入的回执还用 `created` 按 CSV 行号列出这次调用新写的行 ID，供随后建关联，超过 500 行时只给首尾各 10 行和 `createdTotal`、`createdOmitted`，免得一万行的清单撑满 Agent 的上下文；CLI 预检的示例单格超过 200 字截断；相同文件、选项与幂等键可继续未完成的批次。
+空表引导中的「导入 CSV」直接打开文件选择与预览弹窗，也可以从表文档右上角的菜单导入或导出。选择「导出 CSV」或 `linnya base csv export TABLE [--view VIEW]`。导出固定筛选、排序及可见列顺序，分页中如果视图或记录版本变化就停止并提示重试。文件以 UTF-8 BOM 开头。CLI 将它写到当前会话并返回定位符，导入也接受无 BOM 的文件。导入已有表时先选文件预览，或用 `csv preview TABLE --file conversation:/rows.csv`。按目标表的列名精确匹配，预检给出字段类型、前 20 行、无效格总数及前 20 个问题。已匹配表头可以改映到本表另一列或跳过。未知表头可以新建文字、数字、日期、单选或多选列，选择项从文件值生成。Agent 从 CLI 导入任务表时，预检还按导入时的同一套任务规则逐行检查：写了禁止编辑的列、改其他对话领着的任务状态、将待审核改成已完成或在有验收列时写入已完成都会给出行号和列。界面上的人导入不受这些规则限制。勾选跳过坏行后只导入可解析的整行，完成清单逐行给出含表头在内的记录序号及原因。语法损坏或列数不齐的文件仍须先修正。重复表头及列数不一致会报错。CSV 表头与目标列名不同的情况下，CLI 预检和导入均可传 `--fields '{"原表头":"目标字段ID"}'`。目标 ID 为 `null` 表示跳过。`--create-types` 接收表头到新列类型的 JSON 映射，`--percent-plain` 指定写进百分比列的表头里不带 % 的数怎么读（见下表“百分比”）。`committed` 统计已提交的记录数，含匹配后值未变的行；CLI 导入的回执还用 `created` 按 CSV 行号列出这次调用新写的行 ID，供随后建关联，超过 500 行时只给首尾各 10 行和 `createdTotal`、`createdOmitted`，免得一万行的清单撑满 Agent 的上下文；CLI 预检的示例单格超过 200 字截断；相同文件、选项与幂等键可继续未完成的批次。
 
 | 列 | CSV 表示 |
 | --- | --- |
@@ -415,14 +476,14 @@ AI 列从依据列的列头菜单创建：文字类列可建文字或图片生�
 | 单选、状态、多选 | 单项用确切选项名，多选用 JSON 名称数组；没有对应选项会列入问题。 |
 | 关系 | 导出 JSON 标题数组。行目标在目标标签的表中按标题精确匹配；文档目标附带文档类型，用活动项目内该类型的完整文档名匹配。失效目标会带原因，重名或找不到的目标须先人工核对。CSV 不携带对象身份。 |
 | 图片 | 按当前项目批读并导出上传原名，同一内容沿用首次登记的名字。未取得文件名的资产 ID 随导出回执报告。导入跳过附件列。 |
-| 执行者、周期 | JSON 表示，稳定执行者 ID 和周期设置由宿主校验，下一次执行时间由宿主计算。 |
+| 执行者、周期 | JSON 表示，执行者导入时也接受“用户”“外部 Agent”，稳定执行者 ID 和周期设置由宿主校验，下一次执行时间由宿主计算。 |
 | 货币、评分 | 导出存储的数字；导入也认 `¥1,234.50`、`4/5` 这类写法。 |
 | 百分比 | 导出带 % 的文字（`25%`），导回仍得 0.25。导入时带 % 的单元格按百分数读。写进百分比列的 CSV 列有不带 % 的数时不猜：预览在这一列的映射下面写明有几格，让人选“按百分数：25 即 25%”或“按小数：0.25 即 25%”，没选不能导入；CLI 看预检的 `columns[].plainPercentCells`，用 `--percent-plain '{"CSV表头":"percent"}'`（或 `"fraction"`）指定，不指定时整次导入被拒、什么都不写。读法进幂等摘要，换读法不能用原键续传。表格里粘贴不带 % 的数和在单元格里输入一样按百分数读（25 即 25%）；数字类列之间用填充柄拖动时照抄存储的数，不经过这条。 |
 | 电话、邮箱、颜色 | 原文字；颜色导出规范色值。 |
 | 系统列 | 自动编号导出显示的写法（`HT-0012`），创建时间、修改时间和修改人同时刻与执行者列；导入跳过这些列，值由 Core 写。 |
 | 生成列 | 可导出已生成的值；导入跳过该列。 |
 
-`csv import TABLE --revision REV --file conversation:/rows.csv --key KEY [--create 列名 ...]` 按宿主每批至多 50 行、批间至少 5 毫秒写入。每批的记录和断点同事务提交；原文件、原键及相同选择可从已提交处继续。相同键不能换文件或映射。停止后已提交的行保留。CLI 写入仍受任务列与生成列写入规则约束。
+`csv import TABLE --revision REV --file rows.csv --key KEY [--create 列名 ...]` 按宿主每批至多 50 行、批间至少 5 毫秒写入。每批的记录和断点同事务提交；原文件、原键及相同选择可从已提交处继续。相同键不能换文件或映射。停止后已提交的行保留。CLI 写入仍受任务列与生成列写入规则约束。
 
 分段追加时，断点还会按关系列保存目标身份摘要。原键续传先核对整份文件中未跳过的关联，包含记录和文档。同名目标被替换、找不到唯一目标，或旧断点缺少可核对的身份时，停止续传并保留已提交的行。新断点可在恢复原关联后继续。旧断点无法补证原目标，请核对已提交的行，只将未导入部分作为新任务导入。已完成的任务直接返回原进度，不会因后来的改名重复写入。
 
@@ -451,11 +512,11 @@ CSV 的耗时主要在解析和校验，大量短格也会让内存峰值明显�
 
 ### 项目任务窗口
 
-概览页通过 `base:project-management` 传 `{ op: 'window', projectId, filter, start, limit }`，收到 `{ start, total, rows }`。`start` 从零起，`limit` 为 1–500；超出末尾返回总数和空数组。`filter` 支持 `all`、`waiting`、`todo`、`doing`、`review`、`done`、`canceled`。按表 ID、表内手动行序排列，行沿用整页的任务字段。每行的 `stranded` 标出缺少领取或交付记录的行：`unclaimed` 是进行中却没有领取者，`undelivered` 是待审核却没有交付记录，正常为 `null`；负责人是用户的行由用户自己执行，不经过领取和交付，两种标记都不加。判断与状态写入和改为任务状态时的提示共用 `strandedKind`。`waiting` 与命令行 `task waiting` 共用 `waitingForUser`：待审核行、退回给用户的待办，以及无人领取的进行中行都算等人处理，后者只有人能移回待办或改状态。界面把这两种标记放在任务名后面，任务名可截断，标记不收缩。`op: 'tables'` 单独读取表汇总，`op: 'count'` 读取待处理数。现有项目变化订阅使窗口失效，刷新时使用原筛选和起始行号。各次调用分别读取一份数据库快照。
+概览页通过 `base:project-management` 传 `{ op: 'window', projectId, filter, start, limit }`，收到 `{ start, total, rows }`。`start` 从零起，`limit` 为 1–500；超出末尾返回总数和空数组。`filter` 支持 `all`、`waiting`、`todo`、`doing`、`review`、`done`、`canceled`。按表 ID、表内手动行序排列，行沿用整页的任务字段。每行的 `stranded` 标出缺少领取或交付记录的行：`unclaimed` 是进行中却没有领取者，`undelivered` 是待审核却没有交付记录，正常为 `null`；负责人是用户的行由用户自己执行，不经过领取和交付，两种标记都不加；负责人是外部执行者的行可能在它自己的环境里进行，进行中时不加 `unclaimed`。判断与状态写入和改为任务状态时的提示共用 `strandedKind`。`waiting` 与命令行 `task waiting` 共用 `waitingForUser`：待审核行和退回给用户的待办算等人处理。进行中却没有执行者的行只作标记，不列给用户，该由 Agent 核实进度、重新领取。界面把这两种标记放在任务名后面，任务名可截断，标记不收缩。`op: 'tables'` 单独读取表汇总，`op: 'count'` 读取待处理数。现有项目变化订阅使窗口失效，刷新时使用原筛选和起始行号。各次调用分别读取一份数据库快照。
 
 ### 视图顺序与行高
 
-`structure view-reorder TABLE REV --file conversation:/views.json` 接收按新顺序排列的全部视图 ID。拖动页签也会保存这个顺序。重复、遗漏、未知 ID 或布局版本冲突会保留原顺序。界面使用 `editTableView(containerId, expectedLayoutRevision, { kind: 'reorder', ids })`。`saveViewSettings` 的 `patch.rowHeight` 与 CLI 的 `structure view-update` 同样接受 36、56、88、128（低、中、高、超高），只更新指定视图。可选的 `frozenColumnCount` 为正整数，按当前显示顺序固定前几列，省略时固定第一列。隐藏或删除后按可见列数收窄，原设置保存在视图中；无可见列时没有固定列。
+`structure view-reorder TABLE REV --file views.json` 接收按新顺序排列的全部视图 ID。拖动页签也会保存这个顺序。重复、遗漏、未知 ID 或布局版本冲突会保留原顺序。界面使用 `editTableView(containerId, expectedLayoutRevision, { kind: 'reorder', ids })`。`saveViewSettings` 的 `patch.rowHeight` 与 CLI 的 `structure view-update` 同样接受 36、56、88、128（低、中、高、超高），只更新指定视图。可选的 `frozenColumnCount` 为正整数，按当前显示顺序固定前几列，省略时固定第一列。隐藏或删除后按可见列数收窄，原设置保存在视图中；无可见列时没有固定列。
 
 表格、看板和画廊的工具条按当前视图保存筛选、排序和查找词。表格工具条提供行高和分组。看板在分列设置中选择单选或状态列，可以把一列收成窄条。画廊从卡片上方的分组菜单选择字段或取消分组，日期默认按日，读取已有视图时沿用保存的日、周或月粒度。看板和画廊分别保存自己的折叠键，重开表会恢复。
 
@@ -481,7 +542,7 @@ CSV 的耗时主要在解析和校验，大量短格也会让内存峰值明显�
 
 日期和时刻列的 `group.dateUnit` 支持 `day`、`week`、`month`。`read groups` 返回本地自然日、周一开始的 ISO 周或月份，空值组的键为 `null`。读取组内行、查找和定位时使用返回的原始键。跨年周采用 ISO 周年，例如 2024 年 12 月 30 日属于 `2025-W01`。
 
-表格底部可以为各列选择一项统计。`source.statistics(query)` 和 `linnya-base read statistics TABLE --view VIEW` 读取筛选后的总行数和全部活动列的 `filled`、`unfilled`。存在存储值就算已填，包括数字零和未勾选的布尔值。数字列另有 `numeric.sum/average/min/max`。无数值时总和为零，另外三项为 `null`。查询在同一读快照内按窗口扫描，调用方按需请求。调用 `operations.saveViewStatistics({containerId,viewId,expectedLayoutRevision,statistics})` 或使用 `structure view-update`，在视图设置 `statistics` 中保存字段 ID 到指标名的映射，替换整个映射，空对象清除选择。
+表格底部可以为各列选择一项统计。`source.statistics(query)` 和 `linnya base read statistics TABLE --view VIEW` 读取筛选后的总行数和全部活动列的 `filled`、`unfilled`。存在存储值就算已填，包括数字零和未勾选的布尔值。数字列另有 `numeric.sum/average/min/max`。无数值时总和为零，另外三项为 `null`。查询在同一读快照内按窗口扫描，调用方按需请求。调用 `operations.saveViewStatistics({containerId,viewId,expectedLayoutRevision,statistics})` 或使用 `structure view-update`，在视图设置 `statistics` 中保存字段 ID 到指标名的映射，替换整个映射，空对象清除选择。
 
 列头菜单最上面一组是这一列自己的显示设置，每种类型有哪些项登记在 [`columnMenuRegistry.ts`](./src/renderer/features/grid/functions/columnMenuRegistry.ts)：文字列“自动换行”；数字列“数字格式”（整数、1 位、2 位小数，千分位，大数缩写，更多格式进编辑列对话框）；货币列“币种”“小数位”“千分位”；百分比列“小数位”“显示为”（数字或进度条）；评分列“上限”“图标”（星形或圆点）；日期列“日期格式”；日期时间、创建时间和修改时间列再加“时间格式”；网址列“显示为”（完整地址或只显示域名）；颜色列“显示为”（色块加色值或只显示色块）；周期列“显示为”（重复规则或下次执行时间）；单选、多选和状态列“显示方式”；选项类列“编辑选项…”；自动编号“编号设置…”；关联列最上面是“关联到：目标表名”，点它打开目标表，不限目标的列写“关联到：任意表”，目标表删除后写“关联到：目标已删除”（与关系格里的“目标已删除”同一说法），后两种不能点。菜单改设置与编辑列对话框走同一条写入和撤销，数据合同不变。
 
@@ -499,10 +560,19 @@ CSV 的耗时主要在解析和校验，大量短格也会让内存峰值明显�
 
 评分上限调低（菜单或编辑列对话框）时先数超过新上限的格，有的话在编辑列对话框里写明有几格，再点一次保存才写入；这些格的分数不动，只是按数字显示，上限调回去就恢复成图标。
 
-编辑列对话框只读显示关联列的目标表，已经是关联列的不能在这里换目标表。别的列改成关联列时，对话框出现与新建列相同的选表器（[`BaseGridRelationTargetSelect`](./src/renderer/features/grid/ui/BaseGridRelationTargetSelect.vue)），选本项目的一张表或“项目里的文档和记录”（不限目标），没选不能保存；目标随确认请求一起提交。也可以用 `structure column-format TABLE FIELD REV --file conversation:/format.json` 替换本表列的显示设置。每种列能带哪些键只看 [`BASE_COLUMN_FORMAT_KEYS`](./src/shared/definitions/columnTypes.ts)，带了别的类型的键整份拒绝：数字 `decimalPlaces`（0–20）、`useGrouping`、`abbreviate`（大数缩写）、`prefix`、`suffix`；文字 `multiline`；货币 `currency`（12 种，符号与默认小数位按 Intl 的货币规则，人民币写 ¥、日元写 JP¥）、`decimalPlaces`、`useGrouping`（默认开）；百分比 `decimalPlaces`、`percentDisplay`；评分 `ratingMax`、`ratingIcon`；自动编号 `prefix`、`digits`；日期 `dateFormat`；日期时间、创建时间、修改时间 `dateFormat`、`timeFormat`；网址 `urlDisplay`；颜色 `colorDisplay`；周期 `recurrenceDisplay`。各键取值见 [`columnOperations.ts`](./src/shared/definitions/columnOperations.ts)。例如给金额设两位小数、千分位及货币前缀后，`presentation` 提供格式化文字，`cells`、排序、统计和 CSV 继续使用存储原值。百分号和“万”按单位文字显示，数值换算由录入者决定。传空对象恢复默认格式。
+编辑列对话框只读显示关联列的目标表，已经是关联列的不能在这里换目标表。别的列改成关联列时，对话框出现与新建列相同的选表器（[`BaseGridRelationTargetSelect`](./src/renderer/features/grid/ui/BaseGridRelationTargetSelect.vue)），选本项目的一张表或“项目里的文档和记录”（不限目标），没选不能保存；目标随确认请求一起提交。也可以用 `structure column-format TABLE FIELD REV --file format.json` 替换本表列的显示设置。每种列能带哪些键只看 [`BASE_COLUMN_FORMAT_KEYS`](./src/shared/definitions/columnTypes.ts)，带了别的类型的键整份拒绝：数字 `decimalPlaces`（0–20）、`useGrouping`、`abbreviate`（大数缩写）、`prefix`、`suffix`；文字 `multiline`；货币 `currency`（12 种，符号与默认小数位按 Intl 的货币规则，人民币写 ¥、日元写 JP¥）、`decimalPlaces`、`useGrouping`（默认开）；百分比 `decimalPlaces`、`percentDisplay`；评分 `ratingMax`、`ratingIcon`；自动编号 `prefix`、`digits`；日期 `dateFormat`；日期时间、创建时间、修改时间 `dateFormat`、`timeFormat`；网址 `urlDisplay`；颜色 `colorDisplay`；周期 `recurrenceDisplay`。各键取值见 [`columnOperations.ts`](./src/shared/definitions/columnOperations.ts)。例如给金额设两位小数、千分位及货币前缀后，`presentation` 提供格式化文字，`cells`、排序、统计和 CSV 继续使用存储原值。百分号和“万”按单位文字显示，数值换算由录入者决定。传空对象恢复默认格式。
 
-选中多行后，批量编辑栏可以把一个值写到同一列。`operations.setColumnValues({containerId,columnId,rows,value})` 及 `write set-column TABLE FIELD --file conversation:/changes.json` 可给 1–500 行设置相同值。文件包含 `rows`（每项有 `rowId`、`expectedVersion`）和 `value`。多选传完整的选项名或 ID 数组，人员列传执行者值。命令行的 `FIELD` 可用字段 ID 或本表列名。成功按输入顺序返回行 ID 和新版本。版本冲突会返回 `revision_conflict` 和首个冲突的 `rowId`，整批未写入。命令行沿用[任务状态直接写入规则](#任务行与审核)。界面批量编辑任务状态时，写入和撤销使用上述任务规则，超过 500 行也只提交一次。
+选中多行后，批量编辑栏可以把一个值写到同一列。`operations.setColumnValues({containerId,columnId,rows,value})` 及 `write set-column TABLE FIELD --file changes.json` 可给 1–500 行设置相同值。文件包含 `rows`（每项有 `rowId`、`expectedVersion`）和 `value`。多选传完整的选项名或 ID 数组，人员列传执行者值。命令行的 `FIELD` 可用字段 ID 或本表列名。成功按输入顺序返回行 ID 和新版本。版本冲突会返回 `revision_conflict` 和首个冲突的 `rowId`，整批未写入。命令行沿用[任务状态直接写入规则](#任务行与审核)。界面批量编辑任务状态时，写入和撤销使用上述任务规则，超过 500 行也只提交一次。
 
 命令行用 `write link-new TABLE ROW VERSION FIELD TARGET_TABLE "标题"` 新建并追加一个关联目标。页面数据源提供相同的事务操作， `source.operations.createLinkedRow({containerId,rowId,columnId,expectedVersion,targetTableId,title})`。`readRelationTables(containerId,columnId)` 只给出符合字段目标标签的表；新目标的标题和来源行追加的边一起提交，成功回执给出 `targetRowId` 和来源行的 `version`。建关系列时也可选择“项目里的文档和记录”，候选同时列本项目的 Markdown、画布、演示文稿和所有表的记录，共 50 条，记录至少占一半；回收的文档不参与候选，这种列不提供“新建一行”。
 
 概览页可调用 Renderer 导出的 `createProjectTable(projectId,name)` 在项目根目录创建普通表。成功从 `data.documentId` 打开；同名时宿主返回错误，新表按文档生命周期建立标题列和默认视图。
+
+### 数据接入与列修改锁定
+
+同表同一来源的规则共用显示名。省略名称会沿用现有名称，填写新名称会同步更新该来源下仍绑定的规则，历史批次保留原名。面板按当前来源读取最近 30 个已提交批次。切换表格会关闭面板并清除上张表的选择，迟到的查询不会改写新表。批次回执保留触发者，记录历史、单元格来源和「修改人」按实际写入者显示。自动录入显示为「自动化」，普通外部命令仍标作「外部 Agent」，插件写入保留插件身份。添加「修改人」列时也从已有历史按相同规则回填。
+
+活动表格通过 `base:rows` 的 `op: 'layout'` 调用 [`readLayoutWithSources`](./src/backend/features/ingest/locks.ts)，将插件自有录入表中的真实来源锁定状态投影到列的只读 `ingestSource`（`{ sourceId, sourceLabel?, locked, active }`），不写回文档布局，也不与 `agentEditable` / `agentLock` 或列只读属性混用。
+
+- **插件内 IPC（`base:ingest`）**：[`ingestIpc.ts`](./src/backend/adapters/ingestIpc.ts) 暴露 `listRules`、`listBatches`、`enableRule`、`pauseRule`、`pauseSource` 与 `unbindSource`，仅委托 [`src/backend/features/ingest/index.ts`](./src/backend/features/ingest/index.ts) 的公开能力。规则的保存、启用、暂停和解绑由 [`rules.ts`](./src/backend/features/ingest/rules.ts) 在提交后通过 [`events.ts`](./src/backend/features/ingest/events.ts) 发布一次工作区文档更新通知，命令行与界面共用；已打开的表格据此重读布局投影，打开中的「数据接入」面板据此重读规则和批次。改动了记录的批次由记录写入通知；内容都没变或没有数据的批次只多一份回执，提交后也由 `events.ts` 通知，重放和被拒的批次不通知。列修改锁定复用现有 `columnOperations.apply({ kind: 'ingestLock', ... })`。
+- **界面入口与懒加载**：表格右上角「表格操作」更多菜单提供「数据接入」入口；绑定了来源的列在列头菜单显示「数据来源」子菜单（含「管理数据来源」直达定位该来源，以及带解锁确认的「锁定修改」开关，解锁后仍保留该子菜单）。编辑列对话框在权限分区并入只读「数据来源」与独立的「锁定修改」开关。面板关闭时不发起任何读取请求，不影响无来源表；面板内仅展示后端真实来源、规则、列锁与批次记录，并明确说明单规则暂停、本表暂停来源与解除绑定的作用范围，不杜撰调度器状态或写入预览。

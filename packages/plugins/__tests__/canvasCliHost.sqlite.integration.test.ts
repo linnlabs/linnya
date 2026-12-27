@@ -7,6 +7,7 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import sharp from 'sharp';
 import { RunIdSchema, ToolCallIdSchema } from '@linnlabs/linnkit/contracts';
+import { LINNYA_COMMAND_TOOL_NAME } from '@app/schemas';
 import { CommandAgentRunIdSchema } from '@app/schemas/commands';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -37,7 +38,7 @@ import {
   type PluginCliInvocationDependencies,
   type PluginCliInvocationScope,
 } from 'src/app-hosts/linnya/application/plugin-cli-shell-bridge';
-import { createPluginCliToolRuntime } from 'src/app-hosts/linnya/application/plugin-cli-tool';
+import { createLinnyaCommandRuntime } from 'src/app-hosts/linnya/application/linnya-command';
 import {
   activateDesiredBackendPluginClis,
   clearBackendPluginClisForTests,
@@ -52,14 +53,14 @@ import { installPluginHostTestRuntime, resetPluginHostTestRuntime } from 'src/pl
 import { createDocumentImageAssetRuntime } from 'src/plugin-sdk/backend/documentImageAsset';
 import { installRuntimePathRoots } from 'src/shared/runtime-paths';
 import { ensureManagedImageStoreBinding } from 'src/domains/assets/features/managed-image-store-binding';
-import { PluginCliTool } from 'src/tools/commands/plugin_cli';
+import { LinnyaCommandTool } from 'src/tools/commands/linnya_command';
 import type { ToolContext } from 'src/tools/types';
 
 /**
  * 画布命令经 Host 执行的两件事：权限按命令实际做的事申报（写画布表、读会话文件、写截图），输入文件经 Host 暂存读取；
- * 改动进 Host 行动账本：外部 Agent 用 `linnya tools call plugin_cli` 改画布记为“外部入口 + 运行”，
- * 项目概览据此显示“Claude Code · CLI”；Linnya 自己的 Agent 在 Shell 里改画布记为它的运行。
- * 走真实链路：plugin_cli 工具 → 工具运行时 → 共用执行规则 → 画布命令 → 账本；只有排版测量换成固定高度。
+ * 改动进 Host 行动账本：外部 Agent 在终端里运行 `linnya canvas …` 改画布记为“外部入口 + 运行”，
+ * 项目概览据此显示“Claude Code · CLI”；Linnya 自己的 Agent 在 Shell 里运行同一行命令记为它的运行。
+ * 走真实链路：命令工具 → 命令运行时 → 共用执行规则 → 画布命令 → 账本；只有排版测量换成固定高度。
  */
 const CLI_RUN = 'run_canvas_cli';
 const SHELL_RUN = 'run_canvas_shell';
@@ -172,11 +173,14 @@ function dependencies(root: string, conversationId: string): PluginCliInvocation
   };
 }
 
-/** 外部 Agent 经 `linnya tools call plugin_cli` 调画布：控制桥入口绑定 external，这次调用是入口接纳的原始 Host 工具调用。 */
+/** 外部 Agent 在终端里运行 `linnya canvas …`：控制桥入口绑定 external，这次调用是入口接纳的原始 Host 工具调用。 */
 async function callFromExternalCli(argv: readonly string[], inputFiles: readonly { name: string; text: string }[] = []) {
   const root = await conversationRoot();
-  const toolRuntime = createPluginCliToolRuntime({
-    dependencies: dependencies(root, CLI_CONVERSATION),
+  const commandRuntime = createLinnyaCommandRuntime({
+    dependencies: {
+      ...dependencies(root, CLI_CONVERSATION),
+      coreCli: { prepare: () => { throw new Error('Expected the canvas command'); } },
+    },
     conversationAdmission: {
       async withAdmission(_request, admitted) {
         return admitted({ identity: deriveConversationWorkDirectoryIdentity(CLI_CONVERSATION), absolutePath: root, status: 'existing' });
@@ -190,7 +194,7 @@ async function callFromExternalCli(argv: readonly string[], inputFiles: readonly
     conversationId: CLI_CONVERSATION,
     runId: RunIdSchema.parse(CLI_RUN),
     parentToolCallId: toolCallId,
-    authorizedHostToolCall: { toolName: 'plugin_cli', toolCallId, resultReceiver: 'host_caller' },
+    authorizedHostToolCall: { toolName: LINNYA_COMMAND_TOOL_NAME, toolCallId, resultReceiver: 'host_caller' },
     commandRunPermission: {
       status: 'available',
       snapshot: createCommandRunPermissionSnapshot({
@@ -203,10 +207,10 @@ async function callFromExternalCli(argv: readonly string[], inputFiles: readonly
         capturedAtMs: 1,
       }),
     },
-    pluginCliToolRuntime: toolRuntime,
+    linnyaCommandRuntime: commandRuntime,
   };
-  return withActionActor({ kind: 'external' }, () => new PluginCliTool().run(
-    { plugin_id: 'canvas', argv, ...(inputFiles.length ? { input_files: inputFiles } : {}) },
+  return withActionActor({ kind: 'external' }, () => new LinnyaCommandTool().run(
+    { argv: ['canvas', ...argv], ...(inputFiles.length ? { input_files: inputFiles } : {}) },
     context,
   ));
 }
@@ -348,15 +352,15 @@ describe('画布命令按实际读写申报权限，输入文件经 Host 暂存�
     expect(applied.exitCode, applied.stdout).toBe(0);
     expect(runtime.read(canvasId).elements).toHaveLength(1);
     expect(await fsp.readdir(path.join(root, '.staging'))).toEqual([]);
-    // 相对路径按会话目录交给 Host 暂存。
-    expect(stagedLocators).toEqual(['conversation:/ops.json']);
+    // 路径照写的原样交给 Host，由它按会话目录解析。
+    expect(stagedLocators).toEqual(['ops.json']);
 
     const outside = await conversationRoot();
     await fsp.writeFile(path.join(outside, 'ops.json'), addCards('会话外的批次'));
     await fsp.symlink(path.join(outside, 'ops.json'), path.join(root, 'linked.json'));
     const linked = await callFromShell(['apply', canvas, '--ops-file', 'linked.json', '--request-id', 'p4'], { root });
     expect(linked.exitCode).not.toBe(0);
-    expect(stagedLocators).toEqual(['conversation:/ops.json', 'conversation:/linked.json']);
+    expect(stagedLocators).toEqual(['ops.json', 'linked.json']);
     expect(runtime.read(canvasId).elements).toHaveLength(1);
     expect(await fsp.readdir(path.join(root, '.staging'))).toEqual([]);
   });
@@ -389,7 +393,7 @@ describe('画布正文中的图片经 CLI 写入与读回往返', () => {
       create: { width: 16, height: 12, channels: 4, background: { r: 45, g: 120, b: 220, alpha: 1 } },
     }).png().toBuffer();
 
-    // 路径一：Agent 直接经 linnya-canvas apply 写入含图片的表格卡片。
+    // 路径一：Agent 直接经 linnya canvas apply 写入含图片的表格卡片。
     const createOps = JSON.stringify([
       {
         op: 'add',

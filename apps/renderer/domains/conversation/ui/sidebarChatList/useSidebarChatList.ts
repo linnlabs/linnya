@@ -21,6 +21,7 @@ import { isMacPlatform } from '@/shared/utils/platform';
 import type { ConversationListItem } from '../../history/services/historyApiService';
 import { useHistoryList } from '../../history/list';
 import { useConversationDeletionStore } from '../../history/store/conversationDeletionStore';
+import { confirmConversationDeletion } from '../../history/orchestration/confirmConversationDeletion';
 import {
   deleteConversationFromHistory,
   retryConversationCleanupFromHistory,
@@ -42,6 +43,7 @@ import { confirm } from '@shared/composables/confirmDialog';
 import { conversationRenameNotificationKey, useNotificationStore } from '@/app/notification';
 import { useHistoryTime } from '@app/localization';
 import { useConversationLocalization } from '../useConversationLocalization';
+import { useDelegatedConversationFolding } from './useDelegatedConversationFolding';
 import {
   buildChatMenuOptions,
   buildContextMenuOptions,
@@ -145,20 +147,34 @@ export function useSidebarChatList(
     || displayMode.value === 'full'
     || normalizedSearchQuery.value.length > 0
   ));
-  const visibleConversations = computed(() => {
-    return getVisibleSidebarConversations(filteredConversations.value, {
+  const {
+    rootConversations,
+    activeLeadId,
+    withDelegated,
+    delegatedGroupOf,
+    toggleDelegated,
+    isDelegatedRow,
+  } = useDelegatedConversationFolding({
+    conversations: filteredConversations,
+    enabled: computed(() => variant.value === 'sidebar' && normalizedSearchQuery.value.length === 0),
+    activeConversationId,
+  });
+  // 只数各占一行的对话：折在下面的不该把别的对话挤出默认显示的那几行。
+  const visibleConversations = computed(() => withDelegated(
+    getVisibleSidebarConversations(rootConversations.value, {
       bypassCollapse: shouldBypassDisplayCollapse.value,
       expanded: isConversationListExpanded.value,
-    });
-  });
+      activeLeadId: activeLeadId.value,
+    }),
+  ));
   const shouldShowExpandControl = computed(() => (
-    shouldShowSidebarExpandControl(filteredConversations.value.length, {
+    shouldShowSidebarExpandControl(rootConversations.value.length, {
       bypassCollapse: shouldBypassDisplayCollapse.value,
       expanded: isConversationListExpanded.value,
     })
   ));
   const shouldShowCollapseControl = computed(() => (
-    shouldShowSidebarCollapseControl(filteredConversations.value.length, {
+    shouldShowSidebarCollapseControl(rootConversations.value.length, {
       bypassCollapse: shouldBypassDisplayCollapse.value,
       expanded: isConversationListExpanded.value,
     })
@@ -289,13 +305,13 @@ export function useSidebarChatList(
       return;
     }
 
-    const confirmed = await confirm({
-      title: conversationMessage('conversation.sidebar.batchDelete.title'),
-      message: conversationMessage('conversation.sidebar.batchDelete.message', { count: targets.length }),
-      confirmText: conversationMessage('conversation.sidebar.delete.confirm'),
-      cancelText: conversationMessage('conversation.sidebar.delete.cancel'),
-      isDangerousAction: true,
-    });
+    const confirmed = await confirmConversationDeletion(
+      targets.map(conversation => ({
+        conversationId: conversation.conversation_id,
+        title: conversation.title || conversationMessage('conversation.sidebar.untitled'),
+      })),
+      conversationMessage,
+    );
     if (!confirmed) return;
 
     let result: DeleteConversationsFromHistoryResult;
@@ -475,13 +491,9 @@ export function useSidebarChatList(
   const deleteConversation = async (conversation: ConversationListItem): Promise<void> => {
     if (isConversationDeleting(conversation.conversation_id)) return;
     const title = conversation.title || conversationMessage('conversation.sidebar.untitled');
-    const confirmed = await confirm({
-      title: conversationMessage('conversation.sidebar.delete.title'),
-      message: conversationMessage('conversation.sidebar.delete.message', { title }),
-      confirmText: conversationMessage('conversation.sidebar.delete.confirm'),
-      cancelText: conversationMessage('conversation.sidebar.delete.cancel'),
-      isDangerousAction: true,
-    });
+    const confirmed = await confirmConversationDeletion(
+      [{ conversationId: conversation.conversation_id, title }], conversationMessage,
+    );
 
     if (!confirmed) return;
 
@@ -657,6 +669,9 @@ export function useSidebarChatList(
     filteredConversations,
     normalizedSearchQuery,
     visibleConversations,
+    delegatedGroupOf,
+    toggleDelegated,
+    isDelegatedRow,
     isConversationActive,
     isConversationBatchSelected,
     isConversationDeleting,

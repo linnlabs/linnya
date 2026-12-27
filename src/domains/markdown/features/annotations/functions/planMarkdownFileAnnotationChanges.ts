@@ -52,9 +52,9 @@ function readAnnotationsByBlockId(document: unknown): ReadonlyMap<string, readon
 
 /** 错误直接给 Agent 读，要说清这条批注原来在哪、下一步怎么改，不能让它把已有批注当成新批注重建。 */
 function describeMisplacedAnnotation(
-  target: FlattenedMarkdownBlock,
+  target: Pick<FlattenedMarkdownBlock, 'ref'>,
   annotationId: string,
-  owner: FlattenedMarkdownBlock | undefined,
+  owner: Pick<FlattenedMarkdownBlock, 'ref'> | undefined,
   ownerAbsent: boolean,
 ): string {
   if (!owner) {
@@ -79,7 +79,7 @@ function describeMisplacedAnnotation(
  */
 export function planMarkdownFileAnnotationChanges(params: {
   readonly currentDocument: unknown;
-  readonly currentBlocks: readonly FlattenedMarkdownBlock[];
+  readonly currentBlocks: readonly Pick<FlattenedMarkdownBlock, 'blockId' | 'ref'>[];
   readonly annotationComments: readonly PlannedMarkdownAnnotationComment[];
   readonly writer: MarkdownAnnotationWriter;
   /** 写入前或写入后不在当前稿里的块，其批注跟着段落的去留走，漏写不算删除。 */

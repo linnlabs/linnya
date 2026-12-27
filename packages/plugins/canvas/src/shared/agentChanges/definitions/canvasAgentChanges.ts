@@ -7,9 +7,9 @@ import {
 } from '../../changeset/definitions/canvasCommands';
 
 /**
- * 经外部命令行（`linnya tools call plugin_cli`）改画布的执行者：Host 在运行登记时冻结的入口与调用方自报名称。
+ * 从 Linnya 外的终端（`linnya canvas …`）改画布的执行者：Host 在运行登记时冻结的入口与调用方自报名称。
  * 名称 Host 核实不了，只用于在改动组上标出“是谁改的”，任何批准、撤回或准入判断都不读它。
- * Linnya 自己的 Agent（含在 Shell 里运行 linnya-canvas）没有这一项。
+ * Linnya 自己的 Agent（在 Shell 里运行同一条命令）没有这一项。
  */
 export const CanvasAgentExecutorSchema = ConversationExternalSenderSchema;
 export type CanvasAgentExecutor = z.infer<typeof CanvasAgentExecutorSchema>;

@@ -2,6 +2,9 @@ import type { JsonValue } from '@app/schemas';
 import { effectScope, ref } from 'vue';
 import { describe, expect, it } from 'vitest';
 import { createDevGridFixture } from '../../../dev/devGridAdapter';
+import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
+import { DEFAULT_GRID_CELL_EDITOR_REGISTRY } from '../functions/cellEditors';
+import { useGridEditController } from './useGridEditController';
 import {
   clearTableUndoHistory,
   hasTableUndoHistory,
@@ -722,6 +725,77 @@ describe('useTableUndoHistory', () => {
       expect(undoAdd).toMatchObject({ appliedCount: 0, skippedCount: 1 });
       expect(undoAdd.notice).toBe('有 1 条记录已被修改，未撤销。');
       expect(await readRow(rowId)).not.toBeNull();
+    } finally {
+      scope.stop();
+      clearTableUndoHistory(fixture.containerId);
+    }
+  });
+
+  it('编辑新记录期间脚本填了别的列：撤销只还原自己的改格，再撤销新增不会连脚本写的内容一起删掉', async () => {
+    const fixture = createDevGridFixture({ rows: 2, columns: 2, delayMs: 0 });
+    const containerId = ref(fixture.containerId);
+    const source = ref(fixture.source);
+    const query = { containerId: fixture.containerId, sorts: [] };
+
+    async function readRow(rowId: string) {
+      const start = await fixture.source.locate(query, rowId);
+      if (start === null) return null;
+      const page = await fixture.source.readWindow({
+        ...query,
+        columnIds: fixture.columnIds,
+        window: { kind: 'range', start, limit: 1 },
+      });
+      return page.rows[0] ?? null;
+    }
+
+    const scope = effectScope();
+    const history = scope.run(() => useTableUndoHistory({ containerId, source }))!;
+    try {
+      const added = await fixture.source.operations!.addRow({
+        containerId: fixture.containerId,
+        afterRowId: null,
+      });
+      if (!added.ok) throw new Error('add failed');
+      const rowId = added.result.rowId;
+      history.recordStep({
+        kind: 'addRows',
+        rows: [{ rowId, baseVersion: 0, version: added.result.version }],
+      });
+      const shown = (await readRow(rowId))!;
+      const controller = scope.run(() =>
+        useGridEditController({
+          source,
+          tableRows: ref(readRowsByQuery(fixture.source)),
+          containerId,
+          registry: ref(DEFAULT_GRID_CELL_EDITOR_REGISTRY),
+          getRow: () => shown,
+          applyConfirmedWrite: () => {},
+          onCellWriteCommitted: edit => history.recordStep({ kind: 'cellWrites', cells: [edit] }),
+        })
+      )!;
+      controller.startEdit({
+        rowIndex: 0,
+        column: { id: 'c0', label: '标题', type: 'text', width: 160 },
+      });
+      controller.setDraft('我的改格');
+      const byScript = await fixture.source.writeCell({
+        containerId: fixture.containerId,
+        rowId,
+        columnId: 'c1',
+        expectedVersion: shown.version,
+        value: 7,
+      });
+      expect(byScript.ok).toBe(true);
+      expect(await controller.commitEdit()).toBe(true);
+      expect((await readRow(rowId))?.cells).toEqual({ c0: '我的改格', c1: 7 });
+
+      expect(await history.undo()).toMatchObject({ appliedCount: 1, skippedCount: 0 });
+      expect((await readRow(rowId))?.cells).toEqual({ c0: shown.cells.c0, c1: 7 });
+
+      const undoAdd = await history.undo();
+      expect(undoAdd).toMatchObject({ appliedCount: 0, skippedCount: 1 });
+      expect(undoAdd.notice).toBe('有 1 条记录已被修改，未撤销。');
+      expect((await readRow(rowId))?.cells.c1).toBe(7);
     } finally {
       scope.stop();
       clearTableUndoHistory(fixture.containerId);

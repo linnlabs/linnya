@@ -302,7 +302,6 @@ export function extractConflictLatestSync(session: GridEditSession): {
   readonly rowId: string;
   readonly columnId: string;
   readonly value: JsonValue;
-  readonly version: number;
   readonly rowMissing: boolean;
 } | null {
   if (!session.conflict) return null;
@@ -310,7 +309,6 @@ export function extractConflictLatestSync(session: GridEditSession): {
     rowId: session.rowId,
     columnId: session.columnId,
     value: session.conflict.latestValue,
-    version: session.conflict.latestVersion,
     rowMissing: session.conflict.rowMissing,
   };
 }

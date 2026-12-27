@@ -46,7 +46,7 @@ export const MIGRATED_TOOL_CARD_PATHS = [
   'apps/renderer/domains/conversation/features/research-run-presentation/ui/ResearchCompletionCard.vue',
   'apps/renderer/domains/conversation/features/research-run-presentation/ui/ResearchRunCard.vue',
   'apps/renderer/domains/conversation/features/command-execution-presentation/ui/CommandExecutionCard.vue',
-  'apps/renderer/domains/conversation/ui/tools/pluginCli/PluginCliCard.vue',
+  'apps/renderer/domains/conversation/ui/tools/linnyaCommand/LinnyaCommandCard.vue',
   'apps/renderer/app/workflows/table-fill/ui/tool-card/WriteToTableCard.vue',
 ] as const;
 
@@ -350,7 +350,7 @@ function declaresHiddenContent(layout: ts.ObjectLiteralElementLike | undefined):
 
 /**
  * 同一个注册对象里同时声明 component 与 presentation 的工具卡，就是只吃 presentation 的卡片，必须进清单受检。
- * 只靠手写清单时，新卡片忘了登记就整张绕开门禁（plugin_cli 卡片就是这样漏掉的）。
+ * 只靠手写清单时，新卡片忘了登记就整张绕开门禁（外部命令的卡片就是这样漏掉的）。
  */
 export function findPresentationCardRegistrations(
   relativePath: string,

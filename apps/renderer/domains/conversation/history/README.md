@@ -57,6 +57,7 @@ API 保留 request、HTTP、JSON 解码和响应合同校验阶段；loader 记�
 
 ## 删除编排
 
+- 侧栏单个、批量删除和项目概览共用 `confirmConversationDeletion`。提问、审批和决策卡跟着对话一起删，确认框写明等用户处理的件数，没有就不提。删除项目的确认框同样提示，因为多维表格也一起删，任务计算在内。件数经 `shared/ports/conversationNeedsPort` 从[总览汇总](../../workbench/README.md)取得，存在多维表格里的任务不算。
 - Sidebar 只确认用户意图、展示状态并调用 `deleteConversationFromHistory`；删除 API、跨 store 顺序和运行态释放不得写回 Vue 组件或 Pinia action。
 - 请求 pending 时列表、正文、标题候选、message window、projection 和 interactive run 全部保留；同一 conversation 的重复入口共享同一请求，并显示“正在删除”。
 - 只有后端完整生命周期删除成功后，Renderer 才依次使 HistoryLoader 世代失效、释放 projection、run 与该会话的 transport 代次、清理目标列表与 conversation read model；提交时目标仍为 active 且当前 scope 仍等于删除发起 scope，才进入该 scope 的草稿态。

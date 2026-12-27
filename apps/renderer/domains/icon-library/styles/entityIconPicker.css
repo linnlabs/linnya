@@ -1,0 +1,178 @@
+@import './tokens/avatar-colors.css';
+
+/* 实体选图标浮层：尺寸与间距对齐设计稿 9-选图标 / 12-文字头像。 */
+
+.entity-icon-picker {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  width: 328px;
+  max-width: calc(100vw - 24px);
+  padding: var(--space-3);
+  border-radius: var(--radius-xl);
+  overflow: visible;
+}
+
+/* ---------- 内置页 ---------- */
+
+.entity-icon-picker__builtin {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+}
+
+.entity-icon-picker__search-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-tertiary);
+}
+
+.entity-icon-picker__scroll {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  box-sizing: border-box;
+  /* 底边落在图标行中间，露出半行，让人看出下面还有 */
+  height: 292px;
+  /* 6px 滚动条放进面板右侧留白，图标列才能和下面的颜色列对齐 */
+  margin-right: calc(-1 * var(--space-2));
+  padding-right: var(--space-0-5);
+  overflow-y: auto;
+}
+
+.entity-icon-picker__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.entity-icon-picker__group-title {
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-footnote);
+}
+
+.entity-icon-picker__grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: var(--space-0-5);
+}
+
+.entity-icon-picker__cell {
+  display: grid;
+  place-items: center;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  transition: background-color var(--duration-micro) var(--ease-standard),
+    color var(--duration-micro) var(--ease-standard);
+}
+
+.entity-icon-picker__cell:not(.is-selected) {
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+
+.entity-icon-picker__cell:not(.is-selected):hover {
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
+
+.entity-icon-picker__glyph {
+  display: block;
+  width: 22px;
+  height: 22px;
+}
+
+/* ---------- 图标/文字颜色与背景颜色 ---------- */
+
+.entity-icon-picker__color-sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.entity-icon-picker__color-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.entity-icon-picker__color-title {
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-footnote);
+}
+
+.entity-icon-picker__color-row,
+.entity-icon-picker__background-row {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  justify-items: center;
+  align-items: center;
+}
+
+.entity-icon-picker__background-grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.entity-icon-picker__color,
+.entity-icon-picker__background {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  transition: transform var(--duration-micro) var(--ease-standard);
+}
+
+.entity-icon-picker__color {
+  border-radius: var(--radius-full);
+}
+
+.entity-icon-picker__background {
+  /* 设计稿方块圆角 7px：取 md 与 lg 的中值，不新增半径刻度。 */
+  border-radius: calc((var(--radius-md) + var(--radius-lg)) / 2);
+}
+
+.entity-icon-picker__color:hover,
+.entity-icon-picker__background:hover {
+  transform: scale(1.08);
+}
+
+.entity-icon-picker__color.is-on-solid {
+  box-shadow: inset 0 0 0 1px var(--color-border-default);
+}
+
+.entity-icon-picker__color.is-selected,
+.entity-icon-picker__background.is-selected {
+  box-shadow: 0 0 0 2px var(--color-bg-surface), 0 0 0 3.5px var(--color-text-secondary);
+}
+
+.entity-icon-picker__color.is-on-solid.is-selected {
+  box-shadow:
+    inset 0 0 0 1px var(--color-border-default),
+    0 0 0 2px var(--color-bg-surface),
+    0 0 0 3.5px var(--color-text-secondary);
+}
+
+/* ---------- 空态 ---------- */
+
+.entity-icon-picker__empty {
+  margin: 0;
+  padding: var(--space-6) var(--space-2);
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  text-align: center;
+}

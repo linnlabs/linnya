@@ -15,6 +15,7 @@ import { recordTitle, relationTitles } from '../rowWindow/relationTitles';
 import { listWorkspaceDocumentIds } from '@plugin/backend/workspaceDocumentProjection';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { readLayout } from '../baseDocument/content';
+import { findSourceLockedColumns, sourceColumnLockFailure } from '../ingest/locks';
 import { taskBindings } from './functions/resolveTaskBindings';
 import { TaskFailure, type TaskBindings } from './functions/resolveTaskBindings';
 import {
@@ -50,6 +51,18 @@ export function taskScope(
       );
     return result;
   }
+  const statusLocks = new Map<string, TaskFailure | null>();
+  /** 任务动作都会改写状态列。状态由自动录入维护时，与直接改格一样拒绝，不能从领取、交付或审核绕过列锁。 */
+  function statusLockProblem(table: string, { status }: TaskBindings) {
+    let problem = statusLocks.get(table);
+    if (problem === undefined) {
+      const lock = findSourceLockedColumns(db, table).get(status.columnId);
+      const failure = lock && sourceColumnLockFailure(status, lock);
+      problem = failure ? new TaskFailure(failure.code, failure.message, failure.fieldId) : null;
+      statusLocks.set(table, problem);
+    }
+    return problem;
+  }
   const title = relationTitles(db, records);
   function describeBlocker(edge: SemanticRecordRelationTarget) {
     const label = `「${title(edge)}」（${edge.target.id}）`;
@@ -63,9 +76,11 @@ export function taskScope(
     return `${label}当前${status ? `「${status.name}」` : '未设状态'}`;
   }
   function claimProblem(row: SemanticRecord, fields: TaskBindings, caller: TaskCaller) {
-    const problem = candidateProblem(fields, row, caller, owner =>
-      describeClaim(db, project, row, owner, caller).message
-    );
+    const problem =
+      statusLockProblem(row.containerId, fields) ??
+      candidateProblem(fields, row, caller, owner =>
+        describeClaim(db, project, row, owner, caller).message
+      );
     if (problem) return problem;
     const before = fields.roles.prerequisites;
     const blockers = before
@@ -103,7 +118,7 @@ export function taskScope(
     }
     return null;
   }
-  return { tables, bindings, requireBindings, claimProblem };
+  return { tables, bindings, requireBindings, statusLockProblem, claimProblem };
 }
 export type TaskListing = 'list' | 'next' | 'mine' | 'waiting';
 /**
@@ -150,7 +165,7 @@ export function queryTasks(
         if (!fields) continue;
         scanned.push({ id, fields });
         const categories =
-          mode === 'mine' ? ['doing'] : mode === 'waiting' ? ['review', 'todo', 'doing'] : ['todo'];
+          mode === 'mine' ? ['doing'] : mode === 'waiting' ? ['review', 'todo'] : ['todo'];
         const options =
           fields.status.options
             ?.filter(o => o.category && categories.includes(o.category))
@@ -215,18 +230,14 @@ export function queryTasks(
             }
             const review = reviews.get(row.id) ?? null;
             const submission = submitted?.get(row.id);
-            if (
-              mode === 'waiting' &&
-              !waitingForUser(status, assigned, review?.action, !!row.claimedByConversationId)
-            )
-              continue;
+            if (mode === 'waiting' && !waitingForUser(status, assigned, review?.action)) continue;
             const priority =
               fields.roles.priority?.options?.findIndex(
                 o => o.id === fieldValue(row, fields.roles.priority)
               ) ?? -1;
             const due = fieldValue(row, fields.roles.due);
             const hint =
-              mode === 'next' ? ` 查看全文请使用 linnya-base read row ${id} ${row.id}` : '';
+              mode === 'next' ? ` 查看全文请使用 linnya base read row ${id} ${row.id}` : '';
             results.push({
               assignmentRank: assigned ? 0 : 1,
               priority: priority < 0 ? Infinity : priority,

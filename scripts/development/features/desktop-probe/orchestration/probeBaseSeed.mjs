@@ -1,53 +1,26 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { ProbeError } from '../definitions/probeContract.mjs';
 import { evaluate } from '../infrastructure/cdpClient.mjs';
 import { bandPngBytes } from './probeSyntheticImages.mjs';
 import { copySeedAppData } from './probeOverviewFixture.mjs';
 
-const INPUT_FILE = 'conversation:/inputs/input.json';
-
-function parseCliResult(response, label) {
-  const data = response?.tool?.payload?.data;
-  if (!data || data.exit_code !== 0) {
-    throw new ProbeError('FIXTURE_FAILED', `${label}: ${data?.stderr || data?.stdout || JSON.stringify(response)}`);
-  }
-  const parsed = JSON.parse(data.stdout);
-  if (!parsed.ok) {
-    throw new ProbeError('FIXTURE_FAILED', `${label}: ${parsed.code ?? 'error'} ${parsed.message ?? data.stdout}`);
-  }
-  return parsed.result;
-}
-
-// 统一经正式产品接口（write_file、plugin_cli 与插件受管图片/审核 IPC）写入，不直接改 SQLite。
+// 统一经正式产品接口（write_file、linnya base 与插件受管图片/审核 IPC）写入，不直接改 SQLite。
 export async function createBaseSeed(cli, session, project, cdp) {
   async function writeFile(locator, content = '') {
     const response = await cli(
       'tools', 'call', 'write_file', '--project', project,
       '--args-json', JSON.stringify({ locator, content }),
     );
-    return {
-      documentId: response.tool.payload.data.documentId,
-      conversationId: response.conversation_id,
-    };
+    return { documentId: response.tool.payload.data.documentId };
   }
 
-  async function base(argv, input, { conversationId, executor = 'SeedBuilder' } = {}) {
-    const scopeArgs = conversationId
-      ? ['--conversation', conversationId]
-      : ['--project', project];
-    const args = {
-      plugin_id: 'base',
-      argv,
-      ...(input === undefined ? {} : { input_files: [{ name: 'input.json', text: JSON.stringify(input) }] }),
-    };
-    const response = await cli(
-      'tools', 'call', 'plugin_cli', ...scopeArgs, '--executor', executor,
-      '--args-json', JSON.stringify(args),
-    );
-    return {
-      result: parseCliResult(response, argv.slice(0, 3).join(' ')),
-      conversationId: response.conversation_id,
-    };
+  const inputFile = join(session.root, 'base-seed-input.json');
+  // 同一执行者的命令接着用自己那段对话，所以领取之后能由同一个名字交付或释放。
+  async function base(argv, input, { executor = 'SeedBuilder' } = {}) {
+    if (input !== undefined) writeFileSync(inputFile, JSON.stringify(input), { mode: 0o600 });
+    return cli('base', ...argv, '--project', project, '--executor', executor);
   }
 
   async function adoptImage(containerId, fileName) {
@@ -92,7 +65,7 @@ export async function createBaseSeed(cli, session, project, cdp) {
   let taskRev = taskInit.revision;
   const taskTitleCol = taskInit.columns[0].columnId;
   const taskAdded = (await base(
-    ['structure', 'column-add', tasksDoc.documentId, String(taskRev), '--file', INPUT_FILE],
+    ['structure', 'column-add', tasksDoc.documentId, String(taskRev), '--file', inputFile],
     [
       { type: 'task_status' },
       { type: 'task_assignee' },
@@ -127,7 +100,7 @@ export async function createBaseSeed(cli, session, project, cdp) {
 
   // 先写入顶层总纲任务并完成 领取→交付→用户通过，作为其他任务的前置和父级。
   const [rootTask] = (await base(
-    ['write', 'add', tasksDoc.documentId, '--file', INPUT_FILE],
+    ['write', 'add', tasksDoc.documentId, '--file', inputFile],
     {
       [taskCols.title]: '总纲规划',
       [taskCols.status]: taskStatusOpts['待办'],
@@ -146,12 +119,12 @@ export async function createBaseSeed(cli, session, project, cdp) {
   const rootSubmit = await base(
     ['task', 'submit', tasksDoc.documentId, rootTask.id, String(rootClaim.result.version), 'seed-root-submit', '已完成总纲规划并附依据文档'],
     undefined,
-    { conversationId: rootClaim.conversationId, executor: 'PlannerAgent' },
+    { executor: 'PlannerAgent' },
   );
   await approveTaskInUi(tasksDoc.documentId, rootTask.id, rootSubmit.result.version, 'seed-root-approve', '验收通过，可作为后续前置任务');
 
   const taskBatch = (await base(
-    ['write', 'batch', tasksDoc.documentId, '--mode', 'atomic', '--file', INPUT_FILE],
+    ['write', 'batch', tasksDoc.documentId, '--mode', 'atomic', '--file', inputFile],
     [
       {
         op: 'add',
@@ -251,7 +224,7 @@ export async function createBaseSeed(cli, session, project, cdp) {
   await base(
     ['task', 'submit', tasksDoc.documentId, reviewTask.id, String(revClaim.result.version), 'seed-review-submit', '三视图和详情面板已核对，待审核'],
     undefined,
-    { conversationId: revClaim.conversationId, executor: 'UiReviewer' },
+    { executor: 'UiReviewer' },
   );
   const relClaim = await base(
     ['task', 'claim', tasksDoc.documentId, handoffTask.id, String(handoffTask.revision), 'seed-handoff-claim'],
@@ -261,7 +234,7 @@ export async function createBaseSeed(cli, session, project, cdp) {
   await base(
     ['task', 'release', tasksDoc.documentId, handoffTask.id, String(relClaim.result.version), 'seed-handoff-release', '已完成前置核对，转交下一位处理'],
     undefined,
-    { conversationId: relClaim.conversationId, executor: 'HandoffBot' },
+    { executor: 'HandoffBot' },
   );
   // 补上子级任务的层级关系指向「需求梳理」。
   const subRow = (await base(['read', 'row', tasksDoc.documentId, taskBatch[3].id])).result;
@@ -270,7 +243,7 @@ export async function createBaseSeed(cli, session, project, cdp) {
       JSON.stringify({ kind: 'relation', targets: [{ kind: 'record', id: reqTask.id }] })],
   );
   // 任务表视图：看板 + 画廊。
-  taskRev = (await base(['structure', 'view-add', tasksDoc.documentId, String(taskRev), '--file', INPUT_FILE], {
+  taskRev = (await base(['structure', 'view-add', tasksDoc.documentId, String(taskRev), '--file', inputFile], {
     id: 'tasks-kanban',
     name: '任务看板',
     type: 'kanban',
@@ -280,7 +253,7 @@ export async function createBaseSeed(cli, session, project, cdp) {
     group: { columnId: taskCols.status },
     rowHeight: 36,
   })).result.revision;
-  await base(['structure', 'view-add', tasksDoc.documentId, String(taskRev), '--file', INPUT_FILE], {
+  await base(['structure', 'view-add', tasksDoc.documentId, String(taskRev), '--file', inputFile], {
     id: 'tasks-gallery',
     name: '任务画廊',
     type: 'gallery',
@@ -297,7 +270,7 @@ export async function createBaseSeed(cli, session, project, cdp) {
   let fullRev = fullInit.revision;
   const fullTitleCol = fullInit.columns[0].columnId;
   const fullAdded = (await base(
-    ['structure', 'column-add', fullDoc.documentId, String(fullRev), '--file', INPUT_FILE],
+    ['structure', 'column-add', fullDoc.documentId, String(fullRev), '--file', inputFile],
     [
       { name: '长文说明', type: 'text', settings: { multiline: true } },
       { name: '数量', type: 'number', settings: { decimalPlaces: 2, useGrouping: true } },
@@ -388,7 +361,7 @@ export async function createBaseSeed(cli, session, project, cdp) {
   const longParagraph = '这是一段用于探索测试的长文本说明，用来检验多行折行、行高截断、就地多行编辑以及详情面板通栏排布。\n第二行包含 2026-12-22 与编号 #TB-0001。\n第三行补充边界校验信息。';
 
   const fullRows = (await base(
-    ['write', 'batch', fullDoc.documentId, '--mode', 'atomic', '--file', INPUT_FILE],
+    ['write', 'batch', fullDoc.documentId, '--mode', 'atomic', '--file', inputFile],
     [
       {
         op: 'add',
@@ -624,7 +597,7 @@ export async function createBaseSeed(cli, session, project, cdp) {
     },
   ];
   for (const spec of viewSpecs) {
-    fullRev = (await base(['structure', 'view-add', fullDoc.documentId, String(fullRev), '--file', INPUT_FILE], spec)).result.revision;
+    fullRev = (await base(['structure', 'view-add', fullDoc.documentId, String(fullRev), '--file', inputFile], spec)).result.revision;
   }
 
   // 3. Agent 待审阅样本表：先建基础数据，再由另一执行者改格、新增、删除，且在筛选视图中制造未显示改动项。
@@ -632,7 +605,7 @@ export async function createBaseSeed(cli, session, project, cdp) {
   let reviewRev = revInit.revision;
   const revTitleCol = revInit.columns[0].columnId;
   const revAdded = (await base(
-    ['structure', 'column-add', reviewDoc.documentId, String(reviewRev), '--file', INPUT_FILE],
+    ['structure', 'column-add', reviewDoc.documentId, String(reviewRev), '--file', inputFile],
     [
       { name: '数值', type: 'number' },
       { name: '结论', type: 'select', options: [{ name: '保留', color: 'green' }, { name: '隐藏项', color: 'gray' }] },
@@ -646,7 +619,7 @@ export async function createBaseSeed(cli, session, project, cdp) {
   const revKeep = revOptCol.options.find(o => o.name === '保留').id;
   const revHide = revOptCol.options.find(o => o.name === '隐藏项').id;
   const revBaseRows = (await base(
-    ['write', 'batch', reviewDoc.documentId, '--mode', 'atomic', '--file', INPUT_FILE],
+    ['write', 'batch', reviewDoc.documentId, '--mode', 'atomic', '--file', inputFile],
     [
       { op: 'add', cells: { [revTitleCol]: '审阅行甲', [revNumCol]: 10, [revOptCol.columnId]: revKeep } },
       { op: 'add', cells: { [revTitleCol]: '审阅行乙', [revNumCol]: 20, [revOptCol.columnId]: revHide } },
@@ -656,7 +629,7 @@ export async function createBaseSeed(cli, session, project, cdp) {
   )).result.receipts;
   // 由独立执行者提交修改、新增和删除，形成独立待审阅组。
   await base(
-    ['write', 'batch', reviewDoc.documentId, '--mode', 'atomic', '--file', INPUT_FILE],
+    ['write', 'batch', reviewDoc.documentId, '--mode', 'atomic', '--file', inputFile],
     [
       { op: 'set', rowId: revBaseRows[0].id, revision: revBaseRows[0].revision, cells: { [revNumCol]: 188 } },
       { op: 'set', rowId: revBaseRows[1].id, revision: revBaseRows[1].revision, cells: { [revNumCol]: 299 } },
@@ -666,7 +639,7 @@ export async function createBaseSeed(cli, session, project, cdp) {
     { executor: 'AgentReviewer' },
   );
   await base(
-    ['structure', 'view-add', reviewDoc.documentId, String(reviewRev), '--file', INPUT_FILE],
+    ['structure', 'view-add', reviewDoc.documentId, String(reviewRev), '--file', inputFile],
     {
       id: 'review-filtered',
       name: '仅看保留',
@@ -685,7 +658,7 @@ export async function createBaseSeed(cli, session, project, cdp) {
   let largeRev = largeInit.revision;
   const largeTitleCol = largeInit.columns[0].columnId;
   const largeAdded = (await base(
-    ['structure', 'column-add', largeDoc.documentId, String(largeRev), '--file', INPUT_FILE],
+    ['structure', 'column-add', largeDoc.documentId, String(largeRev), '--file', inputFile],
     [
       { name: '序号', type: 'number' },
       { name: '片区', type: 'select', options: [{ name: '华东', color: 'blue' }, { name: '华北', color: 'green' }, { name: '华南', color: 'orange' }, { name: '西部', color: 'purple' }] },
@@ -717,9 +690,9 @@ export async function createBaseSeed(cli, session, project, cdp) {
         },
       };
     });
-    await base(['write', 'batch', largeDoc.documentId, '--mode', 'chunked', '--file', INPUT_FILE], batch);
+    await base(['write', 'batch', largeDoc.documentId, '--mode', 'chunked', '--file', inputFile], batch);
   }
-  await base(['structure', 'view-add', largeDoc.documentId, String(largeRev), '--file', INPUT_FILE], {
+  await base(['structure', 'view-add', largeDoc.documentId, String(largeRev), '--file', inputFile], {
     id: 'large-summary',
     name: '华东汇总',
     type: 'grid',

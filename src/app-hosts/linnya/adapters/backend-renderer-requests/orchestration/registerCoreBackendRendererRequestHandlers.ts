@@ -1,7 +1,13 @@
+import { registerInboxRequests } from './registerInboxRequests';
+import { createProjectInbox } from '../../../application/inbox';
+import { createSqliteInbox } from '../../persistence/inbox/sqliteInbox';
 import { workspaceSchemaWorker } from '../../semantic-schema-worker/schemaWorker';
 import { getEnabledProjectTemplates } from '../../../plugin-registry/registeredContributions';
 import { registerProjectTrashRequests } from './registerProjectTrashRequests';
 import { registerScheduledTaskRequests } from './registerScheduledTaskRequests';
+import { registerConversationAttentionRequests } from './registerConversationAttentionRequests';
+import { registerMarkdownRevisionSettingsRequests } from './registerMarkdownRevisionSettingsRequests';
+import { registerCustomAgentRequests } from './registerCustomAgentRequests';
 import type { CredentialStoragePort } from '../../../../../shared/credential-storage';
 import { registerProjectHandlers } from 'src/electron-main/ipc/handlers/projects/project-ipc';
 import { createProjectLifecycle } from 'src/domains/projects';
@@ -60,7 +66,8 @@ export async function registerCoreBackendRendererRequestHandlers(input: {
     () => createHostProjectLocalFolders(database.getDb()),
     ipc,
     input.runtimeOwner.getProjectDeletion(),
-    getEnabledProjectTemplates
+    getEnabledProjectTemplates,
+    projectId => input.runtimeOwner.getScheduledTasks()?.refreshWatches(projectId),
   );
   registerWorkspaceHandlers(input.runtimeOwner, ipc);
   registerProjectTrashRequests(input.registry, database, {publish: event => input.rendererIntegration.publishWorkspaceMutation(event)});
@@ -82,11 +89,19 @@ export async function registerCoreBackendRendererRequestHandlers(input: {
   });
   registerConversationFileLinkHandlers({ ipc, fileReveal: input.fileReveal });
   registerConversationRunDocumentChangesRequests(input.runtimeOwner, input.registry);
+  registerInboxRequests(createProjectInbox(createSqliteInbox(database.getDb()),
+    signal => input.rendererIntegration.publishInboxChanged(signal)), input.registry);
   const tasks = input.runtimeOwner.getScheduledTasks();
   if (tasks) registerScheduledTaskRequests(tasks, input.registry);
   const commentAgentRuns = input.runtimeOwner.getCommentAgentRuns();
   if (!commentAgentRuns) throw new Error('Comment agent runs are not initialized');
   registerCommentAgentRunRequests(commentAgentRuns, input.registry);
+  const conversationAttention = input.runtimeOwner.getConversationAttention();
+  if (conversationAttention) registerConversationAttentionRequests(conversationAttention, input.registry);
+  const revisionSettings = input.runtimeOwner.getMarkdownRevisionSettings();
+  if (revisionSettings) registerMarkdownRevisionSettingsRequests(revisionSettings, input.registry);
+  const customizations = input.runtimeOwner.getUserCustomizations();
+  registerCustomAgentRequests(customizations.customAgents, input.registry);
   registerProjectOverviewRequests(database.getDb(), input.registry, workspaceSchemaWorker(database.getDb()));
 
   registerRegisteredBackendPluginIpcHandlers(input.runtimeOwner);

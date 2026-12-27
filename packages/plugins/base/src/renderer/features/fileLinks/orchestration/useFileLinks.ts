@@ -419,6 +419,7 @@ export function useFileLinks(options: UseFileLinksOptions) {
     if (!table) return false;
     const report = (error: string | null) => reportDirectCellWrite(table.containerId, target.rowId, target.columnId, error);
     const value = buildFilesValue(locators);
+    const beforeValue = buildFilesValue(target.locators);
     try {
       const receipt = await table.source.writeCell({
         containerId: table.containerId,
@@ -426,6 +427,7 @@ export function useFileLinks(options: UseFileLinksOptions) {
         columnId: target.columnId,
         expectedVersion: target.version,
         value,
+        expectedValue: beforeValue,
       });
       if (!receipt.ok) {
         report(formatGridWriteFailure(options.translate(), receipt));
@@ -436,9 +438,9 @@ export function useFileLinks(options: UseFileLinksOptions) {
         {
           rowId: target.rowId,
           columnId: target.columnId,
-          beforeValue: buildFilesValue(target.locators),
+          beforeValue,
           afterValue: value,
-          baseVersion: target.version,
+          baseVersion: receipt.result.version - 1,
           version: receipt.result.version,
         },
       ]);

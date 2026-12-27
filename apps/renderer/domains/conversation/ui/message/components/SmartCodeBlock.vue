@@ -5,7 +5,19 @@
     <div class="language-display">{{ displayLanguage }}</div>
     
     <!-- 悬停控制按钮 -->
-    <div class="code-controls">
+    <!-- 能运行的代码块常显按钮，否则看不出它能运行。 -->
+    <div class="code-controls" :class="{ 'is-pinned': runnable }">
+      <button
+        v-if="runnable"
+        class="copy-button"
+        type="button"
+        :data-linnya-tooltip="runLabel"
+        :aria-label="runLabel"
+        @click="running = !running"
+      >
+        <CodeIcon v-if="running" />
+        <PlayPauseIcon v-else :playing="false" />
+      </button>
       <button
         class="copy-button"
         type="button"
@@ -19,17 +31,18 @@
     </div>
 
     <!-- 代码内容区域 -->
-    <div class="code-content" data-linnya-scrollbar-reveal="hover">
+    <CodePreview v-if="running && runnable" class="code-preview" :code="code" />
+    <div v-else class="code-content" data-linnya-scrollbar-reveal="hover">
       <pre :data-language="language" spellcheck="false"><code :class="`language-${language} hljs`" v-html="highlightedCodeWithCursor"></code></pre>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { useCopyFeedback } from '@linnya/renderer-ui';
-import { computed } from 'vue';
+import { canRunCodePreview, CodePreview, useCopyFeedback } from '@linnya/renderer-ui';
+import { computed, ref } from 'vue';
 import { getLowlight } from '@/domains/editor/code-highlighting';
-import { CopyIcon } from '@linnya/renderer-ui/icons';
+import { CodeIcon, CopyIcon, PlayPauseIcon } from '@linnya/renderer-ui/icons';
 import { useConversationLocalization } from '../../useConversationLocalization';
 /**
  * 功能 (What): 智能代码块组件，使用项目共享的lowlight配置进行语法高亮
@@ -50,6 +63,10 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 const { conversationMessage } = useConversationLocalization();
+const running = ref(false);
+/** 还在输出的代码不完整，运行起来只会反复报错重载。 */
+const runnable = computed(() => !props.isStreaming && canRunCodePreview(props.language));
+const runLabel = computed(() => conversationMessage(running.value ? 'conversation.code.showSource' : 'conversation.code.run'));
 
 // 高亮语言由 Editor owner 统一注册，组件挂载不再改变共享语言表。
 const lowlight = getLowlight();

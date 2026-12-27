@@ -19,6 +19,7 @@ export {
 export {
   applyMarkdownAnnotationChanges,
   commitMarkdownAnnotationChanges,
+  prepareMarkdownAnnotationChanges,
   type ApplyMarkdownAnnotationChangesResult,
   type MarkdownAnnotationMutationStore,
 } from './orchestration/applyMarkdownAnnotationChanges';

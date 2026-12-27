@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
   describeSchedule,
+  describeScheduledCommandResult,
   presetFromCron,
+  ScheduledCommandResultSchema,
   ScheduledTaskCreateRequestSchema,
+  ScheduledTaskNotificationSchema,
   ScheduledTaskPreviewScheduleRequestSchema,
+  ScheduledTaskRunTriggerSchema,
   ScheduledTaskScheduleSchema,
+  ScheduledTaskSchema,
   ScheduledTaskUpdateRequestSchema,
+  ScheduledTaskWatchStatusSchema,
 } from './scheduled-tasks';
 
 describe('scheduled task contract', () => {
@@ -55,6 +61,92 @@ describe('scheduled task contract', () => {
     expect(ScheduledTaskCreateRequestSchema.safeParse({ ...create, name: '  ' }).success).toBe(false);
     expect(ScheduledTaskUpdateRequestSchema.parse({ task_id: 't1', expected_revision: 3, permission_level: 'read_only' }))
       .toEqual({ task_id: 't1', expected_revision: 3, permission_level: 'read_only' });
+  });
+
+  it('支持命令任务目录监听配置、状态与 folder_change 触发源，并拒绝给 Agent 任务开启', () => {
+    const commandCreate = {
+      project_id: 'p1',
+      name: '目录同步',
+      command: { program: 'node', entry: '../scripts/sync.mjs', cwd: '/proj/inbox', args: [], timeout_seconds: 60 },
+      schedule: { kind: 'cron', expression: '*/5 * * * *' },
+      missed_policy: 'run_latest',
+      permission_level: 'standard',
+      watch_folder: true,
+    };
+    expect(ScheduledTaskCreateRequestSchema.parse(commandCreate)).toEqual(commandCreate);
+    expect(ScheduledTaskUpdateRequestSchema.parse({ task_id: 't1', expected_revision: 1, watch_folder: false }))
+      .toEqual({ task_id: 't1', expected_revision: 1, watch_folder: false });
+    expect(ScheduledTaskRunTriggerSchema.parse('folder_change')).toBe('folder_change');
+    for (const status of ['off', 'watching', 'pending', 'unavailable', 'inactive'] as const) {
+      expect(ScheduledTaskWatchStatusSchema.parse(status)).toBe(status);
+    }
+    const baseTask = {
+      id: 't1',
+      project_id: 'p1',
+      name: '目录同步',
+      prompt: '',
+      command: commandCreate.command,
+      agent: 'default',
+      model_config_id: null,
+      model_unavailable: false,
+      agent_unavailable: false,
+      schedule: commandCreate.schedule,
+      missed_policy: 'run_latest',
+      permission_level: 'standard',
+      enabled: true,
+      state: 'scheduled',
+      next_run_at: 1_000,
+      last_run: null,
+      consecutive_failures: 0,
+      unread_count: 0,
+      run_count: 0,
+      storage_bytes: null,
+      source: { kind: 'user' },
+      created_at: 1,
+      updated_at: 1,
+      revision: 0,
+      watch_folder: true,
+      watch_status: 'unavailable',
+      watch_reason: 'directory_unavailable',
+    };
+    expect(ScheduledTaskSchema.parse(baseTask)).toEqual(baseTask);
+    expect(ScheduledTaskSchema.safeParse({
+      ...baseTask,
+      command: undefined,
+      prompt: 'Agent prompt',
+      watch_folder: true,
+    }).success).toBe(false);
+  });
+});
+
+describe('本地命令的进程结果', () => {
+  it('每种结果都有中英文说法，中文带数字和信号名', () => {
+    const results = [
+      [{ kind: 'exited', exit_code: 0 }, '进程已正常退出（退出码 0）', 'Process exited cleanly (code 0)'],
+      [{ kind: 'exited', exit_code: 3, stderr: '缺少热度' }, '进程退出码 3', 'Process exited with code 3'],
+      [{ kind: 'killed_by_signal', signal: 'SIGSEGV' }, '进程异常终止（SIGSEGV）', 'Process ended abnormally (SIGSEGV)'],
+      [{ kind: 'directory_unavailable' }, '工作目录不可用', 'Working directory unavailable'],
+      [{ kind: 'program_unavailable' }, '程序不可用', 'Program unavailable'],
+      [{ kind: 'entry_unavailable' }, '入口脚本不可用', 'Entry script unavailable'],
+      [{ kind: 'permission_denied' }, '权限被拒绝', 'Permission denied'],
+      [{ kind: 'approval_rejected' }, '你已拒绝此次运行', 'You rejected this run'],
+      [{ kind: 'timed_out' }, '执行超时', 'Timed out'],
+      [{ kind: 'output_limit_exceeded' }, '输出超出上限', 'Output limit exceeded'],
+      [{ kind: 'launch_failed' }, '启动失败', 'Failed to start'],
+      [{ kind: 'interrupted' }, '进程已中断', 'Process interrupted'],
+    ] as const;
+    for (const [value, zh, en] of results) {
+      const result = ScheduledCommandResultSchema.parse(value);
+      expect(describeScheduledCommandResult(result, 'zh-CN')).toBe(zh);
+      expect(describeScheduledCommandResult(result, 'en-US')).toBe(en);
+    }
+  });
+
+  it('失败通知可以带上进程结果，Agent 任务的失败通知不带', () => {
+    const failed = { kind: 'failed', task_id: 't1', task_name: '库存', conversation_id: null, reason: 'run_failed' };
+    expect(ScheduledTaskNotificationSchema.parse({ ...failed, command_result: { kind: 'timed_out' } }))
+      .toEqual({ ...failed, command_result: { kind: 'timed_out' } });
+    expect(ScheduledTaskNotificationSchema.parse({ ...failed, conversation_id: 'c1' })).toEqual({ ...failed, conversation_id: 'c1' });
   });
 });
 
@@ -110,6 +202,14 @@ describe('时间表的一句话说法', () => {
   it('与预设等价的 cron 按预设说', () => {
     expect(describeSchedule({ kind: 'cron', expression: '0 9 * * 1-5' }, zh)).toBe('工作日 09:00');
     expect(describeSchedule({ kind: 'cron', expression: '0 10 * * 1,5' }, zh)).toBe('每周一、五 10:00');
+  });
+
+  it('每 N 分钟的 cron 说成频率；间隔其实不均匀的照原样写', () => {
+    expect(describeSchedule({ kind: 'cron', expression: '*/30 * * * *' }, zh)).toBe('每 30 分钟');
+    expect(describeSchedule({ kind: 'cron', expression: ' */5  * * * * ' }, en)).toBe('Every 5 minutes');
+    for (const expression of ['*/45 * * * *', '*/7 * * * *', '*/30 9-18 * * *', '*/0 * * * *']) {
+      expect(describeSchedule({ kind: 'cron', expression }, zh)).toBe(`自定义：${expression}`);
+    }
   });
 
   it('英文界面写英文', () => {

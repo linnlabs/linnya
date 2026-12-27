@@ -8,16 +8,16 @@ import { shallowRef } from 'vue';
 export const useTurnWorkFoldStore = defineStore('conversation-turn-work-fold', () => {
   const expandedByConversation = shallowRef<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
 
-  function isExpanded(conversationId: string, rootUserMessageId: string): boolean {
-    return expandedByConversation.value.get(conversationId)?.has(rootUserMessageId) ?? false;
+  function isExpanded(conversationId: string, rootMessageId: string): boolean {
+    return expandedByConversation.value.get(conversationId)?.has(rootMessageId) ?? false;
   }
 
-  function setExpanded(conversationId: string, rootUserMessageId: string, expanded: boolean): void {
+  function setExpanded(conversationId: string, rootMessageId: string, expanded: boolean): void {
     const current = expandedByConversation.value.get(conversationId) ?? new Set<string>();
-    if (current.has(rootUserMessageId) === expanded) return;
+    if (current.has(rootMessageId) === expanded) return;
     const nextSet = new Set(current);
-    if (expanded) nextSet.add(rootUserMessageId);
-    else nextSet.delete(rootUserMessageId);
+    if (expanded) nextSet.add(rootMessageId);
+    else nextSet.delete(rootMessageId);
     const next = new Map(expandedByConversation.value);
     if (nextSet.size > 0) next.set(conversationId, nextSet);
     else next.delete(conversationId);

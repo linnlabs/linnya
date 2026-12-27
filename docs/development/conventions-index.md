@@ -43,8 +43,10 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | --- | --- | --- |
 | Agent 运行宿主命令：权限、审批、进程、输出 | Commands domain | [Commands](../../src/domains/commands/README.md) |
 | 改 `shell` / `process` 工具的模型可见合同 | Shell tool、Process tool | [Shell](../../src/tools/commands/shell/README.md)、[Process](../../src/tools/commands/process/README.md) |
-| Agent 通过 Shell 调插件命令 | Plugin CLI bridge、`linnya-<plugin>` 薄 client、`entry.command` | [Plugin CLI bridge](../../src/app-hosts/linnya/application/plugin-cli-shell-bridge/README.md)、[插件 CLI 接入](../plugins/guides/21-plugin-cli.md) |
+| Agent 通过 Shell 调插件命令 | Plugin CLI bridge、`linnya <插件> …`、`entry.command` | [Plugin CLI bridge](../../src/app-hosts/linnya/application/plugin-cli-shell-bridge/README.md)、[插件 CLI 接入](../plugins/guides/21-plugin-cli.md) |
 | 从命令行发消息、观察运行、处理等待用户 | `linnya` CLI | [Linnya CLI](../../apps/linnya-cli/README.md) |
+| 给 `linnya` 新增命令，或把 Shell 内建命令开放给外部终端 | `@app/schemas/linnya-commands`、`linnya-command-usage`、`createCoreCli` | [Agent Shell 内建 CLI](../../src/app-hosts/linnya/application/core-cli/README.md)、[外部终端运行 linnya 命令](../../src/app-hosts/linnya/application/linnya-command/README.md) |
+| 让 Agent 提交带预览和推荐的方案，等人选择 | 决策卡、`linnya decisions`、`ConversationDecisions` | [决策卡](../../src/app-hosts/linnya/application/conversation-decisions/README.md) |
 | 跨文档类型查询、比较与恢复保留版本 | `linnya history` / `linnya diff` / `linnya restore`、`DocumentVersionDiffCapability`、`DocumentHistoryCapability`、`@linnya/text-diff-core` | [外部 CLI 合同](../../apps/linnya-cli/README.md#查询比较和恢复文档版本)、 [文档历史](../../src/domains/document-history/README.md)、[Text Diff Core](../../packages/text-diff-core/README.md) |
 | 查看、回复、新增和删除文档评论 | `linnya comments`、`createDocumentCommentOperations`、`DocumentCommentsCapability` | [评论](../../src/domains/comments/README.md)、[Core CLI 评论](../../src/app-hosts/linnya/application/core-cli/README.md#评论) |
 
@@ -60,6 +62,8 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | 输入框加引用、@ 候选、附件位 | 输入贡献三原语、`user_quote` | [输入贡献](../../apps/renderer/domains/conversation/docs/input-contribution.md)、[插件对话输入](../plugins/guides/19-conversation-input.md) |
 | 回答里的引用 | Citation producer | [Citation](../../src/domains/citation/README.md) |
 | 自动重试、继续、重新发送 | 重试与续跑规则 | [重试与续跑](../conversation-platform/13-retry-and-resumption.md) |
+| 对话停下等用户（批准、回答、决策卡）时发系统通知或应用内提示 | `conversation-attention`、`connectConversationAttention`、`createConversationAttentionSettings`、`createConversationAttentionVisibilityTracker` | [Conversation attention](../../src/app-hosts/linnya/application/conversation-attention/README.md) |
+| 设置 Agent 写入 Markdown 的确认方式 | `createMarkdownRevisionSettings`、`markdown-revision-settings`、`writeMarkdownDocumentFromText` | [对话设置](../../apps/renderer/domains/settings/README.md#对话页的改动修订)、[正文与修订提交](../../src/domains/markdown/README.md#pending-与-editor-提交) |
 | 改完要跑哪些对话门禁 | 测试分层、合同 guard、真机门禁 | [测试与门禁](../conversation-platform/11-testing-gates.md) |
 
 ## 5. Renderer 界面
@@ -74,6 +78,8 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | 设置页的布局、添加按钮、反馈与列表 | Settings Kit | [Settings Kit](../../apps/renderer/domains/settings/docs/settings-kit.md) |
 | 新增顶层场景或前端 domain；store、functions、orchestration 怎么分 | 场景导航、domain 目录约定、状态方向门禁 | [Renderer domains](../../apps/renderer/domains/README.md)、[代码质量第 6 节](./code-quality.md#6-全仓审计的方法与边界) |
 | 当前项目与界面导航 | `app/navigation` | [导航](../../apps/renderer/app/navigation/README.md) |
+| 请求用户一次确认多件待办 | `linnya needs`、`createWorkbenchBatches`、`workbench-changed` | [一并确认](../../src/app-hosts/linnya/application/workbench/README.md#一并确认)、[HTTP](../../src/features/workbench/README.md) |
+| 跨项目看进展、运行和待用户处理的事，或给总览加一类来源 | 跨项目总览、`readWorkbenchSummary`、`workbench-changed` | [Workbench 读取层](../../src/app-hosts/linnya/application/workbench/README.md)、[界面](../../apps/renderer/domains/workbench/README.md) |
 | 在真实 Desktop 里验界面 | Desktop 探针 `pnpm -s probe` | [Desktop 探针](../../scripts/development/features/desktop-probe/README.md) |
 | 判断渲染端操作系统（macOS / Windows、文件管理器名称） | `@/shared/utils/platform`：`isMacPlatform`、`isWindowsPlatform`、`resolveFileManagerPlatform` | [Renderer Shared Utils](../../apps/renderer/shared/utils/README.md#操作系统平台判断sharedutilsplatform) |
 | 记录 Renderer 性能采样、标记或声明预算 | `window.__LINNYA_PERF__`、`formatPerfMarkName`、`HOST_PERF_BUDGETS`、`@plugin/renderer/perfObservability` | [Renderer 统一性能观测层](../../apps/renderer/shared/observability/README.md) |
@@ -100,6 +106,8 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | 要做什么 | 已有机制 | 先读 |
 | --- | --- | --- |
 | 需要调用 AI | 先区分 Agent 运行、一次性调用、后台任务的文字请求与专用模型能力 | [AI 调用规范](./ai-calls.md) |
+| 保存用户自定义 Agent：定义、版本、软删除与清理 | Custom Agents domain | [Custom Agents](../../src/domains/custom-agents/README.md) |
+| 把用户自定义 Agent 接入运行时：身份、带版本路由键、技能名单 | 用户 Agent 定义来源 | [Custom Agents runtime definitions](../../src/app-hosts/linnya/application/custom-agents/README.md) |
 | 新增或修改 Agent：prompt、工具白名单、step policy | Agent Registry | [Agent Registry](../../src/app-hosts/linnya/agent-registry/README.md) |
 | 模型目录、端点、凭据引用 | Model Catalog、`CredentialReference` | [Model Catalog](../../src/domains/model-catalog/README.md) |
 | Provider 请求、流、usage | Model Inference、inference adapter | [Model Inference](../../src/domains/model-inference/README.md)、[Inference adapter](../../src/app-hosts/linnya/adapters/inference/README.md) |
@@ -111,6 +119,7 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | --- | --- | --- |
 | 开发插件的任何一部分 | 章节导航、十三条铁律 | [插件开发](../plugins/README.md) |
 | 插件需要宿主的新能力 | 窄门面 | [宿主平台门面](../plugins/guides/11-host-facades.md) |
+| 让插件的任务出现在跨项目总览 | `projectWorkItems` 贡献 | [项目工作项](../../packages/plugin-host-contract/README.md#项目工作项) |
 | 改宿主开放给插件的合同 | Plugin host contract | [Plugin host contract](../../packages/plugin-host-contract/README.md) |
 
 ## 9. 构建、测试与门禁

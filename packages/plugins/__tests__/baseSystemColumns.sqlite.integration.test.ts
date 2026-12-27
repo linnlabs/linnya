@@ -85,6 +85,8 @@ it('记下每行什么时候建、谁最近改过；三种来源各写成自己�
   const name = await addColumn({ name: '名称', type: 'text' });
   const born = minute(1);
   const id = await addRow({ [name]: '框架协议' }, 'external');
+  const records = createSemanticRecordPort(p.hookDb, p.projectId);
+  expect(records.readCellSource(id, name)).toMatchObject({ kind: 'external', runId: expect.any(String) });
 
   // 建列时已有的行就有值，不当成一次修改。
   minute(2);
@@ -101,9 +103,11 @@ it('记下每行什么时候建、谁最近改过；三种来源各写成自己�
   let at = minute(3);
   await set('user', id, name, '补充协议');
   expect(await stamps()).toEqual([born, at, user]);
+  expect(records.readCellSource(id, name)).toMatchObject({ kind: 'user' });
   at = minute(4);
   await set('agent', id, name, '保密协议');
   expect(await stamps()).toEqual([born, at, agent]);
+  expect(records.readCellSource(id, name)).toMatchObject({ kind: 'run' });
   expect((await readRow(id)).presentation?.[editor]?.text).toBe('审稿助手');
   at = minute(5);
   await set('external', id, name, '终稿');

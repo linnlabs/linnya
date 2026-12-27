@@ -2,6 +2,7 @@ import type { ToolLocalizedTextDescriptor, ToolUiActivity } from '@linnya/plugin
 import type { ConversationMessageKey } from '../../../definitions/conversationMessages';
 import type { InteractiveRunStatus } from '../../../features/interactive-run';
 import type { BaseMessage, ToolCallMessage } from '../../../types';
+import { isTurnRootMessage } from '../../../functions/isTurnRootMessage';
 import {
   RUN_STATUS_LONG_THOUGHT_MS,
   RUN_STATUS_MIN_DWELL_MS,
@@ -243,22 +244,20 @@ export function readRunWorkClock(clock: RunWorkClock, now: number): number {
 }
 
 /**
- * 本轮的开始时间：触发本轮的用户消息（最后一条非插话的用户消息）。长运行里它可能不在已加载的
+ * 本轮的开始时间：开启本轮的消息（用户消息，或叫醒运行的系统提醒）。长运行里它可能不在已加载的
  * 消息窗口中，这时只能从本轮最早加载的一条消息算起，时长会偏短。还没有任何带本轮身份的消息时
- * （刚发出、还没拿到运行身份）返回 null，由调用方从现在开始计时：此时最后一条用户消息可能还是上一轮的。
+ * （刚发出、还没拿到运行身份）返回 null，由调用方从现在开始计时：此时最后一条开启轮次的消息可能还是上一轮的。
  */
 export function resolveRunStartedAt(
   messages: readonly BaseMessage[],
   isRunMessage: (message: BaseMessage) => boolean,
 ): number | null {
-  let rootUserAt: number | null = null;
+  let turnRootAt: number | null = null;
   let earliestRunMessageAt: number | null = null;
   for (const message of messages) {
-    if (message.type === 'user_input' && message.metadata?.delivery !== 'mid_run') {
-      rootUserAt = message.timestamp;
-    }
+    if (isTurnRootMessage(message)) turnRootAt = message.timestamp;
     if (earliestRunMessageAt === null && isRunMessage(message)) earliestRunMessageAt = message.timestamp;
   }
   if (earliestRunMessageAt === null) return null;
-  return rootUserAt !== null && rootUserAt <= earliestRunMessageAt ? rootUserAt : earliestRunMessageAt;
+  return turnRootAt !== null && turnRootAt <= earliestRunMessageAt ? turnRootAt : earliestRunMessageAt;
 }

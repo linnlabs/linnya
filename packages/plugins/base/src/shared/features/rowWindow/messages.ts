@@ -80,6 +80,7 @@ const cellWrite = z.strictObject({
   columnId: id,
   expectedVersion: index,
   value: JsonValueSchema,
+  expectedValue: JsonValueSchema.optional(),
 });
 export const backlinksResult = z.array(
   z.object({
@@ -110,7 +111,7 @@ export const historyResult = z.object({
       at: index,
       action: z.enum(['create', 'set_props', 'trash', 'restore', 'revoke_claim']),
       actor: z.object({
-        kind: z.enum(['user', 'agent', 'plugin', 'external']),
+        kind: z.enum(['user', 'agent', 'plugin', 'external', 'automation']),
         name: z.string().nullable(),
         conversationId: id.nullable(),
       }),
@@ -201,7 +202,13 @@ export const writeReceiptSchema = z.discriminatedUnion('ok', [
   }),
   z.strictObject({
     ok: z.literal(false),
-    code: z.enum(['version_conflict', 'invalid_value', 'not_found', 'unique_conflict']),
+    code: z.enum([
+      'version_conflict',
+      'invalid_value',
+      'not_found',
+      'unique_conflict',
+      'source_column_locked',
+    ]),
     message: z.string(),
     conflict: z.strictObject({ rowId: id, title: z.string().nullable() }).optional(),
   }),

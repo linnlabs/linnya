@@ -13,6 +13,7 @@ permission-settings/
 ├── definitions/
 │   └── commandPermissionSettings.ts
 ├── functions/
+│   ├── applyCommandRunPermissionCap.ts
 │   ├── serializeCommandPermissionSettings.ts
 │   └── validateCommandPermissionSettings.ts
 ├── orchestration/
@@ -77,7 +78,7 @@ local_ipc_control = denied
 process_lifecycle = terminate_with_run
 ```
 
-根 run 建立后，所有 child 与恢复继续使用同一 snapshot。对话当前选择变化只作用于下一次新根运行。命令 proposal 再把它投影成绑定 `execution identity` 的 `CommandPermissionSnapshotV1`，不能混用两个生命周期的 DTO。
+根 run 与持久 child 在首次确定档位时应用 Agent 的 `commandPermissionCap`（若有）：[`applyCommandRunPermissionCap.ts`](./functions/applyCommandRunPermissionCap.ts) 用 `compareCommandPermissionLevels` 取当前档位与上限中较低的一个，只降不升；根运行在绑定 `runOwner` 前算入，child 取父级与自身上限中较低者并随自己的描述冻结。`snapshot.source` 仍表示基础档位来自全局设置还是对话设置，数据库对该列有取值约束，不为 Agent 上限增加新值。恢复沿用描述里的冻结快照，不重算；对话当前选择变化只作用于下一次新根运行。Shell、process、`skill_manage`、`plugin_cli`、`core_cli` 与插件命令都消费 `ToolContext` 里冻结的这份上下文/快照，不重新读取对话当前选择。命令 proposal 再把它投影成绑定 `execution identity` 的 `CommandPermissionSnapshotV1`，不能混用两个生命周期的 DTO。
 
 ## 6. 与界面的关系
 

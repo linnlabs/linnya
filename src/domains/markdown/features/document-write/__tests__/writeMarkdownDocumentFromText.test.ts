@@ -6,17 +6,8 @@ import {
 import { planMarkdownBlocks } from '../../normalization';
 import type { MarkdownDocJson } from '../../normalization/runtime';
 import type { PendingRevision } from '../../pending-revisions';
-import type { DocumentVersion } from '../../document-storage';
+import type { DocumentVersion, MarkdownRevisionBatch } from '../../document-storage';
 import { encodeMarkdownAnnotationComment, type MarkdownAnnotation } from '@app/schemas';
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
-}
-
-function readNodeId(value: unknown): string | null {
-  if (!isRecord(value) || !isRecord(value.attrs)) return null;
-  return typeof value.attrs.id === 'string' ? value.attrs.id : null;
-}
 
 function createTouchRecorder() {
   const calls: Array<readonly [string, number]> = [];
@@ -57,10 +48,6 @@ class FakeMarkdownService implements MarkdownDocumentWriteStore {
     return this.getLatestVersion();
   }
 
-  getEditorSnapshot() {
-    return { content: this.doc, versionNumber: this.versionNumber, pendings: this.getPendingRevisions() };
-  }
-
   getPendingRevisions(): PendingRevision[] {
     return Array.from(this.pending.values());
   }
@@ -69,46 +56,27 @@ class FakeMarkdownService implements MarkdownDocumentWriteStore {
     return fn();
   }
 
-  insertEmptyBlockAfter(_documentId: string, anchorBlockId: string | null, newBlockId: string): void {
-    const content = this.doc.content;
-    const anchorIndex = anchorBlockId === null ? -1 : content.findIndex(node => readNodeId(node) === anchorBlockId);
-    if (anchorBlockId !== null && anchorIndex === -1) {
-      throw new Error('fake anchor missing');
+  hydratePendingDocumentReferences(content: MarkdownDocJson) {
+    return content;
+  }
+
+  commitEditorRevisionBatch(params: MarkdownRevisionBatch) {
+    const latestVersion = params.updatedDocument ? this.updateDocument(params.documentId, params.updatedDocument) : null;
+    for (const id of params.clearBlockIds ?? []) this.pending.delete(id);
+    for (const item of params.setRevisions ?? []) {
+      const operation = item.meta?.operation;
+      this.pending.set(item.blockId, {
+        id: `pending-${item.blockId}`, document_node_id: params.documentId,
+        revision: (this.pending.get(item.blockId)?.revision ?? 0) + 1,
+        created_at: 0, updated_at: null,
+        target_block_id: item.blockId,
+        new_markdown: item.newMarkdown,
+        source: item.source,
+        operation: operation === 'insert' || operation === 'update' || operation === 'delete' ? operation : null,
+        meta_json: item.meta ? JSON.stringify(item.meta) : null,
+      });
     }
-    const nextContent = [...content];
-    nextContent.splice(anchorIndex + 1, 0, {
-      type: 'rootBlock',
-      attrs: { id: newBlockId },
-      content: [{ type: 'baseBlock', attrs: { id: `${newBlockId}-inner` }, content: [] }],
-    });
-    this.doc = { type: 'doc', content: nextContent };
-  }
-
-  clearPendingRevision(_documentId: string, blockId: string): number {
-    return this.pending.delete(blockId) ? 1 : 0;
-  }
-
-  setPendingRevisionForToolIntent(params: {
-    readonly documentId: string;
-    readonly blockId: string;
-    readonly newMarkdown: string;
-    readonly source?: 'ai' | 'user' | 'tool';
-    readonly meta?: { readonly operation?: unknown };
-  }): { cancelled: boolean } {
-    const operation = params.meta?.operation;
-    this.pending.set(params.blockId, {
-      id: `pending-${params.blockId}`, document_node_id: params.documentId,
-      revision: (this.pending.get(params.blockId)?.revision ?? 0) + 1,
-      source: params.source ?? 'ai', created_at: 0, updated_at: null,
-      target_block_id: params.blockId,
-      new_markdown: params.newMarkdown,
-      operation:
-        operation === 'insert' || operation === 'update' || operation === 'delete'
-          ? operation
-          : null,
-      meta_json: params.meta ? JSON.stringify(params.meta) : null,
-    });
-    return { cancelled: false };
+    return { latestVersion, documentContent: this.doc, pendingRevisions: this.getPendingRevisions() };
   }
 }
 
@@ -204,8 +172,9 @@ describe('writeMarkdownDocumentFromText', () => {
 
   it('正文版本未变但已有 pending 改变时同样拒绝，重新读取后可成功编辑', async () => {
     const service = new FakeMarkdownService(markdownDoc([{ id: 'b1', text: 'Alpha' }]));
-    service.setPendingRevisionForToolIntent({
-      documentId: 'doc-1', blockId: 'b1', newMarkdown: 'New pending', meta: { operation: 'update' },
+    service.commitEditorRevisionBatch({
+      documentId: 'doc-1',
+      setRevisions: [{ blockId: 'b1', newMarkdown: 'New pending', source: 'ai', meta: { operation: 'update' } }],
     });
     const request = {
       documentStore: service, documentId: 'doc-1', targetText: 'New pending edited',

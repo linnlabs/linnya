@@ -21,6 +21,12 @@ export const ConversationFileLinkRevealRequestSchema = z.object({
   locator: z.union([ConversationFileLocatorSchema, HostFileLocatorSchema]),
 }).strict();
 
+export const CONVERSATION_FILE_LINK_OPEN_CHANNEL = 'conversation-file-link:open' as const;
+export const ConversationFileLinkOpenRequestSchema = ConversationFileLinkRevealRequestSchema;
+export type ConversationFileLinkOpenRequest = z.infer<typeof ConversationFileLinkOpenRequestSchema>;
+export const ConversationFileLinkOpenResultSchema = z.enum(['opened', 'revealed']);
+export type ConversationFileLinkOpenResult = z.infer<typeof ConversationFileLinkOpenResultSchema>;
+
 /** 对话图片的读取请求。地址里只有所属对话和 locator，每次读取都由后端重新核对。 */
 export const ConversationFileImageRequestSchema = z.object({
   conversation_id: TrimmedStringSchema,

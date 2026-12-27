@@ -13,7 +13,7 @@ import { resolveExpectedRevision } from './resolveExpectedRevision';
 export function moveBoardCard(
   db: PluginSqliteDatabasePort,
   runtime: ReturnType<BaseRowsFor>,
-  request: BaseCellWrite & { afterRowId: string | null; expectedValue?: BaseCellWrite['value'] },
+  request: BaseCellWrite & { afterRowId: string | null },
   /** 拖到别的泳道会结束对话领取时，Renderer 已凭这次拖动取得宿主授权，并带来同一份结束选项。 */
   claim?: { readonly event: unknown; readonly claimEnd: BaseClaimEndOptions }
 ): BaseRowEditReceipt {

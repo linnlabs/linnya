@@ -39,6 +39,7 @@ export type { DocumentPreviewReader, DocumentPreviewCapability, DocumentPreviewP
 export type * from './conversationProjection';
 
 export type * from './projectReadRuntime';
+export type * from './projectWorkItems';
 export type * from './inferenceRuntime';
 export type * from './worker/inferenceRuntime';
 export type * from './worker/requests';

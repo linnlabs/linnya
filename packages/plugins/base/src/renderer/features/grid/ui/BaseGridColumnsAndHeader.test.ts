@@ -13,6 +13,16 @@ const COLUMNS: readonly BaseGridColumn[] = [
   { id: 'c_rel', label: '关联', type: 'relation', width: 140 },
   { id: 'c_img', label: '配图', type: 'image', width: 120 },
 ];
+const TAG_COLUMN: BaseGridColumn = {
+  id: 'c_tag',
+  label: '标签',
+  type: 'multi_select',
+  width: 140,
+  options: [
+    { id: 'a', name: '甲', color: 'blue' },
+    { id: 'b', name: '乙' },
+  ],
+};
 
 async function flushUi(): Promise<void> {
   await nextTick();
@@ -30,6 +40,7 @@ afterAll(() => {
 
 describe('header column type icons, column menu query shortcuts, and visible columns panel', () => {
   it('renders column type icons before header labels and invokes toolbar sort/filter/group via column menu', async () => {
+    const columns = [...COLUMNS, TAG_COLUMN];
     vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400);
     vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(960);
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(400);
@@ -70,7 +81,7 @@ describe('header column type icons, column menu query shortcuts, and visible col
     const table = ref<BaseGridTableSource>({
       source,
       containerId: 'tbl_header',
-      columnIds: COLUMNS.map(c => c.id),
+      columnIds: columns.map(c => c.id),
       sorts: [],
     });
 
@@ -82,7 +93,7 @@ describe('header column type icons, column menu query shortcuts, and visible col
         h('div', [
           h(BaseGridViewToolbar, {
             ref: toolbarRef,
-            columns: COLUMNS,
+            columns: columns,
             filter: filterRef.value,
             sorts: sortsRef.value,
             group: groupRef.value,
@@ -100,7 +111,7 @@ describe('header column type icons, column menu query shortcuts, and visible col
           }),
           h(BaseGrid, {
             table: table.value,
-            columns: COLUMNS,
+            columns: columns,
             groupColumnId: groupRef.value?.columnId,
             'onUpdate:order': (next: BaseViewOrder) => {
               sortsRef.value = next.sorts;
@@ -110,6 +121,12 @@ describe('header column type icons, column menu query shortcuts, and visible col
               groupRef.value = next;
               table.value = { ...table.value, groupColumnId: next?.columnId };
             },
+            filter: filterRef.value,
+            'onUpdate:filter': (next: BaseFilter) => {
+              filterRef.value = next;
+              // 新表还没有保存过视图：第一次改设置才存下默认视图，视图 ID 从空变成有值。
+              table.value = { ...table.value, filter: next, viewId: 'view_default' };
+            },
             onFilterByColumn: (columnId: string) => {
               toolbarRef.value?.openFilterForColumn(columnId);
             },
@@ -117,12 +134,17 @@ describe('header column type icons, column menu query shortcuts, and visible col
         ]),
     });
 
+    const openMenuOf = (columnId: string) =>
+      host
+        .querySelector<HTMLElement>(`.base-grid__header-cell[data-column-id="${columnId}"]`)
+        ?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+
     try {
       app.mount(host);
       await flushUi();
 
       // 1. 每个列头名称前都渲染对应列类型图标（数字 / 单选 / 人员已切至新图标）。
-      for (const col of COLUMNS) {
+      for (const col of columns) {
         const header = host.querySelector<HTMLElement>(
           `.base-grid__header-cell[data-column-id="${col.id}"]`
         );
@@ -179,6 +201,43 @@ describe('header column type icons, column menu query shortcuts, and visible col
         '[data-toolbar-popover="filter"] [data-filter-field-id="c_date"]'
       );
       expect(filterRow).not.toBeNull();
+      expect(document.querySelectorAll('[data-toolbar-popover="filter"] [data-filter-field-id]')).toHaveLength(1);
+
+      // 6. 已有这一列的条件时再次进入，接着改原来那条，不叠加；列头带上筛选标记。
+      openMenuOf('c_date');
+      await flushUi();
+      document.querySelector<HTMLElement>('.base-grid__menu-opt--query-filterBy')?.click();
+      await flushUi();
+      expect(filterRef.value.terms).toHaveLength(1);
+      expect(host.querySelector('[data-header-filtered="c_date"]')).not.toBeNull();
+
+      // 7. 标签列在菜单里就地连续勾选：菜单不关、不打开工具条面板，两次勾选落在同一条条件上。
+      openMenuOf('c_tag');
+      await flushUi();
+      document.querySelector<HTMLElement>('.base-grid__menu-opt--query-filterBy')?.click();
+      await flushUi();
+      const tagOptions = () =>
+        Array.from(document.querySelectorAll<HTMLElement>('.base-grid__menu-opt--filter-option'));
+      expect(tagOptions().map(option => option.textContent?.trim())).toEqual(['甲', '乙']);
+      tagOptions()[0]?.click();
+      await flushUi();
+      tagOptions()[1]?.click();
+      await flushUi();
+      expect(tagOptions().map(option => option.getAttribute('aria-checked'))).toEqual(['true', 'true']);
+      expect(filterRef.value.terms).toHaveLength(2);
+      expect(filterRef.value.terms[1]).toEqual({
+        kind: 'any_of',
+        fieldId: 'c_tag',
+        optionIds: ['a', 'b'],
+      });
+      expect(host.querySelector('[data-header-filtered="c_tag"]')).not.toBeNull();
+
+      // 8. 清除只去掉这一列的条件并关闭菜单。
+      document.querySelector<HTMLElement>('.base-grid__menu-opt--filter-clear')?.click();
+      await flushUi();
+      expect(filterRef.value.terms).toHaveLength(1);
+      expect(host.querySelector('[data-header-filtered="c_tag"]')).toBeNull();
+      expect(host.querySelector('.base-grid__header-cell--menu-open')).toBeNull();
     } finally {
       app.unmount();
       host.remove();

@@ -1,0 +1,425 @@
+.workbench-activity {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.workbench-activity__header {
+  display: flex;
+  flex: 0 0 44px;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin-left: calc(-1 * var(--space-1-5));
+  white-space: nowrap;
+}
+
+.workbench-activity__header strong,
+.workbench-activity__header time:not(.is-relative),
+.workbench-log__subject .workbench-log__name {
+  font-size: var(--font-size-prose);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-prose);
+}
+
+.workbench-activity__summary {
+  margin-left: auto;
+  padding-left: var(--space-3);
+}
+
+/* 时间线从左到右是日期、合计、长短。没有合计时长短仍靠右。 */
+.workbench-activity__header .workbench-segments {
+  margin-left: auto;
+}
+
+.workbench-activity__summary + .workbench-segments {
+  margin-left: var(--space-2);
+}
+
+.workbench-activity__header .workbench-segments__choice {
+  height: 24px;
+  padding-inline: var(--space-3);
+  font-size: var(--font-size-footnote);
+}
+
+.workbench-activity__date svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--color-text-muted);
+}
+
+.workbench-activity__header time.is-relative,
+.workbench-activity__summary,
+.workbench-log__row time,
+.workbench-log__outputs,
+.workbench-log__duration {
+  color: var(--color-text-tertiary);
+}
+
+.workbench-activity__summary,
+.workbench-log__row time,
+.workbench-log__duration,
+.workbench-log__state,
+.workbench-timeline__project h2,
+.workbench-lane__step {
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.workbench-activity__scroll {
+  flex: 1;
+  min-height: 0;
+  margin-inline: calc(-1 * var(--space-2-5));
+  padding-bottom: var(--space-10);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+.workbench-tail {
+  display: block;
+  height: 1px;
+}
+
+.workbench-activity-link,
+.workbench-activity-bar {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.workbench-activity-link:hover {
+  text-decoration: underline;
+  text-underline-offset: var(--space-1);
+}
+
+.workbench-activity-link:focus-visible,
+.workbench-activity-bar:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: var(--space-0-5);
+}
+
+.workbench-activity-link,
+.workbench-activity__summary,
+.workbench-log__document span,
+.workbench-log__project,
+.workbench-lane__step span,
+.workbench-timeline__project h2 span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workbench-timeline {
+  --activity-name: 220px;
+  --activity-tail: 0px;
+
+  position: relative;
+  margin: 0 var(--space-2-5);
+  padding-bottom: calc(var(--space-3) + var(--space-0-5));
+}
+
+.workbench-timeline.has-tail {
+  --activity-tail: clamp(136px, 23%, 240px);
+}
+
+/* 只测量时间轴本身，所有行、刻度、网格与现在的游标共用这段宽度。 */
+.workbench-timeline__axis {
+  position: relative;
+  height: 28px;
+  margin-inline: var(--activity-name) var(--activity-tail);
+  color: var(--color-text-tertiary);
+}
+
+.workbench-timeline__axis,
+.workbench-activity-bar {
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.workbench-timeline__axis,
+.workbench-log__row time,
+.workbench-log__duration {
+  font-variant-numeric: tabular-nums;
+}
+
+.workbench-timeline__axis span {
+  position: absolute;
+  top: var(--space-2);
+  transform: translateX(-50%);
+}
+
+.workbench-timeline__axis span:first-child {
+  transform: none;
+}
+
+.workbench-timeline__grid {
+  position: absolute;
+  inset: 28px var(--activity-tail) calc(var(--space-3) + var(--space-0-5)) var(--activity-name);
+  pointer-events: none;
+}
+
+.workbench-timeline__grid i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--border-width-hairline);
+  background: var(--color-border-light);
+  opacity: 0.55;
+}
+
+.workbench-timeline__grid .workbench-timeline__now {
+  top: calc(-1 * var(--space-1));
+  right: 0;
+  background: var(--color-accent);
+}
+
+.workbench-timeline__project {
+  position: relative;
+  padding-top: var(--space-1-5);
+}
+
+.workbench-timeline__project h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  box-sizing: border-box;
+  width: var(--activity-name);
+  height: 26px;
+  padding-right: var(--space-3);
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-medium);
+}
+
+.workbench-timeline__project h2 svg {
+  color: var(--color-text-muted);
+}
+
+.workbench-timeline svg,
+.workbench-log__row svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.workbench-lane {
+  display: flex;
+  align-items: center;
+  height: 30px;
+}
+
+.workbench-lane__title {
+  flex: 0 0 var(--activity-name);
+  box-sizing: border-box;
+  padding-inline: var(--space-5) var(--space-3);
+}
+
+.workbench-lane__track {
+  position: relative;
+  flex: 1;
+  height: 18px;
+}
+
+.workbench-activity-bar,
+.workbench-lane__waiting,
+.workbench-lane__step {
+  position: absolute;
+  top: 0;
+  height: 100%;
+}
+
+.workbench-activity-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-0-5);
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-text-primary) 11%, var(--color-bg-surface));
+  color: var(--color-text-secondary);
+  transition: background-color var(--duration-micro) var(--ease-standard);
+}
+
+.workbench-activity-bar > :last-child {
+  margin-right: var(--space-1);
+}
+
+.workbench-activity-bar:hover {
+  background: color-mix(in srgb, var(--color-text-primary) 18%, var(--color-bg-surface));
+}
+
+.workbench-activity-bar.is-running {
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+  background: color-mix(in srgb, var(--color-accent) 30%, var(--color-bg-surface));
+}
+
+.workbench-activity-bar.is-running:hover {
+  background: color-mix(in srgb, var(--color-accent) 42%, var(--color-bg-surface));
+}
+
+.workbench-activity-bar.is-interrupted {
+  border-right: 2px solid var(--color-error);
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+}
+
+.workbench-lane__waiting {
+  background: repeating-linear-gradient(135deg, var(--color-warning-bg) 0 5px, color-mix(in srgb, var(--color-warning-bg) 45%, var(--color-bg-surface)) 5px 10px);
+}
+
+.workbench-lane__step {
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-left: var(--space-2);
+  color: var(--color-text-secondary);
+}
+
+.workbench-lane__step.is-waiting,
+.workbench-log__state.is-waiting {
+  color: var(--color-warning-text);
+}
+
+.workbench-lane__step.is-interrupted,
+.workbench-log__state.is-interrupted {
+  color: var(--color-error-text);
+}
+
+.workbench-log__row {
+  height: 40px;
+}
+
+.workbench-log__row time {
+  flex: 0 0 44px;
+}
+
+.workbench-log__subject,
+.workbench-log__document,
+.workbench-log__state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.workbench-log__subject {
+  flex: 1;
+  gap: var(--space-3);
+}
+
+/* 几份文档从零开始等量加宽，短名字够了就停，余下的宽度留给长名字。 */
+.workbench-log__outputs {
+  display: grid;
+  flex-shrink: 0;
+  grid-auto-columns: minmax(0, max-content);
+  grid-auto-flow: column;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  max-width: 60%;
+}
+
+/* 清单的普通区域回到对话，文档按钮与更多菜单在它上方，各自只有一个可聚焦的入口。 */
+.workbench-log__name::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.workbench-log__document {
+  position: relative;
+}
+
+.workbench-log__outputs .workbench-log__more {
+  width: auto;
+}
+
+.workbench-log__outputs .workbench-log__more-trigger {
+  min-width: 0;
+  padding-inline: var(--space-1);
+}
+
+.workbench-log__state {
+  flex: 0 0 84px;
+  color: var(--color-text-secondary);
+}
+
+.workbench-log__state:lang(en) {
+  flex-basis: 104px;
+}
+
+.workbench-log__project {
+  flex: 0 0 132px;
+  color: var(--color-text-secondary);
+}
+
+.workbench-log__duration {
+  flex: 0 0 88px;
+  text-align: right;
+}
+
+@container workbench-overview (width < 900px) {
+  .workbench-timeline {
+    --activity-name: 140px;
+  }
+
+  .workbench-log__project {
+    flex-basis: 108px;
+  }
+}
+
+@container workbench-overview (width < 680px) {
+  .workbench-log__row,
+  .workbench-log__outputs,
+  .workbench-log__subject {
+    gap: var(--space-1-5);
+  }
+
+  .workbench-log__project {
+    flex-basis: 15%;
+  }
+
+  .workbench-log__row time {
+    flex-basis: 36px;
+  }
+}
+
+.workbench-activity-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  max-width: min(360px, calc(100vw - var(--space-8)));
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.workbench-activity-detail strong {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-body);
+}
+
+.workbench-activity-detail__doc {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.workbench-activity-detail__doc svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}

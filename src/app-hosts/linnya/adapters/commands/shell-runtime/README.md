@@ -16,10 +16,12 @@
 | `createShellCommandRuntimeBackend` | 为 pipe/PTY 创建统一 backend |
 | `withShellWorkingDirectoryAdmission` | 解析并冻结 cwd 与当前 conversation 根的关系 |
 
-Shell 参数来自 `ShellToolArgumentsV1`：`command` 最多 12,000 个字符且不能含 NUL；`cwd`
+Shell 参数来自 `ShellToolArgumentsV1`：`command` 最多 12,000 个字符且不能含 NUL；`description`
+是可选的展示说明（单行、去除首尾空白、最多 200 字符，异常内容在 schema 边界忽略）；`cwd`
 省略时使用 conversation 根，相对路径以该根为基准，绝对路径按物理文件系统解析；`interactive`
 决定是否显式使用 PTY；`requires_write_access` 表示模型声明需要写权限；`initial_wait_ms` 范围
-250-30,000，默认 10,000；`hard_timeout_seconds` 范围 1-600，默认 180。
+250-30,000，默认 10,000；`hard_timeout_seconds` 范围 1-600，默认 180。`description` 随冻结 proposal
+投影到审批卡，不进入授权规则、命令身份、幂等或去重。
 
 `toolOutputInstanceId` 不是 Agent 参数，而是 `ShellTool` 从当前 `ToolContext` 派生的会话实例身份。
 runtime 必须把它原样传给文本 writer，使 Shell 产出的 `blob_id` 与同一上下文中的
@@ -51,11 +53,12 @@ parse input
 
 cwd admission 只冻结进程从哪里启动，不授予该目录写权限。`requires_write_access` 也只参与授权，
 不能自行把 run 提升为 `standard` 或 `full_access`。macOS 标准档可写的只有 conversation 目录和
-项目的本地文件夹，因此新生成的临时文件默认优先省略 cwd 并使用相对路径；用户指定其他位置且当前权限允许时，
+项目的本地文件夹（没登记时是放定时脚本的保留目录），因此新生成的临时文件默认优先省略 cwd 并使用相对路径；用户指定其他位置且当前权限允许时，
 仍可使用对应绝对路径。外部绝对 cwd 本身不能被理解为写入授权。
 
 `readLocalFolder` 在授权之后、启动之前读取对话所属项目的[本地文件夹](../../../../../domains/projects/README.md#本地文件夹)：
-等待审批可能很久，用户在这期间换掉或清空它都要算数。没有指定或当前找不到时按没有处理；数据库读取失败则拒绝启动，不能当成没有。
+等待审批可能很久，用户在这期间换掉或清空它都要算数。没有指定时读放定时脚本的保留目录，它由 `linnya schedules folder` 或保存脚本任务建立，还没建过就按没有处理。
+登记的文件夹当前找不到时同样按没有处理，不换成保留目录；数据库读取失败则拒绝启动，不能当成没有。
 `rm`、`mv` 的免审批只限 conversation 目录，本地文件夹里是用户自己的文件，照常审批。
 Windows 标准档没有系统级写入边界，本地文件夹只用来告诉 Agent 位置。
 

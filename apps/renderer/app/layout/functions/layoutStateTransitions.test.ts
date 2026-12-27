@@ -288,6 +288,26 @@ describe('layoutStateTransitions', () => {
     expect(backToList.scene).toMatchObject({ projectId: null, scheduledTaskId: null });
   });
 
+  it('每次进入 Agent 管理页都递增 visit，停留期间的其他变化不换', () => {
+    const globalEntry = { type: 'custom-agents', projectId: null, agentId: 'agent-2' } as const;
+    const projectEntry = { type: 'custom-agents', projectId: 'project-1', agentId: 'agent-1' } as const;
+    const visitOf = (state: ReturnType<typeof openBypassViewState>) =>
+      state.scene.kind === 'custom-agents' ? state.scene.visit : null;
+
+    const first = openBypassViewState(createInitialLayoutState(), projectEntry);
+    const again = openBypassViewState(first, projectEntry);
+    const resized = setPreferredRightPaneWidthState(again, 420);
+    const globalAgents = openBypassViewState(resized, globalEntry);
+
+    expect(visitOf(first)).toBe(0);
+    expect(visitOf(again)).toBe(1);
+    expect(visitOf(resized)).toBe(1);
+    expect(visitOf(globalAgents)).toBe(2);
+    expect(globalAgents.scene).toEqual({
+      kind: 'custom-agents', projectId: null, agentId: 'agent-2', visit: 2,
+    });
+  });
+
   it('stores one physical split preference without a fixed large-screen maximum', () => {
     const initial = createInitialLayoutState();
 

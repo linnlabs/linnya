@@ -15,10 +15,13 @@ export class MessageWindowRequestError extends Error {
   }
 }
 
+/** around 的锚点：消息 ID，或按运行定位到该运行在对话中的最后一条可见消息。 */
+export type MessageWindowAroundAnchor = string | { readonly runId: string };
+
 export interface MessageWindowApiPort {
   readRefresh(conversationId: string, query: ConversationUiWindowRefreshRange): Promise<UiMessagesRefreshDto>;
   readTail(conversationId: string, limit: number): Promise<UiMessagesWindowDto>;
   readBefore(conversationId: string, cursor: number, limit: number): Promise<UiMessagesWindowDto>;
   readAfter(conversationId: string, cursor: number, limit: number): Promise<UiMessagesWindowDto>;
-  readAround(conversationId: string, anchorMessageId: string, limit: number): Promise<UiMessagesWindowDto>;
+  readAround(conversationId: string, anchor: MessageWindowAroundAnchor, limit: number): Promise<UiMessagesWindowDto>;
 }

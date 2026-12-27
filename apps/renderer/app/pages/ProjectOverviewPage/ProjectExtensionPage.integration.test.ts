@@ -5,8 +5,15 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { useEnabledPluginsStore } from '@/app/plugins/enabledPluginsStore';
 import { activateRendererPlugin, clearRendererPluginRegistryForTest, deactivateRendererPlugin, registerRendererPlugin, unregisterRendererPluginContribution } from '@/app/plugins/registry';
 import { useProjectOverviewSelection } from '@/domains/workspace/features/project-overview/orchestration/useProjectOverviewSelection';
+import { workbenchScenarios } from '@/domains/workbench/testing/workbenchScenarios';
+import { useWorkbenchStore } from '@/domains/workbench';
+import ProjectTasksUnavailable from './ProjectTasksUnavailable.vue';
+import { useProjectTaskPluginTab } from './orchestration/useProjectTaskPluginTab';
 import { useProjectExtensionTabs } from './orchestration/useProjectExtensionTabs';
 import ProjectExtensionPage from './ProjectExtensionPage.vue';
+
+const navigation = vi.hoisted(() => ({ openPluginStore: vi.fn() }));
+vi.mock('@/shared/ports/workspaceNavigationPort', () => ({ getWorkspaceNavigationPort: () => navigation }));
 
 let app: App | undefined;
 afterEach(() => { app?.unmount(); clearRendererPluginRegistryForTest(); });
@@ -68,4 +75,36 @@ it('启停、切换项目与写回数量时保留正确的页，页面异常只�
   expect(unsubscribe).toHaveBeenCalled();
   expect(target.querySelector('button')).toBeNull();
   expect(target.textContent).toBe('files');
+});
+
+it('任务插件用不了时，有任务表的项目保留项目管理页签并说明需要哪个插件，恢复后让位', async () => {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const store = useWorkbenchStore();
+  const off = workbenchScenarios.tasksOff(Date.UTC(2026, 11, 21));
+  const withTasks = off.projects.find(entry => entry.tasks.state === 'plugin_off')!.project_id;
+  const without = off.projects.find(entry => entry.tasks.state === 'no_table')!.project_id;
+  store.applySummary(off);
+  const project = ref(withTasks);
+  const target = document.createElement('section');
+  app = createApp(defineComponent({ setup() {
+    const { inactiveTasks, taskPluginTabs } = useProjectTaskPluginTab(project);
+    return () => h('div', [
+      h('nav', taskPluginTabs.value.map(tab => tab.label)),
+      inactiveTasks.value ? h(ProjectTasksUnavailable, { tasks: inactiveTasks.value }) : null,
+    ]);
+  } }));
+  app.use(pinia); app.mount(target);
+  expect(target.querySelector('nav')?.textContent).toBe('项目管理');
+  expect(target.textContent).toContain('项目管理需要启用多维表格插件');
+  target.querySelector('button')?.click();
+  expect(navigation.openPluginStore).toHaveBeenCalledOnce();
+
+  store.applySummary({ ...off, projects: off.projects.map(entry => entry.tasks.state === 'plugin_off'
+    ? { ...entry, tasks: { ...entry.tasks, installed: false } } : entry) });
+  await nextTick();
+  expect(target.textContent).toContain('项目管理需要安装多维表格插件');
+
+  project.value = without; await nextTick();
+  expect(target.textContent).toBe('');
 });

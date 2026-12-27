@@ -26,6 +26,7 @@ Project 是一套数据工作区内的业务组织单位。项目拥有名称、
 否则 Agent 改一下项目就能给自己扩大可写范围。
 
 - 只登记位置，不读取、列出或监听里面的文件。清空登记、删除项目都不动文件夹；Linnya 也不在里面放自己的文件。
+- 没有登记的项目，定时脚本放在 Linnya 数据目录里为它保留的文件夹，由[命令组合根](../../app-hosts/linnya/adapters/commands/production-runtime/README.md)建立。它不是登记的本地文件夹，不出现在项目设置里。
 - 登记的是解开软链接后的真实路径，存在 `projects.metadata_json` 的 `local_folder` 键里，不需要数据库升级；写入保留其他键。
 - [哪些位置不能选](./features/local-folder/functions/localFolderLocation.ts)：整块磁盘、个人目录本身、系统目录、Linnya 的数据目录，
   以及包住它们的上级目录。`~/Library` 也不能选，其中的 iCloud 云盘和 `CloudStorage`（OneDrive、Dropbox 等）可以。

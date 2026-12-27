@@ -100,10 +100,10 @@ export function createTaskPort(maxRows: number, target?: { projectId: string; st
     if (row?.version === request.expectedVersion && row.task.claimantLabel === null) return;
     return target.projectId;
   }
-  /** 同一版本的投影显示有对话领着这一行时返回领取者名，用于人直接改状态前的确认。 */
-  function claimantAt(rowId: string, version: number) {
+  /** 只给同一版本的投影，用于人直接改状态前确认有没有对话领着这一行。 */
+  function taskAt(rowId: string, version: number) {
     const row = states.get(rowId);
-    return row?.version === version ? (row.task.claimantLabel ?? undefined) : undefined;
+    return row?.version === version ? row.task : undefined;
   }
   function reviewsDocument(id: string) {
     for (const { task } of states.values()) {
@@ -111,5 +111,5 @@ export function createTaskPort(maxRows: number, target?: { projectId: string; st
     }
     return false;
   }
-  return { port, accept, revocationProject, claimantAt, reviewsDocument };
+  return { port, accept, revocationProject, taskAt, reviewsDocument };
 }

@@ -1,3 +1,4 @@
+import type { ConversationDelegationRuntime } from '../../adapters/conversation-delegation';
 import { registerPluginVectorRuntimeFactory } from '../../plugin-registry/pluginVectorRuntimeFactory';
 import { resolveRegisteredPluginDataRoot } from '../../plugin-registry/pluginDataRoot';
 import { deactivateStaleBackendPluginClis } from '../../plugin-registry/pluginCliInvocationRuntime';
@@ -43,6 +44,9 @@ import {
 } from '../../../../electron-main/services/serviceInitializer';
 import type { CommentAgentRuns } from '../../application/comment-agent-runs';
 import type { ScheduledTasks, ScheduledTaskSchedulerLifecycle } from '../../application/scheduled-tasks';
+import type { ConversationAttentionControl } from '../../application/conversation-attention';
+import type { MarkdownRevisionSettingsPort } from '../../adapters/document-file-write/createMarkdownRevisionSettings';
+import type { UserCustomizations } from '../../application/user-customizations';
 import type { ProviderModelSynchronizationLifecycle } from '../../application/provider-onboarding';
 import type { RouteConfigurationResult } from '../../../../electron-main/routes/index';
 import type { AppServerBackendConfiguration } from '../../app-server-bootstrap';
@@ -124,9 +128,13 @@ export class BackendRuntimeOwner {
   // 服务实例
   private services: InitializedServices | null = null;
   private routeConfigurationResult: RouteConfigurationResult | null = null;
+  private delegations: ConversationDelegationRuntime | null = null;
   private scheduledTasks: ScheduledTasks | null = null;
   private scheduledScheduler: ScheduledTaskSchedulerLifecycle | null = null;
   private commentAgentRuns: { readonly runs: CommentAgentRuns; readonly subscribe: (listener: () => void) => () => void } | null = null;
+  private conversationAttention: ConversationAttentionControl | null = null;
+  private markdownRevisionSettings: MarkdownRevisionSettingsPort | null = null;
+  private userCustomizations: UserCustomizations | null = null;
   private commandOwnerLifecycle: CommandAppOwnerLifecyclePort | null = null;
   private commandAppOwnerEnded = false;
   private providerModelSynchronization: ProviderModelSynchronizationLifecycle | null = null;
@@ -334,8 +342,11 @@ export class BackendRuntimeOwner {
 
     // 先停止接收新请求，随后命令 owner 才能在没有新 admission 的前提下可信收口。
     // 先同步发出取消，防止 HTTP drain 期间目录刷新继续接单或发起下一轮写入。
+    const deliveryStopped = this.delegations?.stop();
+    this.delegations = null;
     const scheduledScheduler = this.scheduledScheduler;
     const scheduledStopped = scheduledScheduler?.stop();
+    await stopStage('后台送达', async () => { await deliveryStopped; });
     await stopStage('定时任务', async () => {
       await scheduledStopped;
       this.scheduledScheduler = null;
@@ -345,6 +356,9 @@ export class BackendRuntimeOwner {
       await this.commentAgentRuns?.runs.disconnect();
       this.commentAgentRuns = null;
     });
+    this.conversationAttention?.dispose();
+    this.conversationAttention = null;
+    this.markdownRevisionSettings = null;
     const schemaWorkStopped = this.services?.schemaWorker.stop();
     const startupMaintenanceStopped = this.serviceInitializer.stopStartupMaintenance();
     // 暂存更新中的 CLI 会随下载 owner 的 stop 信号取消，必须在此之前先关闭插件发布。
@@ -485,6 +499,13 @@ export class BackendRuntimeOwner {
     this.routeConfigurationResult = result;
   }
 
+  registerDelegations(runtime: ConversationDelegationRuntime): void {
+    this.delegations = runtime;
+  }
+  getConversationDelivery() { return this.delegations?.delivery; }
+  getConversationDelegationReader() { return this.delegations?.reader; }
+  startConversationDelivery(): void { this.delegations?.start(); }
+
   registerScheduledTasks(tasks: ScheduledTasks, lifecycle: ScheduledTaskSchedulerLifecycle): void {
     if (this.scheduledScheduler) throw new Error('Scheduled task lifecycle already registered');
     this.scheduledTasks = tasks;
@@ -492,6 +513,25 @@ export class BackendRuntimeOwner {
   }
 
   getScheduledTasks(): ScheduledTasks | null { return this.scheduledTasks; }
+  registerConversationAttention(control: ConversationAttentionControl): void {
+    if (this.conversationAttention) throw new Error('Conversation attention control already registered');
+    this.conversationAttention = control;
+  }
+  getConversationAttention(): ConversationAttentionControl | null { return this.conversationAttention; }
+  registerMarkdownRevisionSettings(settings: MarkdownRevisionSettingsPort): void {
+    this.markdownRevisionSettings = settings;
+  }
+  getMarkdownRevisionSettings() { return this.markdownRevisionSettings; }
+
+  registerUserCustomizations(services: UserCustomizations): void {
+    if (this.userCustomizations) throw new Error('User customizations already registered');
+    this.userCustomizations = services;
+  }
+
+  getUserCustomizations(): UserCustomizations {
+    if (!this.userCustomizations) throw new Error('User customizations not initialized');
+    return this.userCustomizations;
+  }
   startScheduledTasks(): void { this.scheduledScheduler?.start(); }
   async countActiveScheduledRuns(): Promise<number> { return await this.scheduledScheduler?.activeCount() ?? 0; }
 

@@ -10,6 +10,7 @@ import { isRecord } from '@linnya/foundation';
 // ============ API DTO 相关 ============
 export * from './api-dtos';
 export * from './json-value';
+export * from './data-entry';
 export * from './text-metrics';
 export * from './model-inference';
 export * from './model-purpose-snapshot';
@@ -134,6 +135,7 @@ export * from './commands';
 export * from './conversation/attachment-ref';
 export * from './conversation/reference-identity';
 export * from './conversation/user-quote';
+export * from './conversation/mentioned-agents';
 export * from './conversation/run-input-quote';
 export * from './conversation/subrun-trace-summary';
 export * from './conversation/message-identity';
@@ -177,9 +179,9 @@ export * from './tools/web-common';
 export * from './tools/web-search';
 export * from './tools/web-read';
 export * from './tools/image-search';
-export * from './tools/plugin-cli';
-export * from './tools/core-cli';
-export * from './tools/cli-command-name';
+export * from './tools/linnya-command';
+export * from './tools/linnya-command-name';
+export * from './tools/cli-error-text';
 export * from './tools/assemble-documents';
 export * from './tools/historical-assemble-evidence';
 export * from './tools/evidence-resolve';
@@ -212,6 +214,8 @@ export function isIncrementalEvent(event: unknown): event is IncrementalEvent {
 export * from './tools/research-run';
 export * from './tools/complete-research';
 export * from './color-palette';
+export * from './agent-icons';
+export * from './custom-agents';
 export * from './markdown-image';
 
 export * from './skills';

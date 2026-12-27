@@ -56,6 +56,7 @@ import { requestSaveBeforeAssistantInvoke } from './helpers/requestSaveBeforeAss
 import { useConversationTitleFeature } from '../../features/conversation-title';
 import { resolveCurrentConversationMessage } from '../../functions/resolveCurrentConversationMessage';
 import { readUserMessageContent } from '../../functions/userMessageContent';
+import { buildRerunUserMessageContent } from '../../functions/rerunUserMessageContent';
 import type {
   EditUserMessageCommand,
   RegenerateUserMessageCommand,
@@ -319,9 +320,7 @@ export function useChatFlowOrchestrator(orchestratorOptions: {
     }
 
     const originalContent = readUserMessageContent(targetMessage);
-    const rerunContent: UserMessageContent = request.action === 'edit'
-      ? { ...originalContent, text: request.command.text }
-      : originalContent;
+    const rerunContent = buildRerunUserMessageContent(originalContent, request);
     const attachmentSelection: ConversationAttachmentSelection = request.action === 'edit'
       ? request.command.attachmentSelection
       : { mode: 'preserve' };

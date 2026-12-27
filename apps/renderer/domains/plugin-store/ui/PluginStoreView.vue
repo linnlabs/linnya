@@ -146,6 +146,7 @@ import {
   selectVisibleStoreItems,
   type PluginStoreTabId,
 } from '../functions/pluginStoreListing';
+import type { ReadPluginTaskImpact } from '../definitions/pluginTaskImpact';
 import { refreshRemoteCatalog } from '../orchestration/pluginRemoteInstall';
 import { usePluginRemoteInstallView } from '../orchestration/usePluginRemoteInstallView';
 import { usePluginStoreDetailPage } from '../orchestration/usePluginStoreDetailPage';
@@ -164,6 +165,7 @@ const LIST_SKELETON_CARDS = [
 ] as const;
 const DETAIL_SKELETON_LINES = ['92%', '86%', '74%', '48%'] as const;
 
+const props = defineProps<{ readTaskImpact?: ReadPluginTaskImpact }>();
 const pluginsStore = useEnabledPluginsStore();
 const documentTypes = useDocumentTypes();
 const { pluginStoreMessage } = usePluginStoreLocalization();
@@ -215,7 +217,7 @@ const {
   openExternalHomepage,
 } = usePluginStoreDetailPage(listing);
 
-const operations = usePluginStoreOperations(refreshSelectedPluginDetail);
+const operations = usePluginStoreOperations(refreshSelectedPluginDetail, props.readTaskImpact);
 const {
   isPluginBusy,
   refreshPluginStoreItems,
@@ -236,7 +238,7 @@ const {
   retryDataCleanup,
   stopDataCleanup,
   setSelectedDataMeasurementPaused,
-} = usePluginUninstallFlow({ operations, selectedDetail, refreshSelectedPluginDetail });
+} = usePluginUninstallFlow({ operations, selectedDetail, refreshSelectedPluginDetail, readTaskImpact: props.readTaskImpact });
 
 let unsubscribeDataChanges: (() => void) | undefined;
 onMounted(() => {

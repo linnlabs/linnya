@@ -309,7 +309,8 @@ export class SQLiteRunRegistryStore implements RunRegistryStore {
     return this.loadRecord(runId);
   }
 
-  private loadRecord(runId: string): RunRecord | null {
+  /** 同步读用于在 SQLite 写事务内核对当前运行身份。 */
+  loadRecord(runId: string): RunRecord | null {
     const row = this.getLoadRecordStmt().get(runId);
     return row ? mapRowToRunRecord(row) : null;
   }

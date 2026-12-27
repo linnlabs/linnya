@@ -21,6 +21,7 @@ export function registerProjectHandlers(
   ipc: BackendRendererIpcStyleRegistrarPort,
   deletion: ProjectDeletionUseCasePort,
   availableTemplates: Parameters<typeof createTemplateProjects>[1],
+  onLocalFolderChanged?: (projectId: string) => Promise<void> | undefined,
 ): void {
   const creation = createTemplateProjects(input => projects().create(input), availableTemplates);
   ipc.handle('workspace:list-project-templates', () => {
@@ -61,7 +62,13 @@ export function registerProjectHandlers(
       const { projectId, localFolder, ...updates } = ProjectUpdateRequestSchema.parse(input);
       const folder = typeof localFolder === 'string' ? (await localFolders().admit(localFolder)).path : localFolder;
       projects().update(projectId, updates);
-      if (folder !== undefined) localFolders().save(projectId, folder);
+      if (folder !== undefined) {
+        localFolders().save(projectId, folder);
+        // 项目已保存。目录观察由调度器串行重验，不能把观察失败误报成项目保存失败。
+        await onLocalFolderChanged?.(projectId)?.catch(error => {
+          logger.warn('[workspace:update-project] Failed to refresh scheduled folder watches', { projectId, error });
+        });
+      }
       return { success: true };
     } catch (error: unknown) {
       logger.error('[workspace:update-project] Failed', error);

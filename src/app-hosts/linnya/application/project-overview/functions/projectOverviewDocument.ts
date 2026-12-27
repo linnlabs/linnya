@@ -10,18 +10,7 @@ export const LEDGER_EXPLAINS_CHANGE_TOLERANCE_MS = 2_000;
 
 /** 与账本执行者种类一一对应；运行是哪个 Agent 另由 `agent_id` 给出。 */
 export function toProjectOverviewActor(kind: ActionActorKind): ProjectOverviewActor {
-  switch (kind) {
-    case 'run':
-      return 'run';
-    case 'subrun':
-      return 'subrun';
-    case 'user':
-      return 'user';
-    case 'external':
-      return 'external';
-    case 'plugin':
-      return 'plugin';
-  }
+  return kind;
 }
 
 /**

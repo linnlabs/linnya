@@ -3,6 +3,7 @@ import type { SemanticRecordPort, SemanticRecordValue } from '@plugin/backend/se
 import type { BaseRecordAccess } from '../../adapters/baseHost';
 import {
   createHolderReader,
+  handoffIdentity,
   handoffReply,
   lastHandoff,
   readClaimedFrom,
@@ -114,9 +115,12 @@ export function actOnTask(
       caller.kind === 'user'
         ? { authorLabel: null, authorConversationId: null }
         : {
-            authorLabel:
-              caller.executorName ??
-              createHandlerNames(db, project).agentName(caller.agentId ?? null),
+            authorLabel: createHandlerNames(db, project).executorLabel({
+              agentId: null,
+              executorName: null,
+              external: false,
+              ...handoffIdentity(caller),
+            }),
             authorConversationId: caller.conversationId,
           };
     const scope = taskScope(db, project, records),
@@ -147,7 +151,7 @@ export function actOnTask(
         throw new TaskFailure('revision_conflict', `任务已更改，当前版本为 ${row.revision}。`);
       // 宿主只认对话，接手不改宿主领取和行版本，只换交接记录里的执行线。回执与领取一样带齐依据和产出。
       const saved = {
-        ...(agent.agentId ? { agentId: agent.agentId } : {}),
+        ...handoffIdentity(agent),
         line: agent.line,
         rowId,
         version: row.revision,
@@ -160,6 +164,8 @@ export function actOnTask(
       saveHandoff(db, table, agent.conversationId, request, saved);
       return handoffReply(saved, agent.conversationId);
     }
+    const locked = scope.statusLockProblem(table, fields);
+    if (locked) throw locked;
     const status = transition(
       action,
       fields,
@@ -234,7 +240,7 @@ export function actOnTask(
               },
             }
           : {}),
-        ...(action === 'claim' && caller.agentId ? { agentId: caller.agentId } : {}),
+        ...handoffIdentity(caller),
         ...(note && { authorLabel: author().authorLabel }),
         line: caller.line,
         rowId,

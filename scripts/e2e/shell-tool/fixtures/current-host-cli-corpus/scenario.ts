@@ -275,7 +275,7 @@ export async function runCurrentHostCliCorpusScenario(input: {
   const commandScope = await createElectronCommandProductionScope({
       credentialFilePath: path.resolve('credential-path-fixture/config/credentials.json'),
     // 此场景只验证宿主命令，不注册插件 CLI。
-    resolvePluginCli: () => undefined,
+    listPluginClis: () => [],
     db,
     conversationAdmission: lifecycle.workDirectoryAdmission,
     approvalHost: createCommandApprovalHost(),

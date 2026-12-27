@@ -1,4 +1,5 @@
 export * from './definitions/commandPermissionSettings';
+export * from './functions/applyCommandRunPermissionCap';
 export * from './functions/serializeCommandPermissionSettings';
 export * from './functions/validateCommandPermissionSettings';
 export * from './orchestration/readCommandPermissionSettings';

@@ -35,7 +35,10 @@ const TOOL_IDENTITY = { runId: 'run-approval', toolCallId: 'call-approval' };
 const CONVERSATION_ID = 'conversation-approval';
 const HANDLE = 'command_process_00000000-0000-4000-8000-000000000001';
 
-function approvalSnapshot(status: 'awaiting_reply' | 'processing' = 'awaiting_reply') {
+function approvalSnapshot(
+  status: 'awaiting_reply' | 'processing' = 'awaiting_reply',
+  description?: string,
+) {
   return CommandApprovalPageSnapshotV1Schema.parse({
     protocol_version: 1,
     kind: 'command_approval_page_snapshot',
@@ -50,6 +53,7 @@ function approvalSnapshot(status: 'awaiting_reply' | 'processing' = 'awaiting_re
         origin_tool_call_id: TOOL_IDENTITY.toolCallId,
         command_execution_id: 'command_execution_00000000-0000-4000-8000-000000000003',
         command: 'rm probe.txt',
+        ...(description === undefined ? {} : { description }),
         cwd: '/tmp/command-approval',
         reasons: [{ type: 'fixed_risk_rule', rule_id: 'delete.file', category: 'delete' }],
         available_choices: ['allow_once', 'deny'],
@@ -86,7 +90,9 @@ function terminalSnapshot() {
   });
 }
 
-function loadingPresentation(): ToolCardPresentation<CommandExecutionPresentationData> {
+function loadingPresentation(
+  args: Record<string, unknown> = { command: 'rm probe.txt' },
+): ToolCardPresentation<CommandExecutionPresentationData> {
   return {
     uiKey: 'shell',
     status: 'loading',
@@ -95,7 +101,7 @@ function loadingPresentation(): ToolCardPresentation<CommandExecutionPresentatio
       sourceToolName: 'shell',
       uiKey: 'shell',
       toolCallId: TOOL_IDENTITY.toolCallId,
-      args: { command: 'rm probe.txt' },
+      args,
       result: undefined,
       status: 'loading',
       phase: 'start',
@@ -180,6 +186,26 @@ describe('command approval and terminal presentation', () => {
     await nextTick();
     expect(container.textContent).toContain('Command completed: rm probe.txt');
     expect(container.textContent).not.toContain('Awaiting approval');
+  });
+
+  it('有说明时标题按生命周期显示说明，卡片正文仍显示原始命令', async () => {
+    const presentation = ref(loadingPresentation({
+      command: 'rm probe.txt',
+      description: 'Delete the probe file',
+    }));
+    const container = mountCommand(presentation);
+    const approvals = useCommandApprovalProjectionStore();
+    approvals.pageOpened(approvalSnapshot('awaiting_reply', 'Delete the probe file'));
+    await nextTick();
+    expect(container.textContent).toContain('Awaiting approval: Delete the probe file');
+    expect(container.querySelector('.command-execution-card__command')?.textContent).toBe(
+      'rm probe.txt'
+    );
+
+    approvals.projectionChanged({ ...approvalSnapshot(), pending: [] });
+    await nextTick();
+    expect(container.textContent).toContain('Preparing: Delete the probe file');
+    expect(container.textContent).not.toContain('Preparing: rm probe.txt');
   });
 
   it('拒绝启动与已取消均保留自己的终态，不被迟到审批或旧 loading 遮住', async () => {

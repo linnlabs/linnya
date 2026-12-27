@@ -16,6 +16,7 @@ export interface ConversationVirtualizerCommands {
     visualTurnId: ConversationVisualTurnId,
     signal?: AbortSignal,
   ) => Promise<boolean>;
+  readonly scrollToDecisionCard: (decisionCardId: string, signal?: AbortSignal) => Promise<boolean>;
 }
 
 export function useConversationScrollController(params: {
@@ -66,7 +67,10 @@ export function useConversationScrollController(params: {
 
   const scrollToBottom = (): void => {
     mode.value = 'follow-bottom';
-    void nextTick(() => params.virtualizer.scrollToEnd());
+    void nextTick(() => {
+      if (mode.value !== 'follow-bottom') return;
+      params.virtualizer.scrollToEnd();
+    });
   };
 
   const applyInitialEndIntentIfReady = (): void => {
@@ -79,8 +83,18 @@ export function useConversationScrollController(params: {
     visualTurnId: ConversationVisualTurnId,
     signal?: AbortSignal,
   ): Promise<boolean> => {
+    initialEndPending = false;
     mode.value = 'free';
     return params.virtualizer.scrollToVisualTurn(visualTurnId, signal);
+  };
+
+  const scrollToDecisionCard = (
+    decisionCardId: string,
+    signal?: AbortSignal,
+  ): Promise<boolean> => {
+    initialEndPending = false;
+    mode.value = 'free';
+    return params.virtualizer.scrollToDecisionCard(decisionCardId, signal);
   };
 
   const domMutation = useFrameBatch(() => {
@@ -139,6 +153,7 @@ export function useConversationScrollController(params: {
      * 不再跟到底部。一问一答不足一屏时滚动意图还停在“跟随底部”，不改的话点开几百步过程会直接跳到末尾。
      */
     holdReadingPosition: (): void => {
+      initialEndPending = false;
       mode.value = 'anchored';
     },
     /**
@@ -151,12 +166,14 @@ export function useConversationScrollController(params: {
     },
     scrollToBottomManual: scrollToBottom,
     navigateToBottom: async (signal: AbortSignal): Promise<boolean> => {
+      initialEndPending = false;
       mode.value = 'follow-bottom';
       await nextTick();
       if (signal.aborted) return false;
       return params.virtualizer.scrollToEndAndWait(signal);
     },
     scrollToVisualTurn,
+    scrollToDecisionCard,
     /** 用户正在滚动（滚轮、触摸、按键、拖动滚动条）；供视觉缓动在手势期间让位。 */
     isUserScrollGestureActive,
   };

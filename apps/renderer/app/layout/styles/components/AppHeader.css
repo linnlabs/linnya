@@ -63,11 +63,9 @@
   z-index: 111;
   height: 100%;
   pointer-events: none;
-  /*
-   * 右侧覆盖层横跨整个 Header，不能直接声明 drag/no-drag。
-   * - no-drag 会覆盖底层 .app-header，导致标题栏无法拖动。
-   * - drag 会把按钮外层的 tooltip trigger 也纳入拖拽区，导致按钮无法点击。
-   */
+  /* 这层横跨左侧按钮且绘制在它们之后。Electron 会把继承的 drag 也计入窗口拖动区，
+   * 不受 pointer-events 影响。恢复初始值让底层决定命中，整层 no-drag 则会使空白处不能拖动。 */
+  -webkit-app-region: initial;
   --app-header-edge-inset: 6px;
   --app-header-icon-button-size: 24px;
   --app-header-fixed-button-gap: 6px;
@@ -368,6 +366,12 @@
   flex: 1 1 auto;
   align-items: center;
   min-width: 0;
+}
+
+/* 右边还有标签栏或对话标题时只占自身宽度。 */
+.app-header-right .header-pane__return.is-beside-title {
+  flex: none;
+  margin-right: var(--space-2);
 }
 
 .app-header-right .header-pane__return .linnya-ui-button {

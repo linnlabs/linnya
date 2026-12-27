@@ -12,6 +12,7 @@ import {
 describe('Desktop file reveal RPC', () => {
   it('只把已准入的绝对路径投影到 Desktop port', async () => {
     const port: DesktopFileRevealPort = {
+      openConversationFile: vi.fn(async () => 'revealed' as const),
       revealInFileManager: vi.fn(async () => undefined),
     };
     const desktopToBackend = new PassThrough();
@@ -31,6 +32,8 @@ describe('Desktop file reveal RPC', () => {
     await client.revealInFileManager('/tmp/conversation/result.pdf');
 
     expect(port.revealInFileManager).toHaveBeenCalledWith('/tmp/conversation/result.pdf');
+    await expect(client.openConversationFile('/tmp/report.bin', 'report.pdf')).resolves.toBe('revealed');
+    expect(port.openConversationFile).toHaveBeenCalledWith('/tmp/report.bin', 'report.pdf');
     desktop.dispose();
     backend.dispose();
     desktopToBackend.destroy();

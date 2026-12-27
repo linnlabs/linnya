@@ -6,8 +6,7 @@ import type { RuntimeEvent } from '@linnlabs/linnkit/contracts';
 import type { RegisteredChildRunInvokerPort } from 'src/app-hosts/linnya/adapters/child-runs/registeredSubagentInvoker';
 import type { CommandRunPermissionContext } from 'src/domains/commands/features/permission-settings';
 import type { ShellToolRuntimePort } from 'src/app-hosts/linnya/adapters/commands/shell-runtime/definitions';
-import type { CoreCliToolRuntimePort } from 'src/app-hosts/linnya/application/core-cli-tool';
-import type { PluginCliToolRuntimePort } from 'src/app-hosts/linnya/application/plugin-cli-tool';
+import type { LinnyaCommandRuntimePort } from 'src/app-hosts/linnya/application/linnya-command';
 import type { PhysicalFileReaderPort } from 'src/app-hosts/linnya/application/file-read';
 import type { ConversationWorkDirectoryAdmissionPort } from 'src/app-hosts/linnya/application/conversation-lifecycle';
 import type { SubrunTraceHistoryProjectorPort } from 'src/app-hosts/linnya/adapters/persistence/subrun-trace-history/definitions/subrunTraceHistory';
@@ -23,9 +22,9 @@ type ToolContextPatch = tools.ToolContextPatch;
 export interface ToolContextHostServices {
   databaseService: NonNullable<ToolContext['databaseService']>;
   workspaceMutationPublisher?: WorkspaceMutationPublisher;
+  readMarkdownRevisionSettings?: ToolContext['readMarkdownRevisionSettings'];
   shellToolRuntime?: ShellToolRuntimePort;
-  pluginCliToolRuntime?: PluginCliToolRuntimePort;
-  coreCliToolRuntime?: CoreCliToolRuntimePort;
+  linnyaCommandRuntime?: LinnyaCommandRuntimePort;
   physicalFileReader?: PhysicalFileReaderPort;
   conversationWorkDirectoryAdmission?: ConversationWorkDirectoryAdmissionPort;
   managedImageIngress?: ToolContext['managedImageIngress'];
@@ -110,6 +109,11 @@ export function createToolContext(options: ToolContextFactoryOptions): ToolConte
     modelId: options.request.model_id,
     callerAgentId: options.request.callerAgentId,
     allowedSubagentTypes: options.request.allowedSubagentTypes,
+    callableAgents: options.request.callableAgents,
+    mentionedAgents: options.request.mentionedAgents,
+    userQuote: options.request.user_quote,
+    rawUserContent: options.request.rawUserContent,
+    allowedSkills: options.request.allowedSkills,
     registeredChildAllowedTools: undefined,
     registeredRootAllowedTools:
       options.request.enableTools === false
@@ -122,9 +126,9 @@ export function createToolContext(options: ToolContextFactoryOptions): ToolConte
     modelPurposeSnapshot: options.request.modelPurposeSnapshot,
     databaseService: options.hostServices.databaseService,
     workspaceMutationPublisher: options.hostServices.workspaceMutationPublisher,
+    readMarkdownRevisionSettings: options.hostServices.readMarkdownRevisionSettings,
     shellToolRuntime: options.hostServices.shellToolRuntime,
-    pluginCliToolRuntime: options.hostServices.pluginCliToolRuntime,
-    coreCliToolRuntime: options.hostServices.coreCliToolRuntime,
+    linnyaCommandRuntime: options.hostServices.linnyaCommandRuntime,
     physicalFileReader: options.hostServices.physicalFileReader,
     conversationWorkDirectoryAdmission: options.hostServices.conversationWorkDirectoryAdmission,
     webFileStore: options.hostServices.conversationWorkDirectoryAdmission

@@ -603,8 +603,17 @@ function createWindow() {
   });
 
   // BrowserWindow 才是跨应用切换时的原生窗口焦点真源；macOS 上不能依赖 WebContents first responder。
-  targetWindow.on('focus', () => publishWindowFocusState(true));
+  // 最小化或隐藏时同样视作不在前台，避免可见性上报停留在聚焦态而漏发系统通知。
+  const isWindowActivelyFocused = () => (
+    !targetWindow.isDestroyed()
+    && targetWindow.isFocused()
+    && targetWindow.isVisible()
+    && !targetWindow.isMinimized()
+  );
+  targetWindow.on('focus', () => publishWindowFocusState(isWindowActivelyFocused()));
   targetWindow.on('blur', () => publishWindowFocusState(false));
+  targetWindow.on('minimize', () => publishWindowFocusState(false));
+  targetWindow.on('hide', () => publishWindowFocusState(false));
 
   // +++ 新增：在窗口加载完成后发送初始的最大化状态 +++
   mainWindow.webContents.on('did-finish-load', () => {
@@ -612,7 +621,7 @@ function createWindow() {
       // [macOS 全屏修复] 同时检查全屏状态
       mainWindow.webContents.send('window-maximized-state', mainWindow.isMaximized() || mainWindow.isFullScreen());
     }
-    publishWindowFocusState(targetWindow.isFocused());
+    publishWindowFocusState(isWindowActivelyFocused());
   });
 
   // ++ 移除默认菜单栏 ++

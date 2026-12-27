@@ -141,6 +141,22 @@ describe('linnya CLI real process -> scripted bridge', { timeout: 30_000 }, () =
     expect(bridge.receivedCommands).toHaveLength(1);
   });
 
+  it('一并确认超时后关闭仍在等待答复的连接，不重复发起请求', async () => {
+    let disconnected = false;
+    const bridge = await createScriptedBridge((_request, response) => new Promise<void>(resolve => {
+      response.once('close', () => {
+        disconnected = !response.writableFinished;
+        resolve();
+      });
+    }));
+    const result = await runCliProcess([
+      'needs', 'confirm', '--project', 'project-1', '--timeout', '300',
+    ], bridge.connectionFile);
+    expect(JSON.parse(result.stderr)).toMatchObject({ error: { code: 'transport_failure' } });
+    expect(bridge.receivedCommands).toMatchObject([{ command: 'commands', argv: ['needs', 'confirm'] }]);
+    expect(disconnected).toBe(true);
+  });
+
   it.each([['--help'], ['-h'], ['--', '--help']])('帮助可离线使用：%j', async (...args) => {
     const result = await runCliProcess(args, '/missing/connection.json');
     expect(result.exitCode).toBe(0);

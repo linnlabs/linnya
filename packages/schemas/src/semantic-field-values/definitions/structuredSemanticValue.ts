@@ -22,7 +22,7 @@ export const StructuredSemanticValueSchema = z.discriminatedUnion('kind', [
       kind: z.literal('actor'),
       actor: z.union([
         z.object({ kind: z.enum(['user', 'agent']), id }).strict(),
-        z.object({ kind: z.literal('external') }).strict(),
+        z.object({ kind: z.enum(['external', 'automation', 'plugin']) }).strict(),
       ]),
     })
     .strict(),

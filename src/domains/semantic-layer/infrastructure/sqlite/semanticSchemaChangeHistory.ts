@@ -38,7 +38,7 @@ function assertKind(value: string): SemanticSchemaChangeKind {
 }
 
 function assertActorKind(value: string): SemanticChangeActor['kind'] {
-  const kinds = ['user', 'run', 'subrun', 'plugin', 'external'] as const;
+  const kinds = ['user', 'run', 'subrun', 'plugin', 'external', 'automation'] as const;
   const kind = kinds.find(candidate => candidate === value);
   if (!kind) throw new Error(`semantic_schema_changes.actor_kind 不在合同范围内：${value}`);
   return kind;

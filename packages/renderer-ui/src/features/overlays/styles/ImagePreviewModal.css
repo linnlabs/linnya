@@ -20,6 +20,7 @@
   max-height: 90vh;
   object-fit: contain;
   cursor: default;
+  background-color: var(--color-bg-image);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-lg);
 }

@@ -33,6 +33,6 @@ export function parseTaskCommand(action: string, args: readonly string[]) {
       return { kind: 'taskAction', request, table } as const;
     }
     default:
-      throw new Error('未知任务命令，请运行 linnya-base --help。');
+      throw new Error(`没有 task ${action} 这条命令。`);
   }
 }

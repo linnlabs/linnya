@@ -1,7 +1,7 @@
 import type { CanvasArrangeOptions } from '../../../../shared/cli/definitions/canvasCli';
 
 export type CanvasCliCommand =
-  | { readonly kind: 'help' }
+  | { readonly kind: 'help'; readonly text: string }
   | {
       readonly kind: 'apply';
       readonly path: string;

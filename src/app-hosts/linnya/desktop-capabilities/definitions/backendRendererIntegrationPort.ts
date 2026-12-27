@@ -1,3 +1,4 @@
+import type { InboxSignal } from '@app/schemas/inbox';
 import type { TranscriptionProgressPublisher } from '../../../../features/transcription/definitions/transcriptionProgressPublisher';
 import type { WorkspaceMutationPublisher } from '../../../../features/workspace/definitions/workspaceMutationPublisher';
 import type { RendererPluginPushEnvelope } from '@linnya/plugin-host-contract/backend/pluginRendererPush';
@@ -19,5 +20,11 @@ export interface BackendRendererIntegrationPort {
   publishModelsChanged(): void;
   /** 运行状态失效信号：不带内容，Renderer 收到后重读 GET /api/v1/conversation/activity。 */
   publishConversationActivityChanged(): void;
+  publishInboxChanged(signal: InboxSignal): void;
+  /** 跨项目工作台的失效信号。`stepOnly`：只是运行中的工具换了一步，没人在看时不必重读。 */
+  publishWorkbenchChanged(stepOnly: boolean): void;
+  /** 决策卡失效信号：不带内容，显示卡片的界面各自重读。 */
+  publishConversationDecisionsChanged(): void;
   publishScheduledTasksChanged(): void;
+  publishCustomAgentsChanged(): void;
 }

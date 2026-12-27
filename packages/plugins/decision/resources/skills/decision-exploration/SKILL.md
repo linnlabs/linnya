@@ -11,7 +11,7 @@ version: 0.25.0
 ## 开始与继续
 
 1. 理解要决定什么、何时决定、谁执行，以及影响可行性的预算或底线。把用户明确说出的偏好与自己的假设分别记录。只问会影响选择的问题。
-2. 继续旧问题时，先用 `linnya-decision list` 和 `read` 找到当前记录。首次操作前读取 [记录操作](./references/record.md)。决策条件存在插件数据库，Shell 通过当前 App 的受管 CLI 操作它；交付说明用普通 Workspace Markdown。
+2. 继续旧问题时，先用 `linnya decision list` 和 `read` 找到当前记录。首次操作前读取 [记录操作](./references/record.md)。决策条件存在插件数据库，Shell 通过当前 App 的受管 CLI 操作它；交付说明用普通 Workspace Markdown。
 3. 收集已有选项，也考虑谈判、延期、小步试等可创造的选项。列出真正决定取舍的因素；定性偏好可以保留文字。
 
 ## 分析与行动

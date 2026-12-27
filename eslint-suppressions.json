@@ -678,11 +678,6 @@
       "count": 1
     }
   },
-  "src/app-hosts/linnya/application/file-link/orchestration/createConversationFileLinkRuntime.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/app-hosts/linnya/context-policies/defaultAgentProviderRegistry.test.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1

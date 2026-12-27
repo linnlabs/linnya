@@ -19,6 +19,9 @@ vi.mock('@/app/layout/composables/useLayoutLocalization', () => ({
     layoutMessage: (key: string) => {
       const labels: Record<string, string> = {
         'layout.sidebar.nav.newConversation': '新对话',
+        'layout.sidebar.nav.workbench': '总览',
+        'layout.sidebar.nav.workbenchUnread': '未读取',
+        'layout.sidebar.nav.agents': 'Agent',
         'layout.sidebar.nav.plugins': '插件',
         'layout.sidebar.nav.scheduledTasks': '定时任务',
         'layout.sidebar.nav.hideFromSidebar': '从侧边栏隐藏',
@@ -47,6 +50,8 @@ function mountSidebarNav(initialProps: {
   isPluginStoreActive?: boolean;
   isScheduledTasksActive?: boolean;
   scheduledTasksUnread?: number;
+  workbenchNeeds?: number;
+  workbenchNeedsPartial?: boolean;
 } = {}) {
   const pinia = createPinia();
   setActivePinia(pinia);
@@ -55,6 +60,10 @@ function mountSidebarNav(initialProps: {
     isPluginStoreActive: initialProps.isPluginStoreActive ?? false,
     isScheduledTasksActive: initialProps.isScheduledTasksActive ?? false,
     scheduledTasksUnread: initialProps.scheduledTasksUnread ?? 0,
+    isCustomAgentsActive: false,
+    isWorkbenchActive: false,
+    workbenchNeeds: initialProps.workbenchNeeds ?? 0,
+    workbenchNeedsPartial: initialProps.workbenchNeedsPartial ?? false,
   });
   const onNewConversation = vi.fn();
   const onKnowledgeBaseClick = vi.fn();
@@ -124,7 +133,7 @@ describe('SidebarListNav', () => {
   it('右键隐藏后入口消失、“更多”出现并带上未读数；从“更多”打开隐藏页面发出原事件；全部恢复后“更多”消失', async () => {
     const view = mountSidebarNav({ scheduledTasksUnread: 3 });
     try {
-      expect(visibleLabels(view.root)).toEqual(['新对话', '知识库', '插件', '定时任务']);
+      expect(visibleLabels(view.root)).toEqual(['新对话', '总览', '知识库', 'Agent', '插件', '定时任务']);
       expect(view.root.querySelector('[data-testid="sidebar-nav-more"]')).toBeNull();
 
       // 右键“定时任务”
@@ -141,7 +150,7 @@ describe('SidebarListNav', () => {
       await nextTick();
 
       // 定时任务消失，“更多”出现并带未读数 3
-      expect(visibleLabels(view.root)).toEqual(['新对话', '知识库', '插件', '更多']);
+      expect(visibleLabels(view.root)).toEqual(['新对话', '总览', '知识库', 'Agent', '插件', '更多']);
       const moreButton = view.root.querySelector<HTMLButtonElement>('[data-testid="sidebar-nav-more"]');
       expect(moreButton?.querySelector('.nav-badge')?.textContent?.trim()).toBe('3');
 
@@ -175,8 +184,32 @@ describe('SidebarListNav', () => {
       await nextTick();
 
       // 全部恢复后“更多”消失
-      expect(visibleLabels(view.root)).toEqual(['新对话', '知识库', '插件', '定时任务']);
+      expect(visibleLabels(view.root)).toEqual(['新对话', '总览', '知识库', 'Agent', '插件', '定时任务']);
       expect(view.root.querySelector('[data-testid="sidebar-nav-more"]')).toBeNull();
+    } finally {
+      view.unmount();
+    }
+  });
+
+  it('总览的数字没读全时显示说明；收进“更多”后不计入合计，菜单里仍写明没读全', async () => {
+    const view = mountSidebarNav({ scheduledTasksUnread: 3, workbenchNeeds: 5, workbenchNeedsPartial: true });
+    try {
+      const entry = view.root.querySelector<HTMLButtonElement>('[data-testid="sidebar-workbench"]');
+      expect(entry?.querySelector('.nav-note')?.textContent).toBe('未读取');
+      expect(entry?.querySelector('.nav-badge')).toBeNull();
+
+      for (const testId of ['sidebar-workbench', 'sidebar-scheduled-tasks']) {
+        view.root.querySelector(`[data-testid="${testId}"]`)
+          ?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        await nextTick();
+        findMenuOptionByText('[data-testid="sidebar-nav-context-menu"]', '从侧边栏隐藏')?.click();
+        await nextTick();
+      }
+      const more = view.root.querySelector<HTMLButtonElement>('[data-testid="sidebar-nav-more"]');
+      expect(more?.querySelector('.nav-badge')?.textContent).toBe('3');
+      more?.click();
+      await nextTick();
+      expect(findMenuOptionByText('[data-testid="sidebar-nav-more-menu"]', '总览')?.textContent).toContain('未读取');
     } finally {
       view.unmount();
     }
@@ -217,7 +250,7 @@ describe('SidebarListNav', () => {
       expect(kb?.classList.contains('is-drop-before')).toBe(true);
       kb?.dispatchEvent(new Event('drop', { bubbles: true, cancelable: true }));
       await nextTick();
-      expect(visibleLabels(view.root)).toEqual(['新对话', '定时任务', '知识库', '插件']);
+      expect(visibleLabels(view.root)).toEqual(['新对话', '总览', '定时任务', '知识库', 'Agent', '插件']);
     } finally {
       view.unmount();
     }

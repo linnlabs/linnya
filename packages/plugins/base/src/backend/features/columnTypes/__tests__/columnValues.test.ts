@@ -267,6 +267,24 @@ it('accepts absolute paths for file columns, keeps the order once per file and r
   );
 });
 
+it('records the local user as one assignee whatever id the caller guesses, and accepts what it reads back', () => {
+  const parse = (value: unknown) => baseColumnTypes.assignee.parse(value, column('assignee'));
+  const user = { ok: true, value: { kind: 'actor', actor: { kind: 'user', id: 'local' } } };
+  const external = { ok: true, value: { kind: 'actor', actor: { kind: 'external' } } };
+  for (const input of [
+    '用户',
+    '本机用户',
+    { kind: 'actor', actor: { kind: 'user' } },
+    { kind: 'actor', actor: { kind: 'user', id: 'me' } },
+  ])
+    expect(parse(input)).toEqual(user);
+  expect(parse('外部 Agent')).toEqual(external);
+  for (const stored of [user.value, external.value])
+    expect(parse(baseColumnTypes.assignee.displayText(stored, column('assignee')))).toEqual({ ok: true, value: stored });
+  // “我”说不清是用户还是正在写入的 Agent，不替调用方猜，说明里给出能写什么。
+  expect(parse('我')).toMatchObject({ ok: false, message: expect.stringContaining('“用户”') });
+});
+
 it('lets the record owner reject a relation to a trashed row without leaving the preceding row behind', () => {
   const records = recordsForTest();
   const blank = {

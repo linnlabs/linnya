@@ -35,7 +35,10 @@ export function createChildRunDeliveryReader(value: BackendPluginCliExecutionCon
       return readRunToolDeliveries(db, conversationId, runId, 'subagent').map(row => {
         const args = SubagentArgsSchema.parse(JSON.parse(row.argumentsJson));
         const result = SubagentResultSchema.shape.data.parse(JSON.parse(row.dataJson));
-        if ((args.subagent_type ?? 'general') !== result.subagent_type) throw new Error('Subagent delivery identity mismatch');
+        const expectedType = args.agent_name === undefined
+          ? (args.subagent_type ?? 'general')
+          : 'custom_agent';
+        if (expectedType !== result.subagent_type) throw new Error('Subagent delivery identity mismatch');
         const childId = result.subrun_ids[0];
         if (!childId) throw new Error('Missing subagent identity');
         const children = readRunToolDeliveries(db, conversationId, runIdFromSubrunId(childId), 'subagent')

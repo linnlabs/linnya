@@ -2,23 +2,31 @@
   <section
     v-if="view"
     class="command-approval-panel"
-    :aria-labelledby="titleId"
+    :class="{ 'is-frameless': frameless }"
+    :aria-labelledby="frameless ? undefined : titleId"
+    :aria-label="frameless ? title : undefined"
   >
     <div class="command-approval-surface">
-      <header class="command-approval-header">
-        <span
-          class="command-approval-terminal-icon"
-          aria-hidden="true"
-        >›_</span>
-        <span>{{ conversationMessage('conversation.commandApproval.terminal') }}</span>
-      </header>
+      <template v-if="!frameless">
+        <header class="command-approval-header">
+          <span
+            class="command-approval-terminal-icon"
+            aria-hidden="true"
+          >›_</span>
+          <span>{{ conversationMessage('conversation.commandApproval.terminal') }}</span>
+        </header>
+        <h2 :id="titleId" class="command-approval-title">{{ title }}</h2>
+      </template>
 
-      <h2
-        :id="titleId"
-        class="command-approval-title"
+      <p
+        v-if="view.description && (!frameless || view.description !== panelTitle)"
+        class="command-approval-model-description"
       >
-        {{ conversationMessage('conversation.commandApproval.title') }}
-      </h2>
+        <span class="command-approval-model-description-label">
+          {{ conversationMessage('conversation.commandApproval.modelDescription') }}
+        </span>
+        <span>{{ view.description }}</span>
+      </p>
 
       <pre class="command-approval-command"><code>{{ view.command }}</code></pre>
 
@@ -130,11 +138,16 @@ type CommandApprovalButtonAttributes = ButtonHTMLAttributes & {
 
 const props = defineProps<{
   readonly conversationId?: string | null;
+  /** 宿主已有标题时省去外框与标题行，审批区仍保留读屏名称。 */
+  readonly frameless?: boolean;
+  /** 宿主实际展示的标题可能来自审批原因，只有与说明完全相同时才去重。 */
+  readonly panelTitle?: string;
 }>();
 
 const store = useCommandApprovalProjectionStore();
 const titleId = useId();
 const { conversationMessage } = useConversationLocalization();
+const title = computed(() => conversationMessage('conversation.commandApproval.title'));
 const denyButtonAttributes: CommandApprovalButtonAttributes = {
   'data-command-approval-choice': 'deny',
   class: 'command-approval-action-button',

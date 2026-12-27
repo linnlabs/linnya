@@ -184,3 +184,25 @@ it('不同 Agent 写同一文档：乙整篇重写漏写甲的评论时保留，
   expect(doc.annotations()).toEqual([['b0', []]]);
   expect(byA.observation).toContain('评论 1 条已删除');
 });
+
+it('自动接受模式：漏写用户批注时正文直接改、批注保留；删除段落时批注随段落当场移除', async () => {
+  const doc = await setupAnnotatedDocument([['Alpha', 'a'], ['Beta', 'b'], ['Gamma']]);
+  doc.autoAccept();
+  const rewritten = await doc.edit(annotated('Alpha', 'a'), 'Alpha 改写');
+  expect(stored(doc, 0)).toEqual([userAnnotation('a')]);
+  expect(rewritten.observation).toContain('缺少 1 条，没有删除');
+  const removed = await doc.write(`${annotated('Alpha 改写', 'a')}\n\nGamma`);
+  expect(removed.observation).not.toContain('原样保留');
+  expect(doc.annotations()).toEqual([['b0', ['a']], ['b2', []]]);
+  expect(doc.pending()).toEqual([]);
+});
+
+it('写入前已等待删除的段落，自动接受模式下写回时批注仍在', async () => {
+  const doc = await setupAnnotatedDocument([['Alpha', 'a'], ['Beta']]);
+  await doc.write('Beta');
+  doc.autoAccept();
+  // 当前稿里看不到待删段落的批注，写回正文时自然不带它，不能当成要求删除。
+  await doc.write('Alpha\n\nBeta');
+  expect(doc.annotations()).toEqual([['b0', ['a']], ['b1', []]]);
+  expect(doc.pending()).toEqual([]);
+});

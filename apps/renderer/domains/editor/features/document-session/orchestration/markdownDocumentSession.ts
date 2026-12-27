@@ -178,6 +178,7 @@ export async function syncMarkdownDocumentSession(editor: Editor, documentId: st
       if (!revision.readBaseline().eq(baseline)) writeBackAnnotationQuotes(editor, revision.readBaseline());
       const rebased = await rebaseDraft(session, revision.readBaseline(), remote,
         () => syncCommentsBesideConflict(editor, session, snapshot, remote, false));
+      revision.assertInsertionsUnedited(rebased.document, snapshot.pendingRevisions);
       await installRebased(editor, session, snapshot, remote, rebased);
     }
     if (!isCurrent(editor, session)) return null;
@@ -251,6 +252,11 @@ async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentS
         async () => { if (latest) await syncCommentsBesideConflict(editor, session, latest, remote, true); });
       const baseline = decision ? withDecidedAnnotationQuotes(editor, merged.document,
         decision.mode === 'accept' ? readAcceptedDocument(editor, local, decision.blockId) : local) : merged.document;
+      // 远端已有别的变化时，提交后要装上新快照。装不了就不要先提交，免得只完成一半。
+      // 处理修订不用查：这一块的输入随决定保存或放弃，其他建议没有变，原样留在屏幕上。
+      if (!decision && (session.snapshot.versionNumber !== snapshot.versionNumber || !samePending(session.snapshot, snapshot))) {
+        revision.assertInsertionsUnedited(baseline, snapshot.pendingRevisions);
+      }
       const response = await workspaceGateway['commit-markdown-revision']({
         documentId: session.documentId, expectedVersionNumber: snapshot.versionNumber,
         expectedPending: snapshot.pendingRevisions.map(({ id, revision }) => ({ id, revision })),
@@ -268,6 +274,8 @@ async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentS
         setDocumentSnapshot(session, committed, committedBaseline);
         session.setDirty(!currentLocal.eq(committedBaseline));
       } else {
+        // 请求期间仍可输入，安装前再确认一次；正文已经保存，草稿留在屏幕上。
+        if (!decision) revision.assertInsertionsUnedited(next.document, committed.pendingRevisions);
         await installRebased(editor, session, committed, committedBaseline,
           { document: next.document, detachedChanges: [...merged.detachedChanges, ...next.detachedChanges] });
       }

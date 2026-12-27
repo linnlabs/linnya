@@ -12,9 +12,10 @@ import {
   type ConversationCompleteVisualTurnId,
   type ConversationUiWindowCollapseScope,
   type ConversationUiWindowLeadingTurn,
+  type ConversationUiWindowTurnAgents,
 } from '@app/schemas';
 import { hasConversationUiProjectionRebuildFailure } from './projectionRebuildFailures';
-import { buildWindowRowFilter, type WindowRowFilter } from './collapsedTurnRows';
+import { buildWindowRowFilter, TURN_ROOT_SQL, type FoldableTurn, type WindowRowFilter } from './collapsedTurnRows';
 import { toUiMessageView, UI_ROWS_WITH_EVENT_SOURCES, type UiMessageSqlRow } from './sqliteUiMessageRow';
 import type { DurableSubrunTraceKind } from '../../subrun-trace-history/definitions/subrunTraceHistory';
 import { decodeSubrunTraceHistoryEvent } from '../../subrun-trace-history/functions/subrunTraceHistoryPayload';
@@ -45,7 +46,8 @@ interface ProjectionStateSqlRow {
   revision: number;
 }
 
-interface SortSeqRow {
+interface AnchorSqlRow {
+  message_id: string;
   sort_seq: number;
 }
 
@@ -86,6 +88,8 @@ export interface UiMessagesWindowReady {
   readonly leading_turn: ConversationUiWindowLeadingTurn | null;
   /** 按收起读取时，与这个窗口有关的被收起轮次（开启它的用户消息 ID）；它们的过程行不在 messages 里。 */
   readonly foldable_turn_ids: readonly string[];
+  /** 这些被收起轮次里真正派出去帮忙的用户 Agent；一轮都没有时不带这个字段。 */
+  readonly turn_agents?: readonly ConversationUiWindowTurnAgents[];
   readonly citation_dependencies: UiMessageCitationDependencies;
   readonly has_more_before: boolean;
   readonly has_more_after: boolean;
@@ -102,8 +106,12 @@ export interface UiMessagesPreparing {
 export interface UiMessagesAnchorNotFound {
   readonly status: 'anchor-not-found';
   readonly conversation_id: string;
-  readonly anchor_message_id: string;
+  readonly anchor_message_id?: string;
+  readonly run_id?: string;
 }
+
+/** around 的锚点：消息 ID，或按运行定位到该运行在对话中的最后一条可见消息。 */
+export type UiMessagesAroundAnchor = string | { readonly runId: string };
 
 export type UiMessagesWindowResult =
   | UiMessagesWindowReady
@@ -308,76 +316,91 @@ export function readRunFinalAnswer(
 export function readAround(
   db: Database.Database,
   conversationId: string,
-  anchorMessageId: string,
+  anchor: UiMessagesAroundAnchor,
   limit: number,
   scope?: ConversationUiWindowCollapseScope,
 ): UiMessagesWindowResult {
-  const state = readReadyProjectionState(db, conversationId);
-  if (!state) {
-    return { status: 'preparing', conversation_id: conversationId };
-  }
+  // 锚点解析与窗口行必须来自同一个读取快照，不能混合并发 writer 的代次。
+  return db.transaction((): UiMessagesWindowResult => {
+    const state = readReadyProjectionState(db, conversationId);
+    if (!state) {
+      return { status: 'preparing', conversation_id: conversationId };
+    }
 
-  const anchor = db
-    .prepare<unknown[], SortSeqRow>(`
-      SELECT sort_seq
-      FROM conversation_ui_messages
-      WHERE conversation_id = ?
-        AND message_id = ?
-        AND ${VISIBLE_ROW_SQL}
-      LIMIT 1
-    `)
-    .get(conversationId, anchorMessageId);
+    const anchorRowIdentity = typeof anchor === 'string'
+      ? db
+        .prepare<unknown[], AnchorSqlRow>(`
+          SELECT message_id, sort_seq
+          FROM conversation_ui_messages
+          WHERE conversation_id = ?
+            AND message_id = ?
+            AND ${VISIBLE_ROW_SQL}
+          LIMIT 1
+        `)
+        .get(conversationId, anchor)
+      : db
+        .prepare<unknown[], AnchorSqlRow>(`
+          SELECT message_id, sort_seq
+          FROM conversation_ui_messages
+          WHERE conversation_id = ?
+            AND run_id = ?
+            AND ${VISIBLE_ROW_SQL}
+          ORDER BY sort_seq DESC
+          LIMIT 1
+        `)
+        .get(conversationId, anchor.runId);
 
-  if (!anchor) {
-    return {
-      status: 'anchor-not-found',
-      conversation_id: conversationId,
-      anchor_message_id: anchorMessageId,
-    };
-  }
+    if (!anchorRowIdentity) {
+      return {
+        status: 'anchor-not-found',
+        conversation_id: conversationId,
+        ...(typeof anchor === 'string' ? { anchor_message_id: anchor } : { run_id: anchor.runId }),
+      };
+    }
 
-  const filter = buildWindowRowFilter(db, conversationId, scope);
-  const beforeLimit = Math.floor((limit - 1) / 2);
-  const afterLimit = limit - 1 - beforeLimit;
-  const beforeRows = db
-    .prepare<unknown[], UiMessageSqlRow>(`
-      SELECT *
-      FROM ${UI_ROWS_WITH_EVENT_SOURCES}
-      WHERE conversation_id = ?
-        AND ${filter.sql}
-        AND sort_seq < ?
-      ORDER BY sort_seq DESC
-      LIMIT ?
-    `)
-    .all(conversationId, ...filter.params, anchor.sort_seq, beforeLimit)
-    .reverse();
-  const anchorRow = db
-    .prepare<unknown[], UiMessageSqlRow>(`
-      SELECT *
-      FROM ${UI_ROWS_WITH_EVENT_SOURCES}
-      WHERE conversation_id = ? AND message_id = ?
-      LIMIT 1
-    `)
-    .get(conversationId, anchorMessageId);
-  const afterRows = db
-    .prepare<unknown[], UiMessageSqlRow>(`
-      SELECT *
-      FROM ${UI_ROWS_WITH_EVENT_SOURCES}
-      WHERE conversation_id = ?
-        AND ${filter.sql}
-        AND sort_seq > ?
-      ORDER BY sort_seq ASC
-      LIMIT ?
-    `)
-    .all(conversationId, ...filter.params, anchor.sort_seq, afterLimit);
+    const filter = buildWindowRowFilter(db, conversationId, scope);
+    const beforeLimit = Math.floor((limit - 1) / 2);
+    const afterLimit = limit - 1 - beforeLimit;
+    const beforeRows = db
+      .prepare<unknown[], UiMessageSqlRow>(`
+        SELECT *
+        FROM ${UI_ROWS_WITH_EVENT_SOURCES}
+        WHERE conversation_id = ?
+          AND ${filter.sql}
+          AND sort_seq < ?
+        ORDER BY sort_seq DESC
+        LIMIT ?
+      `)
+      .all(conversationId, ...filter.params, anchorRowIdentity.sort_seq, beforeLimit)
+      .reverse();
+    const anchorRow = db
+      .prepare<unknown[], UiMessageSqlRow>(`
+        SELECT *
+        FROM ${UI_ROWS_WITH_EVENT_SOURCES}
+        WHERE conversation_id = ? AND message_id = ?
+        LIMIT 1
+      `)
+      .get(conversationId, anchorRowIdentity.message_id);
+    const afterRows = db
+      .prepare<unknown[], UiMessageSqlRow>(`
+        SELECT *
+        FROM ${UI_ROWS_WITH_EVENT_SOURCES}
+        WHERE conversation_id = ?
+          AND ${filter.sql}
+          AND sort_seq > ?
+        ORDER BY sort_seq ASC
+        LIMIT ?
+      `)
+      .all(conversationId, ...filter.params, anchorRowIdentity.sort_seq, afterLimit);
 
-  return buildWindowResult(
-    db,
-    conversationId,
-    state.revision,
-    anchorRow ? [...beforeRows, anchorRow, ...afterRows] : [...beforeRows, ...afterRows],
-    filter,
-  );
+    return buildWindowResult(
+      db,
+      conversationId,
+      state.revision,
+      anchorRow ? [...beforeRows, anchorRow, ...afterRows] : [...beforeRows, ...afterRows],
+      filter,
+    );
+  }).deferred();
 }
 
 export function readTurnIndex(
@@ -548,18 +571,20 @@ function buildWindowResult(
     ? readLeadingTurn(db, conversationId, firstSortSeq)
     : null;
 
+  // 只算与这个窗口有关的：开启它的消息在窗口里的轮次，以及窗口开头所属的那一轮。
+  const foldableTurns = filter.foldableTurns.filter(turn => (
+    turn.rootMessageId === leadingTurn?.root_message_id
+    || (typeof firstSortSeq === 'number' && typeof lastSortSeq === 'number'
+      && turn.afterSeq >= firstSortSeq && turn.afterSeq <= lastSortSeq)
+  ));
+  const turnAgents = readTurnAgents(db, conversationId, foldableTurns);
   return {
     status: 'ready',
     conversation_id: conversationId,
     messages,
     leading_turn: leadingTurn,
-    // 只列与这个窗口有关的：用户消息在窗口里的轮次，以及窗口开头所属的那一轮。
-    foldable_turn_ids: [...filter.foldableTurns].flatMap(([userMessageId, sortSeq]) => (
-      userMessageId === leadingTurn?.user_message_id
-      || (typeof firstSortSeq === 'number' && typeof lastSortSeq === 'number'
-        && sortSeq >= firstSortSeq && sortSeq <= lastSortSeq)
-        ? [userMessageId] : []
-    )),
+    foldable_turn_ids: foldableTurns.map(turn => turn.rootMessageId),
+    ...(turnAgents.length > 0 ? { turn_agents: turnAgents } : {}),
     citation_dependencies: readUiMessageCitationDependencies(db, conversationId, messages),
     has_more_before: typeof firstSortSeq === 'number'
       ? hasVisibleRowsBefore(db, conversationId, firstSortSeq, filter)
@@ -573,9 +598,51 @@ function buildWindowResult(
   };
 }
 
+interface SubagentAgentSqlRow {
+  sort_seq: number;
+  agent_id: string;
+  agent_name: string;
+}
+
 /**
- * 窗口从一轮中段开始时，这一轮的结算写在窗口外的用户消息上。只读那一条，不为它扩大窗口。
- * 运行中途的插话不开启新一轮，与界面划分轮次的口径一致。
+ * 一次查出这些轮次里真正派出去的用户 Agent，按轮次区间归属并按出现顺序去重。
+ * 工具结果不存在消息行里，只在它的来源事件上（写入时由 writeUiMessageRow 拆开），所以要按 data_event_id 去取。
+ */
+function readTurnAgents(
+  db: Database.Database,
+  conversationId: string,
+  turns: readonly FoldableTurn[],
+): readonly ConversationUiWindowTurnAgents[] {
+  if (turns.length === 0) return [];
+  const rangeSql = turns.map(() => '(m.sort_seq > ? AND m.sort_seq < ?)').join(' OR ');
+  const rows = db.prepare<unknown[], SubagentAgentSqlRow>(`
+    SELECT m.sort_seq,
+      e.payload ->> '$.data.agent.id' AS agent_id,
+      e.payload ->> '$.data.agent.name' AS agent_name
+    FROM conversation_ui_messages m
+    JOIN events e ON e.id = m.data_event_id AND e.run_id = m.run_id AND e.type = 'tool_output'
+    WHERE m.conversation_id = ? AND (m.presentation IS NULL OR m.presentation != 'hidden')
+      AND m.message_type = 'tool_calls'
+      AND m.payload_json ->> '$.tool_name' = 'subagent'
+      AND e.payload ->> '$.data.agent.id' IS NOT NULL
+      AND (${rangeSql})
+    ORDER BY m.sort_seq ASC
+  `).all(
+    conversationId,
+    ...turns.flatMap(turn => [turn.afterSeq, turn.beforeSeq]),
+  );
+  return turns.flatMap(turn => {
+    const agents = new Map<string, ConversationUiWindowTurnAgents['agents'][number]>();
+    for (const row of rows) {
+      if (row.sort_seq <= turn.afterSeq || row.sort_seq >= turn.beforeSeq || agents.has(row.agent_id)) continue;
+      agents.set(row.agent_id, { agent_id: row.agent_id, name: row.agent_name });
+    }
+    return agents.size > 0 ? [{ root_message_id: turn.rootMessageId, agents: [...agents.values()] }] : [];
+  });
+}
+
+/**
+ * 窗口从一轮中段开始时，这一轮的结算写在窗口外开启它的那条消息上。只读那一条，不为它扩大窗口。
  */
 function readLeadingTurn(
   db: Database.Database,
@@ -584,18 +651,16 @@ function readLeadingTurn(
 ): ConversationUiWindowLeadingTurn | null {
   const row = db.prepare<unknown[], UiMessageSqlRow>(`
     SELECT * FROM ${UI_ROWS_WITH_EVENT_SOURCES}
-    WHERE conversation_id = ? AND ${VISIBLE_ROW_SQL}
-      AND message_type = 'user_input' AND sort_seq < ?
-      AND json_extract(payload_json, '$.delivery') IS NULL
+    WHERE conversation_id = ? AND ${VISIBLE_ROW_SQL} AND ${TURN_ROOT_SQL} AND sort_seq < ?
     ORDER BY sort_seq DESC LIMIT 1
   `).get(conversationId, firstSortSeq);
   if (!row) return null;
   const message = toUiMessageView(row);
-  if (message.message_type !== 'user_input') {
-    throw new Error('[SQLiteUiMessagesReader] leading turn query returned a non-user row');
+  if (message.message_type !== 'user_input' && message.message_type !== 'context_injection') {
+    throw new Error('[SQLiteUiMessagesReader] leading turn query returned a row that cannot open a turn');
   }
   return {
-    user_message_id: message.message_id,
+    root_message_id: message.message_id,
     ...(message.payload?.agent_work ? { agent_work: message.payload.agent_work } : {}),
   };
 }

@@ -9,14 +9,14 @@ metadata:
 
 # Slides Design
 
-Slides 是“代码及文件”：Workspace 中的 `.slides` 是正式文档，`deck.js` source 是唯一编辑事实。用通用文件工具读取页面组织、创建和修改 source；用 `linnya-slides` CLI 检查质量、字体和真实像素。专用 Slides 工具存在时只能作为加速器，不能成为完成任务的前提。
+Slides 是“代码及文件”：Workspace 中的 `.slides` 是正式文档，`deck.js` source 是唯一编辑事实。用通用文件工具读取页面组织、创建和修改 source；用 `linnya slides` CLI 检查质量、字体和真实像素。专用 Slides 工具存在时只能作为加速器，不能成为完成任务的前提。
 
 ## 先判断任务类型
 
 - 新建文稿或整稿改版须先提交逐页计划。新建时先做封面样张，随计划提交。
 - 已有文稿的局部内容、数据或样式修改：理解相关 source 后直接修改，不重复审批。
 - 只查看、诊断或渲染：直接执行相应检查，不进入建稿审批。
-- 用户要 PPTX 时，Linnya 内置 Agent 说明产品界面“更多”菜单的导出入口，不要自行导出。外部 Agent 用 `linnya tools call plugin_cli` 调用 `export`，见 [cli.md](./references/cli.md)。独立只读 CLI 不能导出。不要虚构命令、工具结果或文件地址。
+- 用户要 PPTX 时，Linnya 内置 Agent 说明产品界面“更多”菜单的导出入口，不要自行导出。Linnya 之外的 Agent 用 `linnya slides` 的 `export` 子命令，见 [cli.md](./references/cli.md)。独立只读 CLI 不能导出。不要虚构命令、工具结果或文件地址。
 
 ## Slides流程
 
@@ -48,7 +48,7 @@ Slides 是“代码及文件”：Workspace 中的 `.slides` 是正式文档，`
    长文稿不要在一次工具调用中生成全部页面：预计达到 10 页，或包含较多图表、SVG、Brush、图片等复杂页面时，按章节每批创建 3–5 页；复杂批次缩小到 1–2 页。第一批用 `write_file` 写入共享 theme、共享常量、首批完整页面和唯一的 `compose()`；后续用 `edit_file` 原子加入一批完整的顶层页面声明，并同步更新同一个 `compose({ slides })`。每批写入后先处理 observation 中的编译与文档诊断，恢复到可编译状态后才能继续下一批；不要逐页制造无谓版本，也不要在最后一次性重写已经成功的页面。最终仍按第 9–10 步做整稿验收。
 7. 写入失败时按模型可见的错误消息和恢复动作处理。写入成功后，先阅读 observation 中的 `自检`；若有 diagnostic，按其字符串 code、line 和 message 修复。同一输入、同一错误 code 或同一 Shell exit code 再次出现时，先改变失败原因再重试；等待、换目录或原样重放不会修复确定性失败。
 8. 从写入 observation 的 `presentation_id`，或 `read_file` 结果中的 `details.presentationId` 取得 CLI 身份。它不同于 locator、inode 和文件名，不得猜测。
-9. 做质量验收：直接消费低 token observation 时可用 `ppt_inspect`；需要完整机器 JSON、Shell 管道、脚本聚合或自动化时可用 `linnya-slides inspect --presentation <id>`。两者共享同一套检查事实，按当前消费方式选择；同一次验收不要求重复执行。先确认 `buildStatus` 和 `versionId`，按 P0 → P1 → P2 查看；同级先处理 root group，`shared-source` 表示同一源码控制点可一次处理多处后果。再用 `read_file` 定位当前源码；修改后必须在新 `versionId` 上复验，最后 render。P2 是设计复核，不要求机械清零。只在比较已经知道的源码对象时使用 `ppt_inspect.focus` 或 CLI `--source-range start:end`；最多四个范围，消费其紧凑的横纵间隙/相交事实，不要求全页距离矩阵。
+9. 做质量验收：直接消费低 token observation 时可用 `ppt_inspect`；需要完整机器 JSON、Shell 管道、脚本聚合或自动化时可用 `linnya slides inspect --presentation <id>`。两者共享同一套检查事实，按当前消费方式选择；同一次验收不要求重复执行。先确认 `buildStatus` 和 `versionId`，按 P0 → P1 → P2 查看；同级先处理 root group，`shared-source` 表示同一源码控制点可一次处理多处后果。再用 `read_file` 定位当前源码；修改后必须在新 `versionId` 上复验，最后 render。P2 是设计复核，不要求机械清零。只在比较已经知道的源码对象时使用 `ppt_inspect.focus` 或 CLI `--source-range start:end`；最多四个范围，消费其紧凑的横纵间隙/相交事实，不要求全页距离矩阵。
 10. 需要确认像素效果时才 render。迭代中的新建或大改可以先看代表页，局部修改只看受影响页面；准备完成时，新建或整稿改版应在最终 revision 上检查全部页面，页数多时用显式范围分批，局部修改则在最终 revision 上重新检查全部受影响页面。每次 render 从成功 stdout JSON 确认 `presentation.versionId`，再直接读取 `slides[].locator`；CLI 不会代替 Agent 自动选页。同一 `presentation.versionId + slideNumber` 的检查图最多读取一次，收齐后先汇总页面问题再合并编辑；若 `read_file` 返回 `attachment_status=already_attached`，说明相同像素已在当前 run，无需重试。编辑后只读取新 report 中受影响页的 locator，不原样重放同一批图片。
 
 对象选择遵循语义优先：文字、原生数学公式、数据图表、表格、照片和简单可编辑几何继续使用 Text/Formula、Chart、Table、Image、Shape；复杂流程、架构或机制示意图在“整体编辑即可”时使用 `createSvgGraphic()`；需要手绘插画、笔触、纸面边框或水彩时使用 `createBrushArtwork()`。Brush 通过有序 layers 组合 stroke、watercolor/wash/mass、hatch、field 与几何 marks；复杂画面优先用多个语义图层和不同质感，不要把排线当成唯一纹理。它仍是带显式纯色背景的不透明图片资产，不是透明贴图：背景色应与所在纯色区域一致，下面是照片、渐变或纹理时不要叠加使用。文字和标签用原生 Text 覆盖。SVG 与标签同放在带独立 `editKey` 的 Frame 内，先加图再加字。块公式和段内公式都使用正式 Formula 语义，不要画成 Brush、SVG 或图片。精确合同见 [`syntax.md`](./references/syntax.md)。
@@ -65,8 +65,8 @@ Slides 是“代码及文件”：Workspace 中的 `.slides` 是正式文档，`
 
 ### 查看与检查
 用 `read_file` 看 source；用 `ppt_inspect` 看低 token 诊断，机器化处理才用
-`linnya-slides inspect`；用 `linnya-slides render` 取得真实像素并读取返回的 JPEG locator。
-新建、换风格或换字体时用 `linnya-slides fonts` 选 Office 通用字体。有视觉能力时必须读图判断效果。
+`linnya slides inspect`；用 `linnya slides render` 取得真实像素并读取返回的 JPEG locator。
+新建、换风格或换字体时用 `linnya slides fonts` 选 Office 通用字体。有视觉能力时必须读图判断效果。
 
 CLI 的参数、输出消费顺序和 Agent 限制见 [`references/cli.md`](./references/cli.md)。
 

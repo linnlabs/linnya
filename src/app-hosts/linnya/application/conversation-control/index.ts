@@ -6,5 +6,8 @@ export * from './functions/projectConversationControlModels';
 export { formatMessageTitle } from './functions/formatMessageTitle';
 export { formatCliToolDescription } from './functions/cliToolAccess';
 export { selectStatusRun, isForegroundRootRun, ACTIVE_RUN_STATUSES, TERMINAL_RUN_STATUSES } from './functions/selectForegroundRun';
+export { readPendingInteraction } from './functions/readPendingInteraction';
 export { selectCommandApprovalRunScope } from './functions/selectCommandApprovalRunScope';
 export * from './orchestration/createConversationControlUseCase';
+export { pendingQuestionnaire } from './functions/questionnaireResponse';
+export { createInteractionResponder } from './orchestration/respondToInteraction';

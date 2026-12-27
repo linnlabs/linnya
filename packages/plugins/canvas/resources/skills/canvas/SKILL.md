@@ -14,28 +14,28 @@ metadata:
 ## 入口与权限
 
 - 只使用既有 read_file、write_file、shell、process、skill；没有 Canvas 专属模型工具。
-- 使用 `linnya-canvas`；它是当前 App 受管 Shell 的插件命令，不是普通终端的连接入口。
+- 使用 `linnya canvas`；每条命令的参数用 `linnya canvas <命令> --help` 查。
 - 创建输入文件及 apply、arrange、render 的 shell 调用必须设置 `requires_write_access: true`。
 - 查询使用 `workspace:/目录/文件.canvas`。操作 JSON、图片输入使用相对于本次对话初始物理工作目录的路径或 `conversation:/`；不接受绝对物理路径。
 - `write_file`只写Workspace文档，不创建会话物理文件。Workspace与Shell工作目录不自动同步，不能把虚拟路径当作已存在的输入文件。
 - 不传数据库路径、项目ID、对话ID、批准标志、任意输出目录。身份与权限由 Host 提供。
-- Shell 控制首行 `command_control.terminal` 的 `outcome=exited`、`exitCode=0` 只表示进程正常退出；还须完整读取 CLI JSON 判断操作结果，8 为 Canvas 参数或业务错误。completed 不等于业务成功，管道最后一个进程退出0也可能掩盖前段CLI失败。
+- Shell 控制首行 `command_control.terminal` 的 `outcome=exited`、`exitCode=0` 只表示进程正常退出；还须完整读取 CLI JSON 判断操作结果；2 是命令写法不对，报错里带正确写法，8 是操作没做成。completed 不等于业务成功，管道最后一个进程退出0也可能掩盖前段CLI失败。
 - stdout 只有 JSON。长命令若返回 process handle，用 process 等待；不要重复发新写请求。
 - apply、arrange及其dry-run的完整JSON响应是逐项判断与修正的依据。不要先用管道过滤stdout；需要摘要时先保留完整响应，再解释结果。失败响应也要保留，不能只记录成功回执。
 
-## 从外部命令行调用
+## 从外部终端调用
 
-本节只适用于不在 Linnya 里、经 `linnya tools call plugin_cli` 操作画布的外部 Agent；Linnya 自己的 Agent 照上文用 Shell。
+本节只适用于不在 Linnya 里的外部 Agent；Linnya 自己的 Agent 照上文用 Shell。
 
-- 子命令、参数和 JSON 结果与 `linnya-canvas` 完全相同，参数写成 `{"plugin_id":"canvas","argv":[...]}`。不调用 Linnya 的模型。
-- 新建画布用 `write_file` 写一个新的 `.canvas` 路径；已有画布只能经 apply/arrange 修改。
-- 操作数组写成本机文件，加 `--input-file batch.json`：它先被写到 `conversation:/inputs/batch.json`，argv 里用 `--ops-file conversation:/inputs/batch.json` 引用。没有 Shell 与 `requires_write_access`，写入权限取这次运行的权限档位。
-- render 的图像在 CLI 回执的 `conversation_files` 里给出本机路径，直接打开查看。
+- 子命令、参数和 JSON 结果完全相同，每条命令另加 `--project 项目ID`。不调用 Linnya 的模型。
+- 新建画布用 `linnya tools call write_file` 写一个新的 `.canvas` 路径；已有画布只能经 apply/arrange 修改。
+- `--ops-file` 写这台电脑上的文件，相对路径从终端当前目录算起。没有 `requires_write_access`，写入权限取这次运行的权限档位。
+- 成功时 stdout 就是 JSON 结果，render 的图像在 stderr 给出本机路径，直接打开查看。没做成时 stdout 为空，说明在 stderr。
 - 你的改动在画布里标为“你的名称 · CLI”的改动组，用户可整组或逐卡撤回；pending 同样要等用户在画布里点允许，不能自行批准。
 
 ## 推荐流程
 
-1. read_file 读取画布概览；或 `linnya-canvas read workspace:/讨论.canvas`。
+1. read_file 读取画布概览；或 `linnya canvas read workspace:/讨论.canvas`。
 2. 全文修改前用 `show <画布路径> <cN>` 读取目标卡，记住其 revision。大画布概览会截断正文。
 3. 用 shell 在默认的本次对话物理工作目录创建 UTF-8 JSON 操作数组，按当前终端支持的写文件语法保存，再调用 apply。输入路径始终从该初始目录解析；若 shell 已 `cd` 到子目录，`--ops-file` 仍须包含从初始目录开始的子目录前缀，例如 `batches/action-001.json`，也可写 `conversation:/batches/action-001.json`。每批最多500个原始动作。
 4. 批量新增、排布或使用不熟悉的动作时，先 dry-run 并检查完整响应；通过后 apply 提交同一份文件，arrange 沿用同一组参数。修改载荷或参数后重新预检，避免把旧预测用于新的操作。
@@ -52,7 +52,7 @@ metadata:
 
 ## 写入
 
-`linnya-canvas apply workspace:/讨论.canvas --ops-file batch.json --request-id action-001`
+`linnya canvas apply workspace:/讨论.canvas --ops-file batch.json --request-id action-001`
 
 - 每个逻辑写动作使用新的 request-id；响应丢失的重试复用原ID与原始数组。
 - 不同ID的相同新增内容会创建不同卡，程序不会按正文猜重复。
@@ -79,7 +79,7 @@ metadata:
 
 ## 排布
 
-`linnya-canvas arrange workspace:/讨论.canvas --request-id layout-001 --algorithm tree --scope c1,c2,c3`
+`linnya canvas arrange workspace:/讨论.canvas --request-id layout-001 --algorithm tree --scope c1,c2,c3`
 
 - tree生成树状投影；多父或环按先到父节点排，其余线保留并报告。复杂依赖用layered。
 - grid支持`--columns 3`；layered使用ELK分层。方向为`--direction right|down`。
@@ -90,7 +90,7 @@ metadata:
 - groups是二维ID/ref数组，每组直接是一个数组，例如`[["$a","$b"],["$c"]]`，不是带elementIds或columns的对象数组；columns对整次grid生效。groups只把多个集合分开排，不建立二阶段的分组实体。锁定/编辑中的位置不会被挪动。
 - 排布范围含分区或分区成员时按分区排：每个区内有连线的卡按所选算法排，零散卡排在下方，分区收紧到刚好包住成员，各区按阅读顺序紧挨着摆。要整理分区，把分区本身放进elementIds；只列分区不列成员时，成员原样随分区平移，分区不收紧。区内有锁定或正在编辑的卡时，该分区留在原地。
 - 分区默认按面积自动折行。要排成沿一个方向读的流程，用`--sections-per-line N`指定每行最多几个分区（`--direction down`时是每列），N不小于分区数就是一行排完；留在原地的分区不计数。
-- `--follow-section-links`让区内没有区内连线的卡（grid下是全部成员）按它们连到其他分区的卡定先后，跨区连线少交叉；没有跨区连线的卡留在原格，区内有连线的卡仍由所选算法排在区内上方。它只调先后：配`--columns 1`使每区排成一列，上下次序才对着相邻分区，例如`linnya-canvas arrange workspace:/流程.canvas --request-id flow-001 --algorithm layered --columns 1 --sections-per-line 7 --follow-section-links`。apply末尾的arrange用字段`sectionsPerLine`、`followSectionLinks`。
+- `--follow-section-links`让区内没有区内连线的卡（grid下是全部成员）按它们连到其他分区的卡定先后，跨区连线少交叉；没有跨区连线的卡留在原格，区内有连线的卡仍由所选算法排在区内上方。它只调先后：配`--columns 1`使每区排成一列，上下次序才对着相邻分区，例如`linnya canvas arrange workspace:/流程.canvas --request-id flow-001 --algorithm layered --columns 1 --sections-per-line 7 --follow-section-links`。apply末尾的arrange用字段`sectionsPerLine`、`followSectionLinks`。
 
 ## 用户确认与撤回
 

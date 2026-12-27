@@ -70,7 +70,7 @@ const choiceSelectOptions = computed<readonly CustomSelectOption<string>[]>(() =
 );
 
 const assigneeKey = computed(() => {
-  if (props.draft.actorKind === 'external') return 'external';
+  if (props.draft.actorKind !== 'user' && props.draft.actorKind !== 'agent') return props.draft.actorKind;
   return props.draft.actorId ? `${props.draft.actorKind}:${props.draft.actorId}` : '';
 });
 

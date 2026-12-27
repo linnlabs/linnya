@@ -79,6 +79,8 @@ export interface AgentDefinition {
   readonly displayName?: string;
   /** 专用运行入口可以关闭记录指派。 */
   readonly assignable?: boolean;
+  /** 仅对话菜单可选且无需专用入口的 Agent 可声明。后台不能加载 Renderer 菜单。 */
+  readonly conversationSelectable?: boolean;
   readonly id: PromptKey;
   readonly promptKey: PromptKey;
   readonly defaultMode: 'agent';

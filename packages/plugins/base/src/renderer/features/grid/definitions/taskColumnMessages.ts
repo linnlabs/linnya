@@ -40,7 +40,7 @@ export const TASK_COLUMN_MESSAGES_ZH = {
   'base.grid.taskColumn.claimed': '有 {count} 条任务正在被领取，结束领取后才能更改或删除此列。',
   'base.grid.taskColumn.missingTodo':
     '任务状态列至少需要一个待办类别的选项。请先将此列更改为“状态”类型，并为选项设置类别，再更改为“任务状态”。',
-  'base.grid.taskColumn.stranded': '有 {doing} 条进行中的任务无人领取，{review} 条待审核的任务无交付记录。',
+  'base.grid.taskColumn.stranded': '有 {doing} 条进行中的任务无人执行，{review} 条待审核的任务无交付记录。',
   'base.grid.taskColumn.undoSkipped': '本表已有同类任务列，已恢复为普通列。',
   'base.grid.taskColumn.option.triage': '待分诊',
   'base.grid.taskColumn.option.todo': '待办',

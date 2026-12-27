@@ -148,7 +148,9 @@ schema 不是给 TypeScript 推导用的。以下边界**都必须 `parse`**：
 `context_usage` 遵循同一规则：通用 Runtime/SSE 事实由 LinnKit `ContextUsageSnapshot` 接纳。ephemeral
 `context_usage_snapshot` 表示运行中每次成功 Prompt 的最新值，durable `run_execution_metrics.context_usage` 表示 execution
 结算时的最终值；Host 在两者上写入同一正式 `user_message_id`，Renderer live projector 再通过
-`projectConversationContextUsage()` 显式挑选产品字段并原子写入用户消息。事件未携带新快照时保留已有值；字段存在但非法时
+`projectConversationContextUsage()` 显式挑选产品字段并原子写入用户消息。没有用户消息、由系统提醒叫醒的运行，两者改带同一个
+metadata `opening_notification_id`（`packages/schemas/src/conversation/host-notification.ts`），字段写在那条提醒上；
+Linnkit 的 `user_message_id` 只表示用户事实，不能借用。事件未携带新快照时保留已有值；字段存在但非法时
 不得只更新 `agent_work`。reload mapper 只消费已经由 `ConversationUserMessagePayloadSchema` 接纳的 payload，不重新计算
 token，也不尝试恢复 ephemeral 中间值。
 

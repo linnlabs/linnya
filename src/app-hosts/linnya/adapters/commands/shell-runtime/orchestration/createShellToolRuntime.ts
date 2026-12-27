@@ -257,6 +257,9 @@ export function createShellToolRuntime(
             kind: 'shell_command_proposal',
             identity,
             command: validated.input.command,
+            ...(validated.input.description === undefined
+              ? {}
+              : { description: validated.input.description }),
             references_sensitive_path: referencesSensitivePath,
             cwd: directory.workingDirectory.canonicalPath,
             permission,

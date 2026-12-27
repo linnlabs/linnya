@@ -304,6 +304,7 @@ describe('disk plugin backend loader', () => {
             fileName !== 'index.ts' &&
             fileName !== 'documentComments.ts' &&
             fileName !== 'pluginCli.ts' &&
+            fileName !== 'projectWorkItems.ts' &&
             fileName !== 'semanticRecordTestRuntime.ts' &&
             fileName !== 'testRuntime.ts'
         )

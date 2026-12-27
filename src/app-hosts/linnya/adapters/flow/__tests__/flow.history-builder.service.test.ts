@@ -108,6 +108,37 @@ describe('HistoryBuilder user input context', () => {
     });
   });
 
+  it('从 user_input metadata 保留点名与用户原文到 Agent 请求', () => {
+    const event = createUserInputEvent(
+      'user-event-mentioned',
+      'conv_user_mentioned',
+      'turn-user-mentioned',
+      '请 @Helper 看这段',
+      {
+        timestamp: 1,
+        raw_content: '请 @Helper 看这段',
+        metadata: {
+          mentioned_agents: [{
+            agent_id: 'custom:helper-1',
+            name: 'Helper',
+          }],
+        },
+      },
+    );
+    const request = HistoryBuilder.buildForAgent(
+      'conv_user_mentioned',
+      [event],
+      [],
+      { promptKey: PromptKeys.DEFAULT },
+    );
+
+    expect(request?.mentionedAgents).toEqual([{
+      agent_id: 'custom:helper-1',
+      name: 'Helper',
+    }]);
+    expect(request?.rawUserContent).toBe('请 @Helper 看这段');
+  });
+
   it('拒绝丢失引用身份的 user_quote，而不是静默删除引用', () => {
     const event = createUserInputEvent(
       'user-event-invalid-quote',

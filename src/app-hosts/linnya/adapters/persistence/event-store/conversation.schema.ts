@@ -1,3 +1,6 @@
+import { CONVERSATION_DELIVERY_SCHEMAS } from '../conversation-delivery/schema';
+import { CONVERSATION_DELEGATION_SCHEMAS } from '../conversation-delegation/schema';
+import { CONVERSATION_MODEL_CHOICE_SCHEMAS } from '../conversation-model-choice/schema';
 import { CONVERSATION_COMMAND_PERMISSION_SCHEMAS } from '../conversation-command-permissions/schema';
 import { READABLE_CONVERSATION_SCHEMAS } from '../readable-conversation/readableConversation.schema';
 /**
@@ -14,6 +17,7 @@ import { READABLE_CONVERSATION_SCHEMAS } from '../readable-conversation/readable
 import { SUBRUN_TRACE_BODY_SCHEMA } from '../subrun-trace-history/functions/subrunTraceBodyStorage';
 import { CONVERSATION_CLIENT_NOTICE_SCHEMA } from '../conversation-client-notices/schema';
 import { CLAIM_REVOCATION_NOTICE_SCHEMAS } from '../claim-revocation-notices/schema';
+import { CONVERSATION_DECISION_SCHEMAS } from '../conversation-decisions/schema';
 
 export const CONVERSATION_SCHEMAS = [
   CONVERSATION_CLIENT_NOTICE_SCHEMA,
@@ -36,6 +40,10 @@ export const CONVERSATION_SCHEMAS = [
   )`,
 
   ...CLAIM_REVOCATION_NOTICE_SCHEMAS,
+  ...CONVERSATION_DECISION_SCHEMAS,
+  ...CONVERSATION_DELIVERY_SCHEMAS,
+  ...CONVERSATION_DELEGATION_SCHEMAS,
+  ...CONVERSATION_MODEL_CHOICE_SCHEMAS,
 
   // run 事实表。kind 的活协议是 user_input | agent，权威定义见 persistence/definitions/conversationRunKind.ts。
   `CREATE TABLE IF NOT EXISTS runs (
@@ -207,8 +215,12 @@ export const CONVERSATION_SCHEMAS = [
   `CREATE INDEX IF NOT EXISTS idx_runs_conversation_id ON runs(conversation_id)`,
   `CREATE INDEX IF NOT EXISTS idx_runs_parent_run_id ON runs(parent_run_id)`,
   `CREATE INDEX IF NOT EXISTS idx_runs_agent_spec_id ON runs(agent_spec_id)`,
+  // 工作记录按最近结算缩小未结算尾段的候选，结束时间为空的运行也在同一索引中。
+  `CREATE INDEX IF NOT EXISTS idx_runs_end_ts ON runs(end_ts) WHERE parent_run_id IS NULL`,
   `CREATE INDEX IF NOT EXISTS idx_runs_status_start_ts ON runs(status, start_ts DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_events_run_id ON events(run_id)`,
+  // 从项目对话进入运行时只查结算，避开同一运行的大量工具事件。
+  `CREATE INDEX IF NOT EXISTS idx_events_run_metric ON events(run_id, ts) WHERE type = 'run_execution_metrics'`,
   `CREATE INDEX IF NOT EXISTS idx_events_type_ts ON events(type, ts)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_events_event_store_id_unique ON events(event_store_id) WHERE event_store_id IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS idx_subrun_trace_runs_parent

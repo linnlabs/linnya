@@ -33,6 +33,7 @@ import {
   resolveConfirmDialog,
 } from '@/shared/composables/confirmDialog';
 import { useEnabledPluginsStore } from '@/app/plugins/enabledPluginsStore';
+import type { ReadPluginTaskImpact } from '../definitions/pluginTaskImpact';
 import PluginStoreView from './PluginStoreView.vue';
 
 const TestSurface = { name: 'PluginStoreTestSurface', template: '<div />' };
@@ -295,14 +296,14 @@ function installElectronApi(api: PluginStoreTestApi): void {
   });
 }
 
-function mountPluginStore(api: PluginStoreTestApi): MountedPluginStore {
+function mountPluginStore(api: PluginStoreTestApi, readTaskImpact?: ReadPluginTaskImpact): MountedPluginStore {
   const host = document.createElement('div');
   document.body.appendChild(host);
   const pinia = createPinia();
   setActivePinia(pinia);
   installElectronApi(api);
 
-  const app = createApp(PluginStoreView);
+  const app = createApp(PluginStoreView, { readTaskImpact });
   app.use(pinia);
   app.mount(host);
 
@@ -850,7 +851,7 @@ describe('PluginStoreView', () => {
     findButtonByText(mounted.host, '卸载').click();
     await flushVueWork();
 
-    expect(confirmDialogState.message).toBe('将从本机卸载 Mindmap，已有文档数据不会被删除。');
+    expect(confirmDialogState.message).toBe('将从本机卸载“Mindmap”，已有文档数据不会被删除。');
     expect(confirmDialogState.isDangerousAction).toBe(true);
 
     resolveConfirmDialog();
@@ -859,6 +860,50 @@ describe('PluginStoreView', () => {
     expect(api.plugins.uninstall).toHaveBeenCalledWith('mindmap');
     expect(api.plugins.getDetail).toHaveBeenCalledWith('mindmap');
     expect(readNotificationMessages(mounted.pinia)).toEqual(['Mindmap 已卸载，数据已保留']);
+  });
+
+  it('停用带项目任务的插件前说明影响：取消不停用，数字读不到仍说明，没有任务表时直接停用', async () => {
+    const item: PluginStoreListItem = { ...mindmapEnabledItem, meta: { ...mindmapEnabledItem.meta,
+      ownedFileTypes: [{ nodeType: 'mindmap', extension: '.mindmap', label: 'Mindmap', workItems: true }] } };
+    const api = createTestApi([item]);
+    const readTaskImpact = vi.fn<ReadPluginTaskImpact>(async () => ({ tables: 3, waiting: 2 }));
+    const mounted = mountPluginStore(api, readTaskImpact);
+    await flushVueWork();
+    const toggle = async () => {
+      readSwitchInputs(findPluginCard(mounted.host, 'mindmap'))[0]?.click();
+      await flushVueWork();
+    };
+
+    await toggle();
+    expect(confirmDialogState.message).toContain('任务待办和进度不再显示');
+    expect(confirmDialogState.message).toContain('3 张任务表，2 件任务等你处理');
+    cancelConfirmDialog();
+    await flushVueWork();
+    expect(api.plugins.setEnabled).not.toHaveBeenCalled();
+    expect(readSwitchInputs(findPluginCard(mounted.host, 'mindmap'))[0]?.checked).toBe(true);
+
+    readTaskImpact.mockRejectedValueOnce(new Error('没读到'));
+    await toggle();
+    expect(confirmDialogState.message).toContain('任务待办和进度不再显示');
+    expect(confirmDialogState.message).not.toContain('张任务表');
+    cancelConfirmDialog();
+    await flushVueWork();
+
+    findPluginCard(mounted.host, 'mindmap').click();
+    await flushVueWork();
+    findButtonByText(mounted.host, '卸载').click();
+    await flushVueWork();
+    expect(confirmDialogState.message).toContain('已有文档数据不会被删除');
+    expect(confirmDialogState.message).toContain('3 张任务表，2 件任务等你处理');
+    cancelConfirmDialog();
+    await flushVueWork();
+    findButtonByText(mounted.host, '插件').click();
+    await flushVueWork();
+
+    readTaskImpact.mockResolvedValueOnce(null);
+    await toggle();
+    expect(confirmDialogState.visible).toBe(false);
+    expect(api.plugins.setEnabled).toHaveBeenCalledWith('mindmap', false);
   });
 
   it('待重启迁移的插件在前端不计入已启用能力，且卡片与详情页隐藏启用开关与更新按钮', async () => {

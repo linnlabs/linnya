@@ -49,6 +49,7 @@
         :class="{
           'linnya-ui-is-outside-month': !cell.isCurrentMonth,
           'linnya-ui-is-before-min': cell.isBeforeMin,
+          'linnya-ui-is-after-max': cell.isAfterMax,
           'linnya-ui-is-today': cell.isToday,
           'linnya-ui-is-marked': cell.isMarked,
           'linnya-ui-is-selected': cell.isSelected,
@@ -95,6 +96,7 @@ const props = withDefaults(defineProps<MonthCalendarProps>(), {
   month: null,
   selectable: true,
   minDate: null,
+  maxDate: null,
   isMarked: undefined,
 });
 const emit = defineEmits<{
@@ -144,6 +146,7 @@ const cells = computed(() => createMonthCalendarCells({
   selectedDate: props.modelValue,
   today: new Date(),
   minDate: props.minDate,
+  maxDate: props.maxDate,
   isMarked: props.isMarked,
 }));
 
@@ -172,7 +175,7 @@ function firstOfMonth(date: Date): Date {
 }
 
 function isSelectable(cell: MonthCalendarCell): boolean {
-  return props.selectable && cell.isCurrentMonth && !cell.isBeforeMin;
+  return props.selectable && cell.isCurrentMonth && !cell.isBeforeMin && !cell.isAfterMax;
 }
 
 function stepDisplay(offset: 1 | -1): void {
@@ -196,7 +199,10 @@ function handleKeydown(event: KeyboardEvent): void {
   const moved = current ? moveCalendarDate(current.date, event.key) : null;
   if (!moved) return;
   event.preventDefault();
-  const target = props.minDate && formatDateKey(moved) < formatDateKey(props.minDate) ? props.minDate : moved;
+  const key = formatDateKey(moved);
+  const limit = props.minDate && key < formatDateKey(props.minDate) ? props.minDate
+    : props.maxDate && key > formatDateKey(props.maxDate) ? props.maxDate : null;
+  const target = limit ?? moved;
   focusedDate.value = target;
   displayDate.value = firstOfMonth(target);
   void nextTick(focusCell);

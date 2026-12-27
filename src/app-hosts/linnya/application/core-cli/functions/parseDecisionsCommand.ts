@@ -1,0 +1,85 @@
+import { parseArgs } from 'node:util';
+import type { DecisionProposal } from '@app/schemas/conversation-decisions';
+
+export { DECISIONS_USAGE, EXTERNAL_DECISIONS_USAGE } from '@app/schemas/linnya-command-usage';
+
+export type DecisionsCommand =
+  | { readonly kind: 'create'; readonly proposal: Omit<DecisionProposal, 'body' | 'materials'>;
+      readonly source: { readonly body: string } | { readonly file: string }; readonly replaces: string | null }
+  | { readonly kind: 'list'; readonly all: boolean }
+  | { readonly kind: 'show' | 'withdraw'; readonly id: string }
+  | { readonly kind: 'answer'; readonly id: string; readonly option: string | null; readonly note: string | null; readonly materialsRevision: string | null }
+  | { readonly kind: 'forward'; readonly id: string; readonly recommendation: string };
+
+/** 只按第一个等号切开：选项 ID 在前，选项文字里再出现等号不受影响。 */
+function splitPair(flag: string, value: string): readonly [string, string] {
+  const index = value.indexOf('=');
+  const key = value.slice(0, index).trim();
+  const rest = value.slice(index + 1).trim();
+  if (index < 1 || !key || !rest) throw new Error(`${flag} 须写成 名称=内容，收到：${value}`);
+  return [key, rest];
+}
+
+function parseCreate(args: string[]): DecisionsCommand {
+  const { values } = parseArgs({ args, options: {
+    title: { type: 'string' }, body: { type: 'string' }, 'body-file': { type: 'string' },
+    option: { type: 'string', multiple: true }, 'option-detail': { type: 'string', multiple: true },
+    recommend: { type: 'string' }, meanwhile: { type: 'string' }, replaces: { type: 'string' },
+  } });
+  const { title, body, 'body-file': file, 'option-detail': details } = values;
+  if (!title) throw new Error('缺少 --title。');
+  const source = body !== undefined && file === undefined ? { body }
+    : file !== undefined && body === undefined ? { file } : null;
+  if (!source) throw new Error('--body 和 --body-file 必须且只能选一个。');
+  const detailById = new Map((details ?? []).map(value => splitPair('--option-detail', value)));
+  const options = (values.option ?? []).map(value => {
+    const [id, label] = splitPair('--option', value);
+    const detail = detailById.get(id) ?? null;
+    detailById.delete(id);
+    return { id, label, detail };
+  });
+  if (detailById.size > 0) throw new Error(`--option-detail 指向不存在的选项：${[...detailById.keys()].join('、')}`);
+  return {
+    kind: 'create', replaces: values.replaces ?? null,
+    source,
+    proposal: { title, options, recommended_option_id: values.recommend?.trim() || null, meanwhile: values.meanwhile?.trim() || null },
+  };
+}
+
+function oneCard(positionals: readonly string[]): string {
+  if (positionals.length !== 1) throw new Error('须给出一个决策卡编号。');
+  return positionals[0];
+}
+
+export function parseDecisionsCommand(argv: readonly string[]): DecisionsCommand {
+  const [command, ...args] = argv;
+  switch (command) {
+    case 'create': return parseCreate(args);
+    case 'list': {
+      const { values } = parseArgs({ args, options: { all: { type: 'boolean' } } });
+      return { kind: 'list', all: values.all ?? false };
+    }
+    case 'show':
+    case 'withdraw': {
+      const { positionals } = parseArgs({ args, allowPositionals: true, options: {} });
+      return { kind: command, id: oneCard(positionals) };
+    }
+    case 'answer': {
+      const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
+        none: { type: 'boolean' }, option: { type: 'string' }, note: { type: 'string' }, 'accept-changed': { type: 'string' },
+      } });
+      if (values.none ? values.option !== undefined : !values.option?.trim()) throw new Error('--option 和 --none 必须且只能选一个。');
+      if (values.none && !values.note?.trim()) throw new Error('几个方案都不合适时，请用 --note 写明要求。');
+      if (values['accept-changed']?.trim() === '') throw new Error('--accept-changed 需要提供 show 显示的材料版本。');
+      return { kind: 'answer', id: oneCard(positionals), option: values.option ?? null, note: values.note?.trim() || null,
+        materialsRevision: values['accept-changed'] ?? null };
+    }
+    case 'forward': {
+      const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { recommendation: { type: 'string' } } });
+      const recommendation = values.recommendation?.trim();
+      if (!recommendation) throw new Error('缺少 --recommendation：转交用户时须附上你的建议与理由。');
+      return { kind: 'forward', id: oneCard(positionals), recommendation };
+    }
+    default: throw new Error(command ? `未知的 decisions 子命令：${command}` : '缺少 decisions 子命令。');
+  }
+}

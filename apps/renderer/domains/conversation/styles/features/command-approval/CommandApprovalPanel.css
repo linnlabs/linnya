@@ -13,12 +13,30 @@
   --command-approval-code-line-height: 1.5;
 
   min-width: 0;
+  /* 命令和目录要能复制出去核对，再决定批不批准。 */
+  user-select: text;
   padding: 11px 13px;
   border: 0.5px solid color-mix(in srgb, var(--color-text-primary) 15%, transparent);
   border-radius: var(--radius-lg);
   background: var(--color-bg-elevated);
   color: var(--color-text-primary);
   box-shadow: var(--shadow-sm);
+}
+
+/* 总览的处理面板负责标题和段间距，说明或原始命令作为首行时不用再留标题间距。 */
+.command-approval-panel.is-frameless {
+  margin-bottom: 0;
+}
+
+.command-approval-panel.is-frameless .command-approval-surface > :first-child {
+  margin-top: 0;
+}
+
+.command-approval-panel.is-frameless .command-approval-surface {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .command-approval-header {
@@ -48,6 +66,22 @@
   font-size: var(--font-size-body);
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-body);
+}
+
+.command-approval-model-description {
+  display: flex;
+  gap: var(--space-1-5);
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  overflow-wrap: anywhere;
+}
+
+.command-approval-model-description-label {
+  flex: 0 0 auto;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-caption);
 }
 
 .command-approval-command {

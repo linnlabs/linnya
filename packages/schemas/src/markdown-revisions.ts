@@ -4,6 +4,15 @@ import { NonEmptyStringSchema, NonNegativeIntegerSchema, PositiveIntegerSchema }
 /** 文档节点或正文版本已不存在（包括随项目删除）时的稳定错误码。 */
 export const DOCUMENT_NOT_FOUND_ERROR_CODE = 'DOCUMENT_NOT_FOUND' as const;
 
+/** 只控制 Agent 的 Markdown 正文写入。设置读写共用完整值，不提供逐文档覆盖。 */
+export const MARKDOWN_REVISION_SETTINGS_GET_CHANNEL = 'markdown-revisions:settings-get';
+export const MARKDOWN_REVISION_SETTINGS_SET_CHANNEL = 'markdown-revisions:settings-set';
+export const MarkdownRevisionSettingsSchema = z.object({
+  mode: z.enum(['review', 'auto_accept']),
+}).strict();
+export type MarkdownRevisionSettings = z.infer<typeof MarkdownRevisionSettingsSchema>;
+export const DEFAULT_MARKDOWN_REVISION_MODE = 'review';
+
 /** Pending ID 表达一次未决修改；revision 表达这次修改的内容版本。 */
 export const MarkdownPendingRevisionSchema = z.object({
   id: NonEmptyStringSchema,

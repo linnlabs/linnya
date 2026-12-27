@@ -6,7 +6,8 @@ import type {
 import { isRecord } from '@linnya/foundation';
 import { ZodError } from 'zod';
 import { CanvasCliFailure, type CanvasCliCommand } from '../definitions/canvasCliCommand';
-import { parseCanvasCli, CANVAS_CLI_HELP } from '../functions/parseCanvasCli';
+import { canvasCliUsageHint } from '../functions/formatCanvasCliHelp';
+import { parseCanvasCli } from '../functions/parseCanvasCli';
 
 export function createCanvasPluginCli(
   execute: (
@@ -22,11 +23,16 @@ export function createCanvasPluginCli(
       try {
         command = parseCanvasCli(argv);
       } catch (error) {
+        // 命令行写错：退出码 2，报错里带上正确写法。操作没做成的退出码是 8。
+        const { message, ...details } = formatCanvasCliInputError(error);
         return {
           status: 'completed',
           result: {
-            exitCode: 8,
-            stdout: JSON.stringify({ error: formatCanvasCliInputError(error) }) + '\n',
+            exitCode: 2,
+            stdout:
+              JSON.stringify({
+                error: { ...details, message: `${message}\n${canvasCliUsageHint(argv[0])}` },
+              }) + '\n',
             stderr: '',
           },
         };
@@ -34,7 +40,7 @@ export function createCanvasPluginCli(
       if (command.kind === 'help')
         return {
           status: 'completed',
-          result: { exitCode: 0, stdout: JSON.stringify(CANVAS_CLI_HELP) + '\n', stderr: '' },
+          result: { exitCode: 0, stdout: command.text + '\n', stderr: '' },
         };
       // 按命令实际做的事申报：apply/arrange 改画布表，申报写内部数据（父级须有写权限，Host 才给登记改动的端口）；
       // apply 读会话里的操作批次与图片，render 把截图写进会话目录，其余命令不碰会话文件。
@@ -45,6 +51,9 @@ export function createCanvasPluginCli(
       return {
         status: 'ready',
         plan: {
+          ...(command.kind === 'apply' && {
+            inputFiles: [{ option: '--ops-file', path: command.file }],
+          }),
           access: {
             internalDataAccess: writeCommand ? 'write' : 'required',
             conversationFiles,
@@ -102,6 +111,6 @@ export function formatCanvasCliInputError(error: unknown) {
     };
   return {
     code: 'invalid_arguments',
-    message: error instanceof Error ? error.message : '参数无效，请运行 linnya-canvas help。',
+    message: error instanceof Error ? error.message : '参数无效。',
   };
 }

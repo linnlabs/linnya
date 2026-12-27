@@ -131,13 +131,13 @@ export function computeAllTypesPresentation(
     const hit = ASSIGNEE_CATALOG.find(c =>
       c.actor.kind === 'external'
         ? actorVal.actor.kind === 'external'
-        : actorVal.actor.kind === c.actor.kind && actorVal.actor.id === c.actor.id
+        : 'id' in actorVal.actor && actorVal.actor.kind === c.actor.kind && actorVal.actor.id === c.actor.id
     );
     out.c10 = {
-      text: hit?.label ?? (actorVal.actor.kind === 'external' ? '外部 Agent' : actorVal.actor.id),
+      text: hit?.label ?? ('id' in actorVal.actor ? actorVal.actor.id : { automation: '自动化', plugin: '插件', external: '外部 Agent' }[actorVal.actor.kind]),
       sortKey:
-        actorVal.actor.kind === 'external'
-          ? 'external'
+        !('id' in actorVal.actor)
+          ? actorVal.actor.kind
           : `${actorVal.actor.kind}:${actorVal.actor.id}`,
     };
   }

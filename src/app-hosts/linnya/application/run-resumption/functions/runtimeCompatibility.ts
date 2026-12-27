@@ -14,6 +14,7 @@ import {
   SKILL_AUTHORING_SKILL,
   toolListGrantsSkillAuthoring,
 } from 'src/features/skills/functions/canAuthorSkills';
+import { isSkillAllowed } from 'src/features/skills/functions/skillAllowlist';
 import { findRegisteredAgentDefinitionByPromptKey } from '../../../agent-registry/agentDefinitionResolver';
 import type { AgentDefinition } from '../../../agent-registry/types';
 import { getRegisteredAgentDefinitions, getRegisteredBackendPluginVersions } from '../../../plugin-registry/builtin';
@@ -148,6 +149,7 @@ export function captureRuntimeCompatibility(
     : definition.config?.skill?.enabled
       ? getAllSkillMetadata()
           .filter(skill => !skill.disableModelInvocation && getSkillByName(skill.name)
+            && isSkillAllowed(skill.name, definition.config?.skill?.allowedSkills)
             && (skill.name !== SKILL_AUTHORING_SKILL
               || toolListGrantsSkillAuthoring(definition.config?.availableTools)))
           .map(skill => skill.name)

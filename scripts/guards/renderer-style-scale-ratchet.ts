@@ -36,9 +36,10 @@ const EXEMPT_FILES = new Set([
   'packages/renderer-ui/src/styles/tokens.css',
   'apps/renderer/app/styles/base/highlight-github.css',
 ]);
-/* 色彩字面量的有意例外：外观设置里描述主题本身的预览插画，必须写死各主题的样子。 */
+/* 色彩字面量的有意例外：外观设置主题预览插画，以及实体头像内容色板（均在专属 token 文件收口）。 */
 const COLOR_LITERAL_EXEMPT_FILES = new Set([
   'apps/renderer/domains/settings/styles/tokens/theme-preview.css',
+  'apps/renderer/domains/icon-library/styles/tokens/avatar-colors.css',
 ]);
 
 const BASELINE_HEADER = [

@@ -126,7 +126,11 @@ export const useAssistantStore = defineStore('aiAssistant', () => {
     }
   );
 
-  const { inputText: conversationInputText, composerDraftOwner } = storeToRefs(conversationState);
+  const {
+    inputText: conversationInputText,
+    inputMentionedAgents: conversationInputMentionedAgents,
+    composerDraftOwner,
+  } = storeToRefs(conversationState);
 
   // ===============================
   // 导出 API
@@ -135,6 +139,7 @@ export const useAssistantStore = defineStore('aiAssistant', () => {
     // 会话状态
     activeConversationId: computed(() => conversationState.activeConversationId),
     inputText: conversationInputText,
+    inputMentionedAgents: conversationInputMentionedAgents,
     composerDraftOwner,
 
     // 聚合执行状态
@@ -158,6 +163,7 @@ export const useAssistantStore = defineStore('aiAssistant', () => {
     createNewConversation: conversationState.createNewConversation,
     setActiveConversation: conversationState.setActiveConversation,
     setInputText: conversationState.setInputText,
+    setInputDraft: conversationState.setInputDraft,
     setConversationSelectedAgent: conversationState.setConversationSelectedAgent,
     /** 合并展示/上下文 metadata；控制面字段必须使用显式 store action。 */
 

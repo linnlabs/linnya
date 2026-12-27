@@ -22,6 +22,7 @@ const table = shallowRef<InstanceType<typeof BaseTable> | null>(null);
 const { t } = useLocalization();
 const {
   openModelSettings,
+  reloadLayout,
   tabs,
   selected,
   projection,
@@ -44,7 +45,7 @@ const statusChangeTarget = computed(() => {
   return pending?.status || t(baseText('base.grid.task.statusChangeCleared'));
 });
 
-type DocumentMoreAction = 'import' | 'export';
+type DocumentMoreAction = 'ingest' | 'import' | 'export';
 
 const moreMenuAnchor = ref<HTMLElement | null>(null);
 const retainedMoreMenuAnchor = shallowRef<HTMLElement | null>(null);
@@ -68,6 +69,7 @@ const moreMenuStyle = computed<CSSProperties>(() => ({
   zIndex: rendererUiOverlayLayer('portalMenu'),
 }));
 const moreMenuOptions = computed<readonly CustomSelectOption<DocumentMoreAction>[]>(() => [
+  { value: 'ingest', text: t(baseText('base.ingest.menuEntry')) },
   { value: 'import', text: t(gridMessage('base.csv.import')) },
   { value: 'export', text: t(gridMessage('base.csv.export')) },
 ]);
@@ -84,7 +86,8 @@ function closeMoreMenu(): void {
 
 function handleMoreMenuSelect(action: DocumentMoreAction | null): void {
   moreMenuAnchor.value = null;
-  if (action === 'import') csv.value?.openImport();
+  if (action === 'ingest') table.value?.openIngestPanel();
+  else if (action === 'import') csv.value?.openImport();
   else if (action === 'export') csv.value?.openExport();
 }
 </script>
@@ -168,6 +171,7 @@ function handleMoreMenuSelect(action: DocumentMoreAction | null): void {
       :editor-registry="editorRegistry"
       :row-height="projection.rowHeight"
       :empty-text="t(baseText('base.document.empty'))"
+      :on-reload-layout="reloadLayout"
     />
     <AlertDialog
       v-if="pendingStatusChange"

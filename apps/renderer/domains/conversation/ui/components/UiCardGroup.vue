@@ -6,6 +6,9 @@
     :has-next="hasNext"
     @toggle="toggle"
   >
+      <template v-if="$slots['header-leading']" #leading>
+        <slot name="header-leading" />
+      </template>
       <!--
         bounded 子任务位于 virtualizer 的单个动态 row 内，本身没有展开动画产品语义。
         参考 08-lifecycle：这里必须结构性绕开 BaseTransition，不能仅把 CSS/hook 设为 no-op；

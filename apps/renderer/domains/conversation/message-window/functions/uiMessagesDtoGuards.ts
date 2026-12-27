@@ -12,6 +12,7 @@ import {
   ConversationCitationDependencySnapshotSchema,
   ConversationUiMessageSchema,
   ConversationUiWindowLeadingTurnSchema,
+  ConversationUiWindowTurnAgentsSchema,
   ConversationUiWindowUnchangedSchema,
 } from '@app/schemas';
 import {
@@ -50,6 +51,9 @@ function isUiMessagesWindowReadyDto(value: unknown): value is UiMessagesWindowRe
     && ConversationUiWindowLeadingTurnSchema.nullable().safeParse(value.leading_turn).success
     && Array.isArray(value.foldable_turn_ids)
     && value.foldable_turn_ids.every(id => typeof id === 'string')
+    && (value.turn_agents === undefined
+      || (Array.isArray(value.turn_agents)
+        && value.turn_agents.every(item => ConversationUiWindowTurnAgentsSchema.safeParse(item).success)))
     && typeof value.has_more_before === 'boolean'
     && typeof value.has_more_after === 'boolean'
     && isOptionalNumber(value.prev_cursor)
@@ -110,7 +114,7 @@ function isUiMessagesAnchorNotFoundDto(value: unknown): value is UiMessagesAncho
     && value.success === false
     && typeof value.error === 'string'
     && typeof value.conversation_id === 'string'
-    && typeof value.anchor_message_id === 'string';
+    && (typeof value.anchor_message_id === 'string' || typeof value.run_id === 'string');
 }
 
 function isOptionalNumber(value: unknown): boolean {
