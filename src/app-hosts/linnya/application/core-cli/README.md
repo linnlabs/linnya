@@ -11,7 +11,7 @@
 
 ## 与外部命令行是同一棵命令树
 
-外部终端里的 `linnya`（对话控制，见 [Linnya CLI](../../../../../apps/linnya-cli/README.md)）和这里的内建命令同名。两边共用 `@app/schemas/linnya-commands` 的命令目录，登记为 `both` 的两边都能直接运行：`history`、`diff`、`restore`、`schema`、`props`、`query`、`links`、`changes`、`schedules`。其余命令只在一边可用。
+外部终端里的 `linnya`（对话控制，见 [Linnya CLI](../../../../../apps/linnya-cli/README.md)）和这里的内建命令同名。两边共用 `@app/schemas/linnya-commands` 的命令目录，登记为 `both` 的两边都能直接运行：`history`、`diff`、`restore`、`schema`、`props`、`query`、`links`、`changes`、`inbox`、`schedules`。其余命令只在一边可用。
 
 - 两边都能运行的命令只在这里解析和执行，外部终端把参数原样交过来（见[外部终端运行 linnya 命令](../linnya-command/README.md)）。用法文本在 `@app/schemas/linnya-command-usage`，外部终端没连上 App 时也要能给出帮助；改参数时同时改那里。
 - 组合根按入口各建一份 `createCoreCli`，用 `environment` 写死是对话 Shell 还是外部终端。命令据此决定帮助里写哪套规则、能改什么，不从运行记录猜是谁在调用。

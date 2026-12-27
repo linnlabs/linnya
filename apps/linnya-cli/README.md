@@ -483,7 +483,7 @@ CLI 的 `web_search` 只允许普通搜索，`deep_search=true` 明确拒绝，�
 
 ### 项目与插件命令
 
-`history`、`diff`、`restore`、`schema`、`props`、`query`、`links`、`changes`、`schedules`，以及每个已启用插件的 `linnya <插件> …`，在终端里直接运行。写法、帮助和报错与 Linnya Agent 在对话 Shell 里用的完全相同，只多一个 `--project ID`（或 `--conversation ID`）：
+`history`、`diff`、`restore`、`schema`、`props`、`query`、`links`、`changes`、`inbox`、`schedules`，以及每个已启用插件的 `linnya <插件> …`，在终端里直接运行。写法、帮助和报错与 Linnya Agent 在对话 Shell 里用的完全相同，只多一个 `--project ID`（或 `--conversation ID`）：
 
 ```bash
 linnya history workspace:/report.md --project <project-id>

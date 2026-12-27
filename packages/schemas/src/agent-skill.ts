@@ -90,7 +90,8 @@ In PowerShell, call the Windows entry as \`& "$env:USERPROFILE\\.linnya\\bin\\li
 
 - Do the work yourself, without using the user's Linnya model. Read, write and edit files with \`linnya tools call\`. Tables, slides, canvases, tags and document versions have commands of their own, such as \`linnya base\`, \`linnya slides\`, \`linnya props\` and \`linnya history\`. Before you write a document type, read Linnya's guide for it: \`linnya skills list\`, then \`linnya skills read NAME\`. The guides are written for agents inside Linnya, and the same commands work here: add \`--project ID\`, and give files by their path on this computer.
 - Hand a task to a Linnya agent with \`linnya send\`, then follow it with \`linnya status --watch\`. This uses the models configured in Linnya.
-- Keep something going on a schedule with \`linnya schedules\`: create, change, check and pause tasks, such as a script that updates a table every hour without using a model. Read \`linnya schedules --help\` first; it covers the options, the rules and how to write the script. The user turns each task on in the app, so finish the setup, then tell them it is ready.
+- Use \`linnya schedules --help\` to create, change, check or pause tasks. Recurring scripts can also run when files change in a project subfolder. Tell the user when the task is ready for them to enable in the app.
+- Use \`linnya inbox --help\` to check project messages or deliver selected items from a tool the user has already connected. Verify each receipt before advancing the source cursor.
 
 ## Rules
 
