@@ -84,6 +84,7 @@ function runCore(
     createNodePhysicalFileReader(),
     createVisionForegroundMask(),
     { runs: { readCandidates: async () => new Map() }, approvals: { readControlPending: () => [] } },
+    { environment: options.externalSender ? 'terminal' : 'agent_shell' },
   );
   const snapshot = permission(options.level);
   const agentRunId = options.agentRunId ?? 'run-default';

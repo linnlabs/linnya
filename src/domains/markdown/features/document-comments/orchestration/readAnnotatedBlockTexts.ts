@@ -26,8 +26,8 @@ export async function readAnnotatedBlockTexts(input: {
 }): Promise<(blockId: string) => MarkdownBlockTexts & { readonly index: number }> {
   const { document, pendings } = input;
   const indexById = new Map(document.content.map((root, index) => [root.attrs?.id, index]));
-  const prepared = await preparePendingReplacements(input);
-  const replacements = new Map(pendings.map(pending => [pending.target_block_id, prepared.get(pending.id)?.rootBlock]));
+  // 与预览、接受修订一致，替换内容按目标块编号查找。同一段的提议编号可能随编辑变化。
+  const replacements = await preparePendingReplacements(input);
   const deleted = new Set(pendings
     .filter(pending => resolvePendingOperation(pending, parsePendingMetadata(pending.meta_json)) === 'delete')
     .map(pending => pending.target_block_id));
@@ -46,7 +46,7 @@ export async function readAnnotatedBlockTexts(input: {
       },
       accepted: pendings.length === 0 || acceptedIndex === undefined ? null : block => {
         const root = accepted[acceptedIndex + block];
-        return root ? readBlockText(replacements.get(String(root.attrs?.id)) ?? root) : null;
+        return root ? readBlockText(replacements.get(String(root.attrs?.id))?.rootBlock ?? root) : null;
       },
     };
   };

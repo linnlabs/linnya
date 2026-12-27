@@ -8,7 +8,7 @@ import {
   type CustomAgentModel,
   type CustomAgentSkills,
 } from '@app/schemas/custom-agents';
-import { createScheduledChatModelAvailability } from 'src/app-hosts/linnya/adapters/scheduled-tasks/readScheduledChatModel';
+import { createChatModelAvailability } from 'src/app-hosts/linnya/adapters/chat-model-availability/createChatModelAvailability';
 import type { CustomAgents } from 'src/domains/custom-agents';
 import { modelCatalog } from 'src/domains/model-catalog';
 import { providerAccountRegistry } from 'src/domains/provider-account';
@@ -85,7 +85,7 @@ function requireSkills(skills: CustomAgentSkills): CustomAgentSkills {
 
 function requireModel(model: CustomAgentModel): CustomAgentModel {
   if (model.kind !== 'fixed') return model;
-  const isAvailable = createScheduledChatModelAvailability(modelCatalog, providerAccountRegistry, false);
+  const isAvailable = createChatModelAvailability(modelCatalog, providerAccountRegistry, false);
   if (isAvailable(model.modelConfigId)) return model;
   // 用户说的是模型名字，编号只有这里能查到，所以连名字一起列。
   const available = modelCatalog.getModels()

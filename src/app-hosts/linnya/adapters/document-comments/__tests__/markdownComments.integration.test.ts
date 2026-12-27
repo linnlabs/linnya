@@ -168,9 +168,9 @@ describe('Markdown 文档的评论', () => {
 
   it('待确认的修改、新增、删除都能评论、回复、标记，修订原样留着，接受后评论还在', async () => {
     const markdown = store();
+    save(...markdown.getDocument(documentId).content, paragraph('inserted', ''));
     markdown.setPendingRevision(documentId, 'p1', '先做问卷，再写方案。', 'tool', { operation: 'update' });
     markdown.setPendingRevision(documentId, 'p2', '', 'tool', { operation: 'delete' });
-    markdown.insertEmptyBlockAfter(documentId, 'p2', 'inserted');
     markdown.setPendingRevision(documentId, 'inserted', '新增一段结论。', 'tool', { operation: 'insert' });
     const pendings = markdown.getPendingRevisions(documentId);
 
