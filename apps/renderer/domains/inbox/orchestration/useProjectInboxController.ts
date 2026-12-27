@@ -108,12 +108,22 @@ export function useProjectInboxController(options: ProjectInboxControllerOptions
     mutatingItemId.value = null;
   }
 
-  async function fetchFirstPage(
-    projectId: string,
-    filter: InboxStatusFilter,
-    generation: number,
-    preserveLoadedLimit: boolean,
-  ): Promise<void> {
+  async function readTarget(projectId: string, itemId: string): Promise<InboxItem | null> {
+    // 不带筛选，已处理的原件也能从总览或系统通知打开。
+    const page = await inboxClient.list({ project_id: projectId, item_id: itemId });
+    return page.items.find(item => item.id === itemId) ?? null;
+  }
+
+  function reload(preserveLoadedLimit = false): Promise<void> {
+    return loadPage(preserveLoadedLimit, options.targetItemId.value);
+  }
+
+  async function loadPage(preserveLoadedLimit: boolean, targetId: string | null): Promise<void> {
+    const projectId = options.projectId.value;
+    if (!projectId) return;
+    const generation = ++requestGeneration;
+    let filter = statusFilter.value;
+    actionError.value = '';
     loadingMore.value = false;
     if (!preserveLoadedLimit) {
       loadState.value = 'loading';
@@ -124,6 +134,11 @@ export function useProjectInboxController(options: ProjectInboxControllerOptions
       ? Math.max(INBOX_DEFAULT_PAGE_LIMIT, items.value.length)
       : INBOX_DEFAULT_PAGE_LIMIT;
     try {
+      // 等原件和列表都就绪再消费跳转请求。失败后重试、加载途中收到通知时仍按同一编号定位。
+      const target = targetId ? await readTarget(projectId, targetId) : null;
+      if (!isCurrent(generation, projectId)) return;
+      if (target) filter = target.handled_at === null ? 'pending' : 'handled';
+
       // 已加载的页可能超过单次请求上限，按相同页大小顺着游标刷新。
       const loaded: InboxItem[] = [];
       let cursor: string | null = null;
@@ -137,18 +152,29 @@ export function useProjectInboxController(options: ProjectInboxControllerOptions
         loaded.push(...page.items);
         cursor = page.next_cursor;
       } while (preserveLoadedLimit && cursor && loaded.length < limit);
+      // 写入的变更通知可能先于回执到达。列表之外的原件也要随这一代刷新，不拿旧回执覆盖计数。
+      const pinnedId = target?.id ?? pinnedItem.value?.id;
+      let pinned: InboxItem | null = null;
+      if (pinnedId && !loaded.some(item => item.id === pinnedId)) {
+        pinned = target ?? await readTarget(projectId, pinnedId);
+        if (!isCurrent(generation, projectId)) return;
+      }
       applyPageMeta(projectId, page);
+      statusFilter.value = filter;
       items.value = loaded;
       nextCursor.value = cursor;
-      if (pinnedItem.value && loaded.some((item: InboxItem) => item.id === pinnedItem.value?.id)) {
-        pinnedItem.value = null;
+      pinnedItem.value = pinned;
+      if (targetId) {
+        targetMissing.value = !target;
+        options.onTargetConsumed?.();
       }
       selectedItemId.value = pickSelectedInboxItemId(
         loaded,
-        selectedItemId.value,
+        target?.id ?? selectedItemId.value,
         pinnedItem.value?.id ?? null,
       );
       loadState.value = 'ready';
+      if (target?.read_at === null) void markRead(target.id);
     } catch (error: unknown) {
       if (!isCurrent(generation, projectId)) return;
       console.warn('[inbox] 读取收件箱列表失败', { projectId, filter, error });
@@ -159,47 +185,6 @@ export function useProjectInboxController(options: ProjectInboxControllerOptions
     }
   }
 
-  async function loadInitialForProject(projectId: string, targetItemId: string | null): Promise<void> {
-    resetSession();
-    const generation = requestGeneration;
-    loadState.value = 'loading';
-
-    if (targetItemId) {
-      try {
-        // 按合同传入 item_id 精确查询任意一条，status 留空走后端默认 all。
-        const targetedPage = await inboxClient.list({
-          project_id: projectId,
-          item_id: targetItemId,
-        });
-        if (!isCurrent(generation, projectId)) return;
-        applyPageMeta(projectId, targetedPage);
-        options.onTargetConsumed?.();
-        const found = targetedPage.items.find((item: InboxItem) => item.id === targetItemId);
-        if (found) {
-          pinnedItem.value = found;
-          selectedItemId.value = found.id;
-          const nextFilter: InboxStatusFilter = found.handled_at === null ? 'pending' : 'handled';
-          statusFilter.value = nextFilter;
-          await fetchFirstPage(projectId, nextFilter, generation, false);
-          if (isCurrent(generation, projectId) && found.read_at === null) {
-            void markRead(found.id);
-          }
-          return;
-        }
-        targetMissing.value = true;
-      } catch (error: unknown) {
-        if (!isCurrent(generation, projectId)) return;
-        console.warn('[inbox] 按来件 ID 读取收件箱失败', { projectId, targetItemId, error });
-        loadState.value = 'error';
-        loadError.value = options.message('inbox.list.loadFailed');
-        return;
-      }
-    }
-
-    statusFilter.value = 'pending';
-    await fetchFirstPage(projectId, 'pending', generation, false);
-  }
-
   function setStatusFilter(next: InboxStatusFilter): void {
     const projectId = options.projectId.value;
     if (!projectId || next === statusFilter.value) return;
@@ -207,17 +192,8 @@ export function useProjectInboxController(options: ProjectInboxControllerOptions
     pinnedItem.value = null;
     selectedItemId.value = null;
     targetMissing.value = false;
-    actionError.value = '';
-    const generation = ++requestGeneration;
-    void fetchFirstPage(projectId, next, generation, false);
-  }
-
-  async function reload(preserveLoadedLimit = false): Promise<void> {
-    const projectId = options.projectId.value;
-    if (!projectId) return;
-    actionError.value = '';
-    const generation = ++requestGeneration;
-    await fetchFirstPage(projectId, statusFilter.value, generation, preserveLoadedLimit);
+    if (options.targetItemId.value) options.onTargetConsumed?.();
+    void loadPage(false, null);
   }
 
   async function loadMore(): Promise<void> {
@@ -410,7 +386,9 @@ export function useProjectInboxController(options: ProjectInboxControllerOptions
       if (!visible || !projectId) {
         resetSession();
       } else if (!wasVisible || projectId !== previousProject || openSeq !== previousOpen) {
-        void loadInitialForProject(projectId, options.targetItemId.value);
+        resetSession();
+        statusFilter.value = 'pending';
+        void reload();
       } else {
         void reload(true);
       }

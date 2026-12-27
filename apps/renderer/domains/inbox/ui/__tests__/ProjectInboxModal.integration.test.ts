@@ -3,7 +3,7 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { createApp, h, nextTick, reactive, type App } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { InboxItem, InboxPage } from '@app/schemas/inbox';
+import type { InboxItem, InboxListRequest, InboxPage, InboxUpdateRequest } from '@app/schemas/inbox';
 import type { InboxConversationOption, InboxSettings } from '../../definitions/inbox';
 
 const mocks = vi.hoisted(() => ({
@@ -119,7 +119,7 @@ describe('项目收件箱弹层交互', () => {
         ...state,
         canOpenConversation: true,
         onClose: () => { emitted.closed += 1; },
-        onTargetConsumed: () => { emitted.targetConsumed += 1; },
+        onTargetConsumed: () => { emitted.targetConsumed += 1; state.targetItemId = null; },
         onOpenConversation: (conversationId: string) => emitted.openConversation.push(conversationId),
       }),
     });
@@ -257,6 +257,46 @@ describe('项目收件箱弹层交互', () => {
       conversation_id: 'c1',
     });
     expect(document.body.querySelector('[data-testid="inbox-detail-delivery-status"]')?.textContent?.trim()).toBe('等待对话运行');
+  });
+
+  it('从总览重试时仍定位原件，不误选第一条来件', async () => {
+    const other = makeItem({ id: 'other', title: '另一条', read_at: NOW });
+    const target = makeItem({ id: 'original', title: '原件', read_at: NOW });
+    mocks.list.mockRejectedValueOnce(new Error('连接中断')).mockImplementation(
+      async ({ item_id }: InboxListRequest) => makePage({ items: item_id ? [target] : [other, target] }),
+    );
+    const { emitted } = mountModal({ targetItemId: target.id });
+    await flush();
+    expect(emitted.targetConsumed).toBe(0);
+    document.body.querySelector<HTMLButtonElement>('[data-testid="inbox-retry"]')!.click();
+    await flush();
+    expect(document.body.querySelector('[data-testid="inbox-detail-title"]')?.textContent?.trim()).toBe('原件');
+    expect(emitted.targetConsumed).toBe(1);
+  });
+
+  it('原件在第一页外，已读和处理通知先于写入回执时，详情与项目计数同步', async () => {
+    const firstPage = Array.from({ length: 30 }, (_, i) => makeItem({ id: String(i), read_at: NOW }));
+    let target = makeItem({ id: 'original', title: '较早的来件' });
+    mocks.list.mockImplementation(async ({ item_id }: InboxListRequest) => makePage({
+      items: item_id ? [target] : firstPage,
+      pending_count: target.handled_at === null ? 31 : 30,
+      unread_count: target.read_at === null ? 1 : 0,
+      next_cursor: !item_id && target.handled_at === null ? 'next' : null,
+    }));
+    mocks.update.mockImplementation(async ({ action }: InboxUpdateRequest) => {
+      target = action === 'read' ? { ...target, read_at: NOW } : { ...target, handled_at: NOW };
+      useInboxStore().noteProjectChanged('p1');
+      await nextTick();
+      return target;
+    });
+    mountModal({ targetItemId: target.id });
+    await flush();
+    expect(document.body.querySelector('[data-testid="inbox-detail-unread-badge"]')).toBeNull();
+    document.body.querySelector<HTMLButtonElement>('[data-testid="inbox-action-handle"]')!.click();
+    await flush();
+    expect(document.body.querySelector('[data-testid="inbox-detail-title"]')?.textContent?.trim()).toBe('较早的来件');
+    expect(document.body.querySelector('[data-testid="inbox-action-reopen"]')).not.toBeNull();
+    expect(useInboxStore().pendingCountOf('p1')).toBe(30);
   });
 
   it('按 item_id 定位任意来件（默认 status all），并在项目切换时隔离旧项目在途响应', async () => {
