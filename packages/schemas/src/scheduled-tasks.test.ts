@@ -89,6 +89,7 @@ describe('scheduled task contract', () => {
       agent: 'default',
       model_config_id: null,
       model_unavailable: false,
+      agent_unavailable: false,
       schedule: commandCreate.schedule,
       missed_policy: 'run_latest',
       permission_level: 'standard',
