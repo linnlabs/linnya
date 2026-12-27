@@ -28,6 +28,8 @@ export interface ScheduledTaskRecord extends Pick<ScheduledTaskCreateRequest,
   paused_reason: SchedulePause | null;
   /** 外部调用方新建或改过，用户还没有启用。 */
   awaiting_user_enable: boolean;
+  /** 是否在周期脚本工作目录变化时额外触发运行。 */
+  watch_folder: boolean;
   consecutive_failures: number;
   last_viewed_at: number | null;
   unviewed_since_at: number;
@@ -93,6 +95,7 @@ export interface ScheduledTaskStore {
   hasLocalOccurrence(taskId: string, plannedLocal: string): boolean;
   hasConsumedOneShot(taskId: string, generation: number): boolean;
   readRunForConversation(conversationId: string): ScheduledRunRecord | undefined;
+  lastFolderRunAt(taskId: string): number | null;
   runFacts(taskId: string): { run_count: number; unread_count: number };
   firstUnreadAt(taskId: string): number | null;
   /** 时钟曾跑到未来时写下的未读起点、查看时刻压回现在，14 天未看计时从现在算。 */

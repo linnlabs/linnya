@@ -17,14 +17,15 @@ export function assertPermissionWithinActor(level: ScheduledTaskRecord['permissi
   throw new ScheduledTaskPermissionError(actor.external && actor.permission === 'standard' ? ABOVE_STANDARD : ABOVE_CONVERSATION);
 }
 
-/** 到点会执行的内容变了，或权限放宽了。名称、时间和补跑方式不算。 */
+/** 到点会执行的内容变了、权限放宽了或新开启了目录监听。名称、时间、补跑方式或关闭监听不算。 */
 export function changesTaskWork(
   task: ScheduledTaskRecord,
-  next: Partial<Pick<ScheduledTaskRecord, 'command' | 'prompt' | 'agent' | 'model_config_id' | 'permission_level'>>,
+  next: Partial<Pick<ScheduledTaskRecord, 'command' | 'prompt' | 'agent' | 'model_config_id' | 'permission_level' | 'watch_folder'>>,
 ): boolean {
   return (next.command !== undefined && JSON.stringify(next.command) !== JSON.stringify(task.command))
     || (next.prompt !== undefined && next.prompt !== task.prompt)
     || (next.agent !== undefined && next.agent !== task.agent)
     || (next.model_config_id !== undefined && next.model_config_id !== task.model_config_id)
-    || (next.permission_level !== undefined && compareCommandPermissionLevels(next.permission_level, task.permission_level) > 0);
+    || (next.permission_level !== undefined && compareCommandPermissionLevels(next.permission_level, task.permission_level) > 0)
+    || (next.watch_folder === true && !task.watch_folder);
 }

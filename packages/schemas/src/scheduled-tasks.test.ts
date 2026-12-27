@@ -7,8 +7,11 @@ import {
   ScheduledTaskCreateRequestSchema,
   ScheduledTaskNotificationSchema,
   ScheduledTaskPreviewScheduleRequestSchema,
+  ScheduledTaskRunTriggerSchema,
   ScheduledTaskScheduleSchema,
+  ScheduledTaskSchema,
   ScheduledTaskUpdateRequestSchema,
+  ScheduledTaskWatchStatusSchema,
 } from './scheduled-tasks';
 
 describe('scheduled task contract', () => {
@@ -58,6 +61,60 @@ describe('scheduled task contract', () => {
     expect(ScheduledTaskCreateRequestSchema.safeParse({ ...create, name: '  ' }).success).toBe(false);
     expect(ScheduledTaskUpdateRequestSchema.parse({ task_id: 't1', expected_revision: 3, permission_level: 'read_only' }))
       .toEqual({ task_id: 't1', expected_revision: 3, permission_level: 'read_only' });
+  });
+
+  it('支持命令任务目录监听配置、状态与 folder_change 触发源，并拒绝给 Agent 任务开启', () => {
+    const commandCreate = {
+      project_id: 'p1',
+      name: '目录同步',
+      command: { program: 'node', entry: '../scripts/sync.mjs', cwd: '/proj/inbox', args: [], timeout_seconds: 60 },
+      schedule: { kind: 'cron', expression: '*/5 * * * *' },
+      missed_policy: 'run_latest',
+      permission_level: 'standard',
+      watch_folder: true,
+    };
+    expect(ScheduledTaskCreateRequestSchema.parse(commandCreate)).toEqual(commandCreate);
+    expect(ScheduledTaskUpdateRequestSchema.parse({ task_id: 't1', expected_revision: 1, watch_folder: false }))
+      .toEqual({ task_id: 't1', expected_revision: 1, watch_folder: false });
+    expect(ScheduledTaskRunTriggerSchema.parse('folder_change')).toBe('folder_change');
+    for (const status of ['off', 'watching', 'pending', 'unavailable', 'inactive'] as const) {
+      expect(ScheduledTaskWatchStatusSchema.parse(status)).toBe(status);
+    }
+    const baseTask = {
+      id: 't1',
+      project_id: 'p1',
+      name: '目录同步',
+      prompt: '',
+      command: commandCreate.command,
+      agent: 'default',
+      model_config_id: null,
+      model_unavailable: false,
+      schedule: commandCreate.schedule,
+      missed_policy: 'run_latest',
+      permission_level: 'standard',
+      enabled: true,
+      state: 'scheduled',
+      next_run_at: 1_000,
+      last_run: null,
+      consecutive_failures: 0,
+      unread_count: 0,
+      run_count: 0,
+      storage_bytes: null,
+      source: { kind: 'user' },
+      created_at: 1,
+      updated_at: 1,
+      revision: 0,
+      watch_folder: true,
+      watch_status: 'unavailable',
+      watch_reason: 'Watched working directory is unavailable.',
+    };
+    expect(ScheduledTaskSchema.parse(baseTask)).toEqual(baseTask);
+    expect(ScheduledTaskSchema.safeParse({
+      ...baseTask,
+      command: undefined,
+      prompt: 'Agent prompt',
+      watch_folder: true,
+    }).success).toBe(false);
   });
 });
 

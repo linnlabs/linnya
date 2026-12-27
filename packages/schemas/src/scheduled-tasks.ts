@@ -165,7 +165,21 @@ export const ScheduledTaskRunReasonSchema = z.enum([
   'project_deleted',
 ]);
 
-export const ScheduledTaskRunTriggerSchema = z.enum(['schedule', 'catch_up', 'manual']);
+export const ScheduledTaskRunTriggerSchema = z.enum(['schedule', 'catch_up', 'manual', 'folder_change']);
+
+/** 周期脚本目录监听的当前状态；仅描述额外目录触发，不改变原有定时计划。 */
+export const ScheduledTaskWatchStatusSchema = z.enum([
+  /** 未开启目录监听。 */
+  'off',
+  /** 正在监听目录变化。 */
+  'watching',
+  /** 已收到变化，正等待合并窗口、最小间隔或当前运行结束。 */
+  'pending',
+  /** 开启了监听，但当前不满足资格规则或目录监听已失效。 */
+  'unavailable',
+  /** 开启了监听，但因调度关闭、任务暂停或时钟异常暂未激活。 */
+  'inactive',
+]);
 
 const ProcessArgument = z.string().refine(value => !value.includes('\0'), 'Invalid process argument');
 const ProcessPath = TrimmedStringSchema.pipe(ProcessArgument);
@@ -264,9 +278,15 @@ export const ScheduledTaskSchema = z.object({
   updated_at: EpochMs,
   /** 乐观并发：修改时带上读到的值。 */
   revision: NonNegativeIntegerSchema,
-}).strict().refine(task => task.command
+  /** 是否在周期脚本的工作目录发生变化时额外运行。 */
+  watch_folder: z.boolean().optional(),
+  /** 目录监听的当前状态；仅命令任务提供。 */
+  watch_status: ScheduledTaskWatchStatusSchema.optional(),
+  /** 目录监听不可用或未激活时的简明原因。 */
+  watch_reason: NonEmptyStringSchema.optional(),
+}).strict().refine(task => (task.command
   ? task.model_config_id === null && task.prompt === ''
-  : task.prompt.length > 0, 'Expected either a local command or an Agent prompt');
+  : task.prompt.length > 0 && task.watch_folder !== true), 'Expected either a local command or an Agent prompt');
 
 export const ScheduledTaskSettingsSchema = z.object({
   max_concurrent_runs: z.number().int().min(SCHEDULED_TASK_CONCURRENCY_MIN).max(SCHEDULED_TASK_CONCURRENCY_MAX),
@@ -316,7 +336,7 @@ const ScheduledTaskEditableFields = {
 export const ScheduledAgentTaskInputSchema = z.object({ project_id: Id, ...ScheduledTaskEditableFields }).strict();
 export const ScheduledCommandTaskInputSchema = ScheduledAgentTaskInputSchema.pick({
   project_id: true, name: true, schedule: true, missed_policy: true, permission_level: true,
-}).extend({ command: ScheduledCommandSchema }).strict();
+}).extend({ command: ScheduledCommandSchema, watch_folder: z.boolean().optional() }).strict();
 export const ScheduledTaskCreateRequestSchema = z.union([ScheduledAgentTaskInputSchema, ScheduledCommandTaskInputSchema]);
 
 /** 修改从下一次运行生效；正在运行的这次按原设置跑完。 */
@@ -326,6 +346,7 @@ export const ScheduledTaskUpdateRequestSchema = z.object({
   name: ScheduledTaskEditableFields.name.optional(),
   prompt: ScheduledTaskEditableFields.prompt.optional(),
   command: ScheduledCommandSchema.optional(),
+  watch_folder: z.boolean().optional(),
   agent: ScheduledTaskEditableFields.agent.optional(),
   model_config_id: ScheduledTaskEditableFields.model_config_id.optional(),
   schedule: ScheduledTaskEditableFields.schedule.optional(),
@@ -732,6 +753,7 @@ export type ScheduledTaskSource = z.infer<typeof ScheduledTaskSourceSchema>;
 export type ScheduledTaskRunStatus = z.infer<typeof ScheduledTaskRunStatusSchema>;
 export type ScheduledTaskRunReason = z.infer<typeof ScheduledTaskRunReasonSchema>;
 export type ScheduledTaskRunTrigger = z.infer<typeof ScheduledTaskRunTriggerSchema>;
+export type ScheduledTaskWatchStatus = z.infer<typeof ScheduledTaskWatchStatusSchema>;
 export type ScheduledTaskRun = z.infer<typeof ScheduledTaskRunSchema>;
 export type ScheduledTask = z.infer<typeof ScheduledTaskSchema>;
 export type ScheduledTaskSettings = z.infer<typeof ScheduledTaskSettingsSchema>;
