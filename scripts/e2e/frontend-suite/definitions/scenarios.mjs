@@ -58,6 +58,8 @@ export const extended = [
   desktop('editor-block-history', 'editor/block-history', []),
   desktop('scheduled-tasks', 'scheduled-tasks/ui', []),
   desktop('scheduled-command', 'scheduled-tasks/command', []),
+  desktop('scheduled-folder', 'scheduled-tasks/folder', [], { cli: true }),
+  desktop('project-inbox', 'scheduled-tasks/inbox', [], { cli: true }),
   desktop('base-grid', 'base-plugin/grid-flicker', ['base']),
   desktop('canvas-lifecycle', 'canvas-plugin/bundled-lifecycle', ['canvas'], { bundled: true }),
   desktop('canvas-document-fade', 'canvas-plugin/document-fade', ['canvas']),
