@@ -4,8 +4,10 @@ import {
 } from '@app/schemas/scheduled-tasks';
 import type { ScheduledExecutionFact, ScheduledTaskPorts, ScheduledTaskSchedulerLifecycle } from '../definitions/scheduledTaskRuntime';
 import type { ScheduledRunRecord, ScheduledTaskRecord } from '../definitions/scheduledTaskStore';
+import { resolveInactiveWatchReason, shouldAcceptFolderChangeRun } from '../functions/folderWatchRules';
 import { MINUTE_MS, createScheduleTimeZone, type ScheduleTimeZone } from '../functions/scheduleTime';
 import { elapsedSince, readScheduledClock } from '../functions/scheduledClock';
+import { createFolderWatchCoordinator } from './createFolderWatchCoordinator';
 import { createScheduledCommandRuns } from './createScheduledCommandRuns';
 import { planScheduledOccurrences } from '../functions/scheduledRunRules';
 
@@ -16,12 +18,23 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
   let alarm: ReturnType<typeof setTimeout> | undefined;
   let previousCheck: { now: number; timezone: string; offset: number; anomalous: boolean } | undefined;
   let startupAdmissions: ScheduledRunRecord[] | undefined;
+  let startupQueuedFolderRuns: ScheduledRunRecord[] | undefined;
   const ownedAdmissions = new Set<string>();
   // 应用退出时的暂停与用户手动暂停落下同一个原因，运行事实里分不出来，只能在暂停前记下是哪几次。
   const pausingForAppExit = new Set<string>();
   let work: Promise<unknown> = Promise.resolve();
   let pendingPoke = false;
   const approvalsWaitingForSlot = new Map<string, Array<() => void>>();
+
+  const folderWatch = createFolderWatchCoordinator({
+    ports,
+    isAccepting: () => accepting,
+    isClockAnomalous: () => Boolean(readScheduledClock(ports).anomaly),
+    serialize,
+    enqueueFolderChange,
+    removeQueuedFolderRuns,
+    drain,
+  });
 
   function serialize<T>(operation: () => T | Promise<T>): Promise<T> {
     const result = work.then(operation);
@@ -55,18 +68,31 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
       // 计划时间之前的手动试跑失败或被中断不算，任务到点仍要运行；与时钟恢复时只看已完成运行的规则一致。
       const oneShot = !anomaly && task.enabled
         && task.schedule.kind === 'once' && run.schedule_generation === task.schedule_generation
-        && (outcome === 'completed' || run.trigger !== 'manual');
+        && (outcome === 'completed' || (run.trigger !== 'manual' && run.trigger !== 'folder_change'));
       const autoPause = outcome === 'failed' && failures >= SCHEDULED_TASK_FAILURE_PAUSE_COUNT && task.enabled && !oneShot;
       store.writeRun({ ...run, status: outcome, reason, ended_at: now, approval_pending: 0,
         ...(commandResult && { command_result: commandResult }),
         unread_since_at: run.conversation_id && outcome === 'completed' && !anomaly ? now : null });
-      store.write({ ...task, consecutive_failures: failures,
-        ...(oneShot || autoPause ? { enabled: false, paused_reason: oneShot ? 'one_shot_done' : 'failures', revision: task.revision + 1, updated_at: now } : {}) });
-      return { task, autoPause };
+      const nextTask = oneShot || autoPause
+        ? { ...task, consecutive_failures: failures, enabled: false, paused_reason: oneShot ? 'one_shot_done' as const : 'failures' as const, revision: task.revision + 1, updated_at: now }
+        : { ...task, consecutive_failures: failures };
+      store.write(nextTask);
+      return { task: nextTask, autoPause, oneShot };
     });
     if (!result) return false;
+    const { task, autoPause, oneShot } = result;
+    if (task.deleted_at !== null) {
+      folderWatch.releaseTask(task.id);
+    } else if (autoPause || oneShot) {
+      // 失败自动暂停或一次性结束时立即撤下目录订阅与计时器，不再接受旧回调。
+      const inactiveReason = task.watch_folder
+        ? resolveInactiveWatchReason({ schedulerEnabled: ports.schedulerEnabled, started: accepting, clockAnomalous: Boolean(anomaly), task })
+        : null;
+      folderWatch.releaseTask(task.id, task.watch_folder ? { status: 'inactive', ...(inactiveReason ? { reason: inactiveReason } : {}) } : undefined);
+    } else {
+      folderWatch.onTaskIdle(task.id);
+    }
     ports.publish();
-    const { task, autoPause } = result;
     if (task.deleted_at !== null) return true;
     if (run.conversation_id && outcome !== 'interrupted' && ports.measureStorage) {
       void ports.measureStorage(task.project_id, run.conversation_id).then(ports.publish)
@@ -142,6 +168,27 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
     }
   }
 
+  /** 目录变化专用入队：严禁沿用原 enqueue 冲掉同任务已排队的手动、到点或既有目录请求。 */
+  function enqueueFolderChange(task: ScheduledTaskRecord, candidate: ScheduledRunRecord): boolean {
+    return store.transaction(() => {
+      if (!shouldAcceptFolderChangeRun(store.pendingRuns(), task.id)) return false;
+      return store.writeRun(candidate);
+    });
+  }
+
+  function removeQueuedFolderRuns(taskId: string): boolean {
+    return store.transaction(() => {
+      let removed = false;
+      for (const run of store.pendingRuns()) {
+        if (run.task_id === taskId && run.status === 'queued' && run.trigger === 'folder_change') {
+          store.removeRun(run.id);
+          removed = true;
+        }
+      }
+      return removed;
+    });
+  }
+
   function enqueue(task: ScheduledTaskRecord, candidate: ScheduledRunRecord): boolean {
     return store.transaction(() => {
       if (!store.writeRun(candidate)) return false;
@@ -177,16 +224,29 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
         continue;
       }
       const calendarEnabled = ports.schedulerEnabled && !readScheduledClock(ports).anomaly;
-      const queued = pending.find(run => run.status === 'queued' && (run.trigger === 'manual' || (calendarEnabled && run.planned_at <= ports.now()))
+      const queued = pending.find(run => run.status === 'queued'
+        && (run.trigger === 'manual' || (calendarEnabled && (run.trigger === 'folder_change' || run.planned_at <= ports.now())))
         && !pending.some(other => other.status === 'admitted' && other.task_id === run.task_id));
       if (!queued) return;
       const task = store.read(queued.task_id);
       if (!task || task.deleted_at !== null) throw new Error(`Queued run ${queued.id} has no active task`);
+      if (queued.trigger === 'folder_change') {
+        const eligible = await folderWatch.verifyBeforeAdmit(task);
+        if (!accepting) return;
+        if (!eligible) {
+          store.removeRun(queued.id);
+          ports.publish();
+          continue;
+        }
+      }
       const modelId = task.command ? null : task.model_config_id ?? ports.defaultModel();
       let admitted = { ...queued, status: 'admitted' as const, permission_level: task.permission_level,
         model_config_id: modelId, started_at: ports.now() };
       if (!store.claimRun(admitted)) continue;
       ownedAdmissions.add(admitted.id);
+      if (admitted.trigger === 'folder_change' && admitted.started_at !== null) {
+        folderWatch.markFolderRunAdmitted(task.id, admitted.started_at);
+      }
       if (task.command) {
         commands.start(task, task.command, admitted.id);
         ports.publish();
@@ -248,7 +308,7 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
         }
         const active = pending.find(run => run.task_id === task.id && run.status === 'admitted');
         const queuedAtStartup = options.startup ? pending.find(run => run.task_id === task.id && run.status === 'queued'
-          && run.trigger !== 'manual' && run.planned_at <= now) : undefined;
+          && run.trigger !== 'manual' && run.trigger !== 'folder_change' && run.planned_at <= now) : undefined;
         const activeState = active ? facts.get(active.id)?.state : undefined;
         const candidates = planScheduledOccurrences({ task, now, timezone, queuedAtStartup, wake: options.wake,
           activeState: active && (!activeState || activeState === 'missing') ? 'running' : activeState,
@@ -276,7 +336,11 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
   function discardQueue(taskId: string, status: 'skipped' | 'superseded', automaticOnly = false): void {
     for (const run of store.pendingRuns()) {
       if (run.task_id === taskId && run.status === 'queued' && !(automaticOnly && run.trigger === 'manual')) {
-        store.writeRun({ ...run, status, reason: null, ended_at: ports.now() });
+        if (run.trigger === 'folder_change' && status === 'skipped') {
+          store.removeRun(run.id);
+        } else {
+          store.writeRun({ ...run, status, reason: null, ended_at: ports.now() });
+        }
       }
     }
   }
@@ -301,6 +365,18 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
       const startup = previousCheck === undefined || previousCheck.anomalous;
       const wake = startup || (previousCheck !== undefined && elapsedSince(now, previousCheck.now) > SCHEDULED_TASK_MISSED_TOLERANCE_MS);
       const rollback = !startup && previousCheck !== undefined && previousCheck.now - now > SCHEDULED_TASK_MISSED_TOLERANCE_MS;
+      if (startupQueuedFolderRuns !== undefined) {
+        // 重启后清掉未执行的目录变化排队请求，避免误当作重启补跑或占去新周期名额。
+        const staleFolderRuns = startupQueuedFolderRuns;
+        startupQueuedFolderRuns = undefined;
+        if (staleFolderRuns.length > 0) {
+          store.transaction(() => {
+            for (const run of staleFolderRuns) {
+              if (store.readRunAt(run.task_id, run.planned_at)?.status === 'queued') store.removeRun(run.id);
+            }
+          });
+        }
+      }
       if (startupAdmissions !== undefined) {
         await recoverAdmissions(startupAdmissions);
         startupAdmissions = undefined;
@@ -317,6 +393,8 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
         checkSchedule(now, timezone, offset, facts, { startup, wake, rollback, publish });
       } else if (publish || (startup && anomaly)) ports.publish();
       previousCheck = { now, timezone: timezone.name, offset, anomalous: Boolean(anomaly) };
+      if (await folderWatch.syncAll()) ports.publish();
+      if (!accepting) return;
       await drain();
     });
   }
@@ -367,12 +445,15 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
       if (accepting) return;
       accepting = true;
       previousCheck = undefined;
-      startupAdmissions = store.pendingRuns().filter(run => run.status === 'admitted');
+      const pendingAtStartup = store.pendingRuns();
+      startupAdmissions = pendingAtStartup.filter(run => run.status === 'admitted');
+      startupQueuedFolderRuns = pendingAtStartup.filter(run => run.status === 'queued' && run.trigger === 'folder_change');
       void tick().catch(error => ports.logError('Scheduled task startup check failed', error)).finally(scheduleNextCheck);
     },
     stop() {
       accepting = false;
       clearTimeout(alarm);
+      folderWatch.stopAll();
       return serialize(async () => { await stopRuns(undefined, 'app_quit'); });
     },
     expectAppExitPause() {
@@ -396,6 +477,12 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
 
   return {
     lifecycle, serialize, controlCommand, tick, stopRuns, notify, discardAutomaticQueue, discardQueue, enqueue, drain, poke, readFacts,
+    removeQueuedFolderRuns,
+    syncWatches: (projectId?: string) => folderWatch.syncAll(projectId),
+    syncTaskWatch: (taskId: string) => folderWatch.syncTask(taskId),
+    releaseTaskWatch: (taskId: string) => folderWatch.releaseTask(taskId),
+    invalidateIneligibleWatches: () => folderWatch.invalidateIneligibleWatches(),
+    watchSnapshot: (taskId: string) => folderWatch.readSnapshot(taskId),
     recheck: (before: () => void) => tick(before).finally(scheduleNextCheck),
     deferApproval(conversationId: string, deliver: () => void): boolean {
       const run = store.readRunForConversation(conversationId);

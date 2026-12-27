@@ -215,3 +215,5 @@ Schema provider 的静态合同由 `schema-provider-contract.test.ts` 检查；r
 v88→v89 由语义层建立记录唯一约束与键表，旧字段默认无约束，不扫描或改写旧记录。版本升级防止不维护唯一键的旧宿主继续写入。
 
 v89→v90 由语义层建立记录系统字段登记表（创建时间、修改时间、修改人各属于哪个容器），不扫描或改写旧记录；用户建这类字段时才给已有行补值。版本升级防止不认识这些字段的旧宿主改了行却不更新修改时间。
+
+v90→v91 为 `scheduled_tasks` 增加默认 0 的 `watch_folder` 开关，并原地重建 `scheduled_task_runs` 以放宽 `trigger` 约束接纳 `folder_change`。迁移保留全部既有行、`rowid`、运行历史、独立数据回执（`deliveries_json`）、命令结果与索引，不修改原定时计划。

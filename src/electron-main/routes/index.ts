@@ -234,6 +234,7 @@ import type { ScheduledTaskNotification } from '@app/schemas/scheduled-tasks';
 import { createScheduledTasks, type ScheduledTasks, type ScheduledTaskSchedulerLifecycle } from 'src/app-hosts/linnya/application/scheduled-tasks';
 import { createSqliteScheduledTasks } from 'src/app-hosts/linnya/adapters/persistence/scheduled-tasks/sqliteScheduledTasks';
 import { createScheduledTaskExecution } from 'src/app-hosts/linnya/adapters/scheduled-tasks/createScheduledTaskExecution';
+import { createNodeFolderWatchPort } from 'src/app-hosts/linnya/adapters/scheduled-tasks/createNodeFolderWatchPort';
 import { createScheduledTaskSettings } from 'src/app-hosts/linnya/adapters/scheduled-tasks/createScheduledTaskSettings';
 import { createScheduledTaskUsage } from 'src/app-hosts/linnya/adapters/scheduled-tasks/createScheduledTaskUsage';
 import { createScheduledChatModelAvailability } from 'src/app-hosts/linnya/adapters/scheduled-tasks/readScheduledChatModel';
@@ -989,6 +990,7 @@ export async function configureRoutes(
         modelAvailable: createScheduledChatModelAvailability(modelCatalog, providerAccountRegistry, Boolean(modelsFailure)),
         execution: taskExecution,
         command: commandScope.scheduledCommand,
+        folderWatch: createNodeFolderWatchPort(),
         settings,
         usage: run => run.run_id ? usage.tokens(run.run_id) : null,
         storage: usage.storage,

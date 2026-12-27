@@ -1,6 +1,8 @@
 import type { ScheduledTask, ScheduledTaskRun, ScheduledTaskState } from '@app/schemas/scheduled-tasks';
+import type { TaskWatchSnapshot } from '../definitions/folderWatch';
 import type { ScheduledExecutionFact, ScheduledTaskPorts } from '../definitions/scheduledTaskRuntime';
 import type { ScheduledRunRecord, ScheduledTaskRecord } from '../definitions/scheduledTaskStore';
+import { projectTaskWatchFields } from './folderWatchRules';
 import { nextScheduledTime, type ScheduleTimeZone } from './scheduleTime';
 
 export function projectScheduledRun(run: ScheduledRunRecord, fact: ScheduledExecutionFact | undefined, totalTokens: number | null): ScheduledTaskRun {
@@ -37,8 +39,12 @@ export function projectScheduledTask(
   pending: readonly ScheduledRunRecord[],
   facts: ReadonlyMap<string, ScheduledExecutionFact>,
   calendar: { now: number; clockAnomalous: boolean; timezone: ScheduleTimeZone },
+  watchSnapshot?: TaskWatchSnapshot,
 ): ScheduledTask {
   const active = pending.find(run => run.task_id === task.id);
+  const hasQueuedFolderRun = pending.some(
+    run => run.task_id === task.id && run.status === 'queued' && run.trigger === 'folder_change',
+  );
   const lastRun = ports.store.readRuns(task.id, 1)[0];
   const { run_count, unread_count } = ports.store.runFacts(task.id);
   const { id, project_id, name, prompt, agent, model_config_id, schedule, missed_policy, permission_level,
@@ -52,6 +58,7 @@ export function projectScheduledTask(
     id, project_id, name, prompt, agent, model_config_id, schedule, missed_policy, permission_level,
     consecutive_failures, revision, created_at, updated_at, run_count, unread_count,
     ...(task.command && { command: task.command }),
+    ...projectTaskWatchFields(task, watchSnapshot, hasQueuedFolderRun),
     enabled: task.enabled,
     state: taskState(task, active, active && facts.get(active.id)),
     model_unavailable: !task.command && (model === null || !ports.modelAvailable(model)),

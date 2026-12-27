@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -240,5 +240,138 @@ describe.runIf(process.platform === 'darwin')('one local command in a project fo
         signal: new AbortController().signal,
       })
     ).toEqual({ kind: 'timed_out' });
+  });
+
+  it('enforces strict folder-watch eligibility using the same location and risk checks', async () => {
+    const f = await prepare();
+    const inbox = path.join(f.cwd, 'inbox');
+    const nested = path.join(inbox, 'sub');
+    const scripts = path.join(f.cwd, 'scripts');
+    await Promise.all([mkdir(inbox), mkdir(scripts)]);
+    await mkdir(nested);
+    const externalEntry = path.join(scripts, 'sync.mjs');
+    const insideEntry = path.join(inbox, 'inside.mjs');
+    const outsideEntry = path.join(f.root, 'outside.mjs');
+    await Promise.all([
+      writeFile(externalEntry, 'process.exit(0)'),
+      writeFile(insideEntry, 'process.exit(0)'),
+      writeFile(outsideEntry, 'process.exit(0)'),
+    ]);
+    const validCommand = {
+      program: 'node',
+      entry: '../scripts/sync.mjs',
+      cwd: inbox,
+      args: ['--region', '华 东'],
+      timeout_seconds: 60,
+    };
+
+    expect(
+      await f.port.checkWatchEligibility?.({ projectId: 'project', command: validCommand, permission: 'standard' }),
+    ).toEqual({ eligible: true, directory: inbox });
+
+    // 非标准权限、缺入口、项目无登记本地文件夹、根目录 cwd、多级子目录 cwd、入口在 cwd 内均拒绝。
+    expect(
+      await f.port.checkWatchEligibility?.({ projectId: 'project', command: validCommand, permission: 'read_only' }),
+    ).toMatchObject({ eligible: false, reason: expect.stringMatching(/standard/u) });
+    expect(
+      await f.port.checkWatchEligibility?.({ projectId: 'project', command: validCommand, permission: 'full_access' }),
+    ).toMatchObject({ eligible: false, reason: expect.stringMatching(/standard/u) });
+    expect(
+      await f.port.checkWatchEligibility?.({
+        projectId: 'project',
+        command: { ...validCommand, entry: undefined },
+        permission: 'standard',
+      }),
+    ).toMatchObject({ eligible: false, reason: expect.stringMatching(/entry/u) });
+    expect(
+      await f.port.checkWatchEligibility?.({
+        projectId: 'project',
+        command: { ...validCommand, cwd: f.cwd, entry: 'scripts/sync.mjs' },
+        permission: 'standard',
+      }),
+    ).toMatchObject({ eligible: false, reason: expect.stringMatching(/direct real subdirectory/u) });
+    expect(
+      await f.port.checkWatchEligibility?.({
+        projectId: 'project',
+        command: { ...validCommand, cwd: nested, entry: '../../scripts/sync.mjs' },
+        permission: 'standard',
+      }),
+    ).toMatchObject({ eligible: false, reason: expect.stringMatching(/direct real subdirectory/u) });
+    expect(
+      await f.port.checkWatchEligibility?.({
+        projectId: 'project',
+        command: { ...validCommand, entry: 'inside.mjs' },
+        permission: 'standard',
+      }),
+    ).toMatchObject({ eligible: false, reason: expect.stringMatching(/outside the watched/u) });
+    expect(
+      await f.port.checkWatchEligibility?.({
+        projectId: 'project',
+        command: { ...validCommand, entry: '../../outside.mjs' },
+        permission: 'standard',
+      }),
+    ).toMatchObject({ eligible: false, reason: expect.stringMatching(/entry/u) });
+
+    // 软链替换目录、软链入口或软链父目录均拒绝。
+    const symlinkInbox = path.join(f.cwd, 'inbox-link');
+    await symlink(inbox, symlinkInbox);
+    expect(
+      await f.port.checkWatchEligibility?.({
+        projectId: 'project',
+        command: { ...validCommand, cwd: symlinkInbox },
+        permission: 'standard',
+      }),
+    ).toMatchObject({ eligible: false });
+
+    const symlinkEntry = path.join(scripts, 'link.mjs');
+    await symlink(externalEntry, symlinkEntry);
+    expect(
+      await f.port.checkWatchEligibility?.({
+        projectId: 'project',
+        command: { ...validCommand, entry: '../scripts/link.mjs' },
+        permission: 'standard',
+      }),
+    ).toMatchObject({ eligible: false });
+
+    const symlinkScriptsDir = path.join(f.cwd, 'scripts-link');
+    await symlink(scripts, symlinkScriptsDir);
+    expect(
+      await f.port.checkWatchEligibility?.({
+        projectId: 'project',
+        command: { ...validCommand, entry: '../scripts-link/sync.mjs' },
+        permission: 'standard',
+      }),
+    ).toMatchObject({ eligible: false });
+
+    // 程序位于 cwd 内或项目文件夹内软链程序均拒绝。
+    const binInsideCwd = path.join(inbox, 'run.sh');
+    await writeFile(binInsideCwd, '#!/bin/sh\nexit 0\n');
+    await chmod(binInsideCwd, 0o755);
+    expect(
+      await f.port.checkWatchEligibility?.({
+        projectId: 'project',
+        command: { ...validCommand, program: binInsideCwd },
+        permission: 'standard',
+      }),
+    ).toMatchObject({ eligible: false, reason: expect.stringMatching(/program/u) });
+
+    // 命中固定风险规则需要逐次审批的命令拒绝监听（与 execute 共用同一份规则）。
+    const nestedShell = Array.from({ length: 5 }).reduce<string>(
+      inner => "'zsh -c " + inner.split("'").join("'\\''") + "'",
+      "'true'",
+    );
+    expect(
+      await f.port.checkWatchEligibility?.({
+        projectId: 'project',
+        command: { ...validCommand, program: '/bin/zsh', args: ['-c', nestedShell] },
+        permission: 'standard',
+      }),
+    ).toMatchObject({ eligible: false, reason: expect.stringMatching(/approval/u) });
+
+    // 取消项目本地文件夹登记（退回 Linnya 保留目录）后不再满足目录监听资格。
+    f.select(undefined);
+    expect(
+      await f.port.checkWatchEligibility?.({ projectId: 'project', command: validCommand, permission: 'standard' }),
+    ).toMatchObject({ eligible: false, reason: expect.stringMatching(/registered on the project/u) });
   });
 });

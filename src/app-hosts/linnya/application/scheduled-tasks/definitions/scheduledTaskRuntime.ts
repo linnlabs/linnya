@@ -1,4 +1,5 @@
 import type { ScheduledCommand, ScheduledCommandResult, ScheduledTaskNotification, ScheduledTaskSettings, ScheduledTaskSettingsSetRequest } from '@app/schemas/scheduled-tasks';
+import type { FolderWatchPort, FolderWatchTimings, ScheduledCommandWatchEligibility } from './folderWatch';
 import type { ScheduledRunRecord, ScheduledTaskRecord, ScheduledTaskStore } from './scheduledTaskStore';
 
 export type ScheduledExecutionState = 'running' | 'awaiting_approval' | 'awaiting_answer' | 'completed' | 'failed' | 'interrupted' | 'missing';
@@ -17,6 +18,12 @@ export interface ScheduledCommandPort {
     | { readonly ok: true; readonly command: ScheduledCommand }
     | { readonly ok: false; readonly code: 'directory_unavailable' | 'program_unavailable' | 'entry_unavailable'; readonly message: string; readonly path?: string }
   >;
+  /** 核对命令是否满足目录监听资格（标准权限、无固定风险、项目本机根下一级真实子目录、入口必填且在 cwd 外）。 */
+  checkWatchEligibility?(input: {
+    readonly projectId: string;
+    readonly command: ScheduledCommand;
+    readonly permission: ScheduledTaskRecord['permission_level'];
+  }): Promise<ScheduledCommandWatchEligibility>;
   execute(input: {
     readonly command: ScheduledCommand;
     readonly projectId: string;
@@ -55,6 +62,9 @@ export interface ScheduledTaskPorts {
   readonly modelAvailable: (id: string) => boolean;
   readonly execution: ScheduledTaskExecutionPort;
   readonly command?: ScheduledCommandPort;
+  readonly folderWatch?: FolderWatchPort;
+  /** 仅用于测试调整合并/节流窗口；生产默认 1s 安静、5s 最长、60s 最短间隔。 */
+  readonly folderWatchTimings?: Partial<FolderWatchTimings>;
   readonly settings: {
     read(): ScheduledTaskSettings;
     write(settings: ScheduledTaskSettingsSetRequest): void;
