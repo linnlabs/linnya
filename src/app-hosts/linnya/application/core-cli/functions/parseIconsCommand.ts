@@ -1,9 +1,6 @@
 import { parseArgs } from 'node:util';
 
-export const ICONS_USAGE = [
-  'linnya icons list [--json]',
-  'Lists built-in agent icons by group, then hand-drawn portraits with a description of each; --json returns { builtin, portrait }.',
-].join('\n');
+export { ICONS_USAGE } from '@app/schemas/linnya-command-usage';
 
 export type IconsCommand =
   | { readonly kind: 'help' }

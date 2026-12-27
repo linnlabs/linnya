@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { acceptance } from '../../development/features/desktop-probe/acceptance/probeAcceptance.mjs';
 import { observeTree } from '../../development/features/desktop-probe/infrastructure/processTree.mjs';
 import { createEvidence } from '../../test-runner/features/acceptance-evidence/createEvidence.mjs';
-import { cli, createToolCheckpoint } from '../bundled-plugins/toolCheckpoint.fixture.mjs';
+import { cli, createToolCheckpoint, runLinnya } from '../bundled-plugins/toolCheckpoint.fixture.mjs';
 import { startDevPluginCatalog } from './devPluginCatalog.fixture.mjs';
 import { publishDevPluginVersion } from './publishNewerDevPluginVersion.mjs';
 
@@ -34,11 +34,11 @@ let up;
 let fixture;
 let failed;
 const tool = (name, args) => cli(up.connectionFile, fixture.toolCall(name, args));
-const callMarker = operation => tool('plugin_cli', { plugin_id: pluginId, argv: ['version-probe', operation] });
+const callMarker = operation => runLinnya(up.connectionFile, fixture.pluginCommand([pluginId, 'version-probe', operation]));
 async function marker() {
-  const { code, value } = await callMarker('inspect');
-  assert.equal(code, 0, JSON.stringify(value));
-  const state = JSON.parse(value.tool.payload.data.stdout);
+  const reply = await callMarker('inspect');
+  assert.equal(reply.code, 0, JSON.stringify(reply));
+  const state = JSON.parse(reply.stdout);
   const server = observeTree(up.electron).get(state.pid);
   assert.match(server?.command ?? '', /app-server-entry\.cjs/);
   return { ...state, desktopPid: up.electron.pid };
@@ -79,7 +79,7 @@ try {
   const written = await tool('write_file', { locator: `workspace:/${document}`, content: body });
   assert.equal(written.code, 0, JSON.stringify(written));
   const { id } = fixture.database(db => db.prepare('SELECT id FROM workspace_nodes WHERE project_id=? AND name=?').get(projectId, document));
-  const pauseRead = () => fixture.startAtInterruptedResult('read_file', { inode: `workspace:${id}` });
+  const pauseRead = () => fixture.startAtInterruptedResult(fixture.toolCall('read_file', { inode: `workspace:${id}` }));
   const hot = await pauseRead();
   const cold = await pauseRead();
   const newer = publish();

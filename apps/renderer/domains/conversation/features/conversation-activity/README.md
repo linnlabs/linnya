@@ -19,9 +19,11 @@
 - 本窗口发起暂停或取消时立刻记下那次运行，避免操作后马上切走时红点出现。
 - 每次读取后只保留当前运行仍是记下那次的条目；新运行开始或对话回到空闲就删除。
 
-## 外部发起的运行等人时的提示
+## 对话等待与决策卡时的提示
 
-外部入口（Linnya CLI）发起的运行开始等用户时，Host 另发一条提醒事件（`@app/schemas` 的 `conversation-attention.ts`，规则见 `src/app-hosts/linnya/application/external-run-attention/README.md`）。`functions/formatConversationAttentionNotice.ts` 把它写成一句应用内提示，例如“对话“周报”在等你批准命令（Codex 发起）。”。何时显示、点系统通知后打开对话由 `app/workflows/conversation-attention/` 编排：正看着那段对话时不提示；提示停留 6 秒，错过了侧栏标记仍在。
+任意对话停下来等批准命令、等回答提问，或停下后仍有归用户处理的待答决策卡时，Host 另发一条提醒事件（`@app/schemas/conversation-attention`，规则见 `src/app-hosts/linnya/application/conversation-attention/README.md`）。`functions/formatConversationAttentionNotice.ts` 把它写成一句包含项目、对话、待处理事项与真实来源的应用内提示（不含命令原文）。何时上报可见对话、何时显示可点击的应用内提示、以及点通知后打开对话并带出决策卡号由 `app/workflows/conversation-attention/` 编排：在聚焦窗口正看着那段对话，或正停在总览的“等你处理”列表时不提示（没有项目的助手对话不进总览，仍提示）；错过了侧栏标记与工作台计数仍在。
+
+[跨项目工作台](../../../workbench/README.md)用 `useInterruptionSeen` 读同一份记录：在任一处看过，另一处也不再提示。
 
 ## 文件
 

@@ -1,7 +1,8 @@
 import type { AuditControlPort } from 'src/domains/audit';
 import type { SkillManagementPort } from 'src/features/skills';
+import type { ConversationDecisions } from '../../conversation-decisions';
 import type { ProjectLifecyclePort } from 'src/domains/projects';
-import type { ConversationControlSkillsResponse } from '@app/schemas';
+import type { ConversationControlDecisionsResponse, ConversationControlSkillsResponse } from '@app/schemas';
 import type {
   ConversationControlCommandApprovalsRequest,
   ConversationControlCommandApprovalsResponse,
@@ -9,6 +10,8 @@ import type {
   ConversationControlAuditLevelResponse,
   ConversationControlAuditResponse,
   ConversationControlCommandRequest,
+  ConversationControlCommandsRequest,
+  ConversationControlCommandsResponse,
   ConversationControlListRequest,
   ConversationControlListResponse,
   ConversationControlModelSummary,
@@ -19,6 +22,7 @@ import type {
   ConversationControlMessagesRequest,
   ConversationControlMessagesResponse,
   ConversationControlRespondRequest,
+  QuestionnaireAnswers,
   ConversationControlRespondResponse,
   ConversationControlResumeRequest,
   ConversationControlResumeResponse,
@@ -41,9 +45,11 @@ import type {
   ConversationRunCancelResponse,
   ConversationSelectedAgentId,
   ConversationUiMessage,
+  LINNYA_COMMAND_TOOL_NAME,
   ToolOutputBlobId,
 } from '@app/schemas';
 import type { CommandApprovalControlPort } from 'src/domains/commands';
+import type { LinnyaCommandRuntimePort } from '../../linnya-command';
 import type { ExternalCommandApprovalPort } from './externalCommandApproval';
 import type { ExecutionAuditExportUseCase } from '../../execution-audit-export';
 import type {
@@ -63,6 +69,7 @@ export interface ConversationControlFlowAcceptance {
 
 export interface ConversationControlFlowPort {
   start(request: ConversationNextRequest): Promise<ConversationControlFlowAcceptance>;
+  pendingExecution(runId: string): Promise<void> | undefined;
   respond(
     request: ConversationInteractionResponseRequest
   ): Promise<ConversationControlFlowAcceptance>;
@@ -153,7 +160,8 @@ export type ConversationControlMessageWindow =
   | {
       readonly status: 'anchor-not-found';
       readonly conversation_id: string;
-      readonly anchor_message_id: string;
+      readonly anchor_message_id?: string;
+      readonly run_id?: string;
     };
 
 export type ConversationControlRunFinalAnswer =
@@ -217,19 +225,22 @@ export interface ConversationControlHistoryPort {
   }): Promise<void>;
 }
 
+/** 外部入口能登记的工具：`linnya tools` 清单里的，加上直接运行命令用的那一个。 */
+export type ConversationControlRunnableToolName = ConversationControlToolName | typeof LINNYA_COMMAND_TOOL_NAME;
+
 export interface ConversationControlToolCatalogPort {
   describe(
     toolNames: readonly ConversationControlToolName[]
   ): readonly ConversationControlToolDescriptor[];
   /** 复用工具 owner 的参数准入，非法参数须在 Flow 副作用之前返回。 */
   validateArguments(
-    toolName: ConversationControlToolName,
+    toolName: ConversationControlRunnableToolName,
     args: Readonly<Record<string, unknown>>
   ): { readonly success: boolean; readonly error?: string };
 }
 
 /**
- * 会话工作目录的本机路径。plugin_cli 的截图、导出文件写在这里，外部调用方需要直接读取；
+ * 会话工作目录的本机路径。命令的截图、导出文件写在这里，外部调用方需要直接读取；
  * 路径只进入给命令行调用方的回执。
  */
 export interface ConversationControlConversationDirectoryPort {
@@ -243,6 +254,8 @@ export interface ConversationControlAttachmentImagePort {
 
 export interface ConversationControlUseCasePorts {
   readonly skills?: SkillManagementPort;
+  /** 会话运行时没有决策卡时缺省。 */
+  readonly decisions?: Pick<ConversationDecisions, 'readExternal'>;
   readonly attachmentImages?: ConversationControlAttachmentImagePort;
   readonly flow: ConversationControlFlowPort;
   readonly runs: ConversationControlRunPort;
@@ -251,6 +264,8 @@ export interface ConversationControlUseCasePorts {
   readonly projects: Pick<ProjectLifecyclePort, 'list' | 'get' | 'create' | 'update' | 'deleteEmpty'>;
   readonly history: ConversationControlHistoryPort;
   readonly tools: ConversationControlToolCatalogPort;
+  /** 直接运行的 `linnya` 命令：运行前先问能不能从外面运行、要读哪些文件。 */
+  readonly commands: Pick<LinnyaCommandRuntimePort, 'check'>;
   /** CLI 根工具调用不接收实例参数，归属与来源只由归档 reader 验证。 */
   readToolOutputSourceName(input: {
     readonly context: { readonly conversationId: string };
@@ -265,11 +280,21 @@ export interface ConversationControlUseCasePorts {
   readonly now: () => number;
 }
 
+/** Host 内部从总览回答。外部控制协议仍只接收原有的 respond 命令。 */
+export interface QuestionnaireReply {
+  readonly command: 'answer_questionnaire';
+  readonly conversation_id: string;
+  readonly expected_run_id: string;
+  readonly expected_interaction_id: string;
+  readonly answers: QuestionnaireAnswers | null;
+}
+
 export interface ConversationControlUseCase {
   execute(
-    request: ConversationControlCommandRequest
+    request: ConversationControlCommandRequest, connection?: AbortSignal
   ): Promise<
     | ConversationControlSkillsResponse
+    | ConversationControlDecisionsResponse
     | ConversationControlCommandApprovalsResponse
     | ConversationControlSendResponse
     | ConversationControlModelsResponse
@@ -284,6 +309,7 @@ export interface ConversationControlUseCase {
     | ConversationControlAuditResponse
     | ConversationControlAuditLevelResponse
     | ConversationControlToolsResponse
+    | ConversationControlCommandsResponse
   >;
   commandApprovals(request: ConversationControlCommandApprovalsRequest): Promise<ConversationControlCommandApprovalsResponse>;
   send(request: ConversationControlSendRequest): Promise<ConversationControlSendResponse>;
@@ -297,11 +323,14 @@ export interface ConversationControlUseCase {
   ): Promise<ConversationControlMessagesResponse>;
   status(request: ConversationControlStatusRequest): Promise<ConversationControlStatusResponse>;
   resume(request: ConversationControlResumeRequest): Promise<ConversationControlResumeResponse>;
-  respond(request: ConversationControlRespondRequest): Promise<ConversationControlRespondResponse>;
+  respond(request: ConversationControlRespondRequest | QuestionnaireReply): Promise<ConversationControlRespondResponse>;
   stop(request: ConversationControlStopRequest): Promise<ConversationControlStopResponse>;
   result(request: ConversationControlResultRequest): Promise<ConversationControlResultResponse>;
   audit(request: ConversationControlAuditRequest): Promise<ConversationControlAuditResponse>;
   tools(
     request: ConversationControlToolsRequest
   ): Promise<ConversationControlToolsResponse>;
+  commands(
+    request: ConversationControlCommandsRequest, connection?: AbortSignal
+  ): Promise<ConversationControlCommandsResponse>;
 }

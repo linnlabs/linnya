@@ -15,7 +15,7 @@ import {
 } from './workspace-document-read';
 import {
   ConversationFileLocatorSchema,
-  FileLocatorSchema,
+  FileLocatorInputSchema,
   HostFileLocatorSchema,
   WorkspaceFileLocatorSchema,
   parseFileLocator,
@@ -268,7 +268,7 @@ export const WorkspaceListFilesResultSchema = z
 
 const WorkspaceReadFileArgsInputSchema = z
   .object({
-    locator: FileLocatorSchema.optional(),
+    locator: FileLocatorInputSchema.optional(),
     inode: TrimmedStringSchema.optional(),
     offset: PositiveIntegerSchema.optional(),
     limit: PositiveIntegerSchema.max(WORKSPACE_READ_FILE_MAX_LIMIT).optional(),

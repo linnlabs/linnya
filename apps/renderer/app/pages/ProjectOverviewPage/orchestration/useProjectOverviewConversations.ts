@@ -3,12 +3,12 @@ import type { NavigationScope } from '@/app/navigation';
 import { conversationRenameNotificationKey, useNotificationStore } from '@/app/notification';
 import { useConversationTitleFeature } from '@/domains/conversation/features/conversation-title';
 import { useInteractiveRunStore } from '@/domains/conversation/features/interactive-run';
+import { confirmConversationDeletion } from '@/domains/conversation/history/orchestration/confirmConversationDeletion';
 import { deleteConversationFromHistory } from '@/domains/conversation/history/orchestration/deleteConversationFromHistory';
 import { useHistoryList } from '@/domains/conversation/history/list';
 import { resolveRunExecutionActivity } from '@/domains/conversation/shared/execution-presentation';
 import { useConversationLocalization } from '@/domains/conversation/ui/useConversationLocalization';
 import type { ProjectConversationActions } from '@/domains/workspace/features/project-overview/definitions/projectConversations';
-import { confirm } from '@shared/composables/confirmDialog';
 import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
 
 /**
@@ -80,13 +80,7 @@ export function useProjectOverviewConversations(projectId: Readonly<Ref<string>>
     },
     remove: async (conversationId, title) => {
       const displayTitle = untitled(title);
-      const confirmed = await confirm({
-        title: conversationMessage('conversation.sidebar.delete.title'),
-        message: conversationMessage('conversation.sidebar.delete.message', { title: displayTitle }),
-        confirmText: conversationMessage('conversation.sidebar.delete.confirm'),
-        cancelText: conversationMessage('conversation.sidebar.delete.cancel'),
-        isDangerousAction: true,
-      });
+      const confirmed = await confirmConversationDeletion([{ conversationId, title: displayTitle }], conversationMessage);
       if (!confirmed) return false;
       try {
         await deleteConversationFromHistory({ conversationId, scope: scope.value });

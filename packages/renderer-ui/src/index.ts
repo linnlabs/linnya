@@ -110,6 +110,7 @@ export {
   DROPDOWN_SURFACE_CLASSES,
   TextPopover,
 } from './features/select-menu';
+export { canRunCodePreview, CodePreview } from './features/code-preview';
 export {
   AlertDialog,
   ImagePreviewModal,

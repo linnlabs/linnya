@@ -29,7 +29,7 @@ export function useTurnWorkFoldRows(input: {
   readonly isDeliverableTool: (message: ToolCallMessage) => boolean;
 }): {
   readonly rows: ComputedRef<ConversationVisualRow[]>;
-  readonly toggle: (rootUserMessageId: string) => Promise<void>;
+  readonly toggle: (rootMessageId: string) => Promise<void>;
 } {
   const store = useTurnWorkFoldStore();
   const interactive = useInteractiveRunStore();
@@ -48,7 +48,7 @@ export function useTurnWorkFoldRows(input: {
   const foldableTurnIds = computed<ReadonlySet<string>>(() => new Set(input.foldableTurnIds()));
   const turnAgents = computed<ReadonlyMap<string, readonly ConversationTurnWorkFoldAgent[]>>(() => new Map(
     input.turnAgents().map(entry => [
-      entry.user_message_id,
+      entry.root_message_id,
       entry.agents.map(agent => ({ agentId: agent.agent_id, name: agent.name })),
     ] as const),
   ));
@@ -62,7 +62,7 @@ export function useTurnWorkFoldRows(input: {
       foldableTurnIds: foldableTurnIds.value,
       turnAgents: turnAgents.value,
       busyRunIds: busyRunIds.value,
-      isExpanded: rootUserMessageId => store.isExpanded(conversationId, rootUserMessageId),
+      isExpanded: rootMessageId => store.isExpanded(conversationId, rootMessageId),
       isDeliverableTool: input.isDeliverableTool,
       foldRowEstimatedHeight: input.foldRowEstimatedHeight(),
       previousRows,
@@ -74,6 +74,6 @@ export function useTurnWorkFoldRows(input: {
   return {
     rows,
     // 返回 Promise：重读失败时由 Vue 的事件错误处理接住，窗口自己的错误提示已由加载器给出。
-    toggle: rootUserMessageId => toggleTurnWorkFold(input.conversationId(), rootUserMessageId),
+    toggle: rootMessageId => toggleTurnWorkFold(input.conversationId(), rootMessageId),
   };
 }

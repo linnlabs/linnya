@@ -164,7 +164,7 @@ const moreMenuOptions = computed<readonly CustomSelectOption<MoreMenuValue>[]>((
     value: entry.id,
     text: entry.label,
     iconComponent: entry.icon,
-    shortcut: entry.unread && entry.unread > 0 ? String(entry.unread) : undefined,
+    shortcut: entry.unreadNote ?? (entry.unread && entry.unread > 0 ? String(entry.unread) : undefined),
   })),
   { isSeparator: true },
   {

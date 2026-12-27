@@ -73,7 +73,7 @@ command-authorization/
 `macos.move-overwrite-rename.move` 与上面的删除同口径豁免（Agent 下载后改名、整理自己的过程文件）：同一组前提由 `conversationLocalOperands` 一处判断，`mv` 的选项只允许 `-f`、`-n`、`-v` 或 `--`，源和目标（至少两个操作数）全部满足字面相对路径限制。
 
 - 目标已存在时会被覆盖。被覆盖的只能是本会话目录内的字面路径，正是删除豁免本来就能删的范围，不放宽风险；
-- 源或目标末段是符号链接时，`mv` 改名的是链接本身；中间目录或目标目录是指向外部的符号链接时纯文本判断看不出来，这一点与删除豁免相同，由 macOS 标准档的文件写入沙箱限制；
+- 源或目标末段是符号链接时，`mv` 改名的是链接本身；中间目录或目标目录是指向外部的符号链接时纯文本判断看不出来，这一点与删除豁免相同，由 macOS 标准档的文件写入沙箱限制。项目的本地文件夹在标准档可写，沙箱不拦：经链接删改它里面的文件和写在脚本里的删除一样，规则认不出来，不会先问；
 - Windows 的 `Move-Item`、`move`、`Rename-Item`、`ren` 等不做这条豁免：Windows 标准档没有写入边界，Windows 的删除也没有对应豁免。
 
 `mv` 段由 `xargs` 补参数，或后面紧跟未加引号的命令替换（`mv $(…) out`）时，源不在本段参数里，与删除规则一样视为有操作数并要求审批（两个平台共用 `takesOperandsBeyondTokens`）。改名豁免是放宽，补上的 `xargs`/命令替换判断只新增命中，可记忆的简单命令不含这两种写法，因此不提升 matcher revision。
@@ -201,4 +201,4 @@ macOS 使用 zsh 语义扫描，Windows 使用 PowerShell 简单命令扫描；W
 - 审批 owner：[App Host approval host](../../../../app-hosts/linnya/adapters/commands/approval-host/README.md)
 - 输出和审计：[command output](../../../../app-hosts/linnya/adapters/commands/output/README.md)、[audit](../../../audit/features/command-execution-audit/README.md)
 
-`linnya schedules create|update|resume|run-now` 命中持久自动化固定风险规则。标准档只提供本次允许和拒绝。完全访问沿用既有直接授权规则；定时任务档位和来源由 Core CLI 在执行前验证。
+`linnya schedules create|update|resume|run-now` 命中持久自动化固定风险规则。查看、`folder` 和 `pause` 不在内：它们不会让任何东西开始运行。标准档只提供本次允许和拒绝。完全访问沿用既有直接授权规则；定时任务档位和来源由 Core CLI 在执行前验证。

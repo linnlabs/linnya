@@ -25,7 +25,7 @@
 - 语义字段的日历日、带时区时刻、精确十进制和勾选文字[解析规则](./src/semantic-value-parsing.ts)。字段写入、查询和改型预览可共用相同的解释。
 - Workspace mutation 事件合同。
 - 文档、文件夹[名称规则](./src/workspace-node-name.ts)：界面与后端写入共用，规则说明见[节点名称](../../src/features/workspace/README.md#节点名称)。
-- [Markdown 修订](./src/markdown-revisions.ts)的 Pending DTO、完整快照及带版本校验的 Editor 原子提交合同；提议 ID 与内容 revision 分别表达身份和更新。编辑器原位保存把旧块和新块按位置递增组成一次提交，成功回执中的规范块与请求顺序一致。
+- [Markdown 修订](./src/markdown-revisions.ts)包含 Pending DTO、完整快照和带版本校验的 Editor 原子提交合同。提议 ID 与内容 revision 分别表达身份和更新。编辑器原位保存把旧块和新块按位置递增组成一次提交，成功回执中的规范块与请求顺序一致。同一入口公开应用级改动修订设置及读写通道，默认 `review`，可选 `auto_accept`。工具参数不接受模式覆盖。
 - 文档历史的最小版本身份、时间快照及恢复请求合同；保留规则归 [document-history](../../src/domains/document-history/README.md)，不放进 schema 包。
 - Shell command owner 与 process control 的跨进程合同。
 - Conversation 的轻量 subrun 索引合同。
@@ -109,7 +109,7 @@ Protocol 7 要求每个请求和响应都有 `list / get / create / update / del
 | `src/project.ts` | Project 记录、输入与 Desktop 响应合同；不包含物理 Workspace 根或界面导航状态 |
 | `src/project-mutation-events.ts` | Project 创建、更新与删除事实；不携带导航指令 |
 | `src/workspace-mutation-events.ts` | Workspace 节点与文档事件，组合 Project 事件供同一传输链路使用 |
-| `src/commands/` | Shell command identity、owner binding 与 process control 的严格版本化 DTO |
+| `src/commands/` | Shell command identity、owner binding、Shell 工具参数（含仅展示的 `description`）与 process control 的严格版本化 DTO |
 | `src/model-inference/` | language、embedding、reranking 的严格 typed route |
 | `src/one-shot-generation/` | [一次性 AI 调用](../../docs/development/ai-calls.md)的用途、结构化输入、请求与 SSE 事件合同 |
 | `src/provider-catalog/` | Provider/模型公开资料、generation 与 HTTP list/get DTO；不含 package/route/auth |
@@ -122,7 +122,12 @@ Protocol 7 要求每个请求和响应都有 `list / get / create / update / del
 | `src/conversation/ui-message.ts` | Host → HTTP → Renderer 共用的 Conversation timeline message 判别联合 |
 | `src/conversation/message-metadata.ts` | user/thought/answer metadata、answer seal 状态联合与插件 message extension |
 | `src/conversation/external-sender.ts` | 经外部入口送达的消息的发件人：Host 确认的入口加调用方自报的名称（最多 40 字符、单行、无控制或格式字符）。只用于显示，不是权限依据 |
-| `src/conversation-attention.ts` | 子路径 `@app/schemas/conversation-attention`（不进包根，理由同 `scheduled-tasks`）：外部入口发起的运行停下来等用户时，Desktop Main 交给 Renderer 的提醒事件与 IPC channel：等的是批准命令还是回答、对话与项目、对话标题、发件人。只用于提示和打开对话，不携带审批内容。 |
+| `src/conversation-attention.ts` | 子路径 `@app/schemas/conversation-attention`（不进包根，理由同 `scheduled-tasks`）：对话停下等批准命令、等回答提问或有归用户处理的待答决策卡时的提醒事件、通知总开关设置与 Renderer 可见性上报合同。包含项目名、主类别与合并计数、决策卡号与标题、四种真实来源（仅外部入口带自报发件人），不含命令原文。 |
+| `src/conversation-decisions.ts` | 子路径 `@app/schemas/conversation-decisions`（不进包根，理由同 `scheduled-tasks`）：决策卡的 Markdown 说明、结构化选项、按 `normalizeDecisionHref` 对应的图片、文件与文档、转交与答复。都不选时答复请求须有非空备注。完整卡和答复用 `materials_revision` 绑定材料确认，总览与通知使用不含材料的 `PendingDecision`。卡片属于发起它的对话和那次根运行；选方案不等于批准命令或通过任务验收 |
+| `src/conversation-delegations.ts` | 子路径 `@app/schemas/conversation-delegations`：一段对话把活派给另一段独立对话的关系、每次派单的回执和每个项目的并发上限。与同一对话内的子运行（`parent_run_id`）无关 |
+| `src/workbench-batch.ts` | 子路径 `@app/schemas/workbench-batch` 提供[一并确认](../../src/features/workbench/README.md)的用户清单、勾选答复和逐件结果。材料版本只在 Host 保存 |
+| `src/workbench.ts` | 子路径 `@app/schemas/workbench` 提供跨项目汇总、[工作记录](../../src/app-hosts/linnya/application/workbench/README.md#工作记录)与时间格汇总、[已处理](../../src/app-hosts/linnya/application/workbench/README.md#已处理)、项目状态、任务审核和问卷读写合同。事实归各自 owner，读不到的可选来源写进 `unavailable`，“需要你”的数字等于待办条数 |
+| `src/tools/ask.ts` | 问卷、答案及 `compileAnswersToText`。对话与总览用同一函数生成模型收到的回答，传入 `null` 表示跳过。Host 按当前持久问卷校验提交内容 |
 | `src/conversation/attachment-ref.ts` | 会话图片附件引用、单项与整批准入预算；独立 runtime 使用公开窄入口 |
 | `src/conversation/tool-message.ts` | Conversation 工具消息 lifecycle、payload 与 Renderer metadata 合同 |
 | `src/conversation/presentation.ts` | durable message presentation 与请求 UI spec |
@@ -131,7 +136,7 @@ Protocol 7 要求每个请求和响应都有 `list / get / create / update / del
 | `src/conversation/message-identity.ts` | Conversation 产品 read model 的消息身份 |
 | `src/conversation/visual-turn-identity.ts` | Conversation 视觉分组、timeline 与虚拟化导航身份 |
 | `src/conversation/subrun-trace-summary.ts` | 父工具行上的轻量 subrun 清单与事件计数 |
-| `src/conversation/file-link.ts` | Conversation 文件链接 resolve/reveal 的 IPC DTO、状态与失败码 |
+| `src/conversation/file-link.ts` | Conversation 文件链接 resolve、reveal 和用户主动 open 的 IPC DTO、状态与失败码。open 只返回 opened 或 revealed |
 | `src/tools/subrun-batch.ts` | 系统 batch 的输入、逐项结果和整体结果合同 |
 | `src/tools/subagent.ts` | 通用子 Agent 协作的参数、唯一终态与正式 artifact 结果合同 |
 | `src/tools/agent-todo.ts` | Linnya Todo 普通工具的参数与结构化结果合同；不是 Runtime 状态 |
@@ -147,9 +152,11 @@ Protocol 7 要求每个请求和响应都有 `list / get / create / update / del
 | `src/tools/workspace-file.ts` | Workspace 文件工具 live locator、节点、分页与检索结果合同 |
 | `src/tools/workspace-file-history.ts` | 旧 path 事件的严格 replay-only 合同；禁止用于 live 工具执行 |
 | `src/agent-skill.ts` | 子路径 `@app/schemas/agent-skill`：给外部 Agent 的 Linnya 技能正文、核对过技能目录的 Agent 清单、判断已有副本能否覆盖的规则（只新建或更新没被改过的副本），以及设置页读取与安装的 IPC 合同。命令行 `linnya agent-setup` 与 Desktop 设置页共用这一份。 |
-| `src/linnya-commands.ts` | 子路径 `@app/schemas/linnya-commands`：`linnya` 的命令目录（每条命令的可用环境与一句说明）、两处 `--help` 共用的总览文本，以及在错误环境调用时的指引。外部命令行与对话 Shell 的内建命令共用这一份。 |
+| `src/linnya-commands.ts` | 子路径 `@app/schemas/linnya-commands`：`linnya` 的命令目录（每条命令的可用环境与一句说明）、两处 `--help` 共用的命令一览、判断一行命令是不是在问帮助，以及在错误环境调用时的指引。外部命令行与对话 Shell 的内建命令共用这一份。登记为 `both` 的两边都能直接运行，同时是 Host 对外部调用的准入清单。 |
+| `src/linnya-command-usage.ts` | 子路径 `@app/schemas/linnya-command-usage`：两边共用命令的用法全文，以及定时任务在两个环境里各自的规则。外部命令行没连上 App 时也要能给出帮助，所以文本在这里；解析与执行只在 Core CLI。 |
 | `src/custom-agent-requests.ts` | 子路径 `@app/schemas/custom-agent-requests`：界面读写自定义 Agent、版本与运行改动卡片的请求/结果合同及变化频道；写入的修改人固定由后端记为用户，业务失败沿用 domain 判别联合。不进包根。 |
-| `src/scheduled-tasks.ts` | 子路径 `@app/schemas/scheduled-tasks`（不进包根，避免插件 CLI 等全量引用方变大）：定时任务的时间表、任务与运行记录、Renderer 请求与推送 channel、回答末尾卡片、对话列表折叠与通知合同；定时器与名额判断只在 App Server。时间表的一句话说法 `describeSchedule`（中英文随 `locale`，语言规则与历史时间相同，一次性的日期用 `formatScheduledDate`）和与预设等价的 cron 判断 `presetFromCron` 也在这里，定时任务界面与插件共用，不各写一份 |
+| `src/inbox.ts` | 子路径 `@app/schemas/inbox`，项目收件、批量确认、处理状态、已有对话引用与不含正文的提醒。跨项目待处理数与分页摘要仅供桌面总览读取。消息内容只用于项目资料，不是授权凭据。 |
+| `src/scheduled-tasks.ts` | 子路径 `@app/schemas/scheduled-tasks`（不进包根，避免插件 CLI 等全量引用方变大）：定时任务的时间表、任务与运行记录（含周期脚本目录监听配置 `watch_folder`、运行态 `watch_status`/`watch_reason` 与 `folder_change` 触发源）、Renderer 请求与推送 channel、回答末尾卡片、对话列表折叠与通知合同；定时器、目录观察与名额判断只在 App Server。时间表的一句话说法 `describeSchedule`（中英文随 `locale`，语言规则与历史时间相同，一次性的日期用 `formatScheduledDate`）和与预设等价的 cron 判断 `presetFromCron` 也在这里，定时任务界面与插件共用，不各写一份。本地命令结果的一句话说法 `describeScheduledCommandResult` 由运行记录、应用内提示和系统通知共用，语言规则相同 |
 | `src/user-facing-message.ts` | 可本地化用户消息与通用操作结果 |
 | `src/json-value.ts` | 跨进程和插件扩展允许的递归纯 JSON 值 |
 | `src/text-metrics.ts` | 文本字符/汉字计量及完整源文本与正文窗口的窄合同 |
@@ -338,7 +345,7 @@ shape 回放存量卡片，但这些 schema 不得重新用于注册 Agent execu
 
 ### Workspace file
 
-`src/file-locator.ts` 是跨模型与 Renderer 的文件地址合同 owner。它只解析、格式化地址空间，不读取文件，也不依赖 Node；`file:` 到宿主路径的转换必须留在 Node adapter。`workspace:` 和 `conversation:` 是逻辑路径，没有 query 和 fragment，`#`、`?`、`%` 是名称里的普通字符，原样出现；禁止反斜杠、空段、`.`、`..`。`file:` 必须是 canonical file URL，路径里的这些字符要转义。Markdown 链接目标里的 `workspace:` / `conversation:` 由同文件 `normalizeMarkdownLogicalFileLocator` 逐段还原一次 percent escape（字面 `%20` 写成 `%2520`），解码后仍走 `parseFileLocator` 准入；非法编码和歧义路径段由调用方按失败处理。
+`src/file-locator.ts` 是跨模型与 Renderer 的文件地址合同 owner。它只解析、格式化地址空间，不读取文件，也不依赖 Node；`file:` 到宿主路径的转换必须留在 Node adapter。`workspace:` 和 `conversation:` 是逻辑路径，没有 query 和 fragment，`#`、`?`、`%` 是名称里的普通字符，原样出现；禁止反斜杠、空段、`.`、`..`。`file:` 必须是 canonical file URL，路径里的这些字符要转义。模型和人通常照文件名原样写，中文、空格和 `#` 都不转义，所以接收 Agent 填写的地址时用 `FileLocatorInputSchema`（或 `normalizeHostFileLocatorInput`）逐段补上转义，再走同一套准入；存下来的事实和跨进程合同仍用 `FileLocatorSchema`。Markdown 链接目标里的 `workspace:` / `conversation:` 由同文件 `normalizeMarkdownLogicalFileLocator` 逐段还原一次 percent escape（字面 `%20` 写成 `%2520`），解码后仍走 `parseFileLocator` 准入；非法编码和歧义路径段由调用方按失败处理。
 
 `src/tools/workspace-file.ts` 是 Workspace 文件工具 live 合同的 owner。当前已收口
 `list_files / read_file / write_file / edit_file / grep`：工具参数边界、最大值与公开 JSON Schema 一致；结果中的节点来源、

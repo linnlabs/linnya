@@ -5,9 +5,10 @@ import {
   type CanvasPoint,
 } from '../../../../shared';
 import { canvasFitLineLabel, CANVAS_LINE_LABEL_FONT } from '../../geometry/canvasLineLabelFit';
+import { destroyCanvasTexture } from './destroyCanvasTexture';
 
 interface PillTextureEntry {
-  readonly texture: Texture;
+  readonly texture: Texture<CanvasSource>;
   /** 最近一次用到它的是第几轮 sync。 */
   round: number;
 }
@@ -112,7 +113,7 @@ export class CanvasLineLabels {
     for (const [key, entry] of this.cache) {
       if (this.cache.size <= MAX_CACHED_PILLS || entry.round === this.round) return;
       this.cache.delete(key);
-      entry.texture.destroy(true);
+      destroyCanvasTexture(entry.texture);
     }
   }
 
@@ -156,7 +157,7 @@ export class CanvasLineLabels {
   /** 已画好的胶囊全部作废，下次 sync 重画。 */
   clearTextures(): void {
     for (const sprite of this.sprites) sprite.texture = Texture.EMPTY;
-    for (const entry of this.cache.values()) entry.texture.destroy(true);
+    for (const entry of this.cache.values()) destroyCanvasTexture(entry.texture);
     this.cache.clear();
   }
 

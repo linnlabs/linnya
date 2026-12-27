@@ -35,14 +35,14 @@ export const slidesPluginCli: BackendPluginCliContribution = {
     let invocation;
     try {
       invocation = parseSlidesCliArgs(input.argv, {
-        resolveManagedRenderOutput(presentationId) {
+        render(presentationId) {
           const relativeRoot = createManagedSlidesRenderDirectory(presentationId);
           return {
             root: path.join(input.conversationRoot, ...relativeRoot.split('/')),
             directoryReference: formatConversationFileLocator(relativeRoot),
           };
         },
-        resolveManagedExportOutput(presentationId) {
+        export(presentationId) {
           const relativeRoot = createManagedSlidesExportDirectory(presentationId);
           return {
             root: path.join(input.conversationRoot, ...relativeRoot.split('/')),
@@ -112,7 +112,7 @@ export const slidesPluginCli: BackendPluginCliContribution = {
     if (command.databasePath !== undefined) {
       return {
         status: 'completed',
-        result: invalidArgumentsResult('--database is not available through the current App bridge'),
+        result: invalidArgumentsResult('--database works only in the standalone Slides CLI; here the running App is read'),
       };
     }
 

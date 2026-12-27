@@ -4,10 +4,10 @@
       <!-- 键盘快捷键提示 -->
       <div v-if="!isSubmitting && !isCompleted && hasQuestions" class="keyboard-hints">
         <span class="hint-item" :class="{ 'hint-disabled': !isFormValid }">
-          <kbd>Ctrl</kbd> + <kbd>Enter</kbd> {{ conversationMessage('conversation.tool.askQuestions.shortcutSubmit') }}
+          <kbd>{{ submitShortcut }}</kbd> {{ conversationMessage('conversation.tool.askQuestions.shortcutSubmit') }}
         </span>
-        <span class="hint-item">
-          <kbd>ESC</kbd> {{ conversationMessage('conversation.tool.askQuestions.shortcutSkip') }}
+        <span v-if="allowEscapeSkip" class="hint-item">
+          <kbd>Esc</kbd> {{ conversationMessage('conversation.tool.askQuestions.shortcutSkip') }}
         </span>
       </div>
     </div>
@@ -34,6 +34,7 @@
       <!-- 未完成时显示操作按钮 -->
       <ActionButtons
         v-if="!isCompleted"
+        :show-secondary-action="allowSkip"
         :secondary-action-text="conversationMessage('conversation.tool.askQuestions.skipAction')"
         :primary-action-text="isSubmitting ? conversationMessage('conversation.tool.askQuestions.submitting') : submitLabel"
         :is-primary-action-disabled="isSubmitting || !isFormValid || !canRespond"
@@ -48,11 +49,12 @@
 <script setup lang="ts">
 import { ActionButtons } from '@linnya/renderer-ui';
 import { CheckmarkIcon } from '@linnya/renderer-ui/icons';
+import { isMacPlatform } from '@/shared/utils/platform';
 import type { QuestionnaireStatus } from '../definitions/questionnaire';
 import type { ConversationMessageResolver } from '../../../../definitions/conversationMessages';
 import { useConversationLocalization } from '../../../useConversationLocalization';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   isSubmitting: boolean;
   isCompleted: boolean;
   canRespond: boolean;
@@ -61,8 +63,15 @@ const props = defineProps<{
   submitLabel: string;
   questionnaireStatus: QuestionnaireStatus;
   conversationMessage: ConversationMessageResolver;
-}>();
+  allowSkip?: boolean;
+  allowEscapeSkip?: boolean;
+}>(), {
+  allowSkip: true,
+  allowEscapeSkip: true,
+});
 
+// 键盘处理两种修饰键都认，提示按当前系统的习惯显示一种。
+const submitShortcut = isMacPlatform() ? '⌘ Enter' : 'Ctrl+Enter';
 const { currentLocale } = useConversationLocalization();
 const { conversationMessage } = props;
 

@@ -340,7 +340,7 @@ import { loadSearchPinyin } from '../../text-search';
 import DropdownTransition from './DropdownTransition.vue';
 import { useDropdown } from '../composables/useDropdown';
 import { useDropdownPanelPosition } from '../composables/useDropdownPanelPosition';
-import { useSubmenu } from '../composables/useSubmenu';
+import { isSameOption, useSubmenu } from '../composables/useSubmenu';
 import { useKeyboardNavigation } from '../composables/useKeyboardNavigation';
 import { useSelectFocusNavigation } from '../composables/useSelectFocusNavigation';
 import { useEscapeLayer } from '../../overlays';
@@ -501,6 +501,7 @@ const {
   keepSubmenuOpen,
   closeSubmenu,
   forceCloseSubmenu,
+  syncOption: syncSubmenuOption,
 } = useSubmenu<Value>({
   optionsRef,
   submenuRef,
@@ -515,6 +516,7 @@ const {
   handleMainMenuLeave: handleNestedMenuLeave,
   keepSubmenuOpen: keepNestedSubmenuOpen,
   forceCloseSubmenu: forceCloseNestedSubmenu,
+  syncOption: syncNestedSubmenuOption,
 } = useSubmenu<Value>({
   optionsRef: submenuRef,
   submenuRef: nestedSubmenuRef,
@@ -735,6 +737,13 @@ function selectOption(option: CustomSelectOption<Value>) {
   // 可选择项必须拥有明确值；组标题、分隔符和纯面板项不能泄漏 undefined。
   if (option.value === undefined || option.value === null) return;
 
+  // 连续勾选：菜单和焦点都留在原处，不走下面的收起流程。
+  if (option.keepOpen) {
+    if (typeof props.onSelect === 'function') props.onSelect(option.value);
+    emit('update:modelValue', option.value);
+    return;
+  }
+
   // 选择选项时，立即清理子菜单
   forceCloseNestedSubmenu();
   forceCloseSubmenu();
@@ -887,16 +896,30 @@ watch(computedIsOpen, (newValue, oldValue) => {
   }
 }, { flush: 'sync' });
 
-watch(hoveredOptionWithChildren, (next) => {
+watch(hoveredOptionWithChildren, (next, previous) => {
+  // 同一父项换上新的选项对象（见下）不算切换父项，二级子菜单保留。
+  if (isSameOption(next, previous)) return;
   forceCloseNestedSubmenu();
   if (!next) submenuKeyboardActive.value = false;
 }, { flush: 'sync' });
 
-watch(visibleOptions, () => {
-  if (highlightNavigation) {
-    submenuKeyboardActive.value = false;
-    forceCloseSubmenu();
-  }
+// 展开的子菜单记的是打开那一刻的父项。菜单开着时调用方换了 options（例如刚勾了一项），
+// 要按 value 换成新的父项，否则子菜单里的勾选和文字停在旧值。
+watch(() => props.options, (options) => {
+  syncSubmenuOption(options);
+  syncNestedSubmenuOption(hoveredOptionWithChildren.value?.children ?? []);
+  // 键盘导航在选项换批时把高亮退回第一项（搜索筛选需要）；子菜单还展开着时，高亮留在它的父项上。
+  const expanded = hoveredOptionWithChildren.value;
+  if (expanded) updateSelectedIndex(visibleOptions.value.indexOf(expanded));
+});
+
+// 筛选换了一批选项（例如 @ 菜单继续输入）时，高亮回到第一项，子菜单跟着收起；
+// 只是勾选状态变了、选项还是那些时，子菜单由上面的同步保留。
+watch(visibleOptions, (next, previous) => {
+  if (!highlightNavigation) return;
+  if (next.length === previous.length && next.every((option, index) => option.value === previous[index]?.value)) return;
+  submenuKeyboardActive.value = false;
+  forceCloseSubmenu();
 });
 
 // 一级位置提交后，再更新二级锚点，避免读取仍在旧位置的父列表。

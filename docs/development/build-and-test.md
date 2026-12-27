@@ -203,7 +203,7 @@ Linnkit 仓修复并通过不含源码 alias 的产物类型门禁后发布，Li
 
 ## 4. 构建
 
-App Server 单次构建只拆分业务后端。esbuild 先按 ESM 拆分，再[逐文件转成 CommonJS](../../scripts/build/orchestration/backendCommonJsPlugin.ts)，让独立 Node 按需加载。每次只清理输出目录中旧的 `app-server-chunk-*.cjs`。复制、解包和检查时，`app-server-backend.cjs` 与同目录的全部分块必须来自同一次构建。启动入口、字体扫描和 CLI 各自保持单文件。监听构建保留单文件后端，也不删除旧分块，避免运行中的进程首次加载时找不到文件。
+App Server 单次构建只拆分业务后端。esbuild 先按 ESM 拆分，再[逐文件转成 CommonJS](../../scripts/build/orchestration/backendCommonJsPlugin.ts)，让独立 Node 按需加载。每次只清理输出目录中旧的 `app-server-chunk-*.cjs`。复制、解包和检查时，`app-server-backend.cjs` 与同目录的全部分块必须来自同一次构建。启动入口、字体扫描和 CLI 各自保持单文件。监听构建保留单文件后端，也不删除旧分块，避免运行中的进程首次加载时找不到文件。App Server 与命令执行器共用 [CommonJS 模块地址转换](../../scripts/build/functions/defineCommonJsModuleUrl.ts)，保证沙箱运行时在两种构建下都能解析当前模块的路径。
 
 [启动边界门禁](../../scripts/guards/app-server-backend-boundary-guard.mjs)在子进程中加载后端入口。它按实际加载的文件核对构建时记录的 SDK 来源。工厂清单中的包名不能证明 SDK 已加载。同步能力查询的范围见 [App Server 运行时](../../src/app-hosts/linnya/app-server-runtime/README.md)。
 
@@ -215,7 +215,7 @@ App Server 业务入口和分块由 `require` 加载，Latin-1 仍可单字节�
 
 ### 公共 CI 的执行与缓存
 
-全量公共测试使用 Vitest 原生三路分片，保留完整发现范围、文件隔离和既有断言；
+全量公共测试使用 Vitest 原生两路分片（每次推送的 macOS 任务合计不超过账号的 5 台并发上限），保留完整发现范围、文件隔离和既有断言；
 全量测试的汇总门要求所有分片成功。各分片分别显示依赖准备、WASM、
 Main、Backend 和测试耗时。Backend 入口负责准备 schemas，不在同一任务中提前重复构建。
 平台源码构建继续覆盖 macOS 与 Windows，独立 package、架构和供应链门禁保持原有范围。

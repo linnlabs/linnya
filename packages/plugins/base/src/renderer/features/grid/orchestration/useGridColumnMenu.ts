@@ -1,4 +1,5 @@
 import type {
+  BaseFilter,
   BaseRowQuery,
   BaseRowWindowSource,
   BaseSort,
@@ -8,6 +9,7 @@ import type {
 } from '@plugin/base/shared';
 import { computed, shallowRef, type ComputedRef, type Ref } from 'vue';
 import type {
+  ColumnChoiceFilterChange,
   GridColumnEditSection,
   GridColumnMenuActionId,
   GridColumnMenuQueryActionId,
@@ -15,9 +17,14 @@ import type {
   GridOpenColumnMenu,
   GridRelationTargetState,
 } from '../definitions/columnMenuTypes';
-import { defaultGridMessageTranslate, type GridTranslateFn } from '../definitions/gridMessages';
+import {
+  defaultGridMessageTranslate,
+  resolveGridText,
+  type GridTranslateFn,
+} from '../definitions/gridMessages';
 import type { BaseGridColumn, BaseGridRelationTargetTable } from '../definitions/gridTypes';
 import { columnFormatOf, loweredRatingMax, sameColumnFormat } from '../functions/columnFormat';
+import { changeColumnChoiceFilter } from '../functions/columnChoiceFilter';
 import { buildColumnMenuQueryActions } from '../functions/columnMenuOptions';
 import {
   buildColumnMenuActions,
@@ -40,11 +47,15 @@ export interface GridColumnMenuOptions {
   readonly hiddenColumns: ComputedRef<readonly BaseGridColumn[]>;
   readonly frozenColumnCount?: Ref<number | undefined>;
   readonly sorts?: Ref<readonly BaseSort[]>;
+  /** 正在编辑的筛选（含还没保存完的），菜单里的勾选按它显示。 */
+  readonly filter?: Ref<BaseView['filter'] | undefined>;
   readonly groupColumnId?: ComputedRef<string | undefined>;
   readonly onUpdateOrder?: (order: BaseViewOrder) => void;
   readonly onUpdateGroup?: (group: BaseView['group']) => void;
   readonly onUpdateFrozenColumnCount?: (count: number) => void;
   readonly onFilterByColumn?: (columnId: string) => void;
+  readonly onUpdateFilter?: (filter: BaseFilter) => void;
+  readonly onManageIngestSource?: (sourceId: string) => void;
   readonly onInsertColumn?: (request: {
     readonly column: BaseGridColumn;
     readonly side: 'left' | 'right';
@@ -88,6 +99,8 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
   const editDialog = useGridColumnEditDialog({ ...options, mutations, formatCommit });
 
   const openMenu = shallowRef<GridOpenColumnMenu | null>(null);
+  const pendingUnlockColumn = shallowRef<BaseGridColumn | null>(null);
+  const unlockBusy = shallowRef(false);
 
   const hasColumnOperations = computed(() => Boolean(options.source.value.columnOperations));
   const hasSaveViewColumns = computed(() => Boolean(options.source.value.operations?.saveViewColumns));
@@ -111,6 +124,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       column,
       sorts: options.sorts?.value,
       groupColumnId: options.groupColumnId?.value,
+      filter: options.filter?.value,
       translate: getTranslate(),
     });
   }
@@ -163,6 +177,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
   function resetAll(): void {
     closeMenu();
     editDialog.closeDialog();
+    pendingUnlockColumn.value = null;
     mutations.clearPendingUndo();
     mutations.clearNotice();
   }
@@ -173,10 +188,12 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     const column = options.resolvedColumns.value[index];
     const isTitleColumn = index === 0;
     const hasGenerationMenu = Boolean(options.source.value.generation && column.generation);
+    const hasIngestSource = Boolean(column.ingestSource);
     if (
       actionsFor(column, index, isTitleColumn).length === 0 &&
       queryActionsFor(column).length === 0 &&
-      !hasGenerationMenu
+      !hasGenerationMenu &&
+      !hasIngestSource
     ) {
       return false;
     }
@@ -316,6 +333,78 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     options.onRestoreGridFocus?.();
   }
 
+  /** 勾选要连着勾几项，菜单开着；清除后没有可接着做的事，和其他菜单动作一样关闭并把焦点还给网格。 */
+  function triggerChoiceFilter(change: ColumnChoiceFilterChange): void {
+    const menu = openMenu.value;
+    if (!menu) return;
+    options.onUpdateFilter?.(changeColumnChoiceFilter(options.filter?.value, menu.column, change));
+    if (change.kind !== 'clear') return;
+    closeMenu();
+    options.onRestoreGridFocus?.();
+  }
+
+  async function setColumnSourceLock(column: BaseGridColumn, locked: boolean): Promise<boolean> {
+    if (!column.ingestSource) return false;
+    const receipt = await mutations.applyColumnMutation({
+      kind: 'ingestLock',
+      containerId: options.containerId.value,
+      columnId: column.id,
+      ...(column.tagId ? { tagId: column.tagId } : {}),
+      locked,
+      expectedLayoutRevision: options.getLayoutTarget().expectedLayoutRevision,
+    });
+    if (!receipt.ok) {
+      mutations.showNotice(resolveGridText(getTranslate(), receipt.message), true);
+      return false;
+    }
+    mutations.finishCommittedColumnMutation(receipt.result, column.label, []);
+    return true;
+  }
+
+  function requestUnlockColumn(column: BaseGridColumn): void {
+    if (!column.ingestSource?.locked) return;
+    pendingUnlockColumn.value = column;
+  }
+
+  function triggerManageColumnSource(sourceId: string): void {
+    closeMenu();
+    options.onManageIngestSource?.(sourceId);
+  }
+
+  async function triggerToggleSourceLock(): Promise<void> {
+    const menu = openMenu.value;
+    const ingestSource = menu?.column.ingestSource;
+    if (!menu || !ingestSource) return;
+    const { column } = menu;
+    closeMenu();
+    if (ingestSource.locked) {
+      pendingUnlockColumn.value = column;
+      return;
+    }
+    await setColumnSourceLock(column, true);
+    options.onRestoreGridFocus?.();
+  }
+
+  async function confirmUnlockColumn(): Promise<boolean> {
+    const column = pendingUnlockColumn.value;
+    if (!column || unlockBusy.value) return false;
+    unlockBusy.value = true;
+    try {
+      const ok = await setColumnSourceLock(column, false);
+      pendingUnlockColumn.value = null;
+      options.onRestoreGridFocus?.();
+      return ok;
+    } finally {
+      unlockBusy.value = false;
+    }
+  }
+
+  function cancelUnlockColumn(): void {
+    if (unlockBusy.value) return;
+    pendingUnlockColumn.value = null;
+    options.onRestoreGridFocus?.();
+  }
+
   return {
     openMenu,
     openMenuRelationTarget: relationTarget,
@@ -323,6 +412,8 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     openMenuActions,
     openMenuQueryActions,
     activeDialog: editDialog.activeDialog,
+    pendingUnlockColumn,
+    unlockBusy,
     pendingUndo: mutations.pendingUndo,
     notice: mutations.notice,
     undoBusy: mutations.undoBusy,
@@ -336,7 +427,13 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     clearPendingUndo: mutations.clearPendingUndo,
     triggerColumnAction,
     triggerQueryAction,
+    triggerChoiceFilter,
     triggerSettingCommand,
+    triggerManageColumnSource,
+    triggerToggleSourceLock,
+    requestUnlockColumn,
+    confirmUnlockColumn,
+    cancelUnlockColumn,
     openEditDialog,
     updateEditDraft: editDialog.updateEditDraft,
     submitEdit: editDialog.submitEdit,

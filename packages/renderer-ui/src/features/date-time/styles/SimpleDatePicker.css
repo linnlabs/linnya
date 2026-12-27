@@ -32,6 +32,27 @@
   height: 15px;
 }
 
+.sdp-root .sdp-text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  height: var(--control-height-sm);
+  padding: 0 var(--space-1-5);
+  color: var(--color-text-primary);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  background-color: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  transition: background-color var(--duration-micro) var(--ease-standard);
+}
+
+.sdp-root .sdp-text:hover,
+.sdp-root .sdp-text[aria-expanded='true'] {
+  background-color: var(--color-bg-hover);
+}
+
 .sdp-panel.linnya-dropdown-panel {
   width: 244px;
 }

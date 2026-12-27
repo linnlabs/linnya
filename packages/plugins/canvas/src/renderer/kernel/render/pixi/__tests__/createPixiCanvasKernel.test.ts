@@ -11,6 +11,7 @@ import { warmCanvasGraphicsPipeline } from '../warmCanvasGraphicsPipeline';
 const state = vi.hoisted(() => ({
   destroy: vi.fn(),
   resize: vi.fn(),
+  render: vi.fn(),
   init: vi.fn(async () => undefined),
   destroyStageChild: vi.fn(),
   contextLost: false,
@@ -25,18 +26,25 @@ vi.mock('pixi.js', () => {
         return state.contextLost;
       },
     };
-    readonly resize = state.resize;
+    constructor(private readonly canvas: HTMLCanvasElement) {}
+    // 与 Pixi 一致：改尺寸就是改画布元素的尺寸，停放时靠它判断这张画布有没有显示过画面。
+    readonly resize = vi.fn((width: number, height: number, resolution: number) => {
+      state.resize(width, height, resolution);
+      this.canvas.width = width * resolution;
+      this.canvas.height = height * resolution;
+    });
   }
   return {
     WebGLRenderer,
     Application: class {
-      readonly renderer = new WebGLRenderer();
       readonly canvas = document.createElement('canvas');
+      readonly renderer = new WebGLRenderer(this.canvas);
       readonly stage = { removeChildren: () => [{ destroy: state.destroyStageChild }] };
       constructor() {
         state.created++;
       }
       init = state.init;
+      render = state.render;
       destroy = state.destroy;
     },
   };
@@ -50,14 +58,18 @@ vi.mock('../readCanvasGpuMode', () => ({
 vi.mock('../PixiCanvasKernel', () => ({
   PixiCanvasKernel: class {
     constructor(
-      private readonly app: Application, _options: unknown, _initial: unknown,
-      private readonly handBack: (app: Application) => void,
+      private readonly app: Application,
+      _options: unknown,
+      _initial: unknown,
+      private readonly handBack: (app: Application) => void
     ) {
       if (state.constructFailure) throw state.constructFailure;
       state.received.push(app);
     }
 
-    destroy() { this.handBack(this.app); }
+    destroy() {
+      this.handBack(this.app);
+    }
   },
 }));
 
@@ -79,6 +91,37 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+/** 显示过画面的应用：画布已经按视口尺寸画过。 */
+function shownApplication(): Application {
+  const app = new Application();
+  app.renderer.resize(20, 10, 2);
+  return app;
+}
+
+/** 假时钟加手动推进的帧：窗口隐藏时浏览器不给逐帧回调，用“不推进”表示。 */
+function fakeFrames() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const callbacks = new Map<number, FrameRequestCallback>();
+  let next = 0;
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    callbacks.set(++next, callback);
+    return next;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => callbacks.delete(id));
+  return {
+    frame() {
+      const due = [...callbacks.values()];
+      callbacks.clear();
+      for (const callback of due) callback(0);
+    },
+    pending: () => callbacks.size,
+    restore() {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    },
+  };
+}
+
 const options = (width = 10, height = 10) => ({
   host: document.createElement('div'),
   width,
@@ -89,7 +132,9 @@ const options = (width = 10, height = 10) => ({
 it('离开项目释放未使用的预热应用；打开与预热重叠时只建一个上下文，接管后取消不误销毁', async () => {
   // 独立载入一次模块模拟新窗口的停放槽与在用内核。
   vi.resetModules();
-  const { createPixiCanvasKernel: open, prepareCanvasApplication: prepare } = await import('../createPixiCanvasKernel');
+  const { createPixiCanvasKernel: open, prepareCanvasApplication: prepare } = await import(
+    '../createPixiCanvasKernel'
+  );
   const left = new AbortController();
   await prepare(left.signal);
   left.abort();
@@ -114,7 +159,9 @@ it('离开项目释放未使用的预热应用；打开与预热重叠时只建�
 
 it('切文档复用已用过的应用；离开项目清槽，回到项目能预热和接管新的应用', async () => {
   vi.resetModules();
-  const { createPixiCanvasKernel: open, prepareCanvasApplication: prepare } = await import('../createPixiCanvasKernel');
+  const { createPixiCanvasKernel: open, prepareCanvasApplication: prepare } = await import(
+    '../createPixiCanvasKernel'
+  );
   const { setCanvasSurfaceRetention: retain } = await import('../../../canvasSurfaceRetention');
   const { hasParkedCanvasApplication: parked } = await import('../parkedCanvasApplication');
   const project = new AbortController();
@@ -195,7 +242,7 @@ it('关闭后停放：释放场景、清掉元素上的旧属性并缩到 1×1�
     context: true,
   });
   expect(used.renderer.resize).toHaveBeenLastCalledWith(1, 1, 1);
-  expect(used.canvas.getAttributeNames()).toEqual(['width']);
+  expect(used.canvas.getAttributeNames()).toEqual(['width', 'height']);
 
   await createPixiCanvasKernel(options(30, 40));
   expect(state.received).toEqual([used]);
@@ -208,6 +255,84 @@ it('关闭后停放：释放场景、清掉元素上的旧属性并缩到 1×1�
   const [askedGpu] = vi.mocked(readCanvasGpuMode).mock.invocationCallOrder;
   const resized = vi.mocked(used.renderer.resize).mock.invocationCallOrder.at(-1);
   expect(askedGpu).toBeLessThan(resized ?? 0);
+});
+
+it('停放满 5 秒没有画布来接：窗口可见时显示一帧 1×1 空画面换掉旧的显示缓冲，再取出来', () => {
+  const page = fakeFrames();
+  try {
+    const used = shownApplication();
+    parkCanvasApplication(used);
+    vi.advanceTimersByTime(4_999);
+    page.frame();
+    expect(state.render).not.toHaveBeenCalled();
+
+    // 到点时窗口正隐藏着：没有逐帧回调，不放进页面。
+    vi.advanceTimersByTime(1);
+    expect(state.render).not.toHaveBeenCalled();
+    expect(used.canvas.isConnected).toBe(false);
+
+    page.frame();
+    expect(state.render).toHaveBeenCalledOnce();
+    expect(used.canvas.parentElement).toBe(document.body);
+    // 浏览器要等这一帧画到屏幕上，才放掉上一次显示的内容。
+    page.frame();
+    expect(used.canvas.parentElement).toBe(document.body);
+    page.frame();
+    expect(used.canvas.isConnected).toBe(false);
+    expect(used.canvas.getAttributeNames()).toEqual(['width', 'height']);
+    expect(page.pending()).toBe(0);
+    expect(takeParkedCanvasApplication()).toBe(used);
+  } finally {
+    page.restore();
+  }
+});
+
+it('换显示缓冲的途中停放结束：重新打开的画布马上取出来接着用，离开项目的销毁；都不再有后续的帧', () => {
+  const page = fakeFrames();
+  try {
+    const used = shownApplication();
+    parkCanvasApplication(used);
+    vi.advanceTimersByTime(5_000);
+    page.frame();
+    expect(used.canvas.parentElement).toBe(document.body);
+    expect(takeParkedCanvasApplication()).toBe(used);
+    expect(used.canvas.isConnected).toBe(false);
+    expect(used.canvas.hasAttribute('style')).toBe(false);
+    expect(page.pending()).toBe(0);
+
+    const project = new AbortController();
+    used.renderer.resize(20, 10, 2);
+    parkCanvasApplication(used, project.signal);
+    vi.advanceTimersByTime(5_000);
+    page.frame();
+    project.abort();
+    expect(used.canvas.isConnected).toBe(false);
+    expect(state.destroy).toHaveBeenCalledOnce();
+    expect(page.pending()).toBe(0);
+  } finally {
+    page.restore();
+  }
+});
+
+it('没显示过的预热应用、5 秒内就被接走的应用，都不为它多画一帧', () => {
+  const page = fakeFrames();
+  try {
+    const warmed = new Application();
+    warmed.renderer.resize(1, 1, 1);
+    parkCanvasApplication(warmed);
+    vi.advanceTimersByTime(6_000);
+    page.frame();
+    takeParkedCanvasApplication();
+
+    parkCanvasApplication(shownApplication());
+    vi.advanceTimersByTime(4_000);
+    takeParkedCanvasApplication();
+    vi.advanceTimersByTime(6_000);
+    page.frame();
+    expect(state.render).not.toHaveBeenCalled();
+  } finally {
+    page.restore();
+  }
 });
 
 it('停放期间上下文丢失：取用时销毁它并新建', async () => {

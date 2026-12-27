@@ -330,12 +330,11 @@ describe('cellEditors', () => {
     expect(useMine?.draft).toBe('我的新标题');
     expect(useMine?.conflict).toBeNull();
 
-    // 选择“用最新的”：提取远端最新值与版本写回本地缓存
+    // 选择“用最新的”：提取远端最新值写回本地缓存
     expect(extractConflictLatestSync(withConflict)).toEqual({
       rowId: 'r5',
       columnId: 'c0',
       value: '对方最新标题',
-      version: 4,
       rowMissing: false,
     });
 

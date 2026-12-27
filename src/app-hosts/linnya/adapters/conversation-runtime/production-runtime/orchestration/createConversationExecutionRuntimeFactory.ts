@@ -4,9 +4,9 @@ import path from 'node:path';
 
 import type { CommandRunnerProcessPort, CommandPermissionSettingsPort } from 'src/domains/commands';
 import {
-  prependPluginCliLauncherPath,
-  reconcilePluginCliLaunchers,
-} from 'src/app-hosts/linnya/adapters/commands/plugin-cli-launcher';
+  installLinnyaShellCommand,
+  prependCommandDirectory,
+} from 'src/app-hosts/linnya/adapters/commands/linnya-shell-command';
 import {
   createCommandProductionScope,
   resolveCommandRuntimeFacts,
@@ -28,8 +28,6 @@ import type {
 import { ConversationRuntimeInitializationError } from 'src/app-hosts/linnya/application/conversation-runtime';
 import type { BackendBootstrapFacts } from 'src/app-hosts/linnya/backend-runtime';
 import {
-  getRegisteredBackendPluginCli,
-  listAllBackendPluginCliIdsForLauncherCleanup,
   listRegisteredBackendPluginClis,
 } from 'src/app-hosts/linnya/plugin-registry/builtin';
 import { createMacOsShellEnvironmentSnapshot } from 'src/infra/adapters/command-runtime/environment';
@@ -79,14 +77,9 @@ export function createConversationExecutionRuntimeFactory(input: {
         });
       }
 
-      const pluginCliLauncherDirectory = path.join(
-        scopeInput.appDataRoot,
-        'CommandRuntimes',
-        'v2',
-        'bin',
-      );
-      await reconcilePluginCliLaunchers({
-        directory: pluginCliLauncherDirectory,
+      const commandDirectory = path.join(scopeInput.appDataRoot, 'CommandRuntimes', 'v2', 'bin');
+      await installLinnyaShellCommand({
+        directory: commandDirectory,
         clientExecutablePath: resolvePluginCliClientPath({
           packaged: input.bootstrap.packaged,
           resourcesPath: input.bootstrap.resourcesPath,
@@ -94,17 +87,10 @@ export function createConversationExecutionRuntimeFactory(input: {
           platform: input.bootstrap.platform,
           architecture: input.bootstrap.architecture,
         }),
-        enabledPluginIds: listRegisteredBackendPluginClis().map(
-          registration => registration.pluginId,
-        ),
-        knownPluginIds: listAllBackendPluginCliIdsForLauncherCleanup(),
-        legacyDirectories: [
-          path.join(scopeInput.appDataRoot, 'CommandRuntimes', 'v1', 'bin'),
-        ],
       });
-      const shellEnvironment = prependPluginCliLauncherPath(
+      const shellEnvironment = prependCommandDirectory(
         macOsEnvironment?.snapshot.entries ?? input.commandHostProcessEnvironment.entries,
-        pluginCliLauncherDirectory,
+        commandDirectory,
       );
       const commandRuntimeFacts = await resolveCommandRuntimeFacts({
         platform: input.bootstrap.platform,
@@ -117,8 +103,12 @@ export function createConversationExecutionRuntimeFactory(input: {
         commandScope = await createCommandProductionScope({
           credentialFilePath: resolveProfileCredentialFilePath(input.bootstrap.runtimePathRoots),
           db: scopeInput.db,
+          inbox: scopeInput.inbox,
           readUserCustomizations: scopeInput.readUserCustomizations,
           readScheduledTasks: scopeInput.readScheduledTasks,
+          readWorkbenchBatches: scopeInput.readWorkbenchBatches,
+          readConversationDecisions: scopeInput.readConversationDecisions,
+          readDelegations: scopeInput.readDelegations,
           conversationAdmission: scopeInput.conversationAdmission,
           approvalHost: input.commandApprovalHost,
           commandExecutionAudit: scopeInput.commandExecutionAudit,
@@ -128,7 +118,7 @@ export function createConversationExecutionRuntimeFactory(input: {
           runnerProcess: input.commandRunnerProcess,
           artifactStorageRoot: scopeInput.commandArtifactStorageRoot,
           resolveToolOutputBlobsDirectory: scopeInput.resolveToolOutputBlobsDirectory,
-          resolvePluginCli: getRegisteredBackendPluginCli,
+          listPluginClis: listRegisteredBackendPluginClis,
         });
         const sandboxEvaluatorRuntime = await resolveSandboxEvaluatorRuntime({
           packaged: input.bootstrap.packaged,

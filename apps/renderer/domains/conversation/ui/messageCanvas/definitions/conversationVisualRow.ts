@@ -1,5 +1,6 @@
 import type { BaseMessage } from '../../../types';
 import type { ConversationVisualTurnId } from '@app/schemas';
+import type { DecisionCard } from '@app/schemas/conversation-decisions';
 
 export interface ConversationVisualTurnContext {
   readonly id: ConversationVisualTurnId;
@@ -36,8 +37,8 @@ export interface ConversationTurnWorkFoldAgent {
 export interface ConversationTurnWorkFoldVisualRow extends ConversationVisualRowBase {
   readonly kind: 'turn-work-fold';
   readonly fold: {
-    /** 触发本轮的用户消息；折叠的展开状态按它记。 */
-    readonly rootUserMessageId: string;
+    /** 开启本轮的消息；折叠的展开状态按它记。 */
+    readonly rootMessageId: string;
     readonly durationMs: number;
     readonly expanded: boolean;
     /** 这一轮帮忙的用户 Agent，已去重、按出现顺序，最多 3 个。 */
@@ -47,5 +48,14 @@ export interface ConversationTurnWorkFoldVisualRow extends ConversationVisualRow
   };
 }
 
+/** 决策卡行：排在提出（或转交）它的那次运行末尾，运行还在继续时也在。只由主时间线插入。 */
+export interface ConversationDecisionCardsVisualRow extends ConversationVisualRowBase {
+  readonly kind: 'decision-cards';
+  readonly cards: readonly DecisionCard[];
+}
+
 /** 消息画布的唯一展示 item。 */
-export type ConversationVisualRow = ConversationMessageVisualRow | ConversationTurnWorkFoldVisualRow;
+export type ConversationVisualRow =
+  | ConversationMessageVisualRow
+  | ConversationTurnWorkFoldVisualRow
+  | ConversationDecisionCardsVisualRow;

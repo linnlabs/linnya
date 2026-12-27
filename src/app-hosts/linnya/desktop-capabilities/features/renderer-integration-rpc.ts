@@ -1,3 +1,4 @@
+import { InboxSignalSchema } from '@app/schemas/inbox';
 import { JsonValueSchema } from '@app/schemas/json-value';
 import { PluginInstallProgressEventSchema } from '@app/schemas/plugins/install-progress';
 import { WorkspaceMutationEventSchema } from '@app/schemas/workspace-mutation-events';
@@ -24,11 +25,17 @@ export const DESKTOP_RENDERER_MODELS_CHANGED_RPC_METHOD =
   'desktop.renderer_integration.models.changed' as const;
 export const DESKTOP_RENDERER_CONVERSATION_ACTIVITY_CHANGED_RPC_METHOD =
   'desktop.renderer_integration.conversation_activity.changed' as const;
+export const DESKTOP_RENDERER_CONVERSATION_DECISIONS_CHANGED_RPC_METHOD =
+  'desktop.renderer_integration.conversation_decisions.changed' as const;
 
+export const DESKTOP_RENDERER_WORKBENCH_CHANGED_RPC_METHOD = 'desktop.renderer_integration.workbench.changed' as const;
+
+export const DESKTOP_RENDERER_INBOX_CHANGED_RPC_METHOD = 'desktop.renderer.inbox_changed';
 export const DESKTOP_RENDERER_SCHEDULED_TASKS_CHANGED_RPC_METHOD = 'desktop.renderer.scheduled_tasks_changed' as const;
 export const DESKTOP_RENDERER_CUSTOM_AGENTS_CHANGED_RPC_METHOD = 'desktop.renderer.custom_agents_changed' as const;
 
 export const RendererIntegrationVoidRpcSchema = z.null();
+export const RendererIntegrationWorkbenchChangedRpcSchema = z.boolean();
 export const RendererIntegrationPluginDataChangedRpcSchema = z.string().min(1);
 export const RendererIntegrationPluginInstallProgressRpcSchema = PluginInstallProgressEventSchema;
 
@@ -111,10 +118,17 @@ export function createBackendRendererIntegrationRpcClient(input: {
     publishPluginInstallProgress(event) {
       publish(DESKTOP_RENDERER_PLUGIN_INSTALL_PROGRESS_RPC_METHOD, event, RendererIntegrationPluginInstallProgressRpcSchema);
     },
+    publishInboxChanged(signal) { publish(DESKTOP_RENDERER_INBOX_CHANGED_RPC_METHOD, signal, InboxSignalSchema); },
     publishScheduledTasksChanged() { publish(DESKTOP_RENDERER_SCHEDULED_TASKS_CHANGED_RPC_METHOD, null); },
     publishCustomAgentsChanged() { publish(DESKTOP_RENDERER_CUSTOM_AGENTS_CHANGED_RPC_METHOD, null); },
     publishConversationActivityChanged() {
       publish(DESKTOP_RENDERER_CONVERSATION_ACTIVITY_CHANGED_RPC_METHOD, null);
+    },
+    publishWorkbenchChanged(stepOnly) {
+      publish(DESKTOP_RENDERER_WORKBENCH_CHANGED_RPC_METHOD, stepOnly, RendererIntegrationWorkbenchChangedRpcSchema);
+    },
+    publishConversationDecisionsChanged() {
+      publish(DESKTOP_RENDERER_CONVERSATION_DECISIONS_CHANGED_RPC_METHOD, null);
     },
   };
   return Object.freeze(port);
@@ -175,11 +189,16 @@ export function createDesktopRendererIntegrationRpcHandlers(
       RendererIntegrationPluginDataChangedRpcSchema, id => port.publishPluginDataChanged(id)),
     notification(DESKTOP_RENDERER_PLUGIN_INSTALL_PROGRESS_RPC_METHOD,
       RendererIntegrationPluginInstallProgressRpcSchema, event => port.publishPluginInstallProgress(event)),
+    notification(DESKTOP_RENDERER_INBOX_CHANGED_RPC_METHOD, InboxSignalSchema, signal => port.publishInboxChanged(signal)),
     notification(DESKTOP_RENDERER_SCHEDULED_TASKS_CHANGED_RPC_METHOD,
       RendererIntegrationVoidRpcSchema, () => port.publishScheduledTasksChanged()),
     notification(DESKTOP_RENDERER_CUSTOM_AGENTS_CHANGED_RPC_METHOD,
       RendererIntegrationVoidRpcSchema, () => port.publishCustomAgentsChanged()),
     notification(DESKTOP_RENDERER_CONVERSATION_ACTIVITY_CHANGED_RPC_METHOD,
       RendererIntegrationVoidRpcSchema, () => port.publishConversationActivityChanged()),
+    notification(DESKTOP_RENDERER_WORKBENCH_CHANGED_RPC_METHOD,
+      RendererIntegrationWorkbenchChangedRpcSchema, stepOnly => port.publishWorkbenchChanged(stepOnly)),
+    notification(DESKTOP_RENDERER_CONVERSATION_DECISIONS_CHANGED_RPC_METHOD,
+      RendererIntegrationVoidRpcSchema, () => port.publishConversationDecisionsChanged()),
   ]);
 }

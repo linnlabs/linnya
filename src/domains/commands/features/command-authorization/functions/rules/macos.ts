@@ -173,7 +173,8 @@ function isConversationLocalFileRemoval(
  * - 目标已存在会被覆盖：被覆盖的只能是本会话目录内的字面路径，正是 rm 豁免本来就能删的范围，没有放宽风险；
  * - 源或目标末段是符号链接时，mv 改名的是链接本身，和 rm 只删链接一致；
  * - 中间目录或目标目录是指向外部的符号链接时，纯文本判断看不出来，这一点与 rm 豁免相同，
- *   由 macOS 标准档的文件写入沙箱兜住；Windows 没有写入边界，所以 Windows 的 move/ren 不做这条豁免。
+ *   由 macOS 标准档的文件写入沙箱兜住。项目的本地文件夹在标准档可写，沙箱不拦，和脚本里的删除一样认不出来；
+ *   Windows 没有写入边界，所以 Windows 的 move/ren 不做这条豁免。
  */
 function isConversationLocalMove(
   fact: ReturnType<typeof allCommandFacts>[number],

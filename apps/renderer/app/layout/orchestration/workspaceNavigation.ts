@@ -14,6 +14,7 @@ import {
   resolveWorkspaceStageAvailableWidth,
 } from '@/app/layout/functions/workspacePaneGeometry';
 import { useWorkspaceReturnStore } from '@/app/layout/store/workspaceReturnStore';
+import { useWorkbenchReturnStore } from '@/app/layout/store/workbenchReturnStore';
 import type { WorkspaceReturnPoint } from '@/app/layout/definitions/workspaceReturn';
 import { readWorkspaceReturnPlan } from './readWorkspaceReturnPlan';
 import { useSidebarLayoutWidth } from '@/app/layout/composables/useSidebarLayoutWidth';
@@ -48,7 +49,12 @@ import { useHistoryLoader } from '@/domains/conversation/history/loader';
 import type { HistoryLoadingIntent } from '@/domains/conversation/history/definitions/historyLoader';
 import { useAssistantStore } from '@/domains/conversation/store/assistantStore';
 import { startDraftConversation } from '@/domains/conversation/services/orchestration/startDraftConversation';
+import {
+  clearDecisionCardJump,
+  requestDecisionCardJump,
+} from '@/domains/conversation/features/decision-cards/navigation';
 import { useProjectKnowledgeBaseModalStore } from '@/domains/workspace/features/project-overview/store/projectKnowledgeBaseModalStore';
+import { useInboxModalStore } from '@/domains/inbox';
 
 /** 一次要换掉或离开当前文档的导航。同一时间只有最后一次有效。 */
 interface DocumentOpenIntent {
@@ -255,6 +261,7 @@ function setNavigationScope(scope: WorkspaceNavigationScope): void {
 
 function setWorkspaceView(scope: WorkspaceNavigationScope): void {
   useProjectKnowledgeBaseModalStore().close();
+  useInboxModalStore().close();
   setNavigationScope(scope);
 }
 
@@ -352,6 +359,8 @@ function rememberWorkspaceThen(enter: () => void): () => void {
   const { layout, scope } = readRecoveryPoint();
   return () => {
     if (!isFullPage(layout)) useWorkspaceReturnStore().remember({ layout, scope });
+    // 从工作台点进概览、定时任务仍可返回工作台；从别处主动去另一个整页，说明工作台那一趟已经结束。
+    if (layout.scene.kind !== 'workbench') useWorkbenchReturnStore().clear();
     enter();
   };
 }
@@ -649,6 +658,7 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
         if (!isCurrentDocumentOpenIntent(intent)) return false;
         return closeDocumentThen(intent, rememberWorkspaceThen(() => {
           useProjectKnowledgeBaseModalStore().close();
+          useInboxModalStore().close();
           useLayoutStore().openBypassView({ type: 'knowledge-base' });
         }));
       });
@@ -658,6 +668,7 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
       return enterFullPage(() => {
         const layoutStore = useLayoutStore();
         useProjectKnowledgeBaseModalStore().close();
+        useInboxModalStore().close();
         setNavigationScope({ kind: 'project', projectId });
         layoutStore.setSidebarNav('project');
         layoutStore.openBypassView({ type: 'project-overview', projectId });
@@ -668,6 +679,7 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
       return enterFullPage(() => {
         const layoutStore = useLayoutStore();
         useProjectKnowledgeBaseModalStore().close();
+        useInboxModalStore().close();
         if (projectId) {
           setNavigationScope({ kind: 'project', projectId });
           layoutStore.setSidebarNav('project');
@@ -678,10 +690,21 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
       });
     },
 
+    openWorkbench({ returning = false } = {}) {
+      return enterFullPage(() => {
+        const layoutStore = useLayoutStore();
+        useProjectKnowledgeBaseModalStore().close();
+        useInboxModalStore().close();
+        layoutStore.setSidebarNav('list');
+        layoutStore.openBypassView({ type: 'workbench', returning });
+      });
+    },
+
     openPluginStore() {
       return enterFullPage(() => {
         const layoutStore = useLayoutStore();
         useProjectKnowledgeBaseModalStore().close();
+        useInboxModalStore().close();
         layoutStore.setSidebarNav('list');
         layoutStore.openBypassView({ type: 'plugin-store' });
       });
@@ -798,13 +821,22 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
        */
       if (loadResult.status === 'committed') {
         navigationScope.rememberLastActiveConversation(request.scope, request.conversationId);
+        if (request.decisionCardId) {
+          requestDecisionCardJump(request.conversationId, request.decisionCardId);
+        } else {
+          clearDecisionCardJump();
+        }
       }
       // 读取失败时对话区仍停在这条对话并显示错误，只有被后来的对话或草稿换掉才算没有到达。
       return loadResult.status !== 'stale';
     },
 
     async openDraftConversation(scope) {
-      if (!await enterWorkspace(scope, () => startDraftConversation(scope))) return false;
+      if (!await enterWorkspace(scope, () => {
+        // 定位请求属于即将被草稿换掉的对话；导航没有到达时原对话还在，不能提前清掉。
+        clearDecisionCardJump();
+        startDraftConversation(scope);
+      })) return false;
       // 与点开历史对话用同一条规则：对话栏原来收起时要展开，否则新对话已经建好却看不见。
       placeConversation(resolveConversationNavigationPlan(
         useLayoutStore().state, true, readWorkspaceStageAvailableWidth(),

@@ -130,6 +130,8 @@ import ScheduledTaskEditorDialog from './ScheduledTaskEditorDialog.vue';
 import ScheduledTaskList from './ScheduledTaskList.vue';
 import { useScheduledTaskLocalization } from './useScheduledTaskLocalization';
 import '../styles/scheduledTasks.css';
+import '../styles/scheduledTaskRuns.css';
+import '../styles/scheduledTaskEditor.css';
 
 const props = defineProps<{
   /**

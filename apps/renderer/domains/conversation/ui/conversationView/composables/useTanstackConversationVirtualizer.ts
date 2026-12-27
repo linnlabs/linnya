@@ -21,6 +21,11 @@ import type { ConversationScrollMode } from '../functions/scrollPositionControll
 import type { ConversationVisualRow } from '../../messageCanvas';
 import type { ConversationVisualTurnId } from '@app/schemas';
 import { resolveRemovalViewportAnchor, type ViewportRowGeometry } from '../functions/removalViewportAnchor';
+import {
+  DECISION_CARD_SCROLL_TOP_OFFSET_PX,
+  findDecisionCardRowIndex,
+  resolveMountedDecisionCardScroll,
+} from '../../../features/decision-cards/navigation';
 
 export interface TanstackConversationVisibleItem {
   readonly item: ConversationVisualRow;
@@ -30,6 +35,8 @@ export interface TanstackConversationVisibleItem {
 
 export interface TanstackConversationTimelinePosition {
   readonly visualTurnId: ConversationVisualTurnId;
+  /** 这一轮由用户消息开启；时间轴只标这样的轮次。 */
+  readonly startsUserTurn: boolean;
   readonly top: number;
   readonly height: number;
   readonly measured: boolean;
@@ -253,34 +260,39 @@ export function useTanstackConversationVirtualizer(params: {
     { flush: 'sync' },
   );
 
-  // 列表中段移除行（本轮结束收起工作过程、用户收起折叠行）时保持正在看的行不动。
+  // 列表中段增减行时视口该停在哪。跟随底部时继续贴底：决策卡等行在对话打开后才读到，插在某一轮末尾，
+  // 首尾行没变，virtual-core 不把它当追加，停在原位就离最新一轮差出整张卡。
+  // 其余情况下移除行（本轮结束收起工作过程、用户收起折叠行）要保持正在看的行不动。
   // 必须同步捕获：此时 virtualizer 还是旧几何，等到 pre/post flush 新行已经写入测量。
-  let removalAnchorRevision = 0;
+  let middleChangeRevision = 0;
   watch(
     params.items,
     (next, previous) => {
-      if (params.scrollMode.value === 'follow-bottom' || previous.length === 0 || next.length === 0) return;
+      if (previous.length === 0 || next.length === 0) return;
       // 首尾变化属于窗口分页或追加，由 prepend 事务与 followOnAppend 负责。
       if (previous[0]?.key !== next[0]?.key || previous[previous.length - 1]?.key !== next[next.length - 1]?.key) {
         return;
       }
+      const scrollMode = params.scrollMode.value;
       const nextKeys = new Set(next.map(item => item.key));
-      if (previous.every(item => nextKeys.has(item.key))) return;
+      const removed = previous.some(item => !nextKeys.has(item.key));
+      const following = scrollMode === 'follow-bottom';
+      // 跟随底部时移除行由浏览器钳位，本来就还在底部。
+      if (following ? removed || next.length === previous.length : !removed) return;
       const instance = virtualizer.value;
-      const anchor = resolveRemovalViewportAnchor({
+      const anchor = following ? null : resolveRemovalViewportAnchor({
         previous: renderedRowGeometry,
         nextKeys,
         scrollOffset: instance.scrollOffset ?? params.scrollElement.value?.scrollTop ?? 0,
         viewportHeight: instance.scrollRect?.height ?? params.scrollElement.value?.clientHeight ?? 0,
       });
-      if (!anchor) return;
-      const revision = ++removalAnchorRevision;
-      const scrollMode = params.scrollMode.value;
+      if (!following && !anchor) return;
+      const revision = ++middleChangeRevision;
       // 第一次 tick 后新行数提交到 virtualizer，第二次 tick 后画布高度提交，才能按新几何定位。
       void nextTick(() => {
-        if (revision !== removalAnchorRevision) return;
+        if (revision !== middleChangeRevision) return;
         void nextTick(() => {
-          if (revision !== removalAnchorRevision) return;
+          if (revision !== middleChangeRevision) return;
           restoreViewportAnchor({ anchor, instance, items: params.items.value, scrollMode });
         });
       });
@@ -338,6 +350,7 @@ export function useTanstackConversationVirtualizer(params: {
       if (!item?.isTurnStart || !measurement) continue;
       positions.push({
         visualTurnId: item.visualTurnId,
+        startsUserTurn: item.turnContext.userMessageId !== null,
         top: measurement.start,
         height: measurement.size,
         measured: virtualizer.value.itemSizeCache.has(measurement.key),
@@ -355,12 +368,14 @@ export function useTanstackConversationVirtualizer(params: {
   );
 
   const scrollToTarget = (
-    target: { readonly kind: 'turn'; readonly visualTurnId: ConversationVisualTurnId } | { readonly kind: 'end' },
+    target:
+      | { readonly kind: 'row'; readonly findIndex: () => number; readonly topOffsetPx: number; readonly label: string }
+      | { readonly kind: 'end' },
     signal?: AbortSignal,
   ): Promise<boolean> => {
-    const targetIndex = (): number => target.kind === 'turn'
-      ? findVisualTurnIndex(target.visualTurnId)
-      : params.items.value.length - 1;
+    const targetIndex = (): number => (
+      target.kind === 'row' ? target.findIndex() : params.items.value.length - 1
+    );
     const initialIndex = targetIndex();
     if (target.kind === 'end' && initialIndex < 0) return Promise.resolve(true);
     if (initialIndex < 0) return Promise.resolve(false);
@@ -384,12 +399,23 @@ export function useTanstackConversationVirtualizer(params: {
       const handleAbort = (): void => finish(false, createTimelineScrollAbortError());
       const cancelForUnmount = (): void => finish(false);
 
+      const resolveTargetOffset = (index: number): number | undefined => {
+        if (target.kind === 'row' && target.topOffsetPx > 0) {
+          const item = virtualizer.value.measurementsCache[index];
+          return item ? virtualizer.value.getOffsetForAlignment(item.start - target.topOffsetPx, 'start') : undefined;
+        }
+        return virtualizer.value.getOffsetForIndex(index, target.kind === 'end' ? 'end' : 'start')?.[0];
+      };
+
       const issueScroll = (index: number): void => {
         currentIndex = index;
         previousTargetOffset = null;
         stableFrameCount = 0;
         if (target.kind === 'end') virtualizer.value.scrollToEnd();
-        else virtualizer.value.scrollToIndex(index, { align: 'start' });
+        else if (target.topOffsetPx > 0) {
+          const offset = resolveTargetOffset(index);
+          if (offset !== undefined) virtualizer.value.scrollToOffset(offset);
+        } else virtualizer.value.scrollToIndex(index, { align: 'start' });
       };
 
       const verification = createFrameLoop(now => {
@@ -398,19 +424,25 @@ export function useTanstackConversationVirtualizer(params: {
           finish(false);
           return;
         }
-        // 窗口 prepend/trim 会移动数字 index；导航身份始终由稳定 visual turn key 决定。
-        if (latestIndex !== currentIndex) issueScroll(latestIndex);
+        // 窗口 prepend/trim 会移动数字 index；导航身份始终由稳定行键决定。
+        if (latestIndex !== currentIndex) {
+          issueScroll(latestIndex);
+          return;
+        }
 
-        const offsetInfo = virtualizer.value.getOffsetForIndex(latestIndex, target.kind === 'end' ? 'end' : 'start');
         const actualOffset = params.scrollElement.value?.scrollTop
           ?? virtualizer.value.scrollOffset
           ?? 0;
-        const targetOffset = offsetInfo?.[0];
+        const targetOffset = resolveTargetOffset(latestIndex);
+        const landed = targetOffset !== undefined
+          && Math.abs(actualOffset - targetOffset) < TIMELINE_SCROLL_SETTLE_EPSILON_PX;
+        if (target.kind === 'row' && target.topOffsetPx > 0 && targetOffset !== undefined && !landed) {
+          virtualizer.value.scrollToOffset(targetOffset);
+        }
+
         const targetUnchanged = targetOffset !== undefined
           && previousTargetOffset !== null
           && Math.abs(targetOffset - previousTargetOffset) < TIMELINE_SCROLL_SETTLE_EPSILON_PX;
-        const landed = targetOffset !== undefined
-          && Math.abs(actualOffset - targetOffset) < TIMELINE_SCROLL_SETTLE_EPSILON_PX;
 
         // 流式输出期间底部仍可增长；连续贴底即可完成导航，不要求内容停止增长。
         stableFrameCount = (target.kind === 'end' || targetUnchanged) && landed ? stableFrameCount + 1 : 0;
@@ -420,7 +452,7 @@ export function useTanstackConversationVirtualizer(params: {
           return;
         }
         if (now - startedAt >= TIMELINE_SCROLL_TIMEOUT_MS) {
-          finish(false, new Error(`conversation scroll did not settle: ${target.kind === 'turn' ? target.visualTurnId : 'end'}`));
+          finish(false, new Error(`conversation scroll did not settle: ${target.kind === 'row' ? target.label : 'end'}`));
           return;
         }
       });
@@ -436,9 +468,42 @@ export function useTanstackConversationVirtualizer(params: {
     });
   };
 
+  const scrollToDecisionCard = async (
+    decisionCardId: string,
+    signal?: AbortSignal,
+  ): Promise<boolean> => {
+    const findIndex = () => findDecisionCardRowIndex(params.items.value, decisionCardId);
+    if (findIndex() < 0) return false;
+
+    const alignMountedCard = (skipIfVisible: boolean): boolean => {
+      const el = params.scrollElement.value;
+      const result = el ? resolveMountedDecisionCardScroll(el, decisionCardId, skipIfVisible) : null;
+      if (!el || result === null) return false;
+      if (typeof result === 'number' && Math.abs(result - el.scrollTop) >= TIMELINE_SCROLL_SETTLE_EPSILON_PX) {
+        virtualizer.value.scrollToOffset(result);
+      }
+      return true;
+    };
+
+    if (alignMountedCard(true)) return true;
+    const landed = await scrollToTarget({
+      kind: 'row',
+      findIndex,
+      topOffsetPx: DECISION_CARD_SCROLL_TOP_OFFSET_PX,
+      label: decisionCardId,
+    }, signal);
+    if (!landed || signal?.aborted) return false;
+
+    await nextTick();
+    if (signal?.aborted) return false;
+    // 行内边距或同运行多张卡会让卡片顶边与行顶有差值，行落定后按卡片实测顶边修正一次。
+    alignMountedCard(false);
+    return true;
+  };
+
   onUnmounted(() => {
     estimateInvalidationRevision += 1;
-    removalAnchorRevision += 1;
+    middleChangeRevision += 1;
     for (const cleanup of [...activeTimelineScrollCleanups]) cleanup();
     activeTimelineScrollCleanups.clear();
   });
@@ -454,8 +519,14 @@ export function useTanstackConversationVirtualizer(params: {
     timelinePositions,
     measureElement,
     scrollToVisualTurn: (visualTurnId: ConversationVisualTurnId, signal?: AbortSignal) => (
-      scrollToTarget({ kind: 'turn', visualTurnId }, signal)
+      scrollToTarget({
+        kind: 'row',
+        findIndex: () => findVisualTurnIndex(visualTurnId),
+        topOffsetPx: 0,
+        label: visualTurnId,
+      }, signal)
     ),
+    scrollToDecisionCard,
     scrollToEndAndWait: (signal: AbortSignal) => scrollToTarget({ kind: 'end' }, signal),
     scrollToEnd: () => virtualizer.value.scrollToEnd(),
     getDistanceFromEnd: () => virtualizer.value.getDistanceFromEnd(),

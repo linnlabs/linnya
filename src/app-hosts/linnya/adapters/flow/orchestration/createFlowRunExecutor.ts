@@ -99,7 +99,8 @@ export function createFlowRunExecutor({
         conversationId,
         turnId,
         shouldPersist,
-        command.kind
+        command.kind,
+        command.kind === 'start' ? command.delivery?.content : undefined
       );
 
       if (preparation.kind === 'persist_only') {
@@ -178,6 +179,7 @@ export function createFlowRunExecutor({
                         runner: agentRunner,
                         host: hostSession,
                         prepared: registrationPrepared,
+                        delivery: command.delivery,
                         request,
                         conversationId,
                         turnId,
@@ -240,7 +242,8 @@ export function createFlowRunExecutor({
             const hostPorts = hostSession.createRunnerHostPorts();
             await hostSession.openRootRunSession(resolvedRunHandle.runId);
             return { resolvedRunHandle, incomingBatch, hostPorts };
-          }
+          },
+          command.kind === 'start' && !!command.delivery
         );
         const { resolvedRunHandle, hostPorts, incomingBatch } = admittedRun;
         if (shouldPersist && runtime.runDescriptors) {

@@ -1,3 +1,4 @@
+import { actionActorRun } from '../../functions/actionActorRun';
 import {z} from 'zod';
 import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
@@ -26,7 +27,7 @@ import { readStoredRunScope } from './readStoredRunActor';
 
 const ACTIONS: readonly ActionLedgerAction[] = ['create', 'update', 'tag', 'untag', 'set_props'];
 const RECORD_ACTIONS: readonly RecordLedgerAction[] = [...ACTIONS,'move','trash','restore','revoke_claim'];
-const ACTOR_KINDS: readonly ActionActorKind[] = ['user', 'run', 'subrun', 'plugin', 'external'];
+const ACTOR_KINDS: readonly ActionActorKind[] = ['user', 'run', 'subrun', 'plugin', 'external', 'automation'];
 const GRANULARITIES: readonly ActionLedgerGranularity[] = ['coarse', 'fine'];
 
 export interface SqliteActionLedger {
@@ -128,12 +129,7 @@ export function createSqliteActionLedger(
     granularity: ActionLedgerGranularity,
     entry: ActionLedgerRecordEntry | ActionLedgerEntryInput
   ) {
-    const run =
-      actor.kind === 'run' || actor.kind === 'subrun'
-        ? actor
-        : actor.kind === 'external'
-          ? (actor.run ?? null)
-          : null;
+    const run = actionActorRun(actor) ?? null;
     const recordEntry = 'recordId' in entry;
     assertOneOf(entry.action, recordEntry ? RECORD_ACTIONS : ACTIONS, 'action');
     // owner 细账在自己的事务里先写；同一调用同一文档已有细账时，Host 粗账不再重复。

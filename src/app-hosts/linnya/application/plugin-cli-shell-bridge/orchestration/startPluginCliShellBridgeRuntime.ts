@@ -1,4 +1,4 @@
-import type { BackendPluginCliContribution } from '@linnya/plugin-host-contract/backend';
+import { InboxReceiveSchema } from '@app/schemas/inbox';
 import type { PluginInferenceOperation, PluginInferencePort } from '@linnya/plugin-host-contract/backend/inferenceRuntime';
 import { ModelPurposeSnapshotSchema, type ModelPurposeSnapshot } from '@app/schemas';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -14,8 +14,8 @@ import {
   PLUGIN_CLI_OUTPUT_FRAME_BYTES,
   parsePluginCliBridgeInvocationRequest,
   type PluginCliExecutionResult,
-  type PluginCliBridgeFrameV1,
-  type PluginCliBridgeInvocationRequestV1,
+  type PluginCliBridgeFrame,
+  type PluginCliBridgeInvocationRequest,
 } from '../definitions/pluginCliBridgeProtocol';
 import type {
   PluginCliBridgeDiagnosticPort,
@@ -32,12 +32,16 @@ import {
   type PluginCliActionLedgerPort,
   type PluginCliInvocationDependencies,
 } from '../definitions/pluginCliInvocation';
+import { resolveLinnyaCommandTarget } from '../functions/resolveLinnyaCommandTarget';
 import { invokePluginCliContribution } from './invokePluginCliContribution';
 
 const BRIDGE_BIND_HOST = '127.0.0.1';
 const BRIDGE_ROUTE = '/v1/plugin-cli/invoke';
 const BRIDGE_TOKEN_HEADER = 'x-linnya-plugin-cli-token';
-const MAX_REQUEST_BYTES = 300_000;
+// 系统允许的整行命令约 1 MB，都收得下；参数过长由 resolveLinnyaCommandTarget 说明原因。
+const MAX_REQUEST_BYTES = 2 * 1_024 * 1_024;
+const INBOX_ROUTE = '/v1/inbox';
+const DATA_ENTRY_ROUTE = '/v1/data-entry';
 
 export const LINNYA_INTERNAL_PLUGIN_CLI_ENDPOINT_ENV =
   'LINNYA_INTERNAL_PLUGIN_CLI_ENDPOINT';
@@ -79,16 +83,16 @@ function createRequestAbortSignal(request: IncomingMessage): {
   };
 }
 
-function frameLine(frame: PluginCliBridgeFrameV1): string {
+function frameLine(frame: PluginCliBridgeFrame): string {
   return `${JSON.stringify(frame)}\n`;
 }
 
 function outputFrames(
   channel: 'stdout' | 'stderr',
   text: string,
-): PluginCliBridgeFrameV1[] {
+): PluginCliBridgeFrame[] {
   const bytes = Buffer.from(text, 'utf8');
-  const frames: PluginCliBridgeFrameV1[] = [];
+  const frames: PluginCliBridgeFrame[] = [];
   for (let offset = 0; offset < bytes.byteLength; offset += PLUGIN_CLI_OUTPUT_FRAME_BYTES) {
     frames.push({
       protocol_version: PLUGIN_CLI_BRIDGE_PROTOCOL_VERSION,
@@ -103,7 +107,7 @@ function outputFrames(
   return frames;
 }
 
-function writeFrames(response: ServerResponse, frames: readonly PluginCliBridgeFrameV1[]): void {
+function writeFrames(response: ServerResponse, frames: readonly PluginCliBridgeFrame[]): void {
   if (response.destroyed) return;
   const lines = frames.map(frameLine);
   response.statusCode = 200;
@@ -117,7 +121,7 @@ function writeFrames(response: ServerResponse, frames: readonly PluginCliBridgeF
   response.end();
 }
 
-function failureFrame(error: unknown): PluginCliBridgeFrameV1 {
+function failureFrame(error: unknown): PluginCliBridgeFrame {
   const failure = error instanceof PluginCliBridgeFailure
     ? error
     : new PluginCliBridgeFailure(
@@ -134,13 +138,13 @@ function failureFrame(error: unknown): PluginCliBridgeFrameV1 {
   };
 }
 
-async function readJsonBody(request: IncomingMessage): Promise<unknown> {
+async function readJsonBody(request: IncomingMessage, limit = MAX_REQUEST_BYTES): Promise<unknown> {
   const chunks: Buffer[] = [];
   let observedBytes = 0;
   for await (const rawChunk of request) {
     const chunk = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(rawChunk);
     observedBytes += chunk.byteLength;
-    if (observedBytes > MAX_REQUEST_BYTES) {
+    if (observedBytes > limit) {
       throw new PluginCliBridgeFailure('runtime_failure', 70, 'Plugin CLI request is too large.');
     }
     chunks.push(chunk);
@@ -180,7 +184,7 @@ function closeServer(server: Server): Promise<void> {
  * reservation、审批、输出 writer 或终态；真实 stdout/stderr 仍由 thin client 写回 Shell。
  */
 export async function startPluginCliShellBridgeRuntime(input: {
-  readonly coreCli?: BackendPluginCliContribution;
+  readonly coreCli?: PluginCliInvocationDependencies['coreCli'];
   readonly resolveCli: (
     pluginId: string,
   ) => BackendPluginCliRegistration | undefined;
@@ -203,6 +207,9 @@ export async function startPluginCliShellBridgeRuntime(input: {
   const createToken = input.createToken ?? (() => randomBytes(32).toString('hex'));
   const createInvocationId = input.createInvocationId ?? randomUUID;
   const createCorrelationId = input.createCorrelationId ?? randomUUID;
+  type Submit = Parameters<PluginCliShellBridgeRuntime['openDataEntry']>[0];
+  type Receive = Parameters<PluginCliShellBridgeRuntime['openDataEntry']>[1];
+  const submissions = new Map<string, { submit: Submit; receive: Receive }>();
   const scopes = new Map<string, ExecutionScopeState>();
   let lifecycle: 'active' | 'closing' | 'closed' = 'active';
   const invocationDependencies: PluginCliInvocationDependencies = Object.freeze({
@@ -244,15 +251,12 @@ export async function startPluginCliShellBridgeRuntime(input: {
 
   async function executeInvocation(
     lease: InvocationLease,
-    request: PluginCliBridgeInvocationRequestV1,
+    request: PluginCliBridgeInvocationRequest,
     clientSignal: AbortSignal,
   ): Promise<PluginCliExecutionResult> {
     try {
       return await invokePluginCliContribution({
-        target: request.kind === 'core_cli_invoke'
-          ? { kind: 'core' }
-          : { kind: 'plugin', pluginId: request.plugin_id },
-        argv: request.argv,
+        ...resolveLinnyaCommandTarget(request.argv, name => input.resolveCli(name) !== undefined),
         scope: {
           conversationId: lease.launch.proposal.identity.conversation_id,
           agentRunId: lease.launch.proposal.identity.agent_run_id,
@@ -286,6 +290,35 @@ export async function startPluginCliShellBridgeRuntime(input: {
   }
 
   async function handleRequest(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    if (request.method === 'POST' && (request.url === DATA_ENTRY_ROUTE || request.url === INBOX_ROUTE)) {
+      const token = request.headers.authorization;
+      if (!token || !submissions.has(token)) {
+        response.writeHead(401).end();
+        return;
+      }
+      let body: unknown;
+      try {
+        body = await readJsonBody(request, 10 * 1024 * 1024);
+      } catch (error) {
+        if (!(error instanceof PluginCliBridgeFailure)) throw error;
+        response.writeHead(400).end();
+        return;
+      }
+      // 读取请求期间任务可能已经停止。提交与回执在同一同步事务内完成。
+      const scope = submissions.get(token);
+      if (!scope || (request.url === INBOX_ROUTE && !scope.receive)) {
+        response.writeHead(401).end();
+        return;
+      }
+      if (request.url === INBOX_ROUTE && !InboxReceiveSchema.safeParse(body).success) {
+        response.writeHead(400).end();
+        return;
+      }
+      const result = request.url === INBOX_ROUTE ? scope.receive?.(body) : scope.submit(body);
+      response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      response.end(JSON.stringify(result));
+      return;
+    }
     if (request.method !== 'POST' || request.url !== BRIDGE_ROUTE) {
       response.statusCode = 404;
       response.end();
@@ -303,11 +336,10 @@ export async function startPluginCliShellBridgeRuntime(input: {
     }
     const clientAbort = createRequestAbortSignal(request);
     let stage: PluginCliBridgeUnexpectedFailureStage = 'read_request';
-    let invocation: PluginCliBridgeInvocationRequestV1 | undefined;
     try {
       const body = await readJsonBody(request);
       stage = 'parse_request';
-      invocation = parsePluginCliBridgeInvocationRequest(body);
+      const invocation = parsePluginCliBridgeInvocationRequest(body);
       stage = 'execute';
       const result = await executeInvocation(lease, invocation, clientAbort.signal);
       const frames = [
@@ -325,7 +357,6 @@ export async function startPluginCliShellBridgeRuntime(input: {
       writeFrames(response, [failureFrame(normalizeUnexpectedFailure(error, {
         stage,
         lease,
-        ...(invocation?.kind === 'plugin_cli_invoke' ? { pluginId: invocation.plugin_id } : {}),
       }))]);
     } finally {
       clientAbort.dispose();
@@ -436,6 +467,20 @@ export async function startPluginCliShellBridgeRuntime(input: {
 
   let closePromise: Promise<void> | undefined;
   return Object.freeze({
+    openDataEntry(submit: Submit, receive?: Receive) {
+      if (lifecycle !== 'active') throw new Error('Data entry is closed.');
+      const token = createToken();
+      const key = 'Bearer ' + token;
+      submissions.set(key, { submit, receive });
+      return {
+        environment: {
+          LINNYA_DATA_ENTRY_URL: new URL(DATA_ENTRY_ROUTE, endpoint).href,
+          LINNYA_DATA_ENTRY_TOKEN: token,
+          ...(receive ? { LINNYA_INBOX_URL: new URL(INBOX_ROUTE, endpoint).href, LINNYA_INBOX_TOKEN: token } : {}),
+        },
+        close() { submissions.delete(key); },
+      };
+    },
     prepareExecution(launch: CommandLaunchSnapshotV1, modelPurposeSnapshot?: ModelPurposeSnapshot): ShellCommandExecutionScope {
       if (lifecycle !== 'active') {
         throw new Error('Plugin CLI bridge is not accepting Shell executions.');
@@ -455,6 +500,7 @@ export async function startPluginCliShellBridgeRuntime(input: {
     closeAndWait() {
       if (closePromise) return closePromise;
       lifecycle = 'closing';
+      submissions.clear();
       const serverSettlement = closeServer(server);
       const scopeSettlements = [...scopes.values()].map(scope => scope.closeAndWait());
       closePromise = Promise.all([serverSettlement, ...scopeSettlements]).then(() => {

@@ -8,11 +8,13 @@ import { InputFailure, lastPositionKey, nextAppendKey } from '../recordWrites/pr
 import { taskBindings } from '../tasks/functions/resolveTaskBindings';
 import { TaskFailure } from '../tasks/functions/resolveTaskBindings';
 import { guardAgentChange } from '../recordWrites/agentGuard';
+import { assertNoSourceColumnLocks } from '../ingest/locks';
 import { claimableTodoOption } from '../tasks/functions/taskRules';
 import type { SemanticRecordChange } from '@plugin/backend/semanticRecords';
 import type { BaseRowsFor } from './runtime';
 import { titleField } from './relationTitles';
 import { acceptsRelationTable } from './relationCandidates';
+import { resolveExpectedRevision } from '../gridOperations/resolveExpectedRevision';
 
 export function createLinkedRow(
   runtime: ReturnType<BaseRowsFor>,
@@ -20,7 +22,8 @@ export function createLinkedRow(
   caller?: { readonly conversationId?: string }
 ): BaseLinkedRowReceipt {
   const { records } = runtime.access;
-  const { containerId, rowId, columnId, expectedVersion, targetTableId, title } = request;
+  const { containerId, rowId, columnId, expectedVersion, expectedValue, targetTableId, title } =
+    request;
   try {
     return createWorkspaceWriteTransaction(runtime.db, (): BaseLinkedRowReceipt => {
       const layout = runtime.layoutFor(containerId);
@@ -48,6 +51,7 @@ export function createLinkedRow(
         positionKey: nextAppendKey(lastPositionKey(records, targetTableId)),
         cells: { [field]: { value: title } },
       };
+      assertNoSourceColumnLocks(runtime.db, targetTableId, target, create);
       const created = records.write(
         caller
           ? guardAgentChange(create, target, targetBindings, null, caller.conversationId, runtime).change
@@ -69,13 +73,16 @@ export function createLinkedRow(
       const link: SemanticRecordChange = {
         kind: 'set',
         id: rowId,
-        expectedRevision: expectedVersion,
+        expectedRevision: resolveExpectedRevision(records, rowId, expectedVersion, [
+          { columnId, expectedValue },
+        ]),
         cells: {
           [columnId]: {
             value: { kind: 'relation', targets: [...targets, { kind: 'record', id: targetRowId }] },
           },
         },
       };
+      assertNoSourceColumnLocks(runtime.db, containerId, layout, link);
       const linked = records.write(
         caller ? guardAgentChange(link, layout, originBindings, row, caller.conversationId, runtime).change : link
       );

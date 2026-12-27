@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   ConversationFileImageRequestSchema,
+  ConversationFileLinkOpenRequestSchema,
   ConversationFileLinkResolveRequestSchema,
   ConversationFileLinkRevealRequestSchema,
   formatHostFileLocator,
@@ -74,7 +75,7 @@ describe('createConversationFileLinkRuntime', () => {
     await fsp.rm(root, { recursive: true, force: true });
   });
 
-  function createRuntime() {
+  function createRuntime(onRelease?: () => void) {
     const admission: ConversationWorkDirectoryAdmissionPort = {
       async withAdmission(input, admitted) {
         const conversationId = typeof input.conversationId === 'string'
@@ -82,11 +83,15 @@ describe('createConversationFileLinkRuntime', () => {
           : '';
         const absolutePath = conversationRoots.get(conversationId);
         if (!absolutePath) throw new Error('conversation 不存在');
-        return admitted({
-          identity: deriveConversationWorkDirectoryIdentity(conversationId),
-          absolutePath,
-          status: 'existing',
-        });
+        try {
+          return await admitted({
+            identity: deriveConversationWorkDirectoryIdentity(conversationId),
+            absolutePath,
+            status: 'existing',
+          });
+        } finally {
+          onRelease?.();
+        }
       },
     };
     return createConversationFileLinkRuntime({
@@ -259,7 +264,24 @@ describe('createConversationFileLinkRuntime', () => {
     }
   });
 
-  it('Conversation symlink 不可通过链接解析或 reveal', async () => {
+  it('打开对话文件时，目录清理须等默认应用的异步调用返回', async () => {
+    const file = path.join(requireConversationRoot('conversation-a'), '预览.html');
+    await fsp.writeFile(file, '<p>预览</p>');
+    const events: string[] = [];
+    const runtime = createRuntime(() => events.push('release'));
+    const result = await runtime.open(ConversationFileLinkOpenRequestSchema.parse({
+      conversation_id: 'conversation-a', locator: 'conversation:/预览.html',
+    }), async (absolutePath, fileName) => {
+      expect(absolutePath).toBe(await fsp.realpath(file));
+      expect(fileName).toBe('预览.html');
+      events.push('open');
+      return 'opened';
+    });
+    expect(result).toBe('opened');
+    expect(events).toEqual(['open', 'release']);
+  });
+
+  it('Conversation symlink 不可通过链接解析、打开或定位', async () => {
     const hostFile = path.join(root, 'outside.txt');
     const linkPath = path.join(requireConversationRoot('conversation-a'), 'outside.txt');
     await fsp.writeFile(hostFile, 'secret');
@@ -277,6 +299,9 @@ describe('createConversationFileLinkRuntime', () => {
       conversation_id: 'conversation-a',
       locator: 'conversation:/outside.txt',
     }), () => undefined)).rejects.toThrow('conversation 文件不能是符号链接');
+    await expect(runtime.open(ConversationFileLinkOpenRequestSchema.parse({
+      conversation_id: 'conversation-a', locator: 'conversation:/outside.txt',
+    }), async () => 'opened')).rejects.toMatchObject({ code: 'READ_FILE_NOT_REGULAR_FILE' });
   });
 
   it('Host file 只把准入后的真实路径交给 reveal adapter', async () => {

@@ -16,7 +16,7 @@ afterEach(() => {
   for (const db of databases.splice(0)) db.close();
 });
 
-function setup() {
+function setup(environment: 'agent_shell' | 'terminal' = 'agent_shell') {
   const db = new Database(':memory:');
   databases.push(db);
   db.pragma('foreign_keys = ON');
@@ -43,12 +43,13 @@ function setup() {
   insert.run('x', 'p2', null, 'document', '机密报告', 5, 5);
   db.prepare('INSERT INTO document_references VALUES (?, ?, ?, ?)').run('c', 'r1', 'a', 'inline');
   db.prepare('INSERT INTO document_references VALUES (?, ?, ?, ?)').run('c', 'r2', 'a', 'inline');
-  const cli = createCoreCli(db, 4000, { readFile: async () => { throw new Error('unused'); } }, createVisionForegroundMask(), { runs: { readCandidates: async () => { throw new Error('unused'); } }, approvals: { readControlPending: () => { throw new Error('unused'); } } });
+  const cli = createCoreCli(db, 4000, { readFile: async () => { throw new Error('unused'); } }, createVisionForegroundMask(), { runs: { readCandidates: async () => { throw new Error('unused'); } }, approvals: { readControlPending: () => { throw new Error('unused'); } } }, { environment });
   const run = async (
     argv: string[],
     context: { agentRunId?: string; readOnly?: boolean; projectId?: string; conversationId?: string } = {},
   ) => {
-    const preparation = cli.prepare({ argv, invocationId: 'i', conversationRoot: '/tmp/none' });
+    const preparation = await cli.prepare({ argv, invocationId: 'i', conversationRoot: '/tmp/none' });
+    if (preparation.status === 'requires_file') throw new Error('Unexpected file request');
     if (preparation.status === 'completed') return { ...preparation.result, access: null };
     const result = await preparation.plan.execute({
       projectId: context.projectId ?? 'p1', conversationId: context.conversationId ?? 'conv', hostContext: {},
@@ -222,6 +223,29 @@ describe('linnya schema / props / query / links', () => {
     expect(get.stdout).toBe('workspace:/论文/Attention  版本 2\n标签：论文\n作者：Vaswani\n年份：2017\n状态：读完\n已读：否\n');
     const cleared = await run(['props', 'set', 'workspace:/论文/Attention', '作者=', '--rev', '2']);
     expect(cleared.stdout).toContain('作者：Vaswani → （空）');
+  });
+
+  it('外部终端运行同一条命令：改动记为外部入口并带上那次运行，预览给出的命令写明项目', async () => {
+    const { db, run } = setup('terminal');
+    const field = await run(['schema', 'add-field', '作者', '--type', 'text'], { agentRunId: 'root' });
+    expect(field.stdout).toContain('linnya schema set-fields 标签 --field 作者 ... --project p1');
+    await run(['schema', 'add-tag', '论文', '--field', '作者'], { agentRunId: 'root' });
+    expect(db.prepare('SELECT created_by_kind, created_conversation_id FROM semantic_tags').get())
+      .toEqual({ created_by_kind: 'external', created_conversation_id: 'conv' });
+    // 一条在当前线程执行，另一条转换类型，走的是另一条路径。
+    for (const argv of [['rename-field', '作者', '第一作者'], ['retype-field', '第一作者', '--type', 'number']]) {
+      const applied = await run(['schema', ...argv, '--yes'], { agentRunId: 'root' });
+      expect(applied.stdout).toMatch(/要撤回：linnya schema undo \S+ --yes --project p1\n$/u);
+    }
+
+    const tag = ['props', 'tag', 'workspace:/论文/Attention', '--tag', '论文'];
+    const preview = await run(tag);
+    expect(preview.stdout).toContain('预览，未写入');
+    expect(preview.stdout.trimEnd().split('\n').pop()).toBe('linnya props tag workspace:/论文/Attention --tag 论文 --rev 0 --project p1');
+
+    expect((await run([...tag, '--rev', '0'], { agentRunId: 'root' })).stdout).toContain('已写入 1 份文档');
+    expect(db.prepare('SELECT actor_kind, run_id, root_run_id, action FROM action_ledger_entries').all())
+      .toEqual([{ actor_kind: 'external', run_id: 'root', root_run_id: 'root', action: 'tag' }]);
   });
 
   it('批量写入中一份失败时整体回滚，错误带路径与当前版本', async () => {

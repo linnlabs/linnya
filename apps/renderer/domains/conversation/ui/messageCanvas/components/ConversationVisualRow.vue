@@ -15,7 +15,12 @@
         <TurnWorkFoldRow
           v-if="item.kind === 'turn-work-fold'"
           :fold="item.fold"
-          @toggle="$emit('toggle-work-fold', item.fold.rootUserMessageId)"
+          @toggle="$emit('toggle-work-fold', item.fold.rootMessageId)"
+        />
+        <ConversationDecisionCards
+          v-else-if="item.kind === 'decision-cards'"
+          :cards="item.cards"
+          :conversation-id="renderScope?.conversationId ?? ''"
         />
         <Message
           v-else
@@ -101,6 +106,7 @@ import type {
   ConversationVisualRowMeasureElement,
 } from '../definitions/conversationMessageCanvas';
 import { resolveConversationRowTailLayout } from '../functions/resolveConversationRowTailLayout';
+import { ConversationDecisionCards } from '../../../features/decision-cards';
 import { TurnWorkFoldAgents, TurnWorkFoldRow, projectTurnWorkFoldAgents } from '../../../features/turn-work-fold';
 import { RunStatusRow } from '../../../shared/execution-presentation';
 import Message from '../../Message.vue';
@@ -136,7 +142,7 @@ defineEmits<{
   'row-mouseleave': [row: ConversationVisualRowModel, event: globalThis.MouseEvent];
   'edit-message': [command: EditUserMessageCommand];
   'regenerate-response': [command: RegenerateUserMessageCommand];
-  'toggle-work-fold': [rootUserMessageId: string];
+  'toggle-work-fold': [rootMessageId: string];
 }>();
 
 const isTurnStreaming = computed(() => (
@@ -204,7 +210,8 @@ const rowClasses = computed(() => ({
   'follows-user-message': previousIsUserMessage.value,
   // 折叠行与思考行同一种行头，紧贴用户消息的间距规则也相同。
   'follows-user-thought': previousIsUserMessage.value
-    && (props.item.kind === 'turn-work-fold' || props.item.payload.type === 'thought'),
+    && (props.item.kind === 'turn-work-fold'
+      || (props.item.kind === 'message' && props.item.payload.type === 'thought')),
   'follows-work-fold': props.previousRow?.kind === 'turn-work-fold',
 }));
 const rowStyle = computed<CSSProperties | undefined>(() => (

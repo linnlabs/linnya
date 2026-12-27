@@ -1,3 +1,4 @@
+import { createInboxNotifications } from '../../desktop-capabilities/inbox-notification/notifyInbox';
 import { createScheduledTaskNotificationHandlers } from '../../../app-hosts/linnya/desktop-capabilities/features/scheduled-task-notification-rpc';
 import { createConversationAttentionNotificationHandlers } from '../../../app-hosts/linnya/desktop-capabilities/features/conversation-attention-notification-rpc';
 import { createScheduledTaskDesktopNotifications } from '../../desktop-capabilities/scheduled-task-notification/notifyScheduledTask';
@@ -117,6 +118,8 @@ export async function createElectronAppServerRuntime(input: {
     mailboxRoot,
     port: Object.freeze({ commit: commitAuthorizedExportArtifact, commitStream: commitAuthorizedExportArtifactStream }),
   }));
+  const inboxNotifications = createInboxNotifications(error =>
+    input.onAsyncFailure(error instanceof Error ? error : new Error(String(error))));
   const scheduledNotifications = createScheduledTaskDesktopNotifications();
   registerHandlers(rpcHandlers, createScheduledTaskNotificationHandlers(scheduledNotifications.notify));
   const attentionNotifications = createConversationAttentionDesktopNotifications();
@@ -138,7 +141,7 @@ export async function createElectronAppServerRuntime(input: {
     mailboxRoot,
   }));
   registerHandlers(rpcHandlers, createDesktopRendererIntegrationRpcHandlers(
-    createElectronBackendRendererIntegrationPort(input.onPluginUninstalled),
+    createElectronBackendRendererIntegrationPort(input.onPluginUninstalled, inboxNotifications.notify),
   ));
   registerHandlers(rpcHandlers, createExternalAuthorizationBrowserRpcHandlers(
     createElectronExternalAuthorizationBrowserPort(),
@@ -176,6 +179,7 @@ export async function createElectronAppServerRuntime(input: {
       if (shutdownSettlement) return shutdownSettlement;
       shutdownSettlement = (async () => {
         const failures: unknown[] = [];
+        inboxNotifications.dispose();
         scheduledNotifications.dispose();
         attentionNotifications.dispose();
         try {

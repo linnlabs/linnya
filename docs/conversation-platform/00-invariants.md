@@ -64,7 +64,7 @@ Provider / Agent mapper 只创建 draft；root 与 child 都由各自 lifecycle 
 
 ### INV-12 · Runtime 与视觉轮次身份隔离
 
-Runtime `turn_id` 只用于执行、上下文和引用关联；`ConversationVisualTurnId` 只用于 UI 分组、timeline 与虚拟化导航。完整 visual turn 由可见 user message ID 派生，partial visual turn 只服务当前历史窗口布局。两者禁止比较、复制或互相 fallback，也不得用 `string` 抹掉类型边界。
+Runtime `turn_id` 只用于执行、上下文和引用关联；`ConversationVisualTurnId` 只用于 UI 分组、timeline 与虚拟化导航。完整 visual turn 由可见 user message ID 派生，partial visual turn 只服务当前窗口布局：历史窗口从一轮中段开始，或一轮由系统提醒而不是用户消息开启。两者禁止比较、复制或互相 fallback，也不得用 `string` 抹掉类型边界。
 
 ### INV-13 · command 身份不能泄漏到 read model
 
@@ -179,9 +179,9 @@ Renderer registry/projector 独立拥有工具卡的标题、图标、布局与 
 attempt 不发布。主 Prompt 必须先满足 `used_tokens <= input_budget_tokens`，超限以 `llm.prompt.input_budget_exceeded` 失败且 Provider 不得被调用。工具调用只是上一条 Prompt 的决策结果，不额外补造快照；工具完成后的下一次 LLM Prompt 成功时再更新。
 
 `context_usage_snapshot` 不进 EventStore、UI replay、Agent context 或 Graph history。Host 在 execution 边界绑定
-`user_message_id`，Renderer 不按 turn、当前消息或 active conversation 猜目标。execution settlement 仍最多发布一条 durable
-`run_execution_metrics.context_usage`，reload 与断线恢复以该最终快照收敛；两类事件必须通过同一个产品投影函数写入同一
-`user_input.metadata.context_usage`，不得新建 token store 或平行 transport。
+`user_message_id`；没有用户消息、由系统提醒叫醒的运行改在事件 metadata 绑定 `opening_notification_id`，Renderer 不按 turn、当前消息或 active conversation 猜目标。execution settlement 仍最多发布一条 durable
+`run_execution_metrics.context_usage`，reload 与断线恢复以该最终快照收敛；两类事件必须通过同一个产品投影函数写入同一条
+开启轮次的消息的 `metadata.context_usage`，不得新建 token store 或平行 transport。
 
 自动上下文压缩的内部 LLM 调用属于 `phase=context-internal / purpose=context_compaction`，只进入统一 token ledger 与 telemetry，不生成 `context_usage_snapshot`。压缩成功时，必须先完成“重建 → 重新注入 reminder → 重新计量 → 容量接纳 → Host durable commit → progress end → publisher fan-out”，之后才允许主 Provider 调用；提交前的生成、校验或重建失败且原 Prompt 仍在预算内时可以继续，原 Prompt 已严格超限时必须以 `llm.context.compaction_failed` 或 `llm.context.compaction_insufficient` 结算。summary durable commit 失败时一律阻止 end、摘要 fan-out 与主 Provider 调用，不能退回 publish-then-drain。
 

@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseFileLocator } from '@app/schemas/file-locator';
+import { normalizeHostFileLocatorInput, parseFileLocator } from '@app/schemas/file-locator';
 import type {
   PluginDocumentImageAsset,
   PluginDocumentImageAssetRuntimePort,
@@ -36,8 +36,6 @@ import {
   type PresentationBuildFailureCode,
   type PresentationFailureLogger,
 } from '../../presentationBuildFailure';
-
-const CONVERSATION_ROOT_ENV = 'LINNYA_CONVERSATION_ROOT';
 
 export interface ConversationAwarePresentationImageSourceResolver extends ImageSourceResolverPort {
   bindConversationFilePathResolver(resolver: PluginConversationFilePathResolverPort): void;
@@ -121,22 +119,6 @@ function requireDocumentId(context?: ImageSourceResolveContext): string {
   return documentId;
 }
 
-function resolveConversationRelativeImagePath(value: string): string | null {
-  const conversationRoot = process.env[CONVERSATION_ROOT_ENV]?.trim();
-  if (!conversationRoot || path.isAbsolute(value)) return null;
-
-  const root = path.resolve(conversationRoot);
-  const candidate = path.resolve(root, value);
-  const relative = path.relative(root, candidate);
-  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
-    failImageResolution(
-      'slides.asset.local_source_unavailable',
-      'The conversation image path escapes the admitted conversation workspace.'
-    );
-  }
-  return candidate;
-}
-
 function decodeImageDataUri(dataUri: string): DataUriImageCandidate {
   const match = /^data:([^;,]+);base64,([A-Za-z0-9+/=\s]+)$/u.exec(dataUri);
   if (!match) {
@@ -180,7 +162,7 @@ function resolveGeneratedCandidate(
   if (assetId.includes(':')) {
     let locator: ReturnType<typeof parseFileLocator>;
     try {
-      locator = parseFileLocator(assetId);
+      locator = parseFileLocator(normalizeHostFileLocatorInput(assetId));
     } catch {
       failImageResolution(
         'slides.asset.local_source_unavailable',
@@ -438,8 +420,6 @@ async function resolveConversationImagePath(
       relativePath,
     });
   }
-  const sourcePath = resolveConversationRelativeImagePath(relativePath);
-  if (sourcePath) return sourcePath;
   failImageResolution(
     'slides.environment.workspace_unavailable',
     'No conversation file resolver is available for the referenced image.'

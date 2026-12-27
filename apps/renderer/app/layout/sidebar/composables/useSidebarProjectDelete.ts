@@ -8,6 +8,8 @@ import type { WorkspaceMessageResolver } from '@/domains/workspace/definitions/w
 interface UseWorkspaceSidebarProjectDeleteOptions {
   getProjects: () => Project[];
   deleteProject: (projectId: string) => Promise<void>;
+  /** 项目里等用户处理的件数。项目连同多维表格一起删，任务也算在内。 */
+  countNeeds: (projectId: string) => number;
   workspaceMessage: WorkspaceMessageResolver;
 }
 
@@ -32,6 +34,11 @@ export function useSidebarProjectDelete(options: UseWorkspaceSidebarProjectDelet
     return base + options.workspaceMessage('workspace.sidebar.project.delete.agentsOnlyInProject', {
       count: onlyProjectAgentCount.value,
     });
+  });
+
+  const deleteDialogRisk = computed(() => {
+    const count = pendingDeleteProjectId.value ? options.countNeeds(pendingDeleteProjectId.value) : 0;
+    return count > 0 ? options.workspaceMessage('workspace.sidebar.project.delete.needs', { count }) : '';
   });
 
   async function handleDeleteProject(projectId: string): Promise<void> {
@@ -69,6 +76,7 @@ export function useSidebarProjectDelete(options: UseWorkspaceSidebarProjectDelet
   return {
     showDeleteProjectDialog,
     deleteDialogMessage,
+    deleteDialogRisk,
     handleDeleteProject,
     handleConfirmDeleteProject,
     handleCancelDeleteProject,

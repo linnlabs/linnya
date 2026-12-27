@@ -5,6 +5,7 @@ import { CanvasCardPresentation } from './CanvasCardPresentation';
 import { CanvasMapTitleOrder } from './CanvasMapTitleOrder';
 import {
   createCanvasCardBackgrounds,
+  destroyCanvasCardBackgrounds,
   repaintCanvasCardBackgrounds,
 } from './createCanvasCardBackground';
 import type { CanvasCardView } from './definitions/canvasCardView';
@@ -677,7 +678,7 @@ export class PixiCanvasKernel implements CanvasKernel {
     // 这次任务就是销毁的收尾，不能跟随视图取消。停放槽按打开时取得的项目信号决定去留。
     createTimer().start(() => {
       this.returnApplication(this.app);
-      this.presentation.destroyBackgrounds();
+      destroyCanvasCardBackgrounds(this.backgrounds);
     }, 0);
   }
 }

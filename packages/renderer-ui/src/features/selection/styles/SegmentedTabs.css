@@ -36,6 +36,17 @@
   color: var(--color-accent);
 }
 
+/* 整页以页签为标题，指示线仍负责标明当前页。 */
+.segmented-tabs--page .segmented-tabs__button {
+  padding-block: var(--space-2);
+  font-size: var(--font-size-prose);
+  line-height: var(--line-height-prose);
+}
+
+.segmented-tabs--page .segmented-tabs__button.linnya-ui-is-active {
+  color: var(--color-text-primary);
+}
+
 /* 单根指示器：1px 宽的线按激活页签的宽度 scaleX、按位置 translateX；位置由组件量出后写入两个变量。 */
 .segmented-tabs__indicator {
   position: absolute;

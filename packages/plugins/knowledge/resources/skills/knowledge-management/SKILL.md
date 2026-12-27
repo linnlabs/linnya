@@ -9,17 +9,17 @@ metadata:
 
 # 知识库资料管理
 
-先运行 `linnya-knowledge list` 取得当前项目真实可访问的库 ID，再用
-`linnya-knowledge documents list --kb <id>` 查看资料。知识检索继续使用已启用的知识库检索工具。
+先运行 `linnya knowledge list` 取得当前项目真实可访问的库 ID，再用
+`linnya knowledge documents list --kb <id>` 查看资料。知识检索继续使用已启用的知识库检索工具。
 不要猜 ID，也不要从其他项目或历史引用中取得 ID 后绕过当前范围。
 
 可用操作：
 
-- 导入：`linnya-knowledge documents import --kb <id> --source conversation:/<file>`。
-- 删除一份资料：`linnya-knowledge documents delete --kb <id> --document <id>`。
-- 查看索引：`linnya-knowledge index status --kb <id>`。
-- 重建：`linnya-knowledge index rebuild --kb <id>`。
-- 解除当前项目关联：`linnya-knowledge unlink --kb <id>`，不会删除库或其他项目的关联。
+- 导入：`linnya knowledge documents import --kb <id> --source conversation:/<file>`。
+- 删除一份资料：`linnya knowledge documents delete --kb <id> --document <id>`。
+- 查看索引：`linnya knowledge index status --kb <id>`。
+- 重建：`linnya knowledge index rebuild --kb <id>`。
+- 解除当前项目关联：`linnya knowledge unlink --kb <id>`，不会删除库或其他项目的关联。
 
 写操作调用 Shell 时传 `requires_write_access: true`，还需要当前会话已获准访问内部数据。
 导入、删除与重建仅允许显式 `read_write` 关联；没有关联时的 `default` 范围只读。

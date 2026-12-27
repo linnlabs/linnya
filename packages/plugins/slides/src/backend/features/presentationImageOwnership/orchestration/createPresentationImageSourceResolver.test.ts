@@ -145,7 +145,18 @@ describe('createPresentationImageSourceResolver', () => {
       { documentId: 'presentation-1', conversationId: 'conversation-1' }
     );
 
-    expect(documentImageAssets.adoptLocalImage).toHaveBeenCalledTimes(2);
+    // Agent 照文件名原样写的地址，中文、空格和 # 都没有转义。
+    const named = path.join(tempDir, '封面 图#1.png');
+    fs.writeFileSync(named, 'png');
+    await resolver.resolveImageSource(
+      { kind: 'generated_asset', assetId: `file://${named}` },
+      { documentId: 'presentation-1' }
+    );
+
+    expect(documentImageAssets.adoptLocalImage).toHaveBeenCalledTimes(3);
+    expect(documentImageAssets.adoptLocalImage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sourcePath: named })
+    );
     expect(conversationResolver.resolveRelativePath).toHaveBeenCalledWith({
       conversationId: 'conversation-1',
       relativePath: 'generated/image.png',
@@ -153,7 +164,6 @@ describe('createPresentationImageSourceResolver', () => {
   });
 
   it('conversation admission 缺失时保留环境错误，不伪装成本地来源缺失', async () => {
-    vi.stubEnv('LINNYA_CONVERSATION_ROOT', '');
     const resolver = createPresentationImageSourceResolver({
       bindingRepository: createBindingRepository(),
       documentImageAssets,

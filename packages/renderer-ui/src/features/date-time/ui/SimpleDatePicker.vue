@@ -6,15 +6,14 @@
     <button
       ref="triggerRef"
       type="button"
-      class="sdp-input"
-      :class="classNames?.trigger"
-      :aria-label="displayValue"
+      :class="[$slots.trigger ? 'sdp-text' : 'sdp-input', classNames?.trigger]"
+      :aria-label="$slots.trigger ? undefined : displayValue"
       :aria-expanded="isOpen"
       aria-haspopup="dialog"
-      :data-linnya-tooltip="displayValue"
+      :data-linnya-tooltip="$slots.trigger ? undefined : displayValue"
       @click="toggle"
     >
-      <CalendarIcon />
+      <slot name="trigger"><CalendarIcon /></slot>
     </button>
 
     <Teleport to="body">
@@ -30,6 +29,7 @@
         <MonthCalendar
           ref="calendarRef"
           :model-value="modelValue"
+          :max-date="maxDate"
           @update:model-value="handleSelectDate"
         />
       </DropdownPanel>
@@ -49,7 +49,11 @@ import { formatDateKey } from '../functions/createMonthCalendarCells';
 import { replaceDatePart } from '../functions/replaceDatePart';
 import MonthCalendar from './MonthCalendar.vue';
 
-const props = defineProps<SimpleDatePickerProps>();
+const props = withDefaults(defineProps<SimpleDatePickerProps>(), { align: 'end' });
+defineSlots<{
+  /** 触发按钮的文字内容；给了就由它充当可访问名称，不再显示图标和悬停提示。 */
+  trigger?: () => unknown;
+}>();
 const emit = defineEmits<{
   (e: 'update:modelValue', v: Date | null): void;
 }>();
@@ -63,7 +67,7 @@ useHoverTooltipService();
 const { isOpen, direction, panelStyle, open, close } = usePickerPanel({
   anchorRef: rootRef,
   panelRef,
-  align: 'end',
+  align: props.align,
   onEscape: () => triggerRef.value?.focus(),
 });
 

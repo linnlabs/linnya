@@ -351,7 +351,7 @@ export async function runProductionCommandApprovalDomScenario(input: {
   registerCommandApprovalHandlers({ host: createLocalCommandApprovalRendererGateway(approvalHost) });
   const commandScope = await createElectronCommandProductionScope({
       credentialFilePath: path.join(appDataRoot, 'config', 'credentials.json'),
-    resolvePluginCli: () => undefined,
+    listPluginClis: () => [],
     db,
     conversationAdmission: lifecycle.workDirectoryAdmission,
     approvalHost,

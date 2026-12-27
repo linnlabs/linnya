@@ -16,6 +16,7 @@ import {
 } from '../../../features/interactive-run';
 import {
   createTestAnswerMessage,
+  createTestHostNotificationMessage,
   createTestSummarizationProgressMessage,
   createTestToolMessage,
   createTestUserMessage,
@@ -173,6 +174,19 @@ describe('底部运行状态行', () => {
     setRun('completed');
     await nextTick();
     expect(read()).toBeNull();
+  });
+
+  it('主控被系统提醒叫醒的一轮从提醒送达时算起，不接着一小时前那条用户消息累计', async () => {
+    setRun('running');
+    const { read } = mount([
+      createTestUserMessage({ id: 'u1', timestamp: T0 - 3_600_000, metadata: { run_id: 'run-earlier' } }),
+      createTestAnswerMessage({ id: 'a1', timestamp: T0 - 3_590_000, metadata: { run_id: 'run-earlier' } }),
+      createTestHostNotificationMessage({
+        id: 'woken', timestamp: T0, metadata: { run_id: RUN_ID, delivery: 'run_start', opens_turn: true },
+      }),
+    ]);
+    await nextTick();
+    expect(read()?.elapsedText).toBe('2秒');
   });
 
   it('切到后台已经跑了 5 分钟的对话、本轮用户消息还没加载：用时按运行真实开始时间算，消息晚到也不改', async () => {

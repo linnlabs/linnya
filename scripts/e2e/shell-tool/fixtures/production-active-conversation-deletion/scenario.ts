@@ -180,7 +180,7 @@ export async function runProductionActiveConversationDeletionScenario(input: {
   const commandScope = await createElectronCommandProductionScope({
       credentialFilePath: path.resolve('credential-path-fixture/config/credentials.json'),
     // 此场景只验证宿主命令，不注册插件 CLI。
-    resolvePluginCli: () => undefined,
+    listPluginClis: () => [],
     db,
     conversationAdmission: lifecycle.workDirectoryAdmission,
     approvalHost,
@@ -252,6 +252,7 @@ export async function runProductionActiveConversationDeletionScenario(input: {
     }),
     new FlowIncomingEventPreparer({ kind: 'disabled' }),
     agentRuntime,
+    async () => undefined,
   );
   const deletion = lifecycle.bindCleanup({
     commands: commandScope.conversationCleanupCommands,

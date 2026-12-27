@@ -24,7 +24,8 @@ const activity = {
 };
 
 async function run(argv: readonly string[]): Promise<BackendPluginCliResult> {
-  const preparation = cli.prepare({ argv, invocationId: 'test', conversationRoot: root });
+  const preparation = await cli.prepare({ argv, invocationId: 'test', conversationRoot: root });
+  if (preparation.status === 'requires_file') throw new Error('Unexpected file request');
   if (preparation.status === 'completed') return preparation.result;
   return await preparation.plan.execute({
     hostContext: null,
@@ -57,7 +58,7 @@ beforeEach(async () => {
   });
   cli = createCoreCli(
     db, 8000, createNodePhysicalFileReader(), createVisionForegroundMask(), activity,
-    undefined, undefined, () => customizations,
+    { environment: 'agent_shell', readUserCustomizations: () => customizations },
   );
   root = await mkdtemp(path.join(os.tmpdir(), 'linnya-customizations-'));
   roots.push(root);

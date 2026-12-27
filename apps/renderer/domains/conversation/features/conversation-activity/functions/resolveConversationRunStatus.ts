@@ -8,7 +8,7 @@ import {
 
 export function isInterruptionSeen(
   conversationId: string,
-  activity: ConversationActivity,
+  activity: Pick<ConversationActivity, 'run_id' | 'updated_at'>,
   seen: ConversationInterruptionSeenRecord,
 ): boolean {
   if (activity.run_id !== null && seen.seenRunIds[conversationId] === activity.run_id) return true;

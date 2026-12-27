@@ -3,12 +3,12 @@
   "version": "0.1.1",
   "permissions": ["localFileLinks"],
   "name": "多维表格",
-  "description": "在项目文档树中创建和打开多维表格。",
+  "description": "创建和编辑多维表格，管理项目的任务、待办和进度。",
   "developer": "Linnya",
-  "details": ["每张表在项目中有独立的文档身份，副本和原表可以分别打开。"],
+  "details": ["每张表在项目中有独立的文档身份，副本和原表可以分别打开。", "有任务表时，总览的任务待办、项目进度以及项目概览的“项目管理”页由本插件提供，Agent 也通过它登记和交付任务。停用或卸载后，这些内容不再显示，表格数据会保留。"],
   "releaseNotes": [{ "version": "0.1.0", "title": "空表文档", "description": "支持新建、打开、复制和移入回收站。" }],
   "skills": [
-    { "name": "base-tables", "description": "创建多维表格、自定义状态和多选标签、编辑行与视图。" },
+    { "name": "base-tables", "description": "创建多维表格、自定义状态和多选标签、编辑行与视图，用脚本定时更新数据。" },
     { "name": "base-tasks", "description": "在项目表中登记、领取和交付任务。" }
   ],
   "entry": {
@@ -17,8 +17,8 @@
     "command": "./dist/cli/base-cli.cjs"
   },
   "dependsOn": ["platform"],
-  "compat": { "minApp": "0.3.0", "rendererUi": "^3.49.0" },
-  "ownedTables": ["base_documents", "base_column_changes", "base_field_display", "base_task_reviews", "base_task_handoffs", "base_csv_imports", "base_agent_review_groups", "base_agent_review_records", "base_upsert_receipts"],
-  "ownedFileTypes": [{ "nodeType": "base", "extension": ".base", "label": "多维表格" }],
-  "migrations": [{ "version": 1, "description": "Base document content" }, { "version": 2, "description": "Column change receipts" }, { "version": 3, "description": "Task review activity" }, { "version": 4, "description": "Task handoff receipts" }, { "version": 5, "description": "Resumable CSV imports" }, { "version": 6, "description": "Table creation provenance" }, { "version": 7, "description": "Task note timestamps" }, { "version": 8, "description": "Column duplication receipts" }, { "version": 9, "description": "Agent change review groups" }, { "version": 10, "description": "Store review records independently" }, { "version": 11, "description": "Retain generation settings for explicit column conversion undo" }, { "version": 12, "description": "Keyed row write receipts" }, { "version": 13, "description": "Table-local task columns and undo settings" }, { "version": 14, "description": "Task review authors" }, { "version": 15, "description": "Retain the column format for explicit column conversion undo" }]
+  "compat": { "minApp": "0.3.0", "rendererUi": "^3.51.0" },
+  "ownedTables": ["base_documents", "base_column_changes", "base_field_display", "base_task_reviews", "base_task_handoffs", "base_csv_imports", "base_agent_review_groups", "base_agent_review_records", "base_upsert_receipts", "base_ingest_rules", "base_ingest_column_locks", "base_ingest_batches"],
+  "ownedFileTypes": [{ "nodeType": "base", "extension": ".base", "label": "多维表格", "workItems": true }],
+  "migrations": [{ "version": 1, "description": "Base document content" }, { "version": 2, "description": "Column change receipts" }, { "version": 3, "description": "Task review activity" }, { "version": 4, "description": "Task handoff receipts" }, { "version": 5, "description": "Resumable CSV imports" }, { "version": 6, "description": "Table creation provenance" }, { "version": 7, "description": "Task note timestamps" }, { "version": 8, "description": "Column duplication receipts" }, { "version": 9, "description": "Agent change review groups" }, { "version": 10, "description": "Store review records independently" }, { "version": 11, "description": "Retain generation settings for explicit column conversion undo" }, { "version": 12, "description": "Keyed row write receipts" }, { "version": 13, "description": "Table-local task columns and undo settings" }, { "version": 14, "description": "Task review authors" }, { "version": 15, "description": "Retain the column format for explicit column conversion undo" }, { "version": 16, "description": "Table ingestion rules and batch receipts" }]
 }

@@ -9,6 +9,7 @@ import type {
 } from '@linnya/plugin-host-contract/backend';
 import { DocumentVersionDiffReportSchema } from '@app/schemas/document-version-diff';
 import { formatConversationFileLocator } from '@app/schemas/file-locator';
+import { DIFF_USAGE, HISTORY_USAGE, RESTORE_USAGE } from '@app/schemas/linnya-command-usage';
 import { DocumentVersionDiffError } from 'src/domains/document-history';
 import { createWorkspaceDocumentHistoryOperations } from '../../../adapters/document-history/createWorkspaceDocumentHistoryOperations';
 import { resolveWorkspaceHistoryDocument } from '../../../adapters/document-history/resolveWorkspaceHistoryDocument';
@@ -18,9 +19,6 @@ import {
   ensureConversationSubdirectory,
 } from '../../../adapters/conversation-subdirectory';
 import {
-  DIFF_USAGE,
-  HISTORY_USAGE,
-  RESTORE_USAGE,
   parseRestoreCommand,
   type RestoreCliCommand,
   parseDiffCommand,

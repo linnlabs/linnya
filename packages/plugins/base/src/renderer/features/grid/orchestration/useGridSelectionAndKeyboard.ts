@@ -22,6 +22,7 @@ import {
   type GridEditCommitReason,
   type GridEditSession,
 } from '../functions/cellEditors';
+import { isSourceLockedColumn } from '../functions/columnIngestSource';
 import type { SplitGridColumnsResult } from '../functions/columnLayout';
 import {
   createEmptySelectionState,
@@ -63,6 +64,11 @@ export interface GridSelectionEditAdapter {
     readonly target: Element;
     readonly clickCount: number;
   }): Promise<boolean> | null;
+  isClickWriteTarget?(params: {
+    readonly rowIndex: number;
+    readonly column: BaseGridColumn;
+    readonly target: Element;
+  }): boolean;
   isClickWrittenCell(params: { readonly rowIndex: number; readonly column: BaseGridColumn }): boolean;
   resolveConflictUseMine(): Promise<boolean>;
   resolveConflictUseLatest(): boolean;
@@ -89,6 +95,7 @@ export interface GridSelectionAndKeyboardOptions {
   readonly editController: GridSelectionEditAdapter;
   readonly editorRegistry: Ref<GridCellEditorRegistry>;
   readonly onOpenCell?: (rowId: string, columnId: string) => void;
+  readonly onLockedCellEditAttempt?: (column: BaseGridColumn) => void;
   readonly onCopyRequested?: () => void;
   readonly onCutRequested?: () => void;
   readonly onClearRequested?: () => void;
@@ -335,6 +342,11 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
       eventTarget?.closest('[data-checkbox-toggle="true"]')
     ) {
       event.preventDefault();
+      if (isSourceLockedColumn(hit.column) && !hit.column.readonly) {
+        options.onLockedCellEditAttempt?.(hit.column);
+        void focusActiveCellDom();
+        return;
+      }
       void options.editController.toggleCheckboxCell({
         rowIndex: hit.rowIndex,
         column: hit.column,
@@ -343,7 +355,23 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
       return;
     }
 
-    // 点评分的星这类可直接取值的部件：写值后仍停在这格，不进入编辑态。
+    // 点评分的星这类可直接取值的部件：锁定列直接弹解锁确认且不写值；未锁定时写值后仍停在这格。
+    if (
+      !event.shiftKey &&
+      eventTarget &&
+      isSourceLockedColumn(hit.column) &&
+      options.editController.isClickWriteTarget?.({
+        rowIndex: hit.rowIndex,
+        column: hit.column,
+        target: eventTarget,
+      })
+    ) {
+      event.preventDefault();
+      if (event.detail <= 1) options.onLockedCellEditAttempt?.(hit.column);
+      void focusActiveCellDom();
+      return;
+    }
+
     const clicked =
       !event.shiftKey && eventTarget
         ? options.editController.clickCellValue({
@@ -371,6 +399,10 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
       event.preventDefault();
       // 打开浮层前把 DOM 焦点也移到当前格；否则上一格若带着 :focus-visible 会与当前格选区同时亮出两个绿框。
       void focusActiveCellDom();
+      if (isSourceLockedColumn(hit.column)) {
+        options.onLockedCellEditAttempt?.(hit.column);
+        return;
+      }
       options.editController.startEdit({
         rowIndex: hit.rowIndex,
         column: hit.column,
@@ -395,6 +427,13 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     };
     selectionState.value = selectSingleCell(target);
     if (hit.rowId) options.onOpenCell?.(hit.rowId, hit.columnId);
+    if (isSourceLockedColumn(hit.column)) {
+      const reg = resolveCellEditorRegistration(options.editorRegistry.value, hit.column.type);
+      if (reg.editable && !hit.column.readonly) {
+        options.onLockedCellEditAttempt?.(hit.column);
+      }
+      return;
+    }
     options.editController.startEdit({ rowIndex: hit.rowIndex, column: hit.column });
   }
 
@@ -408,7 +447,17 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     if (reg.interactionMode === 'checkbox-toggle') {
       if (initialText !== undefined) return false;
       options.revealCell(active.rowIndex, active.columnIndex);
+      if (isSourceLockedColumn(column) && !column.readonly) {
+        options.onLockedCellEditAttempt?.(column);
+        return true;
+      }
       void options.editController.toggleCheckboxCell({ rowIndex: active.rowIndex, column });
+      return true;
+    }
+    if (isSourceLockedColumn(column)) {
+      if (!reg.editable || column.readonly) return false;
+      options.revealCell(active.rowIndex, active.columnIndex);
+      options.onLockedCellEditAttempt?.(column);
       return true;
     }
     options.revealCell(active.rowIndex, active.columnIndex);
@@ -679,6 +728,10 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
         ).interactionMode;
         if (mode === 'checkbox-toggle') {
           event.preventDefault();
+          if (isSourceLockedColumn(column) && !column.readonly) {
+            options.onLockedCellEditAttempt?.(column);
+            return;
+          }
           void options.editController.toggleCheckboxCell({ rowIndex: active.rowIndex, column });
           return;
         }

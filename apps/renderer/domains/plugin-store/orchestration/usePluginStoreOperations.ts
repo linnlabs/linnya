@@ -8,7 +8,9 @@ import {
   normalizePluginRuntimeUserError,
   type PluginRuntimeUserError,
 } from '@/app/plugins/definitions/pluginRuntimeErrors';
+import { confirm } from '@/shared/composables/confirmDialog';
 import type { PluginStoreMessageKey } from '../definitions/pluginStoreMessages';
+import type { ReadPluginTaskImpact } from '../definitions/pluginTaskImpact';
 import { resolveInstallFailureMessage } from '../functions/pluginInstallStatusPresentation';
 import { resolvePluginRuntimeUserErrorMessage } from '../functions/pluginRuntimeErrorPresentation';
 import {
@@ -21,6 +23,7 @@ import {
   canTogglePlugin,
 } from '../functions/pluginStorePresentation';
 import { usePluginStoreLocalization } from '../ui/usePluginStoreLocalization';
+import { describePluginTaskImpact } from './describePluginTaskImpact';
 import {
   cancelRemoteInstall as requestRemoteInstallCancel,
   installRemotePlugin,
@@ -41,6 +44,7 @@ interface RemotePluginInstallOptions {
  */
 export function usePluginStoreOperations(
   refreshSelectedPluginDetail: (pluginId: PluginId) => Promise<void>,
+  readTaskImpact?: ReadPluginTaskImpact,
 ) {
   const pluginsStore = useEnabledPluginsStore();
   const notificationStore = useNotificationStore();
@@ -108,6 +112,12 @@ export function usePluginStoreOperations(
 
     setPluginBusy(item.meta.id, true);
     try {
+      const impact = enabled ? null : await describePluginTaskImpact(item, 'disable', readTaskImpact, pluginStoreMessage);
+      if (impact && !await confirm({
+        title: pluginStoreMessage('pluginStore.dialog.disableTitle'),
+        message: impact,
+        confirmText: pluginStoreMessage('pluginStore.dialog.disable'),
+      })) return;
       await pluginsStore.setPluginEnabled(item.meta.id, enabled);
       await loadRuntimeRendererPlugins();
       await refreshSelectedPluginDetail(item.meta.id);

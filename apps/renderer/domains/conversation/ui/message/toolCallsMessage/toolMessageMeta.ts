@@ -1,3 +1,4 @@
+import { readableCliErrorText } from '@app/schemas';
 import { isRecord } from '../../../utils/typeGuards';
 
 /**
@@ -27,27 +28,6 @@ export function readToolErrorDiagnostic(toolResult: unknown): string | undefined
   const errorValue = toolResult['error'];
   if (typeof errorValue !== 'string') return undefined;
   return errorValue.trim() || undefined;
-}
-
-/**
- * 命令行工具（core_cli、plugin_cli）失败时，错误原因里带着 CLI 输出的一行紧凑 JSON 错误信封
- * `{"ok":false,"error":{"code","message"}}`，窄栏里很难读。展示时把这一行换成“错误码: 说明”；
- * 只改界面正文，交给 Agent 的原文仍是完整 JSON（信封里的其他字段只对 Agent 有用）。
- * 不是这种信封的行原样保留。
- */
-function readableCliErrorLine(line: string): string {
-  const trimmed = line.trim();
-  if (!trimmed.startsWith('{')) return line;
-  let parsed: unknown;
-  try { parsed = JSON.parse(trimmed); } catch { return line; }
-  if (!isRecord(parsed) || parsed['ok'] !== false || !isRecord(parsed['error'])) return line;
-  const { code, message } = parsed['error'];
-  if (typeof code !== 'string' || typeof message !== 'string') return line;
-  return `${code}: ${message}`;
-}
-
-function readableCliErrorText(text: string): string {
-  return text.split('\n').map(readableCliErrorLine).join('\n');
 }
 
 /**

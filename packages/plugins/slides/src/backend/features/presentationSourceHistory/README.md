@@ -41,7 +41,7 @@ draft base 必保；存在失败草稿时仍可压缩源码，但暂停资产释
 其他文档、项目或会话仍引用的图片不会被此次释放删除。Brush 同样复用图片资产链，不另存历史位图。
 
 历史列表查询只读取元数据列，不读取再丢弃 checkpoint/patch。
-历史面板、`linnya restore` 和外部 `core_cli` 共用 history 的恢复入口。请求带目标 versionId 和 expectedCurrentVersionId，编译前与提交时均校验 current。
+历史面板与 `linnya restore`（对话 Shell 和外部终端相同）共用 history 的恢复入口。请求带目标 versionId 和 expectedCurrentVersionId，编译前与提交时均校验 current。
 恢复使用该历史版本主题、只读资产解析及正式编译链，随后新建 origin=restore 的成功版本、清除旧 draft，
 同步更新 VFS 文本快照并发布标准 workspace.document.updated；不把 current 指针倒回旧版本。
 恢复来源的版本 ID 与时间随新 revision 同事务保存，不设来源外键，避免阻止旧版本清理；来源被清理后仍能显示原时间。
@@ -88,7 +88,7 @@ v12 加列，加列前的版本不回填，界面只显示时间。新建与提�
 
 ## 给 Agent 的统一版本与源码对比
 
-`PresentationHistoryRuntime.listRetainedForDiff` 返回全量仍保留版本的元数据与 `revisionKind`（`codegen` / `edit` / `restore`），`resolveAndReadDiffPair` 在 `PresentationRevisionScope` 互斥作用域内原子选版并重放两版源码；两者经文档 hook 的 `versionDiff` 能力接入宿主统一 Core CLI（`linnya history` / `linnya diff` 及外部 `core_cli` 工具）。unified line diff 由 `@linnya/text-diff-core` 与 Core 统一计算，而 `slides.manual_edits.v1` 领域摘要由 Slides `versionDiff` 提供；存储补丁编码继续单独服务持久化重放，不耦合展示 Diff。
+`PresentationHistoryRuntime.listRetainedForDiff` 返回全量仍保留版本的元数据与 `revisionKind`（`codegen` / `edit` / `restore`），`resolveAndReadDiffPair` 在 `PresentationRevisionScope` 互斥作用域内原子选版并重放两版源码；两者经文档 hook 的 `versionDiff` 能力接入宿主统一 Core CLI（`linnya history` / `linnya diff`，对话 Shell 和外部终端相同）。unified line diff 由 `@linnya/text-diff-core` 与 Core 统一计算，而 `slides.manual_edits.v1` 领域摘要由 Slides `versionDiff` 提供；存储补丁编码继续单独服务持久化重放，不耦合展示 Diff。
 
 参见 [后端总览](../../README.md)、[Core 历史规则](../../../../../../../src/domains/document-history/README.md)、
 [文档类型合同](../../../../../../../docs/plugins/guides/05-document-types.md)。

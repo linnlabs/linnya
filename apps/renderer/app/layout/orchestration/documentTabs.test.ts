@@ -43,7 +43,7 @@ describe('reopenClosedDocumentTab', () => {
       openKnowledgeBase: async () => true,
       openPluginStore: async () => true,
       openProjectOverview: async () => true,
-      openScheduledTasks: async () => true,
+      openScheduledTasks: async () => true, openWorkbench: async () => true,
       returnToWorkspace: async () => true,
       openDocumentTarget: async () => true,
       openDocumentByNodeType: async () => true,

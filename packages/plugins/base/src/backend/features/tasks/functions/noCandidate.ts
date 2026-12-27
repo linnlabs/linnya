@@ -13,6 +13,7 @@ const blockedLabels: Readonly<Record<string, string>> = {
   assignee_mismatch: '与当前执行者身份不符',
   output_busy: '因产出被其他任务占用而暂不可领取',
   already_claimed: '已被领取',
+  source_column_locked: '因任务状态由自动录入维护而不可领取',
 };
 
 /**

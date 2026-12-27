@@ -26,6 +26,7 @@ import type {
   BaseGridTableSource,
 } from '../definitions/gridTypes';
 import {
+  actorIdentityKey,
   formatCalendarDateFromDate,
   parseNumberCellInput,
 } from '../functions/cellValueParsing';
@@ -107,13 +108,9 @@ const singleSelectOptions = computed<readonly CustomSelectOption<string>[]>(() =
   }))
 );
 
-function serializeActorKey(actor: BaseGridAssigneeCandidate['actor']): string {
-  return actor.kind === 'external' ? 'external' : `${actor.kind}:${actor.id}`;
-}
-
 const assigneeSelectOptions = computed<readonly CustomSelectOption<string>[]>(() =>
   assigneeCandidates.value.map(item => ({
-    value: serializeActorKey(item.actor),
+    value: actorIdentityKey(item.actor),
     text: item.label,
   }))
 );
@@ -153,7 +150,7 @@ watch(
         .then(list => {
           assigneeCandidates.value = list;
           if (list.length > 0 && !assigneeDraftKey.value) {
-            assigneeDraftKey.value = serializeActorKey(list[0].actor);
+            assigneeDraftKey.value = actorIdentityKey(list[0].actor);
           }
         })
         .catch((error: unknown) => {
@@ -222,7 +219,7 @@ function handleSubmit(): void {
       break;
     case 'assignee': {
       const hit = assigneeCandidates.value.find(
-        item => serializeActorKey(item.actor) === assigneeDraftKey.value
+        item => actorIdentityKey(item.actor) === assigneeDraftKey.value
       );
       resolvedValue = hit ? (hit.actor as unknown as JsonValue) : null;
       break;

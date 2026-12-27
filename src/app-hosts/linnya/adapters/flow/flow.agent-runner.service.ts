@@ -12,6 +12,7 @@
 import { Logger } from 'src/shared/logger';
 import type { PendingUserInputRegistry } from './pending-user-inputs/pendingUserInputRegistry';
 import { linnyaFenceRegistry } from '../../context/agent/registerLinnyaFences';
+import type { ConversationDeliveryStore } from '../persistence/conversation-delivery';
 import { bindPendingNotifications } from './agent-runner/bindPendingNotifications';
 import type { ClaimRevocationNoticeStore } from '../persistence/claim-revocation-notices';
 import { clearDocumentReferenceMarkdownReader } from 'src/plugin-sdk/backend/documentReferences';
@@ -67,8 +68,7 @@ import type {
 import { resolveCommandRunPermissionContext } from 'src/app-hosts/linnya/adapters/context-injection/commandRunPermissionContextBinding';
 import { CommandAgentRunIdSchema, CommandConversationIdSchema } from '@app/schemas/commands';
 import type { ShellToolRuntimePort } from 'src/app-hosts/linnya/adapters/commands/shell-runtime/definitions';
-import type { CoreCliToolRuntimePort } from 'src/app-hosts/linnya/application/core-cli-tool';
-import type { PluginCliToolRuntimePort } from 'src/app-hosts/linnya/application/plugin-cli-tool';
+import type { LinnyaCommandRuntimePort } from 'src/app-hosts/linnya/application/linnya-command';
 import type { PhysicalFileReaderPort } from 'src/app-hosts/linnya/application/file-read';
 import type { ConversationWorkDirectoryAdmissionPort } from 'src/app-hosts/linnya/application/conversation-lifecycle';
 import type {
@@ -113,11 +113,14 @@ export interface AgentRunnerRuntimePort {
   readonly costCollector: LinnyaRunCostCollector;
   /** 前台运行的待送达插话；子运行不经过本服务，不接收插话。 */
   readonly pendingUserInputs?: Pick<PendingUserInputRegistry, 'portFor'>;
+  readonly inboxNotifications?: (conversationId: string) => ReturnType<ClaimRevocationNoticeStore['pending']>;
+  readonly deliveries?: Pick<ConversationDeliveryStore, 'pending'>;
   readonly claimRevocationNotices?: Pick<ClaimRevocationNoticeStore, 'pending'>;
   readonly registeredChildRunInvoker: RegisteredChildRunInvokerPort;
   readonly commandPermissionSettings: CommandPermissionSettingsPort;
   readonly readConversationCommandPermission?: (conversationId: string) => ConversationCommandPermissionSelection;
   readonly workspaceMutationPublisher: WorkspaceMutationPublisher;
+  readonly readMarkdownRevisionSettings?: ToolContext['readMarkdownRevisionSettings'];
   readonly physicalFileReader?: PhysicalFileReaderPort;
   readonly conversationWorkDirectoryAdmission?: ConversationWorkDirectoryAdmissionPort;
   readonly managedImageIngress?: ToolContext['managedImageIngress'];
@@ -127,8 +130,7 @@ export interface AgentRunnerRuntimePort {
     | {
         readonly kind: 'enabled';
         readonly shellToolRuntime: ShellToolRuntimePort;
-        readonly pluginCliToolRuntime: PluginCliToolRuntimePort;
-        readonly coreCliToolRuntime: CoreCliToolRuntimePort;
+        readonly linnyaCommandRuntime: LinnyaCommandRuntimePort;
         readonly agentRunLifecycle: CommandAgentRunLifecyclePort;
       };
 }
@@ -281,7 +283,8 @@ export class AgentRunnerService {
     const signal = runHandle.signal;
     const { sequencer, realtimeSink, runtimeEventSink } = hostPorts;
     const executionStartedAtMs = Date.now();
-    const userMessageId = resolveExecutionUserMessageId(history, newEvents);
+    const openingNotificationId = runRequest.recoveryInputs?.deliveryEventIds?.[0];
+    const userMessageId = openingNotificationId ? undefined : resolveExecutionUserMessageId(history, newEvents);
     const lifecycleCoordinator = new RunLifecycleCoordinator({
       executionId: sequencer.getExecutionId(),
       conversationId,
@@ -289,14 +292,21 @@ export class AgentRunnerService {
       options,
       signal,
       ...(userMessageId ? { userMessageId } : {}),
+      ...(openingNotificationId ? { openingNotificationId } : {}),
     });
     const steers = this.runtime.pendingUserInputs?.portFor(runHandle.runId);
     const notices = this.runtime.claimRevocationNotices;
     const recoveryInputs = runRequest.recoveryInputs;
-    const notifications = notices && hostPorts.executionCheckpointPort && recoveryInputs
+    const deliveries = this.runtime.deliveries;
+    const notifications = (notices || deliveries) && hostPorts.executionCheckpointPort && recoveryInputs
       && recoveryInputs.options?.run_lane !== 'auxiliary' && recoveryInputs.options?.event_visibility !== 'none'
       && !runCompletesWithoutModel(recoveryInputs.options)
-      ? bindPendingNotifications(() => notices.pending(conversationId, runHandle.runId))
+      ? bindPendingNotifications(start => [
+          // 送达排在前面：它可能是开启这一轮的那条提醒，前面不能再有本轮的其他行。
+          ...(deliveries?.pending(recoveryInputs, start) ?? []),
+          ...(notices?.pending(conversationId, runHandle.runId) ?? []),
+          ...(this.runtime.inboxNotifications?.(conversationId) ?? []),
+        ])
       : undefined;
     const scopedRuntimeEventSink: graph.RuntimeEventSink = (event, source) =>
       runtimeEventSink(lifecycleCoordinator.enrichRuntimeEvent(event), source);
@@ -473,17 +483,14 @@ export class AgentRunnerService {
               hostServices: {
                 databaseService: this.databaseService,
                 workspaceMutationPublisher: this.runtime.workspaceMutationPublisher,
+                readMarkdownRevisionSettings: this.runtime.readMarkdownRevisionSettings,
                 shellToolRuntime:
                   this.runtime.commandRuntime.kind === 'enabled'
                     ? this.runtime.commandRuntime.shellToolRuntime
                     : undefined,
-                pluginCliToolRuntime:
+                linnyaCommandRuntime:
                   this.runtime.commandRuntime.kind === 'enabled'
-                    ? this.runtime.commandRuntime.pluginCliToolRuntime
-                    : undefined,
-                coreCliToolRuntime:
-                  this.runtime.commandRuntime.kind === 'enabled'
-                    ? this.runtime.commandRuntime.coreCliToolRuntime
+                    ? this.runtime.commandRuntime.linnyaCommandRuntime
                     : undefined,
                 physicalFileReader: this.runtime.physicalFileReader,
                 conversationWorkDirectoryAdmission: this.runtime.conversationWorkDirectoryAdmission,
@@ -526,7 +533,7 @@ export class AgentRunnerService {
 
               logger.info(`Starting execution from ${startNode} node`);
               // 起点通知由 Graph 随初始断点发布。恢复时只重新装配端口，已送达通知由历史提供。
-              const fences = execution.kind === 'start' && finalReq.currentUserEventId
+              const fences = execution.kind === 'start' && (finalReq.currentUserEventId || recoveryInputs?.deliveryEventIds)
                 ? notifications?.startFences() : undefined;
               const sessionLocal = {
                 request: fences?.length ? { ...finalReq, fences: [...(finalReq.fences ?? []), ...fences] } : finalReq,

@@ -4,6 +4,7 @@ import { getMarkdownDocumentReferenceRuntime } from '../../application/markdown-
 import { createMarkdownDocumentStore } from '../../application/markdown-image-assets';
 import { createMarkdownImageSourceResolver, type MarkdownImageSourceContext } from '../../application/markdown-image-assets';
 import type Database from 'better-sqlite3';
+import type { ToolContext } from 'src/tools/types';
 import type { PluginToolContext } from '@linnya/plugin-host-contract/backend/toolRuntime';
 import type { BackendPluginDocumentChange } from '@linnya/plugin-host-contract/backend/documentChange';
 import {
@@ -21,6 +22,7 @@ import {
   projectMarkdownFileEditText,
   projectMarkdownFileWriteSnapshot,
   type MarkdownFileWriteSnapshot,
+  type MarkdownFileWriteResult,
   MarkdownFileWriteConflictError,
 } from '../../../../domains/markdown';
 import { requireCitationRefAllocator, requireCitationSourceResolver, type CitationRefAllocatorPort } from '../../../../domains/citation';
@@ -37,9 +39,11 @@ import { createSqliteWorkspaceDocumentMutationPort } from '../../../../features/
 import { findFormatOwnershipByNodeType } from '../../plugin-registry/formatOwnershipCatalog';
 import { buildPluginRuntimeDisabledMessage } from '../../plugin-registry/pluginRuntimeAccess';
 
+type FileWriteContext = PluginToolContext & MarkdownImageSourceContext & Pick<ToolContext, 'readMarkdownRevisionSettings'>;
+
 export function createWorkspaceDocumentFileWriteProviderResolver(params: {
   readonly db: Database.Database;
-  readonly context: PluginToolContext & MarkdownImageSourceContext;
+  readonly context: FileWriteContext;
   readonly mutationPublisher?: WorkspaceMutationPublisher;
   readonly resultCommit?: ToolOwnerResultCommit<WorkspaceDocumentFileWriteResult>;
   /** Host 分发口的粗账：每次成功写入记一条，绑定的执行者来自工具上下文。 */
@@ -69,7 +73,7 @@ export function createWorkspaceDocumentFileWriteProviderResolver(params: {
 
 function createMarkdownFileWriteProvider(params: {
   readonly db: Database.Database;
-  readonly context: PluginToolContext & MarkdownImageSourceContext;
+  readonly context: FileWriteContext;
   readonly mutationPublisher?: WorkspaceMutationPublisher;
   readonly resultCommit?: ToolOwnerResultCommit<WorkspaceDocumentFileWriteResult>;
   readonly actionLedger?: ActionLedgerRecorder;
@@ -100,9 +104,8 @@ function createMarkdownFileWriteProvider(params: {
     },
     write: async request => {
       params.resultCommit?.prepare();
-      const formatResult = (
-        write: Awaited<ReturnType<typeof writeMarkdownDocumentFromText>>
-      ) => {
+      const revisionMode = params.context.readMarkdownRevisionSettings?.().mode;
+      const formatResult = (write: MarkdownFileWriteResult) => {
         const changed = hasMarkdownWriteChanges(write);
         return {
           changed,
@@ -112,6 +115,7 @@ function createMarkdownFileWriteProvider(params: {
             path: request.identity.path,
             replacedCount: request.replacedCount,
             changed,
+            direct: write.directVersion !== undefined,
             pendingCount: write.pendingCount,
             citationSourceCount: write.citationSourceCount,
             cancelledCount: write.cancelledCount,
@@ -139,6 +143,7 @@ function createMarkdownFileWriteProvider(params: {
       });
       const referenced = await prepareMarkdownDocumentReferences({ port: references, readerId, sourceDocumentId: request.identity.documentId, sourceKey: snapshot.sourceKey, existingContent: documentStore.getDocument(request.identity.documentId), pendings: documentStore.getPendingRevisions(request.identity.documentId), targetText: prepared.targetText, pendingMetaByMarkdown: prepared.pendingMetaByMarkdown });
       const write = await writeMarkdownDocumentFromText({
+        revisionMode,
         checkSnapshot: checkMarkdownSnapshot,
         projectPendings: pendings => projectMarkdownReferencePendings(references, request.identity.documentId, pendings),
         projectContent: content => projectMarkdownReferenceContent(references, request.identity.documentId, content).content,
@@ -164,6 +169,10 @@ function createMarkdownFileWriteProvider(params: {
               documentId: request.identity.documentId,
               documentType: request.identity.documentType,
               action: 'update',
+              ...(write.directVersion ? {
+                beforeRef: write.directVersion.beforeId,
+                afterRef: write.directVersion.afterId,
+              } : {}),
             });
           }
         },
@@ -181,7 +190,8 @@ function createMarkdownFileWriteProvider(params: {
               project_id: request.identity.projectId,
               type: request.identity.documentType,
             },
-            mutationKind: hasAnnotationChanges ? 'incremental' : 'pending',
+            mutationKind: write.directVersion ? 'version' : hasAnnotationChanges ? 'incremental' : 'pending',
+            versionNumber: write.directVersion?.number,
             source: 'tool',
           })
         );
@@ -204,14 +214,9 @@ function createMarkdownFileWriteProvider(params: {
   };
 }
 
-function hasMarkdownWriteChanges(write: {
-  readonly edits: readonly unknown[];
-  readonly cancelledCount: number;
-  readonly createdAnnotationIds: readonly string[];
-  readonly updatedAnnotationIds: readonly string[];
-  readonly deletedAnnotationIds: readonly string[];
-}): boolean {
-  return write.edits.length > 0 || write.cancelledCount > 0 ||
+function hasMarkdownWriteChanges(write: MarkdownFileWriteResult): boolean {
+  // 原样写回预览全文也可能接受了旧提议，此时没有新 edits，仍有一次正式版本变化。
+  return write.directVersion !== undefined || write.edits.length > 0 || write.cancelledCount > 0 ||
     write.createdAnnotationIds.length > 0 ||
     write.updatedAnnotationIds.length > 0 ||
     write.deletedAnnotationIds.length > 0;
@@ -222,6 +227,7 @@ function buildMarkdownFileWriteObservation(params: {
   readonly path: string;
   readonly replacedCount?: number;
   readonly changed: boolean;
+  readonly direct: boolean;
   readonly pendingCount: number;
   readonly citationSourceCount: number;
   readonly cancelledCount: number;
@@ -237,7 +243,8 @@ function buildMarkdownFileWriteObservation(params: {
     facts.push('本次规范化后正文和批注无变化');
   }
   if (params.cancelledCount > 0) facts.push(`已撤回 ${params.cancelledCount} 块正文修订`);
-  if (params.pendingCount > 0) facts.push(`当前正文修订 ${params.pendingCount} 块待确认`);
+  if (params.direct) facts.push('已直接写入正文');
+  else if (params.pendingCount > 0) facts.push(`当前正文修订 ${params.pendingCount} 块待确认`);
   if (params.createdAnnotationCount > 0) {
     facts.push(`批注 ${params.createdAnnotationCount} 条已创建`);
   }
@@ -249,7 +256,7 @@ function buildMarkdownFileWriteObservation(params: {
   }
   const replacement = params.operation === 'edit' ? `，请求替换 ${params.replacedCount ?? 0} 处` : '';
   const citation = params.citationSourceCount > 0
-    ? `当前全文可解析引用来源：${params.citationSourceCount}（含待确认修订）。`
+    ? `当前全文可解析引用来源：${params.citationSourceCount}。`
     : '';
   const retained = describeRetainedUserAnnotations(params.omittedUserAnnotationCount, params.alteredUserAnnotationCount);
   return `已处理 Markdown 文件：${params.path}${replacement}；${facts.join('，')}。${retained}${citation}`;

@@ -39,7 +39,7 @@ export async function createElectronCommandProductionScope(input: {
     readonly instanceId: string;
   }): string;
   readonly runnerProcess?: CommandRunnerProcessPort;
-  readonly resolvePluginCli: (pluginId: string) => BackendPluginCliRegistration | undefined;
+  readonly listPluginClis: () => readonly BackendPluginCliRegistration[];
 }): Promise<CommandProductionScope> {
   const cardControlHost = input.cardControlHost ?? createCommandCardControlHost({});
   const runnerProcess = input.runnerProcess ?? createElectronCommandRunnerProcessPort({
@@ -61,6 +61,6 @@ export async function createElectronCommandProductionScope(input: {
     runnerProcess,
     artifactStorageRoot: input.artifactStorageRoot,
     resolveToolOutputBlobsDirectory: input.resolveToolOutputBlobsDirectory,
-    resolvePluginCli: input.resolvePluginCli,
+    listPluginClis: input.listPluginClis,
   });
 }

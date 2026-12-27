@@ -125,11 +125,13 @@ export class HistoryBuilder {
     options: ConversationNextRequest['options'],
   ): AgentInvokeRequest {
     // 尚未发送下一条消息。空 query 让 Linnkit 保留已落库历史，而不补造用户事件或重复本轮引用。
-    return this.buildFromUserInput(
-      conversationId,
-      { content: '', rawContent: '', timestamp: Date.now() },
-      options
-    );
+    return this.buildWithoutUserInput(conversationId, options);
+  }
+
+  static buildWithoutUserInput(
+    conversationId: string, options: ConversationNextRequest['options'], content = '',
+  ): AgentInvokeRequest {
+    return this.buildFromUserInput(conversationId, { content, rawContent: content, timestamp: Date.now() }, options);
   }
   
   // ===========================================

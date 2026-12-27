@@ -98,10 +98,12 @@ it('同屏不同文案超过缓存上限：正在显示的贴图一张都不删�
     // 已销毁的贴图没有来源，拿去画会抛错，整张画布停在那一帧。
     expect(shown().every(texture => !texture.destroyed && texture.source !== null)).toBe(true);
     const made = shown();
-    // 缩到概览后一条都不画，也收回到上限以内。
+    const canvases = made.map(texture => texture.source.resource);
+    // 缩到概览后一条都不画，也收回到上限以内；收回的贴图连同画它用的画布一起放掉像素。
     sync(0, 300, 0);
     expect(shown()).toEqual([]);
     expect(made.filter(texture => texture.destroyed)).toHaveLength(44);
+    expect(canvases.filter(canvas => canvas.width === 0 && canvas.height === 0)).toHaveLength(44);
     // 同名的连线再多也只占一张贴图，不能因此把旧文案都留着。
     sync(0, 600, 1, () => '同名');
     expect(new Set(shown()).size).toBe(1);

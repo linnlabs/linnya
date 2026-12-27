@@ -561,6 +561,81 @@ describe('sqlite UI messages reader', () => {
     db.close();
   });
 
+  it('按运行换窗时取该运行最后一条可见消息作锚点，收起过程行时仍能回到那一轮', () => {
+    const db = createDb();
+    const conversationId = 'conv-reader-around-run';
+    seedConversation(db, conversationId);
+    seedProjectionState(db, conversationId, 'ready', 4);
+    const setPayload = (messageId: string, payload: unknown): void => {
+      db.prepare('UPDATE conversation_ui_messages SET payload_json = ? WHERE message_id = ?')
+        .run(JSON.stringify(payload), messageId);
+    };
+    seedMessage(db, conversationId, {
+      messageId: 'user-early', sortSeq: 1, messageType: 'user_input', content: '早期问题', runId: 'run-early',
+    });
+    setPayload('user-early', { agent_work: { duration_ms: 900, ended_at: 300, outcome: 'completed' } });
+    seedMessage(db, conversationId, {
+      messageId: 'say-early', sortSeq: 2, messageType: 'tool_preamble', runId: 'run-early',
+    });
+    setPayload('say-early', {
+      answer_id: 'say-early', is_complete: true, completion_reason: 'tool_call', first_token_at: 200,
+    });
+    seedMessage(db, conversationId, {
+      messageId: 'tool-early', sortSeq: 3, messageType: 'tool_calls', runId: 'run-early',
+    });
+    setPayload('tool-early', {
+      tool_call_id: 'call-tool-early', tool_name: 'shell', status: 'success', phase: 'complete',
+      data: { ok: true }, started_at: 290, completed_at: 300,
+    });
+    seedMessage(db, conversationId, {
+      messageId: 'answer-early', sortSeq: 4, content: '早期回答', runId: 'run-early',
+    });
+    // 隐藏行不是“可见消息”，不能抢走锚点。
+    seedMessage(db, conversationId, {
+      messageId: 'hidden-early', sortSeq: 5, presentation: 'hidden', runId: 'run-early',
+    });
+    seedMessage(db, conversationId, {
+      messageId: 'hidden-only', sortSeq: 6, presentation: 'hidden', runId: 'run-hidden',
+    });
+    for (let turn = 1; turn <= 60; turn += 1) {
+      const seq = 10 + turn * 2;
+      seedMessage(db, conversationId, {
+        messageId: `user-later-${turn}`, sortSeq: seq, messageType: 'user_input', content: `问题 ${turn}`, runId: `run-later-${turn}`,
+      });
+      seedMessage(db, conversationId, {
+        messageId: `answer-later-${turn}`, sortSeq: seq + 1, content: `回答 ${turn}`, runId: `run-later-${turn}`,
+      });
+    }
+
+    const around = readAround(db, conversationId, { runId: 'run-early' }, 6);
+    if (around.status !== 'ready') throw new Error('expected ready around window');
+    expect(around.messages.map(message => message.message_id)).toEqual([
+      'say-early', 'tool-early', 'answer-early', 'user-later-1', 'answer-later-1', 'user-later-2',
+    ]);
+    expect(around.has_more_before).toBe(true);
+    expect(around.has_more_after).toBe(true);
+
+    const scope = { fullTurnIds: [], keptToolNames: [] };
+    const collapsed = readAround(db, conversationId, { runId: 'run-early' }, 6, scope);
+    if (collapsed.status !== 'ready') throw new Error('expected ready collapsed around window');
+    expect(collapsed.messages.map(message => message.message_id)).toEqual([
+      'user-early', 'answer-early', 'user-later-1', 'answer-later-1', 'user-later-2',
+    ]);
+    expect(collapsed.foldable_turn_ids).toEqual(['user-early']);
+
+    expect(readAround(db, conversationId, { runId: 'run-missing' }, 6, scope)).toEqual({
+      status: 'anchor-not-found',
+      conversation_id: conversationId,
+      run_id: 'run-missing',
+    });
+    expect(readAround(db, conversationId, { runId: 'run-hidden' }, 6)).toEqual({
+      status: 'anchor-not-found',
+      conversation_id: conversationId,
+      run_id: 'run-hidden',
+    });
+    db.close();
+  });
+
   it('returns ready empty windows and preparing state without inventing rows', () => {
     const db = createDb();
     const readyConversationId = 'conv-reader-empty';
@@ -840,16 +915,16 @@ describe('窗口之前最近的一轮', () => {
       const tail = readTail(db, 'long-run', 80);
       if (tail.status !== 'ready') throw new Error('expected ready window');
       expect(tail.messages.some(message => message.message_type === 'user_input')).toBe(false);
-      expect(tail.leading_turn).toEqual({ user_message_id: 'user-2', agent_work: agentWork });
+      expect(tail.leading_turn).toEqual({ root_message_id: 'user-2', agent_work: agentWork });
       // 往前翻到插话所在的一页：这一页开头仍属于第二轮，不是“插话开启的一轮”。
       const middle = readBefore(db, 'long-run', 144, 80);
       if (middle.status !== 'ready') throw new Error('expected ready window');
       expect(middle.messages.some(message => message.message_id === 'steer')).toBe(true);
-      expect(middle.leading_turn).toEqual({ user_message_id: 'user-2', agent_work: agentWork });
+      expect(middle.leading_turn).toEqual({ root_message_id: 'user-2', agent_work: agentWork });
       // 窗口正好从第二轮的用户消息开始：它之前最近的一轮是第一轮，那一轮没有结算。
       const fromRoot = readAfter(db, 'long-run', 2, 80);
       if (fromRoot.status !== 'ready') throw new Error('expected ready window');
-      expect(fromRoot.leading_turn).toEqual({ user_message_id: 'user-1' });
+      expect(fromRoot.leading_turn).toEqual({ root_message_id: 'user-1' });
       // 从会话开头开始的窗口之前没有任何一轮。
       const head = readBefore(db, 'long-run', 3, 80);
       if (head.status !== 'ready') throw new Error('expected ready window');
@@ -970,7 +1045,7 @@ describe('按收起的轮次读取窗口', () => {
       const rest = ready(readAfter(db, 'long', lastSeq, 200, expanded));
       expect(ids(rest).slice(-5)).toEqual(['tool-199', 'answer-2', 'user-3', 'say-stopped', 'tool-stopped']);
       // 这一页从长运行中段开始，带回它的用户消息身份与结算。
-      expect(rest.leading_turn).toEqual({ user_message_id: 'user-2', agent_work: agentWork });
+      expect(rest.leading_turn).toEqual({ root_message_id: 'user-2', agent_work: agentWork });
       expect(rest.foldable_turn_ids).toEqual(['user-2']);
 
       // 对话没有新内容、收起范围也没变时，后台刷新不重读。
@@ -992,7 +1067,7 @@ describe('按收起的轮次读取窗口', () => {
       const tail = ready(readTail(db, 'long', 4, scope));
       expect(ids(tail)).toEqual(['answer-2', 'user-3', 'say-stopped', 'tool-stopped']);
       expect(tail.has_more_before).toBe(true);
-      expect(tail.leading_turn).toEqual({ user_message_id: 'user-2', agent_work: agentWork });
+      expect(tail.leading_turn).toEqual({ root_message_id: 'user-2', agent_work: agentWork });
       expect(tail.foldable_turn_ids).toEqual(['user-2']);
 
       // 再往前一页越过 400 步过程，直接拿到开启这一轮的用户消息和更早的一轮。
@@ -1005,6 +1080,46 @@ describe('按收起的轮次读取窗口', () => {
       expect(ids(around)).toEqual([
         'user-1', 'answer-1', 'user-2', 'steer', 'answer-2', 'user-3', 'say-stopped', 'tool-stopped',
       ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('系统提醒叫醒的一轮单独收起，窗口从它中段开始时带回它自己的结算', () => {
+    const db = createDb();
+    try {
+      seedLongConversation(db, 'lead');
+      const seedNotification = (messageId: string, sortSeq: number, payload: Record<string, unknown>): void => {
+        seedMessage(db, 'lead', { messageId, sortSeq, messageType: 'context_injection', content: '' });
+        db.prepare("UPDATE conversation_ui_messages SET role = 'system', payload_json = ? WHERE message_id = ?")
+          .run(JSON.stringify({
+            source: 'host', delivery: 'run_start', fence_kind: 'host-notification',
+            summary: { key: 'fixture.reported', params: {} }, ...payload,
+          }), messageId);
+      };
+      const agentWork = { duration_ms: 30_000, ended_at: 12_000, outcome: 'completed' };
+      seedNotification('woken', 408, { opens_turn: true, agent_work: agentWork });
+      seedMessage(db, 'lead', { messageId: 'woken-tool', sortSeq: 409, messageType: 'tool_calls' });
+      db.prepare('UPDATE conversation_ui_messages SET payload_json = ? WHERE message_id = ?').run(JSON.stringify({
+        tool_call_id: 'call-woken', tool_name: 'shell', status: 'success', phase: 'complete',
+        data: { ok: true }, started_at: 40_890, completed_at: 40_900,
+      }), 'woken-tool');
+      // 同一轮里顺带送达的提醒不开启新一轮。
+      seedNotification('alongside', 410, {});
+      seedMessage(db, 'lead', { messageId: 'woken-answer', sortSeq: 411 });
+
+      const scope = { fullTurnIds: [], keptToolNames: [] };
+      const tail = ready(readTail(db, 'lead', 80, scope));
+      // 前一轮被用户停止，过程照旧全部显示；被叫醒的这一轮只收自己的过程。
+      expect(ids(tail).slice(-6)).toEqual([
+        'user-3', 'say-stopped', 'tool-stopped', 'woken', 'alongside', 'woken-answer',
+      ]);
+      expect(tail.foldable_turn_ids).toEqual(['user-2', 'woken']);
+
+      const middle = ready(readTail(db, 'lead', 1, scope));
+      expect(ids(middle)).toEqual(['woken-answer']);
+      expect(middle.leading_turn).toEqual({ root_message_id: 'woken', agent_work: agentWork });
+      expect(middle.foldable_turn_ids).toEqual(['woken']);
     } finally {
       db.close();
     }
@@ -1079,7 +1194,7 @@ describe('收起轮次带回帮忙的用户 Agent', () => {
       if (tail.status !== 'ready') throw new Error('expected ready window');
       expect(tail.foldable_turn_ids).toEqual(['user-1', 'user-2']);
       expect(tail.turn_agents).toEqual([
-        { user_message_id: 'user-2', agents: [{ agent_id: 'custom:review-1', name: '审稿' }] },
+        { root_message_id: 'user-2', agents: [{ agent_id: 'custom:review-1', name: '审稿' }] },
       ]);
     } finally {
       db.close();
@@ -1112,10 +1227,10 @@ describe('收起轮次带回帮忙的用户 Agent', () => {
       const tail = readTail(db, 'agents', 1, scope);
       if (tail.status !== 'ready') throw new Error('expected ready window');
       expect(tail.messages.map(message => message.message_id)).toEqual(['answer-2']);
-      expect(tail.leading_turn?.user_message_id).toBe('user-2');
+      expect(tail.leading_turn?.root_message_id).toBe('user-2');
       expect(tail.foldable_turn_ids).toEqual(['user-2']);
       expect(tail.turn_agents).toEqual([
-        { user_message_id: 'user-2', agents: [{ agent_id: 'custom:review-1', name: '审稿' }] },
+        { root_message_id: 'user-2', agents: [{ agent_id: 'custom:review-1', name: '审稿' }] },
       ]);
     } finally {
       db.close();

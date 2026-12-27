@@ -46,6 +46,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.groups.agents': 'Agent',
   'settings.groups.documentTypes': '文档与插件',
   'settings.groups.development': '开发',
+  'settings.tabs.conversation': '对话',
   'settings.tabs.appearance': '外观与语言',
   'settings.tabs.chatModels': '对话模型',
   'settings.tabs.imageGeneration': '图片生成',
@@ -158,11 +159,12 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
     '对文档正文的修改将标记为待确认修订，需逐项接受或拒绝；对演示文稿的修改直接生效，可通过版本历史恢复。',
   'settings.agentSkill.trust.approval':
     '外部 Agent 在 Linnya 中执行需审批命令时，默认仅限你在应用内批准，可在“命令权限”中调整。',
+  'settings.agentSkill.trust.schedules':
+    '外部 Agent 可以新建、修改和暂停定时任务。由它新建的任务，以及被它改过运行内容的任务，需要你启用后才会运行。',
   'settings.agentSkill.trust.sameUser':
     '以你的系统账户在本机运行的任何程序都能调用这条命令，Linnya 无法区分调用来源。请只交给可信任的 Agent。',
   'settings.tabs.skills': 'Skill',
   'settings.tabs.componentGallery': '设置组件示例',
-  'settings.commandPermission.title': '命令权限',
   'settings.commandPermission.loading': '正在读取命令权限...',
   'settings.commandPermission.unavailable': '命令权限配置不可用。',
   'settings.commandPermission.status.saved': '命令权限已更新，将从下一次运行开始生效。',
@@ -237,14 +239,12 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.commandPermission.confirmExpansion.externalApproval.title': '允许命令行代为批准命令',
   'settings.commandPermission.confirmExpansion.externalApproval.message':
     '开启后，通过 linnya 命令行连接本机 Linnya 的程序和外部 Agent 都能代你批准命令，命令可能在你查看前就已执行。设置立即生效，可随时关闭。',
-  'settings.storageSpace.title': '存储空间',
   'settings.storageSpace.loading': '正在读取存储空间...',
   'settings.storageSpace.unavailable': '暂时无法读取存储空间，请稍后重试。',
   'settings.storageSpace.total': '总占用',
   'settings.storageSpace.categories': '分类占用',
   'settings.storageSpace.measuredAt': '统计时间',
   'settings.storageSpace.actions.refresh': '刷新',
-  'settings.storageSpace.actions.refreshing': '正在刷新...',
   'settings.storageSpace.category.conversationWorkFiles': '对话工作文件',
   'settings.storageSpace.category.workspace': '项目文件',
   'settings.storageSpace.category.attachments': '附件',
@@ -324,15 +324,24 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.appearance.language.description': '切换 Linnya 的界面语言。',
   'settings.appearance.language.zhCN': '简体中文',
   'settings.appearance.language.enUS': 'English',
+  'settings.conversation.revisions.title': '改动修订',
+  'settings.conversation.revisions.description':
+    'Agent 修改 Markdown 文档时直接写入正文，需要退回时可以让 Agent 恢复到之前的版本。关闭时，改动先标为修订，由你确认。',
+  'settings.conversation.revisions.autoAccept': '自动接受所有 AI 的改动',
+  'settings.conversation.revisions.unavailable': '改动修订设置当前不可用。',
+  'settings.conversation.revisions.saveFailed': '改动修订设置保存失败，已恢复原来的设置。',
+  'settings.conversation.notifications.title': '通知',
+  'settings.conversation.notifications.label': '需要你处理时发送通知',
+  'settings.conversation.notifications.description':
+    '对话停下等你批准命令、回答提问或处理决策卡时提醒你。Linnya 不在前台时发系统通知，在前台时显示应用内提示。定时任务的完成、失败和暂停通知不受影响。',
+  'settings.conversation.notifications.unavailable': '通知设置当前不可用。',
+  'settings.conversation.notifications.saveFailed': '通知设置保存失败，请稍后重试。',
+  'settings.modelGroups.system': '系统模型',
   'settings.modelGroups.provider': '模型供应商',
   'settings.modelGroups.custom': '自定义模型',
-  'settings.modelCapability.chat': '对话',
   'settings.modelCapability.imageInput': '支持视觉识别',
-  'settings.addModel.imageInput.description':
-    '声明该模型能够理解图片。关闭后仍可使用图片生成工具。',
   'settings.addModel.quick.title': '选择模型供应商',
   'settings.addModel.quick.other': '其他供应商',
-  'settings.addModel.quick.otherPlaceholder': '选择其他供应商',
   'settings.addModel.quick.otherSelectTitle': '选择其他供应商',
   'settings.addModel.quick.otherEmpty': '暂无可用的其他供应商。',
   'settings.addModel.quick.customApi': '自定义 API',
@@ -365,10 +374,6 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.modelConfig.embedding.editConfirm.unavailable':
     '暂时无法核对已有知识库索引。这次修改可能需要重建检索索引；请在知识库可用后使用“重建检索索引”，原文和关联会保留。',
   'settings.modelConfig.embedding.editConfirm.confirm': '保存配置',
-  'settings.modelConfig.embedding.changeConfirm.title': '切换知识库嵌入模型',
-  'settings.modelConfig.embedding.changeConfirm.message':
-    '当前已有 {count} 个知识库使用其他嵌入模型建立索引。切换后，请在这些知识库中使用“重建检索索引”，原文和关联会保留。受影响：{names}',
-  'settings.modelConfig.embedding.changeConfirm.confirm': '继续切换',
   'settings.modelConfig.embedding.changeConfirm.cancel': '取消',
   'settings.modelConfig.rerank.placeholder': '请选择知识库重排模型',
   'settings.modelConfig.rerank.selectTitle': '选择知识库重排模型',
@@ -387,8 +392,6 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.addModel.connection.label': '接入方案',
   'settings.addModel.connection.description':
     '同一供应商的不同方案使用各自的地址、凭据和额度，互不覆盖。',
-  'settings.addModel.connection.placeholder': '请选择接入方案',
-  'settings.addModel.connection.selectTitle': '选择接入方案',
   'settings.addModel.account.label': '账号',
   'settings.addModel.account.description': '将在浏览器中完成登录，Linnya 不会读取或保存账号密码。',
   'settings.addModel.account.loading': '正在检查登录状态...',
@@ -397,8 +400,6 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.addModel.account.connected': '已连接 {provider}',
   'settings.addModel.account.disconnect': '退出登录',
   'settings.addModel.modelName.label': '模型名称',
-  'settings.addModel.api.modelName.placeholder': '例如：deepseek-chat',
-  'settings.addModel.api.modelName.description': '模型的原始名称，用于 API 调用。',
   'settings.addModel.displayName.label': '自定义名称（选填）',
   'settings.addModel.displayName.placeholder': '默认使用模型名称',
   'settings.addModel.displayName.description': '在应用中显示的自定义名称，留空则使用模型名称。',
@@ -435,7 +436,6 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.addModel.discover.button': '获取可用模型',
   'settings.addModel.discover.fetching': '获取中...',
   'settings.addModel.discover.empty': '未找到可用模型',
-  'settings.addModel.discover.success': '已获取 {count} 个模型',
   'settings.addModel.customProvider.label': '供应商分组',
   'settings.addModel.customProvider.placeholder': '例如：linnya.com',
   'settings.addModel.customProvider.description':
@@ -513,7 +513,6 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.addModel.error.invalidDiscoveredModels': '模型配置无效，请重新获取模型列表。',
   'settings.addModel.savedSyncFailed': '模型已保存，但列表同步失败，请重新打开设置。',
   'settings.modelPicker.removedSyncFailed': '分组已删除，但列表同步失败，请重新打开设置。',
-  'settings.addModel.error.modelNameRequired': '模型名称不能为空。',
   'settings.addModel.error.apiKeyRequired': 'API Key 不能为空。',
   'settings.addModel.error.providerGroupRequired': '供应商分组不能为空。',
   'settings.addModel.error.modelIdRequired': '模型 ID 不能为空。',
@@ -541,9 +540,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.modelDetails.apiKey.label': 'API Key',
   'settings.modelDetails.apiAddress.label': 'API 地址',
   'settings.modelDetails.editConnection': '修改地址与密钥',
-  'settings.modelDetails.apiAddress.placeholder': '例如：https://api.example.com/v1',
   'settings.modelDetails.protocol.label': 'API 格式',
-  'settings.modelDetails.protocol.selectTitle': '选择 API 格式',
   'settings.modelDetails.delete': '删除模型',
   'settings.modelDetails.deleteConfirm': '删除',
   'settings.modelDetails.save': '保存并关闭',
@@ -553,7 +550,6 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.modelDetails.deleteFailed': '删除模型失败',
   'settings.modelDetails.displayNameRequired': '自定义名称不能为空。',
   'settings.modelDetails.modelNameRequired': '模型名称不能为空。',
-  'settings.modelDetails.apiAddressRequired': 'API 地址不能为空。',
   'settings.modelDetails.inferenceRouteMissing': '该模型缺少正式推理路由，请删除后重新添加。',
   'settings.modelDetails.updateFailed': '更新模型失败',
   'settings.about.release.title': 'Linnya v{version}',
@@ -578,7 +574,6 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.about.contact.emailLabel': '反馈邮箱',
   'settings.about.contact.websiteLabel': '官方网站',
   'settings.about.contact.tutorialLabel': '教程',
-  'settings.about.contact.labelSeparator': '：',
 } as const satisfies Readonly<Record<string, string>>;
 
 export type SettingsMessageKey = keyof typeof SETTINGS_MESSAGE_FALLBACKS;
@@ -639,6 +634,7 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.groups.agents': 'Agents',
       'settings.groups.documentTypes': 'Documents & plugins',
       'settings.groups.development': 'Development',
+      'settings.tabs.conversation': 'Conversation',
       'settings.tabs.appearance': 'Appearance & Language',
       'settings.tabs.chatModels': 'Chat Models',
       'settings.tabs.imageGeneration': 'Image Generation',
@@ -756,11 +752,12 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
         'Edits to document text appear as pending revisions to accept or reject individually. Edits to presentations take effect immediately and can be restored from version history.',
       'settings.agentSkill.trust.approval':
         'When a command it runs in Linnya needs approval, only you can approve it by default. You can change that under Command permissions.',
+      'settings.agentSkill.trust.schedules':
+        'It can create, change and pause scheduled tasks. A task it creates, or whose work it changes, runs only after you turn it on.',
       'settings.agentSkill.trust.sameUser':
         'Any program running under your system account on this computer can invoke this command, and Linnya cannot distinguish between callers. Share it only with trusted agents.',
       'settings.tabs.skills': 'Skills',
       'settings.tabs.componentGallery': 'Settings component examples',
-      'settings.commandPermission.title': 'Command permissions',
       'settings.commandPermission.loading': 'Loading command permissions...',
       'settings.commandPermission.unavailable': 'Command permission settings are unavailable.',
       'settings.commandPermission.status.saved':
@@ -842,7 +839,6 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
         'Allow the command line to approve commands',
       'settings.commandPermission.confirmExpansion.externalApproval.message':
         'Programs and external agents that connect to Linnya on this computer through the linnya command line will be able to approve commands for you, so a command may run before you see it. This takes effect immediately and can be turned off at any time.',
-      'settings.storageSpace.title': 'Storage',
       'settings.storageSpace.loading': 'Reading storage usage...',
       'settings.storageSpace.unavailable':
         'Storage usage is temporarily unavailable. Try again later.',
@@ -850,7 +846,6 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.storageSpace.categories': 'Usage by category',
       'settings.storageSpace.measuredAt': 'Measured at',
       'settings.storageSpace.actions.refresh': 'Refresh',
-      'settings.storageSpace.actions.refreshing': 'Refreshing...',
       'settings.storageSpace.category.conversationWorkFiles': 'Conversation work files',
       'settings.storageSpace.category.workspace': 'Workspace files',
       'settings.storageSpace.category.attachments': 'Attachments',
@@ -938,15 +933,24 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.appearance.language.description': 'Change the Linnya interface language.',
       'settings.appearance.language.zhCN': '简体中文',
       'settings.appearance.language.enUS': 'English',
+      'settings.conversation.revisions.title': 'Change review',
+      'settings.conversation.revisions.description':
+        'Agent edits to Markdown documents are applied directly. Ask an agent to restore an earlier version if needed. When off, changes are marked for your review first.',
+      'settings.conversation.revisions.autoAccept': 'Automatically accept all AI changes',
+      'settings.conversation.revisions.unavailable': 'Change review settings are currently unavailable.',
+      'settings.conversation.revisions.saveFailed': 'Couldn’t save the change review setting. Your previous setting has been restored.',
+      'settings.conversation.notifications.title': 'Notifications',
+      'settings.conversation.notifications.label': 'Notify when your attention is needed',
+      'settings.conversation.notifications.description':
+        'Notify when a conversation pauses for command approval, a question, or a decision card awaiting your choice. Sends system notifications in the background and in-app notices while viewing elsewhere. Does not affect scheduled tasks’ own completion, failure, or pause notifications.',
+      'settings.conversation.notifications.unavailable': 'Notification settings are currently unavailable.',
+      'settings.conversation.notifications.saveFailed': 'Failed to save notification settings. Try again later.',
+      'settings.modelGroups.system': 'System models',
       'settings.modelGroups.provider': 'Model providers',
       'settings.modelGroups.custom': 'Custom models',
-      'settings.modelCapability.chat': 'Chat',
       'settings.modelCapability.imageInput': 'Supports vision',
-      'settings.addModel.imageInput.description':
-        'Declares that this model understands images. Image generation remains available when disabled.',
       'settings.addModel.quick.title': 'Choose a model provider',
       'settings.addModel.quick.other': 'Other providers',
-      'settings.addModel.quick.otherPlaceholder': 'Choose another provider',
       'settings.addModel.quick.otherSelectTitle': 'Choose another provider',
       'settings.addModel.quick.otherEmpty': 'No other providers are currently available.',
       'settings.addModel.quick.customApi': 'Custom API',
@@ -974,10 +978,6 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.modelConfig.embedding.selectTitle': 'Choose knowledge base embedding model',
       'settings.modelConfig.embedding.description':
         'Used to vectorize new documents and run semantic search. Existing indexes keep using the embedding model they were built with.',
-      'settings.modelConfig.embedding.changeConfirm.title': 'Change knowledge base embedding model',
-      'settings.modelConfig.embedding.changeConfirm.message':
-        '{count} knowledge base(s) already have indexes built with another embedding model. After switching, they need their search indexes rebuilt while preserving source documents before search can continue. Affected: {names}',
-      'settings.modelConfig.embedding.changeConfirm.confirm': 'Continue',
       'settings.modelConfig.embedding.changeConfirm.cancel': 'Cancel',
       'settings.modelConfig.rerank.placeholder': 'Choose knowledge base rerank model',
       'settings.modelConfig.rerank.selectTitle': 'Choose knowledge base rerank model',
@@ -996,8 +996,6 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.addModel.connection.label': 'Connection',
       'settings.addModel.connection.description':
         'Each connection uses its own endpoint, credentials, and quota.',
-      'settings.addModel.connection.placeholder': 'Choose a connection',
-      'settings.addModel.connection.selectTitle': 'Choose a connection',
       'settings.addModel.account.label': 'Account',
       'settings.addModel.account.description':
         'Sign in through your browser. Linnya never reads or stores your account password.',
@@ -1007,8 +1005,6 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.addModel.account.connected': 'Connected to {provider}',
       'settings.addModel.account.disconnect': 'Sign out',
       'settings.addModel.modelName.label': 'Model name',
-      'settings.addModel.api.modelName.placeholder': 'Example: deepseek-chat',
-      'settings.addModel.api.modelName.description': 'The original model name used for API calls.',
       'settings.addModel.displayName.label': 'Display name (optional)',
       'settings.addModel.displayName.placeholder': 'Use model name by default',
       'settings.addModel.displayName.description':
@@ -1049,7 +1045,6 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.addModel.discover.button': 'Fetch available models',
       'settings.addModel.discover.fetching': 'Fetching...',
       'settings.addModel.discover.empty': 'No available models found',
-      'settings.addModel.discover.success': 'Fetched {count} models',
       'settings.addModel.customProvider.label': 'Provider group',
       'settings.addModel.customProvider.placeholder': 'e.g. linnya.com',
       'settings.addModel.customProvider.description':
@@ -1144,7 +1139,6 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
         'The model was saved, but the list could not be updated. Reopen Settings.',
       'settings.modelPicker.removedSyncFailed':
         'The group was deleted, but the list could not be updated. Reopen Settings.',
-      'settings.addModel.error.modelNameRequired': 'Model name is required.',
       'settings.addModel.error.apiKeyRequired': 'API key is required.',
       'settings.addModel.error.providerGroupRequired': 'Provider group is required.',
       'settings.addModel.error.modelIdRequired': 'Model ID is required.',
@@ -1174,9 +1168,7 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.modelDetails.apiKey.label': 'API key',
       'settings.modelDetails.apiAddress.label': 'API address',
       'settings.modelDetails.editConnection': 'Edit address and key',
-      'settings.modelDetails.apiAddress.placeholder': 'Example: https://api.example.com/v1',
       'settings.modelDetails.protocol.label': 'API format',
-      'settings.modelDetails.protocol.selectTitle': 'Choose API format',
       'settings.modelDetails.delete': 'Delete model',
       'settings.modelDetails.deleteConfirm': 'Delete',
       'settings.modelDetails.save': 'Save and close',
@@ -1186,7 +1178,6 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.modelDetails.deleteFailed': 'Failed to delete model',
       'settings.modelDetails.displayNameRequired': 'Display name is required.',
       'settings.modelDetails.modelNameRequired': 'Model name is required.',
-      'settings.modelDetails.apiAddressRequired': 'API address is required.',
       'settings.modelDetails.inferenceRouteMissing':
         'This model has no explicit inference route. Delete it and add it again.',
       'settings.modelDetails.updateFailed': 'Failed to update model',
@@ -1213,7 +1204,6 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.about.contact.emailLabel': 'Feedback email',
       'settings.about.contact.websiteLabel': 'Website',
       'settings.about.contact.tutorialLabel': 'Tutorials',
-      'settings.about.contact.labelSeparator': ': ',
     },
   },
 };

@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { HostNotificationSummarySchema, type RecordClaimRevocationTarget } from '@app/schemas';
 import { createRecordClaimInteraction, type RevocationRequest } from '../record-claims/interaction.ts';
-import { duplicateFieldValue, SemanticRecordGeneratedSourceSchema, recordClaimFailure, recordActivityDue, copyRecordValue, recordNotification, type RecordNotificationFact, type SemanticRecordNotification, invalidRecordQuery, type RecordQueryField, type SemanticGeneratedKind, type SemanticRecordStamp, stampValue, type SemanticValueType, SemanticLayerError } from '@app/schemas/semantic-field-values';
+import { duplicateFieldValue, SemanticRecordSuppliedSourceSchema, recordClaimFailure, recordActivityDue, copyRecordValue, recordNotification, type RecordNotificationFact, type SemanticRecordNotification, invalidRecordQuery, type RecordQueryField, type SemanticGeneratedKind, type SemanticRecordStamp, stampValue, type SemanticValueType, SemanticLayerError } from '@app/schemas/semantic-field-values';
 import type { ProjectAgentEntry } from '../projectReadRuntime.ts';
 import type { SemanticFieldPort } from '../semanticFields.ts';
 import { createInMemorySemanticFields, type TestFieldTag } from './inMemorySemanticFields.ts';
@@ -275,7 +275,7 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       }
       const failure = validateValue(store, fieldId, cell.value);
       if (failure) return failure;
-      if (cell.source !== undefined && !SemanticRecordGeneratedSourceSchema.safeParse(cell.source).success) return {kind:'invalid_cell', fieldId};
+      if (cell.source !== undefined && !SemanticRecordSuppliedSourceSchema.safeParse(cell.source).success) return {kind:'invalid_cell', fieldId};
       const source = cell.source ?? defaultSource();
       if (Buffer.byteLength(JSON.stringify(source)) > 4096) return { kind: 'source_too_large', fieldId };
       if (!fields.available(fieldId, row.containerId)) return { kind: 'invalid_cell', fieldId };
@@ -600,10 +600,11 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       const entries = all.slice(0, page.limit);
       return { entries: structuredClone(entries), nextBefore: all.length > page.limit ? entries[entries.length - 1].entryId : null };
     },
-    readValuesChangedAt(ids) {
+    readValuesChangedAt(ids, fieldId, lastActor) {
       return new Map(ids.flatMap(id => {
-        const last = record(state, id) ? [...(state.history.get(id) ?? [])].reverse().find(entry => entry.fieldIds.length > 0) : undefined;
-        return last ? [[id, last.at] as const] : [];
+        const last = record(state, id) ? [...(state.history.get(id) ?? [])].reverse().find(entry =>
+          fieldId === undefined ? entry.fieldIds.length > 0 : entry.fieldIds.includes(fieldId)) : undefined;
+        return last && (!lastActor || last.actor.kind === lastActor) ? [[id, last.at] as const] : [];
       }));
     },
     readCellSource(id, fieldId) {

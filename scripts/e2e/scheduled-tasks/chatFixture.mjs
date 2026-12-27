@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
  * 本机回环 OpenAI-compatible 对话端点：只替换外部模型服务，鉴权、流与运行持久化走被测 App。
  * `holdMs` 让下一次回答先等一会儿，用来制造“运行中”的窗口（例如运行中删除任务）。
  */
-export async function startChatFixture() {
+export async function startChatFixture(observeInput) {
   const apiKey = `scheduled-fixture-${randomUUID()}`;
   const requests = [];
   const errors = [];
@@ -24,6 +24,7 @@ export async function startChatFixture() {
       let body = '';
       for await (const chunk of request) body += chunk;
       const parsed = JSON.parse(body);
+      observeInput?.(parsed.messages);
       requests.push({ at: Date.now(), stream: parsed.stream === true });
       const wait = holdMs;
       holdMs = 0;

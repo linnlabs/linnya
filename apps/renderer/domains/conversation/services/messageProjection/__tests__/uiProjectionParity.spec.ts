@@ -215,6 +215,22 @@ describe('frontend replay and backend UI read model projection parity', () => {
     });
   }
 
+  it('系统提醒叫醒的一轮，前后端都把结算记在开启它的那条提醒上，顺带送达的提醒不算', () => {
+    const fixture = uiProjectionFixtures.find(item => item.name === 'run opened by a host notification settles on that notification');
+    if (!fixture) throw new Error('Missing fixture for a run opened by a notification');
+    const opened = { opens_turn: true, agent_work: { outcome: 'completed', duration_ms: 30, ended_at: 830 } };
+
+    const live = new Map(replayOnFrontend(fixture.events).messages.map(message => [message.id, message.metadata]));
+    const rows = new Map(projectEventsWithMemoryApplier(fixture.events).rows.map(row => [row.messageId, row.payload]));
+    expect(live.get('evt_opening_notification')).toMatchObject(opened);
+    expect(rows.get('evt_opening_notification')).toMatchObject(opened);
+    for (const alongside of [live.get('evt_notification_alongside'), rows.get('evt_notification_alongside')]) {
+      expect(alongside).toBeDefined();
+      expect(alongside).not.toHaveProperty('opens_turn');
+      expect(alongside).not.toHaveProperty('agent_work');
+    }
+  });
+
   it('keeps deliberate divergence explicit for summary hiding and subrun compaction', () => {
     const summaryBackend = projectEventsWithMemoryApplier(
       uiProjectionFixtures.find(fixture => fixture.name === 'summary-chain')?.events ?? [],

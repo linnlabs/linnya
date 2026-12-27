@@ -34,7 +34,11 @@ pending、接受修订都必须保留已取得的完整作者数组、刊名、�
 
 ## 当前迁移状态
 
-Schema contribution、正文版本持久化、Block 卫星数据、pending revisions、normalization、DocumentView、富文档 Editor、默认文档结构和 file-style 全文写入已迁入本领域。正文版本现由单一 repository 管理；字符统计、工具修订意图归一化、pending 占位块变换和 accept/reject docJson 变换均为纯领域函数；批注由独立 feature 维护，但持久化事实属于 `rootBlock.attrs.annotations`，不使用 sidecar 表。所有批注 mutation 都由 annotations feature 的统一用例提交：Review 专用工具只解析 ref 并创建 `confirmed` 批注；Workspace Markdown file write 把普通 HTML comment 解释为新增，把稳定 ID 的 canonical envelope 变化解释为编辑，把保留段落上的 envelope 消失解释为删除；这些变化直接进入一个文档版本，只有正文差异进入 Revision pending。由于 CommonMark 不保留空段落，带批注的空 rootBlock 在文本投影中先输出一个不可见的 `linnya-annotation-anchor:v1 empty-block` HTML comment，normalization 再将它恢复为独立空块，后续批注仍使用统一 Annotation comment；出现在首个正式块之前的 HTML 注释按原顺序绑定到第一个正式块，整篇仅含注释时落到一个空 `baseBlock` rootBlock（损坏或未知版本的 `linnya-annotation` 仍按原规则报错）。重复的 Workspace 块展平/preview 实现已经删除，canonical block projection 位于 domain shared，读取层不再根据异常 pending 猜测或补造块。VFS current text 与结构化 DocumentView 均通过 Markdown provider 读取领域自有版本、pending、图片和 Citation 投影，Workspace 不再查询这些表；document-write 通过 Citation 公开 source resolver 构建 Mark hydration，并通过注入的 Workspace mutation port 刷新节点时间，不读取 ToolContext 或直接写路径层表。Host 的统一 provider resolvers 已让 Markdown 和插件共享读取、Editor、生命周期、已有文件全文写入和缺失路径创建调用形态；Markdown 文件创建先编译、后在同步事务内提交节点与正文。ToolContext 已不再暴露 Markdown store/normalizer，通用工具只能经 Host provider 使用文档实例能力。
+Schema contribution、正文版本持久化、Block 卫星数据、pending revisions、normalization、DocumentView、富文档 Editor、默认文档结构和 file-style 全文写入已迁入本领域。正文版本现由单一 repository 管理；字符统计、工具修订意图归一化、pending 占位块变换和 accept/reject docJson 变换均为纯领域函数；批注由独立 feature 维护，但持久化事实属于 `rootBlock.attrs.annotations`，不使用 sidecar 表。
+
+Review 专用工具解析 ref 并创建 `confirmed` 批注。Workspace Markdown file write 把普通 HTML comment 解释为新增，把稳定 ID 的 canonical envelope 变化解释为编辑，把保留段落上的 envelope 消失解释为删除。两者共用 annotations 的批注准备逻辑。批注直接进入文档版本，正文按[改动修订设置](#pending-与-editor-提交)处理。
+
+由于 CommonMark 不保留空段落，带批注的空 rootBlock 在文本投影中先输出一个不可见的 `linnya-annotation-anchor:v1 empty-block` HTML comment，normalization 再将它恢复为独立空块，后续批注仍使用统一 Annotation comment；出现在首个正式块之前的 HTML 注释按原顺序绑定到第一个正式块，整篇仅含注释时落到一个空 `baseBlock` rootBlock（损坏或未知版本的 `linnya-annotation` 仍按原规则报错）。重复的 Workspace 块展平/preview 实现已经删除，canonical block projection 位于 domain shared，读取层不再根据异常 pending 猜测或补造块。VFS current text 与结构化 DocumentView 均通过 Markdown provider 读取领域自有版本、pending、图片和 Citation 投影，Workspace 不再查询这些表；document-write 通过 Citation 公开 source resolver 构建 Mark hydration，并通过注入的 Workspace mutation port 刷新节点时间，不读取 ToolContext 或直接写路径层表。Host 的统一 provider resolvers 已让 Markdown 和插件共享读取、Editor、生命周期、已有文件全文写入和缺失路径创建调用形态；Markdown 文件创建先编译、后在同步事务内提交节点与正文。ToolContext 已不再暴露 Markdown store/normalizer，通用工具只能经 Host provider 使用文档实例能力。
 
 `text/markdown` 不是本领域的准入信号。通用预览只需要内容与 MIME；Markdown 文档 provider 则要求已经解析出的 Workspace 节点类型，或仅在缺失路径创建时使用明确的 `.md` / `.markdown` 声明。禁止用内容嗅探、MIME 或渲染能力反推数据库文档身份。
 
@@ -164,11 +168,17 @@ current Markdown 投影按连续 mark 范围输出强调，Citation atom 与相�
 
 ## Pending 与 Editor 提交
 
+「设置 → 对话 → 改动修订」跟随应用 profile。Host 在每次写入已有 Markdown 时读取模式，设置变更本身不处理文档。新建文件直接保存首版。CLI 与内置 Agent 的 `write_file`、`edit_file` 共用这个入口。
+
+- 默认由用户确认：保存正文提议，插入时一并保存空占位块。工具报告提交后实际待审总数。
+- 打开「自动接受所有 AI 的改动」后，按 Agent 看到的全文对齐块，将本次改动和本篇此前未处理的 AI 提议合并。每块采用最终意图，改回基线会撤销该提议。保留其他来源的提议。每块只能有一条提议，若写入会覆盖或删除其他来源的提议，整次拒绝。
+
+`document-write` 的 `planMarkdownRevisionBatch` 统一分配块身份和处理撤销。自动模式经 `prepareMarkdownRevisionBatch` 复用手动接受的单块导入、引用与图片恢复、排版保留和合并规则。新增占位和提议只在内存中构造。所有异步准备完成后，在 SQLite 写事务内复核来源快照与引用绑定，调用 `commitEditorRevisionBatch` 一次提交最终正文、批注和修订差集。回执、行动账本与文档同事务，任一步失败全部回滚。自动接受只产生一个可恢复的正式版本，提交后只发布一次带版本号的 `version` 事件。
+
 编辑器普通保存与当前版本的规范化完整 JSON 相同时沿用原版本，不推进时间，不发布版本事件，也不改动待审修订。文件工具以正文提议、撤销与批注的实际变化决定回执，已有待审数量不能代表这一次有修改。
 
 正文 Pending 接受时保留目标基线 rootBlock 已接纳的批注；正文导入器默认补出的空 annotations
-不得覆盖 Annotation 用例的事实。文件写入新增或修改的批注仍通过独立 Annotation 用例提交，
-不会因随后接受该块的正文修订而丢失。
+不得覆盖 Annotation 用例的事实。文件工具把批注合入同一份待提交正文。直接写入时新段落可同时携带批注，待审时新增段落要等接受后才能添加批注。
 
 段落被删除时，它的批注不单独删除，而是留在原 rootBlock 上随段落等待决定：拒绝后两者原样保留，接受后一起消失。
 待确认期间当前稿不含该段及其批注，继续写入时缺少它们不会被当成删除批注；把该段写回或换成新内容，批注仍归原块。
@@ -181,7 +191,7 @@ current Markdown 投影按连续 mark 范围输出强调，Citation atom 与相�
 写入不因此报错；被保留的用户批注不算本次变化，回执另写条数、原因和该怎样转述，避免 Agent 向用户说批注已删。
 批注的来源由写入者决定：编辑器里写的是 `manual`；文件工具写出的一律是 `agent`，新建文档时也不采信完整批注注释自称的作者与来源。内置 Agent 与 CLI 共用这条入口。
 
-撤掉尚未接受的新增段落没有可拒绝的提议，段落与其批注当场移除，回执计入已删除的批注；用户写在这种段落上的批注也随之移除，来源规则只保护仍有段落可留的批注。
+撤掉尚未接受的新增段落，或在自动接受模式下删除段落，都没有可拒绝的提议，段落与其批注当场移除，回执计入已删除的批注；用户写在这种段落上的批注也随之移除，来源规则只保护仍有段落可留的批注。
 
 文本写入保留 rootBlock 的 textColor/backgroundColor。同类型内容块只继承已知的
 textColor/backgroundColor/textAlign 呈现属性，不复制与新块类型无关的业务属性。行内颜色仍由 Editor 管理，
@@ -197,7 +207,7 @@ textColor/backgroundColor/textAlign 呈现属性，不复制与新块类型无�
 
 每个 `(documentId, rootBlockId)` 最多一条 Pending。已有提议继续编辑时保持 ID 并递增 `revision`；工具把内容改回基线时撤销该提议，新增后删除会同时移除占位块。File-style 写入先对齐未变段落再规划差异，文首插入不改变后面旧块的身份；批注也跟随对齐后的身份。
 
-新增 Pending 的占位 rootBlock 与内部内容块都必须使用 Editor 接受的身份。存储服务为内部块调用既有 `generateEditorBlockId`，纯结构变换接收已分配 ID；不能用 root ID 拼接 `-inner`。否则 Citation 在冷加载时补全参考文献会触发 Editor 身份规范化，使未被用户编辑的占位块也与已存基线不同。Accept 保持严格的同块冲突检查，不忽略 ID 差异。本规则只约束新建占位块，不静默迁移既有异常 ID；旧文档应经正式保存入口同步基线后再处理修订。
+新增 Pending 的占位 rootBlock 与内部内容块都必须使用 Editor 接受的身份。写入编排为内部块调用既有 `generateEditorBlockId`，纯结构变换接收已分配 ID；不能用 root ID 拼接 `-inner`。否则 Citation 在冷加载时补全参考文献会触发 Editor 身份规范化，使未被用户编辑的占位块也与已存基线不同。Accept 保持严格的同块冲突检查，不忽略 ID 差异。本规则只约束新建占位块，不静默迁移既有异常 ID；旧文档应经正式保存入口同步基线后再处理修订。
 
 `pending-revisions` 拥有共享 DTO 的投影及统一 Editor 提交用例。Renderer 提交正文基线、正文版本与整份 Pending ID/revision 清单；后台在 Markdown 解析之前和事务内分别校验，随后原子保存正文、更新或清除 Pending，返回新快照。通用 PM schema 支持修订显示，但提交基线额外禁止 revisionMark，避免投影视图回流为数据库正文。保存、块决策、全部决策和行内部分决策共享这条入口；旧的无版本 apply IPC 已删除。已经在外层写事务里的 Host 用例（如抽成新笔记要在一个事务里改多篇正文）用同步的 `commitEditorBaseline`，校验与写入规则相同，不再自开事务。
 
@@ -205,15 +215,11 @@ textColor/backgroundColor/textAlign 呈现属性，不复制与新块类型无�
 
 `pending-revisions/importPendingMarkdownRootBlock` 是写入与接受共用的单块导入准入：file-style 写入逐条检查最终
 `newMarkdown`，任何多块或导入失败在正文、占位、批注和 Pending 写入前终止整次请求，错误返回工具。
-异步准入完成后再次比较完整来源版本，防止期间的 Editor 保存被旧规划覆盖；随后同步事务不再等待。
+异步准入完成后在写事务内再次比较完整来源版本，防止期间的 Editor 保存被旧规划覆盖。
 行内部分决策的剩余提议与开发期批量种子也经过此入口；同步存储层只负责事务和持久化，不另建解析器。
 各生产块类型的单块序列化往返门禁见 `features/normalization/__tests__/markdownProjectionRoundTrip.test.ts`。
 
-CLI Agent 与内置 Agent 的已有 Markdown 文档写入均走同一 file-write provider。工具输出的待确认块数来自提交后的数据库清单，不使用本次操作条数。仅撤销提议也发布 Workspace mutation，Renderer 通过文档会话重读完整快照。
-
-写入回执分别表达本次实际变化与当前待确认总数。请求文本不同但规范化后等价时，
-根据本次正文 edits、撤销和批注变更共同报告“本次规范化后正文和批注无变化”；
-已有 pending 不得遮住该事实，撤销提议或仅修改批注也不得误报无变化。只漏写或改动用户批注时没有任何内容写入，按无变化报告并附上保留说明。
+直接写入的回执报告「已直接写入正文」。即使预览全文相同，接受旧提议或撤回提议也算一次改动。正文、批注和修订都未变时，回执报告无变化，不新增版本、行动记录或事件。只漏写或改动用户批注时没有任何内容写入，按无变化报告并附上保留说明。对话摘要读取提交后的实际待审数，零条时省略待审提示。
 
 新建及 file-style 写入成功回执仅在存在引用来源时报告提交后的全文可解析来源数；零引用时省略该信息，保留普通保存回执。统计复用 Citation
 admission 的完整 current 投影（包含 pending），按该投影的来源身份去重，不数输入中的标记次数，
@@ -236,9 +242,9 @@ metadata/revision 同时形成 `expectedSourceKey`，防止正文没变但来源
 
 ## 整篇历史恢复
 
-[历史能力](./features/document-history/orchestration/createMarkdownDocumentHistoryCapability.ts) 只接纳本篇仍保留的已提交版本。新版本保存完整结构化正文和批注，复用 `updateDocument` 的身份、图片归属、引用与块清理。当前版已变或仍有待审修订时返回 `version_conflict`，用户应先审阅，再查询历史。恢复不会自动接受、拒绝或平移提议。
+[历史能力](./features/document-history/orchestration/createMarkdownDocumentHistoryCapability.ts) 只接纳本篇仍保留的已提交版本。新版本保存完整结构化正文和批注，复用 `updateDocument` 的身份、图片归属、引用与块清理。当前版已变或仍有待审修订时返回 `version_conflict`，用户应先审阅，再查询历史。恢复不会自动接受、拒绝或平移提议。自动接受后可恢复写入前的正式版本，历史不重建当时的待审清单。
 
-`markdown_version_restores` 由 schema provider 创建，只有恢复版本有记录。来源身份和原提交时间随新版本及行动账本在同一事务提交，仅新版本作为级联外键。来源即使被本次保留计划清理，后续 `history` 和 `diff` 仍返回 `revisionKind=restore` 和 `restoredFrom`。普通保存不继承来源，已完成的恢复发布版本更新事件。
+`markdown_version_restores` 由 schema provider 创建，只有恢复版本有记录。来源身份和原提交时间随新版本及操作记录在同一事务提交，仅新版本作为级联外键。来源即使被本次保留计划清理，后续 `history` 和 `diff` 仍返回 `revisionKind=restore` 和 `restoredFrom`。普通保存不继承来源，已完成的恢复发布版本更新事件。
 
 ## 数据模型
 

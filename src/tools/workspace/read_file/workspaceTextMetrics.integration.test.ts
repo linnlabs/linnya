@@ -17,6 +17,7 @@ import { createCitationRefAllocatorFixture } from 'src/domains/citation/testkit/
 import type { ToolContext } from 'src/tools/types';
 import { WriteFileTool } from '../write_file/WriteFileTool';
 import { EditFileTool } from '../edit_file/EditFileTool';
+import { appendCurrentTextMetrics } from '../shared/textMetricsObservation';
 import { ReadFileTool } from './ReadFileTool';
 
 let database: DatabaseService;
@@ -81,7 +82,7 @@ describe('text metrics follow actual saved current projection', () => {
     }, context)));
     const originalMetrics = { characters: 31, han_characters: 7 };
     expect(created.data.text_metrics).toEqual(originalMetrics);
-    expect(created.observation).toContain('当前全文（含待确认修订）：31 字符');
+    expect(created.observation).toContain(appendCurrentTextMetrics('', originalMetrics));
     const first = await read({ locator: 'workspace:/metrics.md', offset: 3, limit: 1 });
     expect(first.data).toMatchObject({
       text_metrics: { window: { characters: 9, han_characters: 3 }, full_text: originalMetrics },

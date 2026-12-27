@@ -302,6 +302,7 @@ describe('Flow follow-up tool history integration', () => {
       persistenceCoordinator,
       new FlowIncomingEventPreparer({ kind: 'disabled' }),
       runtime,
+      async () => undefined,
     );
 
     const firstRequest: ConversationNextRequest = {
@@ -410,6 +411,7 @@ describe('Flow follow-up tool history integration', () => {
       persistenceCoordinator,
       new FlowIncomingEventPreparer({ kind: 'disabled' }),
       runtime,
+      async () => undefined,
     );
 
     const request: ConversationNextRequest = {

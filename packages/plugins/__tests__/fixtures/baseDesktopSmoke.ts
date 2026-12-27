@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { z } from 'zod';
 
 function json(args: string[], env = process.env): unknown {
@@ -10,7 +12,7 @@ function main() {
   const [action, name, projectId, table, recycled] = process.argv.slice(2);
   assert(name, '传入步骤与独立探针名');
   const session = z
-    .object({ state: z.literal('ready'), connectionFile: z.string() })
+    .object({ state: z.literal('ready'), root: z.string(), connectionFile: z.string() })
     .parse(json(['probe', 'status', '--name', name]));
   const env = { ...process.env, LINNYA_CLI_CONNECTION_FILE: session.connectionFile };
   const project =
@@ -47,17 +49,11 @@ function main() {
           .parse(tool('write_file', { locator: 'workspace:/验收.base', content: '' })).documentId
       : table;
   assert(documentId, '传入 create 输出的文档 ID');
-  const file = 'conversation:/inputs/input.json';
+  const file = join(session.root, 'base-smoke-input.json');
   function command(argv: string[], input?: unknown) {
-    const data = tool('plugin_cli', {
-      plugin_id: 'base',
-      argv,
-      ...(input === undefined
-        ? {}
-        : { input_files: [{ name: 'input.json', text: JSON.stringify(input) }] }),
-    });
-    const { stdout } = z.object({ exit_code: z.literal(0), stdout: z.string() }).parse(data);
-    return z.object({ ok: z.literal(true), result: z.unknown() }).parse(JSON.parse(stdout)).result;
+    if (input !== undefined) writeFileSync(file, JSON.stringify(input));
+    const response = json(['linnya:cli', 'base', ...argv, '--project', project, '--executor', 'BaseSmoke'], env);
+    return z.object({ ok: z.literal(true), result: z.unknown() }).parse(response).result;
   }
   if (action === 'create') {
     const field = (revision: number, spec: unknown) =>

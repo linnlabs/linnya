@@ -77,7 +77,7 @@ export function readCanvasToolMessage(input: {
   if (commands.ambiguous) {
     if (
       matching.length ||
-      /\blinnya-canvas\s+(apply|arrange|check|render)\b/.test(args.data.command)
+      /\blinnya\s+canvas\s+(apply|arrange|check|render)\b/.test(args.data.command)
     )
       traceDiagnostic(
         context,

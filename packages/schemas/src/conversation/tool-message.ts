@@ -91,7 +91,7 @@ const ConversationToolMessagePayloadFields = {
   /** 缺省只表示未记录截断事实，不能推断正文完整；旧事实可能没有 blob 身份。 */
   observation_truncation: ConversationToolObservationTruncationSchema.optional(),
   error: TrimmedStringSchema.optional(),
-  /** 工具 owner 的稳定业务错误码，仅用于失败展示与可观察性。 */
+  /** 工具 owner 的稳定业务错误码，用于失败展示、可观察性，以及外部命令行决定退出码。 */
   error_code: TrimmedStringSchema.optional(),
   /** 仅保存工具声明的展示补充信息，例如图片宽高；不是 timeline presentation。 */
   presentation: JsonRecordSchema.optional(),

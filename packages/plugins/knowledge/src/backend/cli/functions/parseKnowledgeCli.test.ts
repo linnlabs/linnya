@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { KnowledgeCliUsageError } from '../definitions/knowledgeCliErrors';
-import { KNOWLEDGE_CLI_HELP, parseKnowledgeCli } from './parseKnowledgeCli';
+import { KNOWLEDGE_CLI_HELP } from '../definitions/knowledgeCliCommand';
+import { parseKnowledgeCli } from './parseKnowledgeCli';
 
 describe('knowledge CLI arguments', () => {
   it('preserves the source file argument and resolves the supported operations', () => {
@@ -25,7 +26,7 @@ describe('knowledge CLI arguments', () => {
   });
 
   it('returns help without requiring a project or operation arguments', () => {
-    for (const argv of [[], ['help'], ['-h'], ['--help'], ['documents', 'import', '--help']]) {
+    for (const argv of [[], ['help'], ['-h'], ['--help'], ['help', 'documents'], ['documents', 'import', '--help']]) {
       expect(parseKnowledgeCli(argv)).toEqual({ kind: 'help' });
     }
   });
@@ -47,7 +48,6 @@ describe('knowledge CLI arguments', () => {
       ['search', '--kb', 'kb-a'],
       ['delete', '--kb', 'kb-a'],
       ['link', '--kb', 'kb-a'],
-      ['help', 'unexpected'],
     ];
     for (const argv of invalid) {
       expect(() => parseKnowledgeCli(argv), argv.join(' ')).toThrow(KnowledgeCliUsageError);
@@ -63,18 +63,12 @@ describe('knowledge CLI arguments', () => {
     }
   });
 
-  it('uses the formal conversation locator rules before any file can be read', () => {
-    for (const source of [
-      'workspace:/report.md', 'file:///tmp/report.md', '/tmp/report.md', 'C:\\report.md',
-      'conversation:/', 'conversation:/../report.md', 'conversation:/a/./b.md',
-      'conversation:/a//b.md', 'conversation:/a\\b.md',
-    ]) {
-      expect(() => parseKnowledgeCli(['documents', 'import', '--kb', 'kb-a', '--source', source]), source)
-        .toThrow(KnowledgeCliUsageError);
-    }
+  it('passes the source path on as written; which files may be read is decided by the Host', () => {
     // `#`、`?` 是文件名里的普通字符，不是片段和查询。
-    expect(parseKnowledgeCli(['documents', 'import', '--kb', 'kb-a', '--source', 'conversation:/C# 为什么?.md'])).toEqual({
-      kind: 'command', command: { action: 'documents.import', kbId: 'kb-a', source: 'conversation:/C# 为什么?.md' },
-    });
+    for (const source of ['资料/C# 为什么?.md', 'conversation:/C# 为什么?.md']) {
+      expect(parseKnowledgeCli(['documents', 'import', '--kb', 'kb-a', '--source', source])).toEqual({
+        kind: 'command', command: { action: 'documents.import', kbId: 'kb-a', source },
+      });
+    }
   });
 });

@@ -25,6 +25,7 @@ command-execution-presentation/
 ## 3. 卡片产品合同
 
 - 尚无进程启动事实时标题使用“准备运行 …”；审批 pending 使用“等待审批 …”或“正在处理审批 …”，关闭执行动画。运行中使用“正在运行 …”，正常退出后使用“已运行 …”；被取消、超时、随会话运行结束停止、运行时出错分别使用“已取消 / 运行超时 / 已停止 / 运行失败 …”，标题、底栏状态文字与状态色都由 `resolveCommandExecutionOutcome` 从同一终态派生，只有超时和失败用错误色；命令过长由后端提供安全摘要，UI 不自行截断 shell 语义。
+- Shell 参数带 `description` 时，标题使用说明专用模板按状态显示该说明；说明只供展示，缺失或无效时保持原命令标题。说明不替换展开卡片正文里的原始命令，复制仍组合原始命令与当前输出；Shell 紧凑步骤也优先显示说明，没有说明时仍显示命令。`process` 合并进 Shell 卡片时保留说明，单独出现时行为不变。
 - 终端小窗口只显示真实命令输出的 text projection 或 PTY screen projection；被拒绝（`rejected` + `rejectionCode`）、无输出（`display.hasOutput === false` 或 `command_output_store` 空态）与输出不可用均按结构化状态展示本地化说明，不把 Host 写给 Agent 的英文观察文本直接当作终端输出，也不靠匹配英文字符串判断。不把 ANSI、HTML、SVG 或 artifact 路径直接插入 DOM。
 - 完成状态、耗时、复制按钮位于卡片底部；退出码是内部事实，不作为主视觉字段，但可在需要诊断的详情中展示。
 - 复制动作组合命令和当前可读取的输出正文，失败时显示普通错误，不改变执行终态。
@@ -45,6 +46,7 @@ command-execution-presentation/
 - Commands terminal settlement 优先于旧 tool loading 和迟到 pending。底栏与折叠标题共同显示
   真实终态，不因 Runtime 工具回执尚未到达而继续显示运行中；持续时间只取执行事实。
 - reload 的 snapshot 与实时 changed 事件使用同一规则；不根据墙钟、命令文本或父 run 结束猜测完成。
+- 审批等待标题同样优先使用 pending 投影中的 `description`，卡片正文仍保留完整原始命令；批准卡另行展示见 [Command Approval Renderer](../command-approval/README.md)。
 - openPage 返回前到达的 changed 暂存于本次 open 代次，ticket 确认后只接纳同页最新快照；
   terminal 先到不能被旧 open 的运行能力覆盖。切会话/释放丢弃缓冲，旧订阅与旧 open 各自按代次隔离。
 

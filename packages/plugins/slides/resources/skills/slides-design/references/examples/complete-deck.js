@@ -228,7 +228,7 @@ compose({
       text: "#101820",
       muted: muted,
     },
-    // 字体必须先用 `linnya-slides fonts check` 验证；这里仅展示 major/minor 必须成对声明。
+    // 字体必须先用 `linnya slides fonts check` 验证；这里仅展示 major/minor 必须成对声明。
     fonts: { major: "Aptos Display", minor: "Aptos" },
   },
 });

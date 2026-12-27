@@ -1,28 +1,30 @@
 import type Database from 'better-sqlite3';
 import type { BackendPluginCliContribution } from '@linnya/plugin-host-contract/backend';
 import { customAgentNameKey } from '@app/schemas/custom-agents';
-import { ScheduledTaskCreateRequestSchema, ScheduledTaskUpdateRequestSchema, type ScheduledTask } from '@app/schemas/scheduled-tasks';
 import type { CustomAgents } from 'src/domains/custom-agents';
+import { customAgentDefinitionId, parseCustomAgentDefinitionId } from '../../../agent-registry/userAgentIdentity';
+import { AgentsCommandInputError, findAgentByReference } from './resolveAgentsCommandInput';
+import type { LinnyaCommandEnvironment } from '@app/schemas/linnya-commands';
+import { formatSharedCommandHelp, SCHEDULES_USAGE } from '@app/schemas/linnya-command-usage';
+import { ScheduledAgentTaskInputSchema, ScheduledCommandTaskInputSchema, ScheduledTaskUpdateRequestSchema } from '@app/schemas/scheduled-tasks';
 import { readStoredRunActor } from 'src/domains/action-ledger';
 import { SqliteRunDescriptorStore } from 'src/app-hosts/linnya/adapters/persistence/run-descriptors';
-import { customAgentDefinitionId, parseCustomAgentDefinitionId } from '../../../agent-registry/userAgentIdentity';
-import { ScheduledTaskPermissionError, type ScheduledTasks } from '../../scheduled-tasks';
-import { isSchedulesCommand, parseSchedulesCommand } from '../functions/parseSchedulesCommand';
-import { AgentsCommandInputError, findAgentByReference } from './resolveAgentsCommandInput';
+import { createTaskChangeActor, ScheduledTaskPermissionError, type ScheduledTasks, type TaskChangeActor } from '../../scheduled-tasks';
+import { applyCommandPatch, isSchedulesCommand, parseSchedulesCommand, SCHEDULES_COMMANDS } from '../functions/parseSchedulesCommand';
+import { createSchedulesReport, describeSchedulesIssues } from '../functions/formatSchedules';
 
-export const SCHEDULES_USAGE = `linnya schedules list | show <id>
-linnya schedules create --name <name> --prompt <instructions> (--once <YYYY-MM-DDTHH:MM> | --cron <five-field-expression> | --schedule <json>) [--agent default|research|<custom-agent-name-or-id>] [--model <model-id>|default] [--missed-policy run_latest|skip] [--permission read_only|standard|full_access]
-linnya schedules update <id> [--revision <number>] [--name ...] [--prompt ...] [--once ... | --cron ... | --schedule ...] [--agent ...] [--model ...] [--missed-policy ...] [--permission ...]
-linnya schedules pause <id> | resume <id> | run-now <id>
-One time: --once 2027-01-01T09:00. Recurring: --cron "0 9 * * *" (every day at 09:00) or --cron "30 8 * * 1-5" (weekdays at 08:30). Both work unchanged in PowerShell and POSIX shells.
---schedule takes JSON such as {"kind":"daily","time":"09:00"}; shells may strip its inner double quotes (Windows PowerShell does), so prefer --once or --cron.
-Agent: default, research, or a custom agent name or id; a custom agent's fixed model overrides the task model. Schedules use local time with at least one hour between runs. The project comes from this conversation. Default model: Settings. Default permission: this conversation. Use the Scheduled Tasks view to delete a task or set a higher permission level.`;
+const READ = {
+  internalDataAccess: 'required', conversationFiles: 'none', externalFiles: 'denied',
+  network: 'denied', guiControl: 'denied', localIpcControl: 'denied',
+} as const;
+const WRITE = { ...READ, internalDataAccess: 'write' } as const;
 
-const ACCESS = { conversationFiles: 'none', externalFiles: 'denied', network: 'denied', guiControl: 'denied', localIpcControl: 'denied' } as const;
 const SELF_WRITE = 'scheduled_run_write_forbidden: A scheduled run and its child runs cannot create, change, pause, resume, or start scheduled tasks.';
-const FULL_ACCESS = 'Tell the user in your final response that this task runs unattended with Full Access and may perform high-risk operations without prompting.';
+const DELETE = 'user_only: Only the user can delete a scheduled task, in the Scheduled tasks view of Linnya. To stop it, use linnya schedules pause <id>.';
+const FOLDER_MISSING = 'The local folder of this project cannot be opened. Ask the user to choose it again by editing the project in Linnya.';
 const fail = (stderr: string, exitCode = 2) => ({ exitCode, stdout: '', stderr: `${stderr}\n` });
-const result = (value: unknown) => ({ exitCode: 0, stdout: `${JSON.stringify(value)}\n`, stderr: '' });
+/** 参数写错时只说错在哪；整份用法很长，要看的人自己再取。 */
+const failArguments = (message: string) => ({ status: 'completed', result: fail(`${message}\nSee linnya schedules --help.`) }) as const;
 
 function resolveScheduleAgent(service: CustomAgents | undefined, reference: string): string {
   if (reference === 'default' || reference === 'research' || !service) return reference;
@@ -47,76 +49,91 @@ function customAgentName(service: CustomAgents | undefined, agent: string): stri
   return current.status === 'not_found' ? undefined : current.agent.definition.name;
 }
 
-function summarize(task: ScheduledTask, customAgents?: CustomAgents) {
-  const { id, name, state, schedule, agent, permission_level, model_config_id, next_run_at, revision } = task;
-  const agent_name = customAgentName(customAgents, agent);
-  return { id, name, state, schedule, agent, ...(agent_name === undefined ? {} : { agent_name }),
-    permission_level, model_config_id, next_run_at, revision };
+/** 谁在改：来源对话的根运行，加上命令从哪个入口进来。返回文字表示不能改。 */
+async function readChangeActor(
+  db: Database.Database,
+  environment: LinnyaCommandEnvironment,
+  { agentRunId, conversationId }: { readonly agentRunId?: string; readonly conversationId?: string },
+): Promise<TaskChangeActor | string> {
+  if (!agentRunId || !conversationId) return 'Scheduled task changes require an admitted conversation run.';
+  const origin = readStoredRunActor(db, agentRunId, conversationId);
+  const descriptor = origin ? await new SqliteRunDescriptorStore(db).load(origin.rootRunId) : null;
+  if (!descriptor || descriptor.conversationId !== conversationId) return 'The originating run could not be verified.';
+  if (descriptor.options?.scheduled_run) return SELF_WRITE;
+  if (descriptor.commandPermission.status !== 'available') return 'Conversation permissions are unavailable.';
+  return createTaskChangeActor({
+    conversationId,
+    rootRunId: descriptor.runId,
+    permission: descriptor.commandPermission.snapshot.permission_level,
+    external: environment === 'terminal',
+  });
 }
 
-export function prepareSchedulesCli(db: Database.Database, argv: string[], readTasks?: () => ScheduledTasks | undefined,
-  readCustomAgents?: () => CustomAgents | undefined): ReturnType<BackendPluginCliContribution['prepare']> {
+export function prepareSchedulesCli({ db, argv, environment, readTasks, readCustomAgents }: {
+  readonly readCustomAgents?: () => CustomAgents | undefined;
+  readonly db: Database.Database;
+  readonly argv: readonly string[];
+  readonly environment: LinnyaCommandEnvironment;
+  readonly readTasks?: () => ScheduledTasks | undefined;
+}): ReturnType<BackendPluginCliContribution['prepare']> {
   const [command, ...args] = argv;
-  if (command === '--help' || (args.length === 1 && args[0] === '--help')) {
-    return { status: 'completed', result: { exitCode: 0, stdout: `${SCHEDULES_USAGE}\n`, stderr: '' } };
+  if (command === 'help' || argv.includes('--help')) {
+    return { status: 'completed', result: { exitCode: 0, stdout: `${formatSharedCommandHelp('schedules', environment)}\n`, stderr: '' } };
   }
-  if (!isSchedulesCommand(command)) return { status: 'completed', result: fail(SCHEDULES_USAGE) };
-
-  const write = command !== 'list' && command !== 'show';
+  if (command === 'delete') return { status: 'completed', result: fail(DELETE, 77) };
+  if (command === undefined) return { status: 'completed', result: fail(SCHEDULES_USAGE) };
+  if (!isSchedulesCommand(command)) return failArguments(`Unknown command "${command}". Use one of: ${SCHEDULES_COMMANDS.join(', ')}.`);
   let parsed: ReturnType<typeof parseSchedulesCommand>;
   try {
     parsed = parseSchedulesCommand(command, args);
   } catch (error) {
-    return { status: 'completed', result: fail(`${error instanceof Error ? error.message : 'Invalid arguments'}\n${SCHEDULES_USAGE}`) };
+    return failArguments(error instanceof Error ? error.message : 'Invalid arguments.');
   }
-  const { taskId, expectedRevision, fields } = parsed;
+  const { taskId, expectedRevision, runsLimit, fields } = parsed;
   return { status: 'ready', plan: {
-    access: { ...ACCESS, internalDataAccess: write ? 'write' : 'required' },
+    access: command === 'list' || command === 'show' || command === 'runs' ? READ : WRITE,
     async execute({ conversationId, agentRunId, projectId, signal }) {
       signal.throwIfAborted();
       const tasks = readTasks?.();
       const customAgents = readCustomAgents?.();
       if (!tasks) return fail('Scheduled tasks are unavailable.', 69);
       if (!projectId) return fail('This conversation has no project.');
-      if (command === 'list') return result((await tasks.list(projectId)).tasks.map(task => summarize(task, customAgents)));
-      if (command === 'show') {
-        const task = await tasks.show(taskId, projectId);
-        if (!task.ok) return fail(task.message, 1);
-        const agent_name = customAgentName(customAgents, task.task.agent);
-        return result(agent_name === undefined ? task.task : { ...task.task, agent_name });
+      const report = createSchedulesReport(tasks, environment, agent => customAgentName(customAgents, agent));
+      if (command === 'list') return report.list(await tasks.list(projectId));
+      if (command === 'folder') {
+        const folder = await tasks.scriptFolder(projectId);
+        return folder ? report.folder(folder) : fail(FOLDER_MISSING, 1);
       }
-      if (!agentRunId || !conversationId) return fail('Scheduled task changes require an admitted conversation run.', 77);
-      const origin = readStoredRunActor(db, agentRunId, conversationId);
-      const descriptor = origin ? await new SqliteRunDescriptorStore(db).load(origin.rootRunId) : null;
-      if (!descriptor || descriptor.conversationId !== conversationId) return fail('The originating run could not be verified.', 77);
-      if (descriptor.options?.scheduled_run) return fail(SELF_WRITE, 77);
-      if (descriptor.commandPermission.status !== 'available') return fail('Conversation permissions are unavailable.', 77);
-      const permission = descriptor.commandPermission.snapshot.permission_level;
-      const actor = { conversationId, rootRunId: descriptor.runId, permission };
-      const existing = command === 'create' ? null : await tasks.show(taskId, projectId);
-      if (existing && !existing.ok) return fail(existing.message, 1);
-      const requested = fields.permission_level ?? existing?.task.permission_level ?? permission;
+
+      const found = command === 'create' ? undefined : await tasks.show(taskId, projectId);
+      if (found && !found.ok) return fail(`${found.code}: ${found.message}`, 1);
+      const existing = found?.task;
+      if (existing && command === 'show') return report.task(existing);
+      if (existing && command === 'runs') return report.runs(await tasks.runs(taskId, runsLimit));
+
+      const actor = await readChangeActor(db, environment, { agentRunId, conversationId });
+      if (typeof actor === 'string') return fail(actor, 77);
+      const work = parsed.command && { command: applyCommandPatch(existing?.command, parsed.command) };
       try {
         const requestedFields = typeof fields.agent === 'string'
           ? { ...fields, agent: resolveScheduleAgent(customAgents, fields.agent) } : fields;
         let changed;
-        if (command === 'create') {
-          const input = ScheduledTaskCreateRequestSchema.safeParse({ agent: 'default', model_config_id: null, missed_policy: 'run_latest',
-            ...requestedFields, project_id: projectId, permission_level: requested });
-          if (!input.success) return fail(input.error.message);
-          changed = await tasks.create(input.data, actor);
-        } else if (command === 'update' && existing?.ok) {
-          const input = ScheduledTaskUpdateRequestSchema.safeParse({ ...requestedFields, task_id: taskId, expected_revision: expectedRevision ?? existing.task.revision });
-          if (!input.success) return fail(input.error.message);
-          changed = await tasks.update(input.data, actor, projectId);
-        } else if (existing?.ok) {
+        if (existing && command !== 'update') {
           changed = command === 'run-now' ? await tasks.runNow(taskId, projectId, actor)
             : await tasks.setEnabled(taskId, command === 'resume', actor, projectId);
+        } else if (existing) {
+          const input = ScheduledTaskUpdateRequestSchema.safeParse({ ...requestedFields, ...work, task_id: taskId, expected_revision: expectedRevision ?? existing.revision });
+          if (!input.success) return fail(describeSchedulesIssues(input.error, parsed.timeOption));
+          changed = await tasks.update(input.data, actor, projectId);
         } else {
-          return fail('Scheduled task not found.', 1);
+          const input = (work ? ScheduledCommandTaskInputSchema : ScheduledAgentTaskInputSchema).safeParse({
+            missed_policy: 'run_latest', permission_level: actor.permission, ...(work ?? { agent: 'default', model_config_id: null }),
+            ...requestedFields, project_id: projectId });
+          if (!input.success) return fail(describeSchedulesIssues(input.error, parsed.timeOption));
+          changed = await tasks.create(input.data, actor);
         }
         if (!changed.ok) return fail(`${changed.code}: ${changed.message}`, 1);
-        return result({ ...summarize(changed.task, customAgents), ...(changed.task.permission_level === 'full_access' ? { warning: FULL_ACCESS } : {}) });
+        return command === 'run-now' ? report.started(changed.task) : report.changed(changed.task);
       } catch (error) {
         if (error instanceof ScheduledTaskPermissionError) return fail(error.message, 77);
         if (error instanceof AgentsCommandInputError) return fail(error.message, 1);

@@ -4,7 +4,7 @@ Project 是一套数据工作区内的业务组织单位。项目拥有名称、
 
 ## 公开入口与所有权
 
-调用方只从 `index.ts` 导入 `createProjectLifecycle`、`ProjectLifecyclePort`、`ProjectMutationPublisher`、项目错误和身份查询。Desktop Project IPC 与 CLI 的项目查询、创建和修改共同使用此入口。`WorkspaceService` 只处理项目文档树，不再提供项目 CRUD。
+调用方只从 `index.ts` 导入 `createProjectLifecycle`、`createProjectLocalFolders`、它们的 port、`ProjectMutationPublisher`、项目错误和身份查询。Desktop Project IPC 与 CLI 的项目查询、创建和修改共同使用此入口。`WorkspaceService` 只处理项目文档树，不再提供项目 CRUD。
 
 跨端记录与输入的唯一合同在 `packages/schemas/src/project.ts`。`features/lifecycle/definitions` 定义持久化行，`functions` 持有项目规则与投影，`persistence` 拥有项目 SQL，`orchestration` 组织输入准入、事务和持久化步骤。
 
@@ -17,6 +17,24 @@ Project 是一套数据工作区内的业务组织单位。项目拥有名称、
 - 默认项目由 `system_role = default` 识别，改名不改变其身份；普通创建不接受系统角色。
 - 默认项目不可删除；`can_delete` 只表示系统角色允许删除，不表示已完成关联数据或运行活动预检。
 - 创建时清理历史同名软删除行与插入新行在同一事务中完成。
+
+## 本地文件夹
+
+一个项目可以登记一个电脑上的文件夹，该项目的所有对话、定时任务和子 Agent 都能在里面工作；多个项目可以登记同一个。
+[合同](./definitions/projectLocalFolder.ts)与生命周期分开，原因是写入口不同：它决定标准权限下命令能写哪里，
+只有桌面界面的请求能登记或清空。命令行共用的 `ProjectCreateInput` / `ProjectUpdateInput` 和 `ProjectRecord` 都不带它，
+否则 Agent 改一下项目就能给自己扩大可写范围。
+
+- 只登记位置，不读取、列出或监听里面的文件。清空登记、删除项目都不动文件夹；Linnya 也不在里面放自己的文件。
+- 没有登记的项目，定时脚本放在 Linnya 数据目录里为它保留的文件夹，由[命令组合根](../../app-hosts/linnya/adapters/commands/production-runtime/README.md)建立。它不是登记的本地文件夹，不出现在项目设置里。
+- 登记的是解开软链接后的真实路径，存在 `projects.metadata_json` 的 `local_folder` 键里，不需要数据库升级；写入保留其他键。
+- [哪些位置不能选](./features/local-folder/functions/localFolderLocation.ts)：整块磁盘、个人目录本身、系统目录、Linnya 的数据目录，
+  以及包住它们的上级目录。`~/Library` 也不能选，其中的 iCloud 云盘和 `CloudStorage`（OneDrive、Dropbox 等）可以。
+- 每次读取都重新核对磁盘。文件夹被移走、改名、没有权限，或者原位置换成指向别处的链接时，`available` 为 false；
+  登记保留，放回原处自动恢复。不跟随新位置，因为用户没有同意过它。
+
+本机事实（个人目录、数据目录、目录读取）由 Host 的[组合入口](../../app-hosts/linnya/adapters/project-local-folder/createHostProjectLocalFolders.ts)绑定。
+命令能写哪里由[命令执行](../../app-hosts/linnya/adapters/commands/shell-runtime/README.md)落实，本模块只提供位置和是否可用。
 
 ## 写入通知
 

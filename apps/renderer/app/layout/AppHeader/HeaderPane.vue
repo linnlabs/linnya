@@ -1,12 +1,12 @@
 <template>
-  <!-- 整页不是文件，没有标签栏；同一位置只放返回工作区的入口。 -->
-  <div v-if="returnLabel" class="header-pane__return">
-    <BaseButton variant="plain" size="sm" :title="returnLabel" @click="emit('return-to-workspace')">
+  <!-- 返回入口固定在最左：整页上返回工作区；从工作台点进来时返回工作台，这时右边仍是标签栏或对话标题。 -->
+  <div v-if="returnLabel" class="header-pane__return" :class="{ 'is-beside-title': documentProjectId || breadcrumbs.length > 0 }">
+    <BaseButton variant="plain" size="sm" :title="returnLabel" @click="emit('return')">
       <template #icon><ChevronIcon direction="left" /></template>
       {{ returnLabel }}
     </BaseButton>
   </div>
-  <DocumentTabStrip v-else-if="documentProjectId" :project-id="documentProjectId" />
+  <DocumentTabStrip v-if="documentProjectId" :project-id="documentProjectId" />
   <div v-else-if="breadcrumbs.length > 0" class="header-pane__title" :title="breadcrumbs.join(' / ')">
     <template v-for="(segment, index) in breadcrumbs" :key="index">
       <LinkButton
@@ -79,7 +79,7 @@ import HeaderHistoryButtons from './HeaderHistoryButtons.vue';
 
 defineProps<{
   side: 'main' | 'right';
-  /** 整页上返回按钮的名称；工作区里不传。 */
+  /** 返回按钮的名称；没有可返回的去处时不传。 */
   returnLabel?: string | null;
   documentProjectId: string | null;
   breadcrumbs: readonly string[];
@@ -95,7 +95,7 @@ defineProps<{
 }>();
 
 const emit = defineEmits<{
-  'return-to-workspace': [];
+  return: [];
   'return-to-parent': [];
   'new-conversation': [];
   history: [];

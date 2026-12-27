@@ -57,7 +57,7 @@ function createDatabase(conversationId: string): Database.Database {
   const db = new Database(':memory:');
   databases.push(db);
   db.pragma('foreign_keys = ON');
-  // 用正式的对话与运行表：命令 scope 的 plugin_cli 入口要按运行编号读外部发件人。
+  // 用正式的对话与运行表：外部终端运行的命令要按运行编号读外部发件人。
   // 对话表外键指向的项目与资产表只需存在，与其他用正式对话表的测试相同。
   db.exec('CREATE TABLE projects (id TEXT PRIMARY KEY); CREATE TABLE assets (id TEXT PRIMARY KEY)');
   for (const schema of CONVERSATION_SCHEMAS) db.exec(schema);
@@ -273,7 +273,7 @@ describe('createElectronCommandProductionScope', () => {
         toolOutputScopes.push(scope);
         return textRoot;
       },
-      resolvePluginCli: () => undefined,
+      listPluginClis: () => [],
       runnerProcess: runner.port,
     });
     const permissionSettings = {

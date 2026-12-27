@@ -146,3 +146,40 @@ export const AskResultSchema = z.object({
   }
 });
 export type AskResult = z.infer<typeof AskResultSchema>;
+
+/** 对话和总览都把这段原文交给模型，题序、选择顺序、留空提示与末尾换行都要保留。 */
+export function compileAnswersToText(questionnaire: QuestionnaireData, answers: QuestionnaireAnswers | null): string {
+  if (answers === null) return `问卷(ID: ${questionnaire.questionnaireId}) - 用户选择跳过回答。请继续提供帮助。`;
+  let t = `问卷(ID: ${questionnaire.questionnaireId}) 回答：\n\n`;
+  questionnaire.questions.forEach((q, i) => {
+    t += `${i + 1}) ${q.question}\n`;
+    if (q.type === 'single') {
+      const selectedId = answers.answers[q.id];
+      if (selectedId === '__other__') {
+        t += `   答案: 其他 - ${answers.otherAnswers[q.id] || '未填写'}\n\n`;
+        return;
+      }
+      const option = q.options?.find(opt => opt.id === selectedId);
+      t += `   答案: ${option?.label || '未选择'}\n\n`;
+      return;
+    }
+    if (q.type === 'multi') {
+      const selectedIds = answers.multiAnswers[q.id] || [];
+      if (selectedIds.length === 0) {
+        t += `   答案: 未选择\n\n`;
+        return;
+      }
+      const labels = selectedIds.map(id => {
+        if (id === '__other__') return `其他 - ${answers.otherAnswers[q.id] || '未填写'}`;
+        const option = q.options?.find(opt => opt.id === id);
+        return option?.label || id;
+      });
+      t += `   答案: ${labels.join(', ')}\n\n`;
+      return;
+    }
+    if (q.type === 'text') {
+      t += `   答案: ${answers.textAnswers[q.id] || '未填写'}\n\n`;
+    }
+  });
+  return t;
+}

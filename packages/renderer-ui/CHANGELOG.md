@@ -2,6 +2,23 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.51.0 - 2026-12-25
+
+- `CustomSelect` 的选项新增 `keepOpen`：选中后菜单和焦点都留在原处，用于一次要勾几项的菜单（例如按标签筛选）。不带时行为不变。
+- 菜单开着时换了 `options`，已展开的子菜单按 `value` 换成新的父项，勾选和文字不再停在展开那一刻；父项已不在或没有子项时收起子菜单。
+- 新增 `SequenceIcon`（先后衔接：前一段的末端指向后一段）。
+- 用到 `keepOpen` 或 `SequenceIcon` 的插件（目前是 Base）把兼容范围提到 `^3.51.0`。
+- `SegmentedTabs` 新增 `size="page"`，页头用 14px 字号和主文字色标识当前页，指示线不变。`PageSectionHeader` 新增小号页头 `size="compact"` 和标题前的 `icon` 插槽。新增 `GaugeIcon`（仪表）。默认样式和交互不变，使用新选项的插件需声明最低版本 3.51.0。
+- `MonthCalendar` 与 `SimpleDatePicker` 新增 `maxDate`，晚于这一天的日期淡显且不可选。`SimpleDatePicker` 新增 `trigger` 插槽和 `align`，触发器可以直接显示当前日期或范围，面板可左对齐。不传时外观与行为不变。
+- 新增 `CodePreview` 与 `canRunCodePreview`：在沙箱里运行 HTML、SVG 代码，不联网，可放大。
+- 共享提示服务新增 `data-linnya-tooltip-truncated-only`：带上它的元素只在自己或后代的文字被横向截断时才弹提示。不带时行为不变。
+- 撤回尚未随版本交付的整页卡片画布色，单列表沿用默认页面底色。
+- 新增 `CheckboxCheckedIcon`（待办勾选框）。
+
+## 3.50.1 - 2026-12-25
+
+- `Switch` 与 `CustomRadio` 的隐藏输入框改为以控件自身定位。以前放在可滚动的面板里时，点开关或用 Tab 键移到开关，外层页面会跟着滚动，露出底部空白。外观、尺寸和插件兼容范围不变。
+
 ## 3.50.0 - 2026-12-24
 
 - 包根新增 `StatusBadge`：名称旁的状态小标签（例如“实验性”），提醒色浅底配提醒色文字。设置里搜索引擎旁原有的小标签已改用它，外观不变。

@@ -98,6 +98,8 @@ Agent 定义的稳定 ID 在登记时必须唯一，同一贡献内也不能重�
 
 ---
 
+后台派单要求 Agent 明确声明 `conversationSelectable`，与用户可见的对话菜单一致，并能从普通对话独立启动。项目记录的 `assignable` 不能证明该角色可在对话中选择。默认角色和研究角色可被派，隐藏的项目设置入口不接单。插件登记规则见[插件宿主合同](../../../../packages/plugin-host-contract/README.md)。
+
 ## 概念模型
 
 可以把 `agent-registry` 看成 Linnya Agent 的“产品语义注册表”。

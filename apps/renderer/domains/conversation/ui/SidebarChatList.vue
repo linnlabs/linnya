@@ -40,6 +40,7 @@
           'is-history-reveal-pulse': isHistoryRevealPulseActive,
           'is-awaiting-user': runTrailingTextOf(conversation.conversation_id) !== null,
           'is-scheduled': conversation.scheduled_task !== undefined,
+          'is-delegated': isDelegatedRow(conversation.conversation_id),
         }"
         :title="conversation.scheduled_task
           ? conversationMessage('conversation.sidebar.scheduledTask.tooltip', { count: conversation.scheduled_task.run_count })
@@ -78,6 +79,11 @@
             || conversation.title
             || conversationMessage('conversation.sidebar.untitled') }}
         </span>
+        <SidebarDelegatedToggle
+          v-if="editingConversationId !== conversation.conversation_id && delegatedGroupOf(conversation.conversation_id)"
+          :group="delegatedGroupOf(conversation.conversation_id)!"
+          @toggle="toggleDelegated(conversation.conversation_id)"
+        />
         <span
           v-if="editingConversationId !== conversation.conversation_id && scheduledUnreadOf(conversation) > 0"
           class="chat-list-badge"
@@ -184,6 +190,8 @@ import { ClockIcon, PinIcon } from '@linnya/renderer-ui/icons';
 import { MoreIcon } from '@linnya/renderer-ui/icons';
 import { CustomSelect, DropdownTransition, IconButton, InlineTextInput, SkeletonRows } from '@linnya/renderer-ui';
 import { ConversationRunStatusIndicator } from '../features/conversation-activity';
+import SidebarDelegatedToggle from './sidebarChatList/SidebarDelegatedToggle.vue';
+
 const props = defineProps<SidebarChatListProps>();
 const emit = defineEmits<SidebarChatListEmit>();
 
@@ -196,6 +204,9 @@ const {
   filteredConversations,
   normalizedSearchQuery,
   visibleConversations,
+  delegatedGroupOf,
+  toggleDelegated,
+  isDelegatedRow,
   isConversationActive,
   isConversationBatchSelected,
   isConversationDeleting,

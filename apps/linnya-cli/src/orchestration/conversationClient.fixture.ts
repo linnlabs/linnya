@@ -31,6 +31,7 @@ export function createClient(execute: ConversationControlClient['execute']): Con
         'stop',
         'result',
         'tools',
+        'commands',
       ],
       limits: {
         max_request_bytes: 1024 * 1024,

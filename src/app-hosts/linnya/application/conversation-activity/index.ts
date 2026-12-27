@@ -1,5 +1,6 @@
 export { readConversationActivity, readConversationActivities } from './orchestration/readConversationActivity';
 export { listConversationActivities } from './orchestration/listConversationActivities';
+export { projectConversationActivity, settledRunActivity } from './functions/projectConversationActivity';
 export { connectConversationActivityChanges } from './orchestration/connectConversationActivityChanges';
 export type {
   ConversationActivityCandidate,

@@ -6,7 +6,7 @@ import { z } from 'zod';
 import type { TaskAction } from './actions';
 import { cliAuthorLabel, noteAuthor } from './noteAuthor';
 import { TaskFailure } from './functions/resolveTaskBindings';
-import { mainLine } from './functions/taskRules';
+import { mainLine, type TaskCaller } from './functions/taskRules';
 
 /** 领取和交付可跨运行重试。保存原始业务回执，避免再次领取时误读后来的交付物或退回意见。 */
 export const handoffMigration: PluginMigrationDefinition = {
@@ -32,8 +32,12 @@ const edge = z.object({
   fields: z.record(z.string(), z.string()).optional(),
 });
 const receipt = z.object({
-  /** 领取或接手时的 Agent，界面据此显示“谁在做”。 */
+  /** 执行这次交接的受管 Agent，界面据此显示“谁在做、谁交付”。 */
   agentId: z.string().optional(),
+  /** 外部执行者自报的名称，只用于显示。外部命令由宿主会话代跑，按 agentId 取名会得到宿主 Agent 的名字。 */
+  executorName: z.string().optional(),
+  /** 由外部入口执行。没有自报名称时靠它认出是外部 Agent，不会退回去找宿主 Agent 的名字。 */
+  external: z.literal(true).optional(),
   /** 执行这次交接的执行线（见 taskRules 的 executionLine）。2026-12-10 之前的回执没有，按主 Agent 算。 */
   line: z.string().optional(),
   rowId: z.string(),
@@ -110,9 +114,21 @@ export function lastHandoff(db: PluginSqliteDatabasePort, table: string, row: st
   return raw === undefined ? null : lastAction.parse(raw);
 }
 
-const holderRow = z.object({
-  line: z.string(),
+/** 一次交接由谁执行：受管 Agent 给登记 ID，外部执行者给自报名称。都没有的是早期回执，界面只显示对话。 */
+const executor = z.object({
   agentId: z.string().nullable(),
+  executorName: z.string().nullable(),
+  external: z.literal(1).nullable().transform(flag => flag !== null),
+});
+export type HandoffExecutor = z.infer<typeof executor>;
+/** 外部命令的 agentId 是代跑会话的宿主 Agent，不是干活的一方，不能存成执行者。 */
+export function handoffIdentity(caller: Exclude<TaskCaller, { kind: 'user' }>) {
+  if (caller.kind === 'external')
+    return { external: true as const, ...(caller.executorName ? { executorName: caller.executorName } : {}) };
+  return caller.agentId ? { agentId: caller.agentId } : {};
+}
+const holderRow = executor.extend({
+  line: z.string(),
   at: z.number().nullable(),
 });
 /**
@@ -122,7 +138,9 @@ const holderRow = z.object({
 export function createHolderReader(db: PluginSqliteDatabasePort, table: string) {
   const statement = db.prepare(
     `SELECT coalesce(json_extract(receipt_json,'$.line'),'${mainLine}') AS line,
-      json_extract(receipt_json,'$.agentId') AS agentId, created_at AS at
+      json_extract(receipt_json,'$.agentId') AS agentId,
+      json_extract(receipt_json,'$.executorName') AS executorName,
+      json_extract(receipt_json,'$.external') AS external, created_at AS at
     FROM base_task_handoffs WHERE table_id=? AND row_id=? AND conversation_id=? AND action IN ('claim','takeover')
     ORDER BY version DESC, rowid DESC LIMIT 1`
   );
@@ -132,26 +150,38 @@ export function createHolderReader(db: PluginSqliteDatabasePort, table: string) 
   };
 }
 
+const executorOf = (alias: string) =>
+  `json_object('agentId',json_extract(${alias}.receipt_json,'$.agentId'),'executorName',json_extract(${alias}.receipt_json,'$.executorName'),
+    'external',json_extract(${alias}.receipt_json,'$.external'))`;
+const storedExecutor = z.string().transform(value => executor.parse(JSON.parse(value)));
 const deliveryRow = z.object({
   outputs: z.string().transform(value => z.array(edge).parse(JSON.parse(value))),
   conversationId: z.string(),
-  agentId: z.string().nullable(),
+  submitter: storedExecutor,
+  holder: storedExecutor.nullable(),
   at: z.number().nullable(),
 });
-/** 这一行最近一次交付：交付的对话、当时持有它的 Agent 和交付时刻。 */
+/**
+ * 这一行最近一次交付：交付的对话、执行者和交付时刻。
+ * 同一对话可以由一方领取、另一方交付，所以先认交付回执自己的身份；没有记录身份的交付取当时的持有者。
+ */
 export function createDeliveryReader(db: PluginSqliteDatabasePort, table: string) {
   const statement = db.prepare(
     `SELECT s.conversation_id AS conversationId, s.created_at AS at, json_extract(s.receipt_json,'$.outputs') AS outputs,
-      (SELECT json_extract(c.receipt_json,'$.agentId') FROM base_task_handoffs c
+      ${executorOf('s')} AS submitter,
+      (SELECT ${executorOf('c')} FROM base_task_handoffs c
         WHERE c.table_id=s.table_id AND c.row_id=s.row_id AND c.conversation_id=s.conversation_id
           AND c.action IN ('claim','takeover') AND c.version<=s.version
-        ORDER BY c.version DESC, c.rowid DESC LIMIT 1) AS agentId
+        ORDER BY c.version DESC, c.rowid DESC LIMIT 1) AS holder
     FROM base_task_handoffs s WHERE s.table_id=? AND s.row_id=? AND s.action='submit'
     ORDER BY s.version DESC LIMIT 1`
   );
   return (rowId: string) => {
     const raw = statement.get(table, rowId);
-    return raw === undefined ? null : deliveryRow.parse(raw);
+    if (raw === undefined) return null;
+    const { submitter, holder, ...delivery } = deliveryRow.parse(raw);
+    const recorded = submitter.agentId !== null || submitter.executorName !== null || submitter.external;
+    return { ...delivery, executor: recorded ? submitter : holder };
   };
 }
 export function saveHandoff(
@@ -194,6 +224,21 @@ export function readClaimedFrom(db: DocumentTypeBackendReadDatabase, table: stri
     ? null
     : z.object({ claimedFrom: z.string().nullable() }).parse(raw).claimedFrom;
 }
+const latestSubmission = `FROM json_each(?) page JOIN base_task_handoffs h
+  ON h.table_id=? AND h.row_id=page.value AND h.action='submit' AND h.version=(SELECT max(s.version)
+  FROM base_task_handoffs s WHERE s.table_id=h.table_id AND s.row_id=h.row_id AND s.action='submit')`;
+
+// 只在总览读交付目标。其他入口只需说明，不应顺带解析整份回执中的引用和字段。
+const submission = z.object({
+  rowId: z.string(), note: z.string(), at: z.number().nullable(), outputs: deliveryRow.shape.outputs,
+});
+export function latestSubmissions(db: PluginSqliteDatabasePort, table: string, ids: readonly string[]) {
+  const rows = db.prepare(`SELECT h.row_id AS rowId, h.note, h.created_at AS at,
+    json_extract(h.receipt_json,'$.outputs') AS outputs ${latestSubmission}`)
+    .all(JSON.stringify(ids), table).map(raw => submission.parse(raw));
+  return new Map(rows.map(row => [row.rowId, row]));
+}
+
 export function submissionNotes(
   db: PluginSqliteDatabasePort,
   table: string,
@@ -202,9 +247,7 @@ export function submissionNotes(
   const rows = db
     .prepare(
       `SELECT h.row_id AS rowId,h.note,
-        json_extract(h.receipt_json,'$.authorLabel') AS authorLabel, h.conversation_id AS authorConversationId FROM json_each(?) page JOIN base_task_handoffs h
-    ON h.table_id=? AND h.row_id=page.value AND h.action='submit' AND h.version=(SELECT max(s.version)
-    FROM base_task_handoffs s WHERE s.table_id=h.table_id AND s.row_id=h.row_id AND s.action='submit')`
+        json_extract(h.receipt_json,'$.authorLabel') AS authorLabel, h.conversation_id AS authorConversationId ${latestSubmission}`
     )
     .all(JSON.stringify(ids), table);
   return new Map(

@@ -9,6 +9,7 @@ import {
 import { DatabaseService } from 'src/electron-main/services/database';
 import { bootstrapAgentRuntimeSingletons } from 'src/electron-main/services/agentRuntimeSingletons';
 import { modelCatalog, type ModelConfig } from 'src/domains/model-catalog';
+import { createProjectLifecycle } from 'src/domains/projects';
 import { SQLiteEventStore } from '../../persistence/event-store';
 import { SqliteCheckpointer } from '../../persistence/checkpointer';
 import { createDefaultLlmNode } from '../../runtime-assembly/graphRuntimeFactory';
@@ -29,7 +30,10 @@ import { createDirectFlowConversationAdmissionPort } from './createDirectFlowCon
 import { FlowIncomingEventPreparer } from '../incoming-events/orchestration/prepareFlowIncomingEventBatch';
 import { AgentRunnerService } from '../flow.agent-runner.service';
 import { FlowOrchestrator } from '../flow.orchestrator';
+import { createProjectMetadataReader } from '../orchestration/createProjectMetadataReader';
+import { createHostProjectLocalFolders } from '../../project-local-folder';
 import { PendingUserInputRegistry } from '../pending-user-inputs/pendingUserInputRegistry';
+import { createConversationDeliveryStore } from '../../persistence/conversation-delivery';
 import { createClaimRevocationNoticeStore } from '../../persistence/claim-revocation-notices';
 import type { BaseTool, ToolRuntimePort } from 'src/tools/types';
 import { createRegisteredChildRunInvoker } from '../../child-runs/registeredSubagentInvoker';
@@ -91,8 +95,8 @@ export async function createDurableFlowHarness(
   inference: ScriptedInferenceScript | ScriptedInferenceHarness | RecordedRealModelInference,
   tools: BaseTool[] = [],
   packaged = true,
-  permissions?: Pick<import('../flow.agent-runner.service').AgentRunnerRuntimePort,
-    'commandPermissionSettings' | 'readConversationCommandPermission'>,
+  settings?: Partial<Pick<import('../flow.agent-runner.service').AgentRunnerRuntimePort,
+    'commandPermissionSettings' | 'readConversationCommandPermission' | 'readMarkdownRevisionSettings'>>,
   /**
    * `agent`（默认）按 Agent 声明暴露工具，未注入的名字回退到生产工具。
    * `only-injected` 只向模型暴露并执行注入的工具：真实模型核对时不会调到生产工具或访问网络。
@@ -153,6 +157,7 @@ export async function createDurableFlowHarness(
   const pendingUserInputs = new PendingUserInputRegistry();
   const runner = new AgentRunnerService(engine, database, {
     pendingUserInputs,
+    deliveries: createConversationDeliveryStore(db),
     claimRevocationNotices: createClaimRevocationNoticeStore(db),
     ...createAgentRunnerRuntimeHarness({
       costCollector: runtime.costCollector,
@@ -168,7 +173,7 @@ export async function createDurableFlowHarness(
         }),
       }),
     }),
-    ...permissions,
+    ...settings,
     recovery: {
       bindings: runtime.executionCheckpoints,
       checkpointer,
@@ -188,6 +193,7 @@ export async function createDurableFlowHarness(
     persistence,
     new FlowIncomingEventPreparer({ kind: 'disabled' }),
     runtime,
+    createProjectMetadataReader(createProjectLifecycle(db), createHostProjectLocalFolders(db)),
     pendingUserInputs,
   );
   return {

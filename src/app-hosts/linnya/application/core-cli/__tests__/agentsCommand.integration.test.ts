@@ -91,7 +91,8 @@ async function run(
   argv: readonly string[],
   context: RunContext = {},
 ): Promise<BackendPluginCliResult & { access?: unknown }> {
-  const preparation = cli.prepare({ argv: ['agents', ...argv], invocationId: 'test', conversationRoot: root });
+  const preparation = await cli.prepare({ argv: ['agents', ...argv], invocationId: 'test', conversationRoot: root });
+  if (preparation.status === 'requires_file') throw new Error('Unexpected file request');
   if (preparation.status === 'completed') return preparation.result;
   const result = await preparation.plan.execute({
     hostContext: null,
@@ -172,7 +173,7 @@ beforeEach(async () => {
   const customizations = createUserCustomizations(db, {
     publishCustomAgentsChanged() {},
   });
-  cli = createCoreCli(db, 8000, createNodePhysicalFileReader(), createVisionForegroundMask(), activity, undefined, undefined, () => customizations);
+  cli = createCoreCli(db, 8000, createNodePhysicalFileReader(), createVisionForegroundMask(), activity, { environment: 'agent_shell', readUserCustomizations: () => customizations });
   root = await mkdtemp(path.join(os.tmpdir(), 'linnya-agents-cli-'));
   roots.push(root);
 });

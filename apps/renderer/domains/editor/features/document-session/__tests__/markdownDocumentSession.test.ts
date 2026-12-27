@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { stripRevisionProjection } from '../../Revision/functions/revisionProjectionBaseline';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPinia, setActivePinia } from 'pinia';
 import { Mark, Node, type JSONContent } from '@tiptap/core';
 import { Editor } from '@tiptap/vue-3';
 import { loadParsedDocumentAtomically } from '../../../services/editorDocumentStateLoader';
@@ -487,6 +488,100 @@ it('同一段落的并发编辑保留本地并报告冲突', async () => {
   await refreshMarkdownDocumentSession(editor, 'doc-a');
   expect(editor.state.doc.textContent).toBe('local');
   expect(mocks.report).toHaveBeenCalledWith(expect.any(Error), 'refresh');
+});
+
+it('刷新读取期间用户在已被远端删除的段落输入，拒绝刷新和覆盖保存', async () => {
+  const editor = createEditor();
+  await open(editor, snapshot(['开头', '准备删除'], []));
+  let finish: (data: unknown) => void = () => {};
+  mocks.read.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const refreshing = refreshMarkdownDocumentSession(editor, 'doc-a');
+  await vi.waitFor(() => expect(mocks.read).toHaveBeenCalledTimes(2));
+  editBlock(editor, 1, '刚输入的内容');
+  const remote = { success: true, data: snapshot(['开头'], [], 2) };
+  finish(remote);
+  await refreshing;
+  expect(mocks.report).toHaveBeenCalledWith(expect.any(Error), 'refresh');
+  mocks.read.mockResolvedValueOnce(remote);
+  await expect(saveMarkdownDocumentSession(editor, 'doc-a')).rejects.toThrow();
+  expect(mocks.commit).not.toHaveBeenCalled();
+  expect(editor.state.doc.child(1).textContent).toBe('刚输入的内容');
+});
+
+it('远端直接接受旧提议时，独立段落的输入保留，下一次保存基于新版本', async () => {
+  const editor = createEditor();
+  await open(editor, snapshot(['旧正文', '后文'], pending('提议')));
+  editBlock(editor, 1, '未保存的后文');
+  const remote = snapshot(['提议', '后文'], [], 2);
+  mocks.read.mockResolvedValue({ success: true, data: remote });
+  await refreshMarkdownDocumentSession(editor, 'doc-a');
+  expect(editor.state.doc.textContent).toBe('提议未保存的后文');
+  expect(useRevisionStore(editor).canonicalPendingBlockCount.value).toBe(0);
+  expect(mocks.dirty).toHaveBeenLastCalledWith(true);
+  mocks.commit.mockResolvedValueOnce({ success: true, data: snapshot(['提议', '未保存的后文'], [], 3) });
+  await saveMarkdownDocumentSession(editor, 'doc-a');
+  expect(mocks.commit).toHaveBeenCalledWith(expect.objectContaining({
+    expectedVersionNumber: 2, expectedPending: [], baseline: editor.state.doc.toJSON(),
+  }));
+});
+
+it('正在提议新增文字中输入时，远端直接接受不能让用户输入随投影一起消失', async () => {
+  setActivePinia(createPinia());
+  const editor = createEditor();
+  await open(editor, snapshot(['原文'], pending('原文新增文字')));
+  editor.view.dispatch(editor.state.tr.insertText('本地输入', 6));
+  const draft = editor.state.doc;
+  expect(draft.textContent).toContain('本地输入');
+  mocks.read.mockResolvedValue({ success: true, data: snapshot(['原文新增文字'], [], 2) });
+  await refreshMarkdownDocumentSession(editor, 'doc-a');
+  expect(editor.state.doc.eq(draft)).toBe(true);
+  // 刷新和保存两处提示都按 userMessage 说明原因和怎么处理。
+  const conflict = { userMessage: { key: 'workspace.fileManager.markdown.editedInsertionConflict' } };
+  expect(mocks.report).toHaveBeenCalledWith(expect.objectContaining(conflict), 'refresh');
+  await expect(saveMarkdownDocumentSession(editor, 'doc-a')).rejects.toMatchObject(conflict);
+  expect(mocks.commit).not.toHaveBeenCalled();
+});
+
+it('在提议新增文字中输入后，别的段落照常保存，输入留在屏幕上等接受时一起写入', async () => {
+  const editor = createEditor();
+  await open(editor, snapshot(['原文', '后文'], pending('原文新增文字')));
+  editor.view.dispatch(editor.state.tr.insertText('本地输入', 6));
+  editBlock(editor, 1, '改过的后文');
+  const draft = editor.state.doc;
+  mocks.read.mockResolvedValue({ success: true, data: snapshot(['原文', '后文'], pending('原文新增文字')) });
+  mocks.commit.mockImplementationOnce(async (request: MarkdownRevisionCommit) => ({ success: true,
+    data: { content: request.baseline, pendingRevisions: pending('原文新增文字'), versionNumber: 2 } }));
+  await saveMarkdownDocumentSession(editor, 'doc-a');
+  expect(mocks.commit).toHaveBeenCalledWith(expect.objectContaining({
+    baseline: editor.schema.nodeFromJSON(doc(['原文', '改过的后文'])).toJSON(),
+  }));
+  expect(editor.state.doc.eq(draft)).toBe(true);
+  expect(mocks.report).not.toHaveBeenCalled();
+});
+
+it('在提议新增文字中输入后，别处改了其他段落，刷新照常安装，输入留在屏幕上', async () => {
+  const editor = createEditor();
+  await open(editor, snapshot(['原文', '后文'], pending('原文新增文字')));
+  editor.view.dispatch(editor.state.tr.insertText('本地输入', 6));
+  const edited = editor.state.doc.child(0);
+  mocks.read.mockResolvedValue({ success: true, data: snapshot(['原文', '别处改过的后文'], pending('原文新增文字'), 2) });
+  await refreshMarkdownDocumentSession(editor, 'doc-a');
+  expect(mocks.report).not.toHaveBeenCalled();
+  expect(editor.state.doc.child(0).eq(edited)).toBe(true);
+  expect(editor.state.doc.child(1).textContent).toBe('别处改过的后文');
+});
+
+it('用户主动接受提议时，新增文字中的输入随决定保存', async () => {
+  const editor = createEditor();
+  await open(editor, snapshot(['原文'], pending('原文新增文字')));
+  editor.view.dispatch(editor.state.tr.insertText('本地输入', 6));
+  const edited = editor.state.doc.textContent;
+  mocks.commit.mockImplementationOnce(async (request: MarkdownRevisionCommit) => ({ success: true,
+    data: { content: request.baseline, pendingRevisions: [], versionNumber: 2 } }));
+  await useRevisionStore(editor).acceptAllRevisionsInDocument();
+  expect(mocks.commit).toHaveBeenCalledWith(expect.objectContaining({ decision: { mode: 'accept', mergedBlockIds: ['b0'] } }));
+  expect(editor.state.doc.textContent).toBe(edited);
+  expect(useRevisionStore(editor).canonicalPendingBlockCount.value).toBe(0);
 });
 
 it('关闭时清除 Pending，旧会话不能再保存到其他文件', async () => {

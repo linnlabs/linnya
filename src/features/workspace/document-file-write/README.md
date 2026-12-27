@@ -8,14 +8,16 @@ admission 和调用顺序，不拥有任何文档类型的内部格式。
 `documentType`，不能根据文件后缀、MIME 或返回内容猜测。普通 `text/markdown`
 只是可复用的文本展示格式；只有 `type='document'`
 的 Workspace 文档节点才能进入内建 Markdown 的 normalization、Citation
-hydration 和 pending revision 写入链。
+hydration 和正文修订写入链。
+
+Host 的 Markdown provider 每次写入时从 ToolContext 的只读端口取应用设置。默认保存待审提议，自动接受时同事务提交正式版本与修订清理。模型和插件不选择模式。详见 [Markdown 提交规则](../../../domains/markdown/README.md#pending-与-editor-提交)。
 
 Host resolver 组合两类实现：
 
 - 永久启用的内建 Markdown provider；
 - 贡献了 `writeDocument` 的插件 provider，并保留插件启停检查。
 
-每次成功写入在这里记一条行动账本粗账，执行者取自工具上下文；规则见[行动账本](../../../domains/action-ledger/README.md)。
+每次实际改动在这里记一条操作摘要，执行者取自工具上下文；规则见[操作记录](../../../domains/action-ledger/README.md)。
 
 `write_file` 负责提供目标全文；`edit_file` 重读通用 VFS 后，可经 provider 的内部 `prepareEdit`
 取得与正式读取一致的可编辑文本，再完成一次 exact replacement，并把目标全文交给同一个 provider。
@@ -32,8 +34,7 @@ source，不能把精确匹配后发生的并发变化覆盖。
 
 内建 Markdown 的 `prepareEdit` 将文档引用映射为当前 Conversation 别名供精确匹配；原始 VFS 文本
 仍通过 `expectedCurrentText` 传递，完整文档结构、版本和 Pending metadata 的摘要通过内部
-`expectedSourceKey` 传递。别名不进入并发基线。Markdown owner 在异步解析之后、同步提交之前
-同时核对文本与来源快照，冲突抛出 `MARKDOWN_FILE_WRITE_CONFLICT`。主动全文覆盖也会校验本次
+`expectedSourceKey` 传递。别名不进入并发基线。Markdown owner 在解析后比对文本，在写事务内再次核对来源快照，冲突抛出 `MARKDOWN_FILE_WRITE_CONFLICT`。主动全文覆盖也会校验本次
 异步准备开始后的来源版本变化，不把开始之后的并发修改覆盖掉。
 Markdown provider 在回执前复用计量所读的最终正文与 Pending，按编辑器实际重开预算检查。超限时一并回滚正文、待审修订和批注，不发布变更。
 

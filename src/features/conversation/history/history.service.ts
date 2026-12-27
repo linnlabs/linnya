@@ -14,7 +14,11 @@ import type {
   UiMessagesRefreshResponse,
   UiMessagesUnavailableResponse,
 } from './ui-messages.schemas';
-import type { createSqliteUiMessagesReader, RunFinalAnswerResult } from '../../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/sqliteUiMessagesReader';
+import type {
+  createSqliteUiMessagesReader,
+  RunFinalAnswerResult,
+  UiMessagesAroundAnchor,
+} from '../../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/sqliteUiMessagesReader';
 import { Logger } from '../../../shared/logger';
 import { decodeConversationListCursor } from '../../../app-hosts/linnya/adapters/persistence/event-store/conversation-list-cursor';
 import { RUNTIME_EVENT_TYPES_NEVER_REPLAYED_TO_UI } from '@linnlabs/linnkit/runtime-kernel/events';
@@ -191,12 +195,12 @@ export class HistoryService {
 
   async readUiMessagesAround(
     conversationId: string,
-    anchorMessageId: string,
+    anchor: UiMessagesAroundAnchor,
     limit: number,
     scope?: ConversationUiWindowCollapseScope,
   ): Promise<UiMessagesWindowResponse> {
     assertConversationId(conversationId);
-    return this.ui.readAround(conversationId, anchorMessageId, limit, scope);
+    return this.ui.readAround(conversationId, anchor, limit, scope);
   }
 
   // 只有 HTTP 窗口需要把重建失败投影为 unavailable，CLI 仍直接读取 preparing。

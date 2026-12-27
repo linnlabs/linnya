@@ -1,6 +1,7 @@
 import type {
   BaseChoiceDisplay,
   BaseColumnFormat,
+  BaseColumnIngestSource,
   BaseColumnOption,
   BaseColumnRole,
   BaseColumnTypeId,
@@ -73,6 +74,8 @@ export interface BaseGridColumn {
   };
   /** Agent 不能编辑这一列的原因（关掉了列权限，或它是验收列）；允许编辑时不带。 */
   readonly agentLock?: BaseAgentLockReason;
+  /** 绑定了自动录入来源的只读投影状态；独立于 agentLock 与列只读状态。 */
+  readonly ingestSource?: BaseColumnIngestSource;
   /** 开启了“不允许重复”；只有活动布局带这个标志。 */
   readonly unique?: true;
   /** 任务用途：按本表活动布局推导，与列名无关，每种用途一张表最多一列。 */
@@ -121,6 +124,8 @@ export interface BaseGridTableSource {
     readonly columnId: string;
     readonly targetTableId?: string;
     readonly query: string;
+    /** 正在编辑的记录，候选里不列它自己；筛选条件没有当前记录，不传。 */
+    readonly rowId?: string;
   }) => Promise<readonly BaseGridRelationCandidate[]>;
   /** 给列 ID 时只列这一关系列能关联的表；不给时列本项目全部的表，供选关系列的目标。 */
   readonly listRelationTargetTables?: (

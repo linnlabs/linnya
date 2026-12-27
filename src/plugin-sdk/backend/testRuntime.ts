@@ -49,6 +49,9 @@ export function installPluginHostTestRuntime(
       publishPluginInstallProgress: ignoreNotification,
       publishModelsChanged: ignoreNotification,
       publishConversationActivityChanged: ignoreNotification,
+      publishInboxChanged: ignoreNotification,
+      publishWorkbenchChanged: ignoreNotification,
+      publishConversationDecisionsChanged: ignoreNotification,
       publishScheduledTasksChanged: ignoreNotification,
     publishCustomAgentsChanged: () => undefined,
     });

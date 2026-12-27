@@ -143,7 +143,7 @@ async function launch(value: PreparedSmoke) {
     const address = server.httpServer.address(); assert.ok(address && typeof address !== 'string');
     const origin = `http://127.0.0.1:${address.port}`, env = { ...process.env };
     for (const key of ['LINNYA_API_PORT', 'LINNYA_WORKSPACE_DIR', 'LINNYA_CLI_CONNECTION_FILE', 'LINNYA_PLUGIN_ROOT',
-      'LINNYA_CONVERSATION_ROOT', 'ELECTRON_RUN_AS_NODE', 'LINNYA_BUNDLED_PLUGIN_ROOT', 'LINNYA_RESOLVED_BUNDLED_PLUGIN_ROOT']) delete env[key];
+      'ELECTRON_RUN_AS_NODE', 'LINNYA_BUNDLED_PLUGIN_ROOT', 'LINNYA_RESOLVED_BUNDLED_PLUGIN_ROOT']) delete env[key];
     const appVersion = z.object({ version: z.string() }).parse(readJson(path.join(value.request.repositoryRoot, 'package.json'))).version;
     const command = [path.join(value.request.repositoryRoot, 'dist/main/main.cjs')];
     writeFileSync(appLog, '', { flag: 'wx', mode: 0o600 });

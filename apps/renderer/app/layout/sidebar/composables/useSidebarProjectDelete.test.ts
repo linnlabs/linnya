@@ -48,7 +48,8 @@ describe('前端项目删除确认流程', () => {
     const deletion = useSidebarProjectDelete({
       getProjects: () => [ordinary, defaultProject],
       deleteProject,
-      workspaceMessage: key => key,
+      countNeeds: projectId => projectId === ordinary.id ? 2 : 0,
+      workspaceMessage: (key, params) => params?.count ? `${key}:${params.count}` : key,
     });
 
     await deletion.handleDeleteProject(defaultProject.id);
@@ -57,6 +58,7 @@ describe('前端项目删除确认流程', () => {
 
     await deletion.handleDeleteProject(ordinary.id);
     expect(deletion.showDeleteProjectDialog.value).toBe(true);
+    expect(deletion.deleteDialogRisk.value).toBe('workspace.sidebar.project.delete.needs:2');
     expect(deleteProject).not.toHaveBeenCalled();
     deletion.handleCancelDeleteProject();
     expect(deletion.showDeleteProjectDialog.value).toBe(false);
@@ -77,6 +79,7 @@ describe('前端项目删除确认流程', () => {
     const deletion = useSidebarProjectDelete({
       getProjects: () => [ordinary],
       deleteProject: vi.fn(async () => undefined),
+      countNeeds: () => 0,
       workspaceMessage: (key, params) => {
         if (key === 'workspace.sidebar.project.delete.messageWithName') return `删除 ${params?.projectName}。`;
         if (key === 'workspace.sidebar.project.delete.agentsOnlyInProject') return `有 ${params?.count} 个只用于这里。`;

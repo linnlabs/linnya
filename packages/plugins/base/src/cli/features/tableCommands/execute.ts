@@ -1,5 +1,23 @@
 import { issueSummary } from '../../../backend/features/recordWrites/preflightRows';
 import { upsertRows, upsertInput } from '../../../backend/features/recordWrites/upsert';
+import {
+  commitIngestBatch,
+  describeSourceLocks,
+  readLayoutWithSources,
+  enableIngestRule,
+  getIngestBatchReceipt,
+  listIngestBatchReceipts,
+  listIngestRules,
+  pauseIngestRule,
+  pauseIngestSource,
+  previewIngestBatch,
+  saveIngestRule,
+  unbindIngestSource,
+} from '../../../backend/features/ingest';
+import {
+  ingestPayloadSchema,
+  ingestRuleSpecSchema,
+} from '../../../shared/features/ingest/messages';
 import { createLinkedRow } from '../../../backend/features/rowWindow/createLinkedRow';
 import { isFindableColumn } from '../../../shared/definitions/columnTypes';
 import { duplicateRow } from '../../../backend/features/gridOperations/duplicateRow';
@@ -217,8 +235,58 @@ export async function executeBaseCommand(
         containerId: table,
       }),
     };
-  const file = command.file !== undefined ? await readInput(context, command.file) : undefined;
+  const file =
+    'file' in command && command.file !== undefined
+      ? await readInput(context, command.file)
+      : undefined;
   context.signal.throwIfAborted();
+  if (command.kind === 'ingestRuleSave') {
+    const spec = readFileContent(command.file, ingestRuleSpecSchema, file);
+    return { ok: true as const, result: saveIngestRule(db, projectId, table, spec) };
+  }
+  if (command.kind === 'ingestRuleList') {
+    return {
+      ok: true as const,
+      result: listIngestRules(db, projectId, table, {
+        sourceId: command.sourceId,
+        includeUnbound: command.includeUnbound,
+      }),
+    };
+  }
+  if (command.kind === 'ingestRuleEnable') {
+    return { ok: true as const, result: enableIngestRule(db, projectId, table, command.rule) };
+  }
+  if (command.kind === 'ingestRulePause') {
+    return { ok: true as const, result: pauseIngestRule(db, projectId, table, command.rule) };
+  }
+  if (command.kind === 'ingestSourcePause') {
+    return {
+      ok: true as const,
+      result: pauseIngestSource(db, projectId, table, command.sourceId),
+    };
+  }
+  if (command.kind === 'ingestSourceUnbind') {
+    return {
+      ok: true as const,
+      result: unbindIngestSource(db, projectId, table, command.sourceId, { draftsOnly: true }),
+    };
+  }
+  if (command.kind === 'ingestBatchGet') {
+    return {
+      ok: true as const,
+      result: getIngestBatchReceipt(db, projectId, table, command.rule, command.batchId),
+    };
+  }
+  if (command.kind === 'ingestBatchList') {
+    return {
+      ok: true as const,
+      result: listIngestBatchReceipts(db, projectId, table, {
+        ruleKey: command.rule,
+        sourceId: command.sourceId,
+        limit: command.limit,
+      }),
+    };
+  }
   if (command.kind === 'columnAdd') {
     const allowSimilar = command.allowSimilar ? { allowSimilar: true } : {};
     const target = { containerId: table, expectedLayoutRevision: command.expectedLayoutRevision };
@@ -281,7 +349,7 @@ export async function executeBaseCommand(
     };
   }
   if (command.kind === 'layout') {
-    const layout = readLayout(db, table);
+    const layout = readLayoutWithSources(db, table);
     // 与默认网格和 read rows 使用同一个视图顺序。隐藏列也属于表结构，按绑定顺序列在末尾。
     const visible = viewProjection(layout).columns;
     const visibleIds = new Set(visible.map(column => column.columnId));
@@ -291,7 +359,16 @@ export async function executeBaseCommand(
         ? { ...column, options: toTaskOptions(column.options ?? [], column.unclaimableOptionIds) }
         : column
     );
-    return { ok: true as const, result: { tableId: table, ...layout, columns, ...describeAgentRules(layout) } };
+    return {
+      ok: true as const,
+      result: {
+        tableId: table,
+        ...layout,
+        columns,
+        ...describeAgentRules(layout),
+        ...describeSourceLocks(layout),
+      },
+    };
   }
   if (
     command.kind === 'viewAdd' ||
@@ -338,7 +415,33 @@ export async function executeBaseCommand(
     };
   }
   const runtime = rowsFor(db, projectId);
+  const ingestCaller = {
+    conversationId: context.conversationId,
+    agentRunId: context.agentRunId,
+    externalSender: context.externalSender,
+  };
   switch (command.kind) {
+    case 'ingestPreview':
+      return {
+        ok: true as const,
+        result: previewIngestBatch(
+          runtime,
+          table,
+          command.rule,
+          readFileContent(command.file, ingestPayloadSchema, file),
+          ingestCaller
+        ),
+      };
+    case 'ingestCommit':
+      return commitIngestBatch(
+        runtime,
+        table,
+        command.rule,
+        command.batchId,
+        readFileContent(command.file, ingestPayloadSchema, file),
+        ingestCaller,
+        context.signal
+      );
     case 'upsert':
       return upsertRows(runtime, table, command.key, readFileContent(command.file, upsertInput, file),
         context.conversationId, command.intent, context.signal);

@@ -1,3 +1,4 @@
+import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createWorkspaceNavigation } from './workspaceNavigation';
 import { activateRendererPlugin, clearRendererPluginRegistryForTest, deactivateRendererPlugin,
@@ -38,7 +39,7 @@ async function install(prepare: (signal: AbortSignal) => Promise<void>) {
   }, { applicationSurfaceSlot: 'knowledge-base' });
   await activateRendererPlugin('knowledge');
 }
-beforeEach(() => { clearRendererPluginRegistryForTest(); state.events = []; state.save.mockReset(); });
+beforeEach(() => { setActivePinia(createPinia()); clearRendererPluginRegistryForTest(); state.events = []; state.save.mockReset(); });
 describe('application surface navigation', () => {
   it('先准备页面、再保存文档，然后才挂载；保存失败不进入页面', async () => {
     const prepare = vi.fn(async () => { state.events.push('prepare'); });

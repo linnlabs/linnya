@@ -39,7 +39,7 @@ import {
   type GridRecordActionId,
 } from '../grid';
 import { baseText, gridMessage } from '../localization/messages';
-import type { BaseView } from '../../../shared/definitions/view';
+import type { BaseFilter, BaseView } from '../../../shared/definitions/view';
 import type { ViewSettings } from '../../../shared/features/baseDocument/layout';
 import TableStructureActions from './TableStructureActions.vue';
 import {
@@ -48,6 +48,7 @@ import {
   BASE_REVIEW_SCROLL_INSET,
   type BaseReviewView,
 } from '../agentReview';
+import { BaseIngestPanel, useBaseIngestPanel } from '../ingest';
 const props = defineProps<{
   initialRowId?: string;
   windowRevision?: number;
@@ -63,6 +64,7 @@ const props = defineProps<{
   tableColumns: readonly BaseGridColumn[];
   rowHeight?: BaseGridRowHeight;
   toolbarFilter?: BaseView['filter'];
+  onReloadLayout?: () => Promise<void>;
 }>();
 const emit = defineEmits<{
   editing: [active: boolean];
@@ -136,6 +138,36 @@ const detailController = useRecordDetailOpen({
   },
 });
 const detailRow = detailController.detailRow;
+const ingestPanel = useBaseIngestPanel({
+  containerId: () => props.table?.containerId,
+  ingestPort: () => props.table?.source.ingest,
+  columnOperations: () => props.table?.source.columnOperations,
+  getLayoutRevision: () => props.table?.source.layoutTarget?.expectedLayoutRevision ?? 0,
+  getColumnTagId: columnId => allColumns.value.find(col => col.id === columnId)?.tagId,
+  onLayoutChanged: () => props.onReloadLayout?.(),
+  translate: () => translate,
+});
+function openIngestPanel(focusSourceId?: string): void {
+  detailController.close();
+  ingestPanel.open(focusSourceId);
+}
+watch(detailController.active, active => {
+  if (active && ingestPanel.isOpen.value) ingestPanel.close();
+});
+watch(
+  () => props.table?.containerId,
+  () => {
+    ingestPanel.close();
+  }
+);
+watch(
+  () => props.reviewRevision,
+  () => {
+    if (ingestPanel.isOpen.value && !ingestPanel.busy.value) {
+      void ingestPanel.refresh();
+    }
+  }
+);
 const groupedDetailSource = computed<GroupedDetailSource | null>(() => {
   const table = tableWindow.value;
   if (!table || !detailController.active.value) return null;
@@ -288,6 +320,10 @@ function onColumnCreated(columnId: string) {
 function startEmptyAddColumn(anchorEl: HTMLElement | null) {
   structure.value?.start(anchorEl ? { anchorEl } : undefined);
 }
+// 工具条与列头菜单改的是同一份筛选，都从这里保存。
+function saveFilter(next: BaseFilter) {
+  emit('settings', { filter: withSavedRelativeDates(props.toolbarFilter ?? props.view?.filter, next) });
+}
 function clearActiveFilter() {
   emit('settings', { filter: { kind: 'all', terms: [], relativeDates: [] } });
 }
@@ -346,7 +382,7 @@ function handleShortcut(event: KeyboardEvent): void {
   handleTableShortcut(event, { openFind: view.openFind, undo: view.undo, redo: view.redo });
 }
 
-defineExpose({ dismissCellSelection, handleShortcut });
+defineExpose({ dismissCellSelection, handleShortcut, openIngestPanel });
 </script>
 <template>
   <TableStructureActions
@@ -419,9 +455,7 @@ defineExpose({ dismissCellSelection, handleShortcut });
       @batch:delete="handleBatchDelete"
       @batch:clear="grid?.clearCheckedRows()"
       :translate="translate"
-      @update:filter="
-        emit('settings', { filter: withSavedRelativeDates(toolbarFilter ?? view?.filter, $event) })
-      "
+      @update:filter="saveFilter"
       @update:order="emit('settings', { order: $event })"
       @update:group="saveGroup"
       @group:fold="grid?.setAllGroupsCollapsed($event)"
@@ -489,6 +523,9 @@ defineExpose({ dismissCellSelection, handleShortcut });
           @update:group="saveGroup"
           @update:order="emit('settings', { order: $event })"
           @filter-by-column="toolbar?.openFilterForColumn($event)"
+          :filter="toolbarFilter ?? view?.filter"
+          @update:filter="saveFilter"
+          @manage-ingest-source="openIngestPanel"
           :recoverable-generation-batches="batches"
           :bottom-inset="reviewInset"
           @add-column="structure?.start($event)"
@@ -541,17 +578,31 @@ defineExpose({ dismissCellSelection, handleShortcut });
         @add-column="anchorEl => structure?.start({ anchorEl })"
         @close="detailController.close"
       />
+      <BaseIngestPanel
+        v-if="ingestPanel.isOpen.value"
+        :controller="ingestPanel"
+        :can-toggle-locks="Boolean(tableWindow.source.columnOperations)"
+        :translate="translate"
+      />
     </div>
     <BaseAgentReviewBar v-if="!isGridMounted && review.active.value" :review="review" :columns="reviewColumns" />
     <FileLinksOverlays :controller="fileLinks" :translate="translate" />
   </div>
-  <section v-else class="base-table">
-    <BaseGridNoColumnsEmpty
-      :can-add-column="Boolean(table?.source.columnOperations)"
-      :text="emptyText"
+  <div v-else class="base-document__grid-detail">
+    <section class="base-table">
+      <BaseGridNoColumnsEmpty
+        :can-add-column="Boolean(table?.source.columnOperations)"
+        :text="emptyText"
+        :translate="translate"
+        @add-column="startEmptyAddColumn"
+      />
+      <BaseAgentReviewBar v-if="review.active.value" :review="review" :columns="reviewColumns" />
+    </section>
+    <BaseIngestPanel
+      v-if="ingestPanel.isOpen.value"
+      :controller="ingestPanel"
+      :can-toggle-locks="Boolean(table?.source.columnOperations)"
       :translate="translate"
-      @add-column="startEmptyAddColumn"
     />
-    <BaseAgentReviewBar v-if="review.active.value" :review="review" :columns="reviewColumns" />
-  </section>
+  </div>
 </template>

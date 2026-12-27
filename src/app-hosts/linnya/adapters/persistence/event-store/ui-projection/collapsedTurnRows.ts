@@ -6,20 +6,28 @@ const PROCESS_MESSAGE_TYPES = ['thought', 'tool_preamble', 'partial_answer', 'ex
 
 const VISIBLE_ROW_SQL = "(presentation IS NULL OR presentation != 'hidden')";
 
+/**
+ * 开启一轮的消息：用户消息（运行中途的插话不算），或叫醒一次运行的系统提醒。
+ * 与界面的 isTurnRootMessage 是同一口径，改一处要改两处。
+ */
+export const TURN_ROOT_SQL = `message_type IN ('user_input', 'context_injection') AND (
+  (message_type = 'user_input' AND json_extract(payload_json, '$.delivery') IS NULL)
+  OR (message_type = 'context_injection' AND json_extract(payload_json, '$.opens_turn') = 1)
+)`;
+
 interface TurnRootSqlRow {
   message_id: string;
   sort_seq: number;
   outcome: string | null;
-  delivery: string | null;
 }
 
 interface SortSeqRow {
   sort_seq: number;
 }
 
-/** 一轮在 sort_seq 上的开区间：开启它的用户消息之后、下一轮的用户消息之前。 */
+/** 一轮在 sort_seq 上的开区间：开启它的消息之后、开启下一轮的消息之前。 */
 export interface FoldableTurn {
-  readonly userMessageId: string;
+  readonly rootMessageId: string;
   readonly afterSeq: number;
   readonly beforeSeq: number;
 }
@@ -40,9 +48,9 @@ const UNFILTERED: WindowRowFilter = { sql: VISIBLE_ROW_SQL, params: [], foldable
 /**
  * 算出哪些轮次被收起，并给出跳过其中过程行的过滤条件。
  *
- * 轮次的划分和收起条件与界面的折叠投影是同一口径：一轮从用户消息到下一条用户消息（运行中途的插话不算），
+ * 轮次的划分和收起条件与界面的折叠投影是同一口径：一轮从开启它的消息到开启下一轮的消息，
  * 结算为 completed、有内容不为空的最终回答、并且有过程可收。界面声明要完整读取的轮次照样算可收起，只是不跳过它的行。
- * 开启轮次的用户消息和最终回答每轮各一条，数量远少于过程行，所以先把它们读出来在这里划分，
+ * 开启轮次的消息和最终回答每轮各一条，数量远少于过程行，所以先把它们读出来在这里划分，
  * 窗口查询只带一组数字区间。
  */
 export function buildWindowRowFilter(
@@ -53,13 +61,11 @@ export function buildWindowRowFilter(
   if (!scope) return UNFILTERED;
 
   const roots = db.prepare<unknown[], TurnRootSqlRow>(`
-    SELECT message_id, sort_seq,
-      json_extract(payload_json, '$.agent_work.outcome') AS outcome,
-      json_extract(payload_json, '$.delivery') AS delivery
+    SELECT message_id, sort_seq, json_extract(payload_json, '$.agent_work.outcome') AS outcome
     FROM conversation_ui_messages
-    WHERE conversation_id = ? AND ${VISIBLE_ROW_SQL} AND message_type = 'user_input'
+    WHERE conversation_id = ? AND ${VISIBLE_ROW_SQL} AND ${TURN_ROOT_SQL}
     ORDER BY sort_seq ASC
-  `).all(conversationId).filter(row => row.delivery === null);
+  `).all(conversationId);
   const answerSeqs = db.prepare<unknown[], SortSeqRow>(`
     SELECT sort_seq FROM conversation_ui_messages
     WHERE conversation_id = ? AND ${VISIBLE_ROW_SQL} AND message_type = 'final_answer'
@@ -80,13 +86,13 @@ export function buildWindowRowFilter(
     const beforeSeq = roots[index + 1]?.sort_seq ?? Number.MAX_SAFE_INTEGER;
     if (!answerSeqs.some(seq => seq > root.sort_seq && seq < beforeSeq)) return;
     if (!hasProcessRow.get(conversationId, root.sort_seq, beforeSeq, ...processRow.params)) return;
-    foldable.push({ userMessageId: root.message_id, afterSeq: root.sort_seq, beforeSeq });
+    foldable.push({ rootMessageId: root.message_id, afterSeq: root.sort_seq, beforeSeq });
   });
   const foldableTurns = foldable;
-  const collapsed = foldable.filter(turn => !fullTurnIds.has(turn.userMessageId));
+  const collapsed = foldable.filter(turn => !fullTurnIds.has(turn.rootMessageId));
   if (collapsed.length === 0) return { ...UNFILTERED, foldableTurns };
 
-  // 相邻的收起轮次并成一个区间：夹在中间的用户消息本来就不是过程行。
+  // 相邻的收起轮次并成一个区间：夹在中间的用户消息和系统提醒本来就不是过程行。
   // 历史轮次通常整段都是收起的，这样对话再长，条件里也只有少数几个区间。
   const merged: { afterSeq: number; beforeSeq: number }[] = [];
   for (const turn of collapsed) {

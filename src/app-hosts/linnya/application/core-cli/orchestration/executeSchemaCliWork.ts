@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import type { BackendPluginCliResult } from '@linnya/plugin-host-contract/backend';
 import type { SemanticSchemaOperation } from '@app/schemas';
+import type { LinnyaCommandEnvironment } from '@app/schemas/linnya-commands';
 import type { ActionActor } from 'src/domains/action-ledger';
 import { SemanticLayerError } from '@app/schemas/semantic-field-values';
 import {
@@ -14,7 +15,7 @@ import {
   formatSchemaPreview,
   schemaChangeText,
 } from '../functions/formatSchemaChanges';
-import { formatSemanticError } from '../functions/formatSemantic';
+import { formatSemanticError, projectOption } from '../functions/formatSemantic';
 
 export type SchemaCliWork =
   | {
@@ -22,6 +23,8 @@ export type SchemaCliWork =
       operation: SchemaManageOperation;
       resolved: SemanticSchemaOperation;
       confirmed: boolean;
+      /** 从哪个入口来的，决定回执里的撤回命令怎么写。 */
+      environment: LinnyaCommandEnvironment;
     }
   | { kind: 'undo'; changeId: string };
 
@@ -52,7 +55,8 @@ export function executeSchemaCliWork(
       stdout = `已撤回：${schemaChangeText(change.summary)}${skipped}。\n`;
     } else if (command.confirmed) {
       stdout = formatSchemaApplied(
-        applySemanticSchemaOperation(db, command.resolved, undefined, check)
+        applySemanticSchemaOperation(db, command.resolved, undefined, check),
+        projectOption(command.environment, projectId)
       );
     } else {
       stdout = formatSchemaPreview(

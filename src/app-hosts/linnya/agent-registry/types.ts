@@ -253,6 +253,8 @@ export interface AgentDefinition {
   displayName?: string;
   /** 专用入口可保留运行身份，同时关闭作为记录执行者的新指派。 */
   assignable?: boolean;
+  /** 仅对话菜单可选且无需专用入口的 Agent 可声明。后台不能加载 Renderer 菜单。 */
+  readonly conversationSelectable?: boolean;
 
   /** 首次接纳时校验、物化业务请求；纯函数不执行工具，恢复不重跑。 */
   requestAdmission?: (

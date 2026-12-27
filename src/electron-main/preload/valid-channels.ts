@@ -129,6 +129,8 @@ const WORKSPACE_CHANNELS = [
   'workspace:list-projects',
   'workspace:update-project',
   'workspace:delete-project',
+  'workspace:read-project-local-folder',
+  'workspace:check-project-local-folder',
   'workspace:list-nodes',
   'workspace:list-vfs-nodes',
   'workspace:read-vfs-node',
@@ -179,7 +181,12 @@ const TODO_NOTIFY_CHANNELS = ['todos-changed'] as const;
 // --- 对话运行状态 ---
 // `conversation-activity-changed`：App Server 运行状态写入后的失效信号（无 payload），
 // 侧栏收到后重读 GET /api/v1/conversation/activity。
-const CONVERSATION_ACTIVITY_CHANNELS = ['conversation-activity-changed'] as const;
+// `conversation-decisions-changed`：决策卡提出、答复、撤回或送达后的失效信号，同样不带内容。
+const CONVERSATION_ACTIVITY_CHANNELS = ['conversation-activity-changed', 'conversation-decisions-changed'] as const;
+
+// --- 跨项目工作台 ---
+// `workbench-changed`：失效信号，payload 为 stepOnly；收到后重读 GET /api/v1/workbench/summary。
+const WORKBENCH_CHANNELS = ['workbench-changed'] as const;
 
 // --- Plugins 安装/启停通道 ---
 const PLUGIN_CHANNELS = [
@@ -243,6 +250,7 @@ export const VALID_CHANNELS = [
   ...TODO_CHANNELS,
   ...TODO_NOTIFY_CHANNELS,
   ...CONVERSATION_ACTIVITY_CHANNELS,
+  ...WORKBENCH_CHANNELS,
   ...PLUGIN_CHANNELS,
   ...BLOCK_HISTORY_CHANNELS,
 ] as const;

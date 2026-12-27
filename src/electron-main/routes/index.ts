@@ -1,3 +1,6 @@
+import { createProjectInbox, InboxRequestError } from 'src/app-hosts/linnya/application/inbox';
+import { createSqliteInbox } from 'src/app-hosts/linnya/adapters/persistence/inbox/sqliteInbox';
+import { InboxReceiveSchema } from '@app/schemas/inbox';
 import { createGenerationReadinessReader } from 'src/app-hosts/linnya/application/plugin-generation/orchestration/readGenerationReadiness';
 import { bindMarkdownDocumentReferenceCapabilities } from 'src/app-hosts/linnya/application/markdown-document-references';
 import { clearDocumentReferenceMarkdownReader } from 'src/plugin-sdk/backend/documentReferences';
@@ -28,7 +31,7 @@ import { createProviderModelDiscoveryUseCase } from 'src/app-hosts/linnya/applic
  * 副作用：将所有路由挂载到Express应用上
  */
 
-import type { Application, RequestHandler } from 'express';
+import { json, type Application, type RequestHandler } from 'express';
 import {
   findStartupCapabilityFailure,
   type StartupCapabilityFailure,
@@ -127,7 +130,12 @@ import {
 } from '../../app-hosts/linnya/adapters/flow/flow.history-handler.service';
 import { AgentRunnerService } from '../../app-hosts/linnya/adapters/flow/flow.agent-runner.service';
 import { FlowOrchestrator } from '../../app-hosts/linnya/adapters/flow/flow.orchestrator';
+import { createProjectMetadataReader } from '../../app-hosts/linnya/adapters/flow/orchestration/createProjectMetadataReader';
+import { createHostProjectLocalFolders } from '../../app-hosts/linnya/adapters/project-local-folder';
 import { PendingUserInputRegistry } from 'src/app-hosts/linnya/adapters/flow/pending-user-inputs/pendingUserInputRegistry';
+import { pendingInboxNotifications } from 'src/app-hosts/linnya/adapters/persistence/inbox/notifications';
+import { createConversationDelegationRuntime, type ConversationDelegationRuntime } from 'src/app-hosts/linnya/adapters/conversation-delegation';
+import { createConversationDeliveryStore, subscribeConversationDeliveries } from 'src/app-hosts/linnya/adapters/persistence/conversation-delivery';
 import { createClaimRevocationNoticeStore } from 'src/app-hosts/linnya/adapters/persistence/claim-revocation-notices';
 import type { CancelClaimRevocationRun } from 'src/app-hosts/linnya/application/semantic-records/orchestration/recordClaimRevocationEvent';
 import {
@@ -213,7 +221,18 @@ import { createProjectConversationsRouter } from 'src/features/project-conversat
 import { createConversationActivityPorts, createRunExternalSenderReader } from 'src/app-hosts/linnya/adapters/persistence/run-registry';
 import { subscribeRunActivity } from 'src/app-hosts/linnya/adapters/persistence/run-activity-signal';
 import { connectConversationActivityChanges, listConversationActivities } from 'src/app-hosts/linnya/application/conversation-activity';
-import { connectExternalRunAttention } from 'src/app-hosts/linnya/application/external-run-attention';
+import { createWorkbenchBatches, type WorkbenchBatches } from 'src/app-hosts/linnya/application/workbench';
+import { createWorkbenchRouter } from '../../features/workbench/workbenchRouter';
+import { connectWorkbenchSources, createWorkbenchPorts } from 'src/app-hosts/linnya/adapters/workbench';
+import {
+  connectConversationAttention,
+  createConversationAttentionVisibilityTracker,
+  type ConversationAttentionControl,
+} from 'src/app-hosts/linnya/application/conversation-attention';
+import {
+  createConversationAttentionFactsAdapter,
+  createConversationAttentionSettings,
+} from 'src/app-hosts/linnya/adapters/conversation-attention';
 import {
   createProjectConversationStorageMeasurer,
   type ProjectConversationStorageMeasurer,
@@ -228,11 +247,17 @@ import {
   createProjectDeletionUseCase,
   type ProjectDeletionUseCasePort,
 } from 'src/app-hosts/linnya/application/project-deletion';
-import type { ConversationAttentionNotification } from '@app/schemas/conversation-attention';
+import type { DesktopAttention } from 'src/app-hosts/linnya/desktop-capabilities/features/conversation-attention-notification-rpc';
+import { createMarkdownRevisionSettings, type MarkdownRevisionSettingsPort } from 'src/app-hosts/linnya/adapters/document-file-write/createMarkdownRevisionSettings';
 import type { ScheduledTaskNotification } from '@app/schemas/scheduled-tasks';
+import type { ConversationDecisions } from 'src/app-hosts/linnya/application/conversation-decisions';
+import { createConversationDecisionRuntime } from 'src/app-hosts/linnya/adapters/conversation-decisions';
+import { subscribeConversationDecisions } from 'src/app-hosts/linnya/adapters/persistence/conversation-decisions';
+import { createConversationDecisionRouter } from 'src/features/conversation/decisions/conversationDecisionRouter';
 import { createScheduledTasks, type ScheduledTasks, type ScheduledTaskSchedulerLifecycle } from 'src/app-hosts/linnya/application/scheduled-tasks';
 import { createSqliteScheduledTasks } from 'src/app-hosts/linnya/adapters/persistence/scheduled-tasks/sqliteScheduledTasks';
 import { createScheduledTaskExecution } from 'src/app-hosts/linnya/adapters/scheduled-tasks/createScheduledTaskExecution';
+import { createNodeFolderWatchPort } from 'src/app-hosts/linnya/adapters/scheduled-tasks/createNodeFolderWatchPort';
 import { createScheduledTaskSettings } from 'src/app-hosts/linnya/adapters/scheduled-tasks/createScheduledTaskSettings';
 import { createScheduledTaskUsage } from 'src/app-hosts/linnya/adapters/scheduled-tasks/createScheduledTaskUsage';
 import { createScheduledChatModelAvailability } from 'src/app-hosts/linnya/adapters/scheduled-tasks/readScheduledChatModel';
@@ -270,12 +295,17 @@ function respondCapabilityUnavailable(message: string): RequestHandler {
  */
 export interface RouteDependencies {
   readonly notifyScheduledTask?: (event: ScheduledTaskNotification) => Promise<void>;
-  readonly notifyConversationAttention?: (event: ConversationAttentionNotification) => Promise<void>;
+  readonly notifyConversationAttention?: (event: DesktopAttention) => Promise<void>;
   readonly readScheduledTaskTimezone?: () => Promise<string>;
   readonly scheduledTaskSchedulerLifecycleRegistration?: {
     register(tasks: ScheduledTasks, lifecycle: ScheduledTaskSchedulerLifecycle): void;
   };
+  readonly conversationAttentionRegistration?: {
+    register(control: ConversationAttentionControl): void;
+  };
+  readonly registerMarkdownRevisionSettings?: (settings: MarkdownRevisionSettingsPort) => void;
   readonly projectDeletionRegistration: { register(deletion: ProjectDeletionUseCasePort): void };
+  readonly registerDelegations: (runtime: ConversationDelegationRuntime) => void;
   readonly registerClaimRevocationCancel: (cancel: CancelClaimRevocationRun) => void;
   readonly agentToolEnvironment?: AgentToolEnvironment;
   readonly commandApprovalControl: CommandApprovalControlEndpointPort;
@@ -401,7 +431,10 @@ export async function configureRoutes(
       response.status(503).json({ error: userConfigurationIssue, message: userConfigurationIssue });
     });
   }
+  let delegations: ConversationDelegationRuntime | undefined;
   let scheduledTasks: ScheduledTasks | undefined;
+  let workbenchBatches: WorkbenchBatches | undefined;
+  let conversationDecisions: ConversationDecisions | undefined;
   const configuredModelRemoval = createConfiguredModelRemovalUseCase({
     modelCatalog,
     providerConfigurations: providerConfigurationRegistry,
@@ -670,6 +703,7 @@ export async function configureRoutes(
     const conversationEventStore = new SQLiteEventStore(db, true);
     const { runtime: agentRuntime, recoveredRuns } = await bootstrapAgentRuntimeSingletons({
       db,
+      inboxChanged: project_id => dependencies.rendererIntegration.publishInboxChanged({ project_id }),
       eventStore: conversationEventStore,
       packaged: dependencies.backendBootstrap.packaged,
       llmInputMaterializer,
@@ -800,11 +834,17 @@ export async function configureRoutes(
         managedImageIngress,
       })
     );
+    const inbox = createProjectInbox(createSqliteInbox(db),
+      signal => dependencies.rendererIntegration.publishInboxChanged(signal));
     const executionRuntime = await dependencies.conversationExecutionRuntimeFactory.create({
+      inbox,
       db,
       readUserCustomizations: () => userCustomizations,
       conversationAdmission: conversationLifecycle.workDirectoryAdmission,
       readScheduledTasks: () => scheduledTasks,
+      readWorkbenchBatches: () => workbenchBatches,
+      readConversationDecisions: () => conversationDecisions,
+      readDelegations: () => delegations?.commands,
       commandExecutionAudit: createEventStoreCommandExecutionAuditPort({
         auditPort,
         runs: agentRuntime.supervisor,
@@ -857,9 +897,15 @@ export async function configureRoutes(
     });
     // 运行中插话：路由写入、Linnkit 在工具批次结算后取用，二者共用同一份待送达列表。
     const pendingUserInputs = new PendingUserInputRegistry();
+    const revisionSettings = createMarkdownRevisionSettings(path.join(appDataRoot, 'config', 'markdown_revisions.json'));
+    dependencies.registerMarkdownRevisionSettings?.(revisionSettings);
     const agentRunner = new AgentRunnerService(executor, dbService, {
+      // 同一运行内用户也可以切换模式，只传读口，不冻结本次运行的设置值。
+      readMarkdownRevisionSettings: revisionSettings.read,
       pendingUserInputs,
+      deliveries: createConversationDeliveryStore(db),
       claimRevocationNotices: createClaimRevocationNoticeStore(db),
+      inboxNotifications: conversationId => pendingInboxNotifications(db, conversationId),
       recovery: {
         bindings: executionCheckpoints,
         checkpointer,
@@ -887,6 +933,8 @@ export async function configureRoutes(
       commandRuntime: commandAgentRuntimes.root,
     });
 
+    const projects = createProjectLifecycle(db);
+    const readProjectMetadata = createProjectMetadataReader(projects, createHostProjectLocalFolders(db));
     // 3. 创建编排器（统一只走 AgentRunner；旧编排概念已废弃）
     const initializedFlowOrchestrator = new FlowOrchestrator(
       historyHandler,
@@ -894,6 +942,7 @@ export async function configureRoutes(
       persistenceCoordinator,
       incomingEventPreparer,
       agentRuntime,
+      readProjectMetadata,
       pendingUserInputs,
     );
     flowOrchestrator = initializedFlowOrchestrator;
@@ -913,7 +962,6 @@ export async function configureRoutes(
       stopFlowAndWait: conversationId =>
         initializedFlowOrchestrator.stopConversationActivityAndWait(conversationId),
     });
-    const projects = createProjectLifecycle(db);
     const deletionCatalog = createSqliteProjectDeletionCatalog(db, projects);
     dependencies.projectDeletionRegistration.register({
       requestDeletion(projectId) {
@@ -974,11 +1022,41 @@ export async function configureRoutes(
           conversationEventStore.getConversationMetadata(conversationId),
         readHistory: async conversationId =>
           (await flowHistory.readForegroundFrom(conversationId)).events,
+        readProjectMetadata,
         toolRuntime: dependencies.agentToolEnvironment?.toolRuntime ?? defaultToolRuntimePort,
         toolManager: dependencies.agentToolEnvironment?.toolManager,
       })
     );
     historyService = initializedHistoryService;
+    delegations = createConversationDelegationRuntime({
+      db, flow: initializedFlowOrchestrator, approvals: dependencies.commandApprovalControl,
+      subscribeApprovals: executionRuntime.subscribeCommandApprovals,
+      subscribeModels: listener => modelCatalog.onUserModelCatalogChanged(() => listener()),
+      modelAvailable: createScheduledChatModelAvailability(modelCatalog, providerAccountRegistry, Boolean(modelsFailure)),
+      onError: error => logger.error('[ConversationDelivery] 后台送达核对失败', error),
+    });
+    conversationDecisions = createConversationDecisionRuntime({
+      db,
+      admission: conversationLifecycle.workDirectoryAdmission,
+      fileReader: physicalFileReader,
+      collaborators: { delegations: delegations.reader, deliveries: delegations.delivery },
+    });
+    app.use('/api/v1/conversation-decisions', createConversationDecisionRouter(conversationDecisions));
+    // 卡片上的“已送达”取自送达登记，所以两边的变化都要让界面重读。
+    // 写入可能还在事务里，合并延迟后再发信号，重读时事务已结束。
+    connectConversationActivityChanges({
+      subscribe(listener) {
+        const decisions = subscribeConversationDecisions(db, listener);
+        const deliveries = subscribeConversationDeliveries(db, listener);
+        // 主控没有可用模型时，卡片改归用户处理，打开着的对话也要换成可答的样子。
+        const models = modelCatalog.onUserModelCatalogChanged(() => listener());
+        return () => { decisions(); deliveries(); models(); };
+      },
+      publish: () => dependencies.rendererIntegration.publishConversationDecisionsChanged(),
+      onPublishFailure: error => logger.warn('[ConversationDecisions] 决策卡失效信号发送失败', {
+        errorName: error instanceof Error ? error.name : typeof error,
+      }),
+    });
     if (executionRuntime.conversationPermissions && dependencies.scheduledTaskSchedulerLifecycleRegistration) {
       const settings = createScheduledTaskSettings(path.join(appDataRoot, 'config', 'scheduled_tasks.json'));
       const usage = createScheduledTaskUsage(db);
@@ -1013,6 +1091,8 @@ export async function configureRoutes(
           return { fixedModelId: model.kind === 'fixed' ? model.modelConfigId : null };
         },
         execution: taskExecution,
+        command: commandScope.scheduledCommand,
+        folderWatch: createNodeFolderWatchPort(),
         settings,
         usage: run => run.run_id ? usage.tokens(run.run_id) : null,
         storage: usage.storage,
@@ -1020,7 +1100,8 @@ export async function configureRoutes(
           await storageMeasurer.measure({ project_id, conversation_ids: [conversationId] });
         },
         publish: () => dependencies.rendererIntegration.publishScheduledTasksChanged(),
-        notify: dependencies.notifyScheduledTask ?? (async () => { throw new Error('Scheduled task notifications are unavailable'); }),
+        // 只有 Desktop 有通知端口；CLI Runtime 没有可弹提示的界面，状态仍可用 linnya schedules 查看。
+        notify: dependencies.notifyScheduledTask ?? (async () => undefined),
         logError: (message, error) => logger.error(message, error),
       });
       scheduledTasks = tasks;
@@ -1056,34 +1137,89 @@ export async function configureRoutes(
       telemetry: telemetryPort,
       events: createEventStoreExecutionAuditEventPort(conversationEventStore),
       tools: dependencies.agentToolEnvironment?.toolRuntime ?? defaultToolRuntimePort,
+      commands: commandScope.linnyaCommandRuntime,
       conversationDirectories: conversationLifecycle.workDirectoryAdmission,
       auditControl: agentRuntime.audit,
+      decisions: conversationDecisions,
       ...(imagePreview ? { attachmentImages: imagePreview } : {}),
     });
-    // 外部入口发起的运行等用户处理时叫人。只有 Desktop 有通知端口；CLI Runtime 的用户就在终端前。
-    // 订阅与本进程的数据库连接同寿命，和下面的运行状态失效信号一样不单独断开。
+    const workbenchPorts = createWorkbenchPorts(db, {
+      respond: conversationControlUseCase.respond,
+      activity: createConversationActivityPorts(db, dependencies.commandApprovalControl),
+      readMessageTail: conversationId => initializedHistoryService.readUiMessagesTail(conversationId, 200),
+      listSchedules: () => createSqliteScheduledTasks(db).list(),
+      decisions: conversationDecisions,
+      delegations: delegations.reader,
+      reportFailure: (source, error) => logger.warn(`[Workbench] 来源 ${source} 读取失败`, error),
+    });
+    connectWorkbenchSources(db, {
+      subscribeApprovals: executionRuntime.subscribeCommandApprovals,
+      // 主控没有可用模型时，等它处理的卡会改归用户，所以模型目录变化也要重读。
+      additional: [
+        listener => subscribeConversationDecisions(db, listener),
+        listener => modelCatalog.onUserModelCatalogChanged(() => listener()),
+      ],
+      publish: stepOnly => dependencies.rendererIntegration.publishWorkbenchChanged(stepOnly),
+      onPublishFailure: error => logger.warn('[Workbench] 失效信号发送失败', error),
+    });
+    // 对话等待（批准命令、回答提问）与归用户处理的待答决策卡通知。
+    // 设置与可见性上报随桌面会话挂载。
+    const conversationAttentionSettings = createConversationAttentionSettings(
+      path.join(appDataRoot, 'config', 'conversation_attention.json'),
+    );
+    const conversationAttentionVisibility = createConversationAttentionVisibilityTracker();
     const notifyConversationAttention = dependencies.notifyConversationAttention;
+    workbenchBatches = createWorkbenchBatches({
+      ports: workbenchPorts, decisions: conversationDecisions,
+      onChanged: () => dependencies.rendererIntegration.publishWorkbenchChanged(false),
+      notify: async count => {
+        if (notifyConversationAttention && conversationAttentionSettings.read().enabled) {
+          await notifyConversationAttention({ kind: 'workbench_batch', count });
+        }
+      },
+    });
+    app.use('/api/v1/workbench', createWorkbenchRouter(workbenchPorts, workbenchBatches));
+    let disposeConversationAttention: (() => void) | null = null;
     if (notifyConversationAttention) {
       const attentionActivity = createConversationActivityPorts(db, dependencies.commandApprovalControl);
-      connectExternalRunAttention({
+      const attentionFacts = createConversationAttentionFactsAdapter(db, dependencies.commandApprovalControl);
+      const attentionHandle = connectConversationAttention({
         subscribe: listener => {
           const unsubscribeRuns = subscribeRunActivity(db, listener);
           const unsubscribeApprovals = executionRuntime.subscribeCommandApprovals?.(listener);
+          const unsubscribeDecisions = subscribeConversationDecisions(db, listener);
+          // 主控没有可用模型时，等它处理的卡会改归用户。
+          const unsubscribeModels = modelCatalog.onUserModelCatalogChanged(() => listener());
           return () => {
             unsubscribeRuns();
             unsubscribeApprovals?.();
+            unsubscribeDecisions();
+            unsubscribeModels();
           };
         },
         ports: {
           listActivities: () => listConversationActivities(attentionActivity),
+          readPendingApprovalIds: attentionFacts.readPendingApprovalIds,
+          readPendingInteractionId: attentionFacts.readPendingInteractionId,
           readExternalSender: createRunExternalSenderReader(db),
-          readConversationTitle: async conversationId =>
-            (await conversationEventStore.getConversationMetadata(conversationId))?.title ?? null,
+          isScheduledRun: attentionFacts.isScheduledRun,
+          delegations: delegations.reader,
+          decisions: conversationDecisions,
+          readConversationMeta: attentionFacts.readConversationMeta,
+          isEnabled: () => conversationAttentionSettings.read().enabled,
+          isConversationVisible: conversationAttentionVisibility.isConversationVisible,
           notify: notifyConversationAttention,
           logError: (message, error) => logger.error(message, error),
         },
       });
+      await attentionHandle.ready;
+      disposeConversationAttention = attentionHandle.dispose;
     }
+    dependencies.conversationAttentionRegistration?.register({
+      settings: conversationAttentionSettings,
+      visibility: conversationAttentionVisibility,
+      dispose: () => disposeConversationAttention?.(),
+    });
     logger.info('✅ 历史管理服务已初始化');
     logger.info('✅ 流程编排器已初始化');
   } catch (e) {
@@ -1133,6 +1269,7 @@ export async function configureRoutes(
   // --- 路由挂载 ---
   if (
     historyService &&
+    delegations &&
     flowOrchestrator &&
     agentRunActivity &&
     imageIngress &&
@@ -1148,6 +1285,7 @@ export async function configureRoutes(
   ) {
     const db = getDatabaseService().getDb();
     const conversationActivity = createConversationActivityPorts(db, dependencies.commandApprovalControl);
+    const readLinks = delegations.links;
     const preparedRoutes = await completeConversationRuntimeInitialization({
       commandScope: commandProductionScope,
       sandboxScope: sandboxProductionScope,
@@ -1164,7 +1302,7 @@ export async function configureRoutes(
           db,
           project: fact => new SqliteUiProjectionApplier(db).projectClientNotice(fact),
         })),
-        activity: createConversationActivityRouter(conversationActivity),
+        activity: createConversationActivityRouter(conversationActivity, readLinks),
         history: createHistoryRouter(historyService),
         flow: createConversationFlowRouter(flowOrchestrator),
         storageSpace: createStorageSpaceRouter(storageSpaceUseCase),
@@ -1177,8 +1315,33 @@ export async function configureRoutes(
         dependencies.sandboxOwnerLifecycleRegistration.register(lifecycle),
       installSandboxRunner: installDefaultSandboxRunner,
     });
+    const { submitDataEntry } = commandProductionScope;
     commandProductionScope = null;
     sandboxProductionScope = null;
+
+    // 沿用本机控制连接的鉴权，命令提交不需要启动对话。项目由 URL 指定，接收方核对目标归属。
+    const inbox = createProjectInbox(createSqliteInbox(db),
+      signal => dependencies.rendererIntegration.publishInboxChanged(signal));
+    app.post(CONVERSATION_CONTROL_BRIDGE_PATH + '/inbox/:projectId', json({ limit: '10mb' }), (request, response) => {
+      response.setHeader('cache-control', 'no-store');
+      const body = InboxReceiveSchema.safeParse(request.body);
+      if (!body.success) return response.status(400).end();
+      try {
+        return response.json(inbox.receive(request.params.projectId, body.data));
+      } catch (error) {
+        if (error instanceof InboxRequestError) return response.status(400).end();
+        throw error;
+      }
+    });
+
+    app.post(CONVERSATION_CONTROL_BRIDGE_PATH + '/data-entry/:projectId', json({ limit: '10mb' }), (request, response) => {
+      const result = submitDataEntry(request.body, {
+        projectId: request.params.projectId,
+        signal: new AbortController().signal,
+      });
+      response.setHeader('cache-control', 'no-store');
+      response.json(result);
+    });
 
     app.use('/api/v1/conversation', preparedRoutes.attachments);
     app.use('/api/v1/conversation', preparedRoutes.conversationImagePreview);
@@ -1222,6 +1385,7 @@ export async function configureRoutes(
     );
     conversationControlBridgeMounted = true;
     conversationRoutesMounted = true;
+    dependencies.registerDelegations(delegations);
     dependencies.agentRunActivityRegistration.register(agentRunActivity);
     logger.info('✅ 会话图片、预览、历史、流程、CLI 控制桥与存储空间路由已挂载');
   } else {

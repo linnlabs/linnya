@@ -659,23 +659,4 @@ export class CanvasCardPresentation {
   clearTitles(): void {
     this.identityTitles.clear();
   }
-  destroyBackgrounds(): void {
-    const bg = this.options.backgrounds;
-    for (const texture of [
-      bg.section,
-      bg.sectionBorderLight,
-      bg.sectionBorderDark,
-      bg.paper,
-      bg.paperBorderLight,
-      bg.paperBorderDark,
-      bg.paperShadow,
-      bg.paperShadowDark,
-      bg.card,
-      bg.cardBorderLight,
-      bg.cardBorderDark,
-      bg.shadow,
-      bg.shadowDark,
-    ])
-      texture.destroy(true);
-  }
 }

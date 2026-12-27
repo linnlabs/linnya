@@ -18,8 +18,8 @@ import type { PluginCatalogSource } from '../../../../../features/plugins/catalo
 import type { PluginActiveVersionService } from '../../../../../features/plugins/infrastructure/sqlite/plugin-active-version.service';
 import { backendPluginRegistry } from '../../../../../app-hosts/linnya/plugin-registry/registry';
 import { parsePluginManifest, pluginMetaFromManifest, type PluginMeta, type PluginRemoteCatalogResult } from '@app/schemas';
-import { listPluginDeclarationMetas } from '../../../../../features/plugins/install/infrastructure/readPluginDeclarations';
-import { listBundledPluginManifestIds, listBundledPluginMetas } from '../../../../plugins/loader/pluginRuntimeBootstrap';
+import { listPackagedPluginMetas } from '../../../../../app-hosts/linnya/plugin-registry/packagedPluginMetas';
+import { listBundledPluginManifestIds } from '../../../../plugins/loader/pluginRuntimeBootstrap';
 
 import type { PluginRemoteWork } from '../../../../../features/plugins/install/orchestration/createPluginRemoteWork';
 import { classifyPluginOperationError, parsePluginId, pluginRequestLogger as logger } from '../functions/pluginRequestErrors';
@@ -40,14 +40,9 @@ export function listKnownPluginMetas(
 ): PluginMeta[] {
   const metas = listRegisteredBackendPluginMetas();
   const seen = new Set(metas.map(meta => meta.id));
-  const bundledRoot = resolveBundledPluginRoot();
   const userPluginRoot = process.env.LINNYA_PLUGIN_ROOT;
   // 随包插件与安装包内声明的远程分发插件都是“已知插件”：未安装时也能展示、统计资料与清理。
-  const candidates = [
-    ...(bundledRoot ? listBundledPluginMetas(bundledRoot) : []),
-    ...listPluginDeclarationMetas(process.env.LINNYA_RESOLVED_PLUGIN_DECLARATION_ROOT),
-  ];
-  for (const meta of candidates) {
+  for (const meta of listPackagedPluginMetas()) {
     if (!seen.has(meta.id)) {
       seen.add(meta.id);
       metas.push(meta);

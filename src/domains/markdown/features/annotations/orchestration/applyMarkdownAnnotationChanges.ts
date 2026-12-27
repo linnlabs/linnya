@@ -39,18 +39,44 @@ export interface ApplyMarkdownAnnotationChangesResult {
   readonly deleted: readonly MarkdownAnnotationDeletion[];
 }
 
-/** Annotation 增删改的后端统一入口；整批变化只提交一个文档版本。 */
-export function applyMarkdownAnnotationChanges(params: {
-  readonly store: MarkdownAnnotationMutationStore;
-  readonly documentId: string;
+interface MarkdownAnnotationChanges {
   readonly creations: readonly MarkdownAnnotationCreationDraft[];
   readonly updates: readonly MarkdownAnnotationUpdate[];
   readonly deletions: readonly MarkdownAnnotationDeletion[];
   readonly author: string;
   readonly meta: MarkdownAnnotationMeta;
-  readonly expectedDocumentVersion?: number;
   readonly createId?: () => string;
   readonly now?: () => string;
+}
+
+/** 先在目标正文上物化批注，文件工具可以将批注与正文合并为同一个历史版本。 */
+export function prepareMarkdownAnnotationChanges(document: MarkdownDocJson, params: MarkdownAnnotationChanges) {
+  const timestamp = (params.now ?? (() => new Date().toISOString()))();
+  const createId = params.createId ?? generateEditorAnnotationId;
+  const created = params.creations.map(draft => ({
+    ...draft,
+    annotation: createMarkdownAnnotation({
+      id: createId(),
+      content: draft.content,
+      author: params.author,
+      timestamp,
+      meta: params.meta,
+    }),
+  }));
+  const updatedDocument = applyMarkdownAnnotationMutations({
+    document,
+    insertions: created.map(item => ({ blockId: item.blockId, annotation: item.annotation })),
+    updates: params.updates,
+    deletions: params.deletions,
+  });
+  return { document: updatedDocument, created, updated: params.updates, deleted: params.deletions };
+}
+
+/** Annotation 增删改的后端统一入口；整批变化只提交一个文档版本。 */
+export function applyMarkdownAnnotationChanges(params: MarkdownAnnotationChanges & {
+  readonly store: MarkdownAnnotationMutationStore;
+  readonly documentId: string;
+  readonly expectedDocumentVersion?: number;
 }): ApplyMarkdownAnnotationChangesResult {
   return params.store.runInTransaction(() => {
     const latestVersion = params.store.getLatestVersion(params.documentId);
@@ -75,33 +101,15 @@ export function applyMarkdownAnnotationChanges(params: {
       };
     }
 
-    const timestamp = (params.now ?? (() => new Date().toISOString()))();
-    const createId = params.createId ?? generateEditorAnnotationId;
-    const created = params.creations.map(draft => ({
-      ...draft,
-      annotation: createMarkdownAnnotation({
-        id: createId(),
-        content: draft.content,
-        author: params.author,
-        timestamp,
-        meta: params.meta,
-      }),
-    }));
-    const document = params.store.getDocument(params.documentId);
-    const updatedDocument = applyMarkdownAnnotationMutations({
-      document,
-      insertions: created.map(item => ({ blockId: item.blockId, annotation: item.annotation })),
-      updates: params.updates,
-      deletions: params.deletions,
-    });
-    const version = params.store.updateDocument(params.documentId, updatedDocument);
+    const prepared = prepareMarkdownAnnotationChanges(params.store.getDocument(params.documentId), params);
+    const version = params.store.updateDocument(params.documentId, prepared.document);
 
     return {
       documentId: params.documentId,
       version,
-      created,
-      updated: params.updates,
-      deleted: params.deletions,
+      created: prepared.created,
+      updated: prepared.updated,
+      deleted: prepared.deleted,
     };
   });
 }

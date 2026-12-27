@@ -293,6 +293,25 @@ describe('csvIssueText covers every backend row code without leaking IDs or raw 
         enContains: ['Line 3 · 状态', '“稿件甲”', '写作 Agent in conversation “润色第一章”', 'at-1700000000000'],
       },
       {
+        name: 'already_claimed external terminal whose conversation title already starts with its name',
+        issue: {
+          row: 4,
+          column: '状态',
+          code: 'already_claimed',
+          records: [{ rowId: secretId, title: '稿件乙' }],
+          claim: {
+            kind: 'claimed',
+            agentLabel: '外部终端甲',
+            conversationId: secretConv,
+            conversationTitle: '外部终端甲 · 2026-01-02 03:04',
+            at: null,
+          },
+          reason: secretConv,
+        },
+        zhContains: ['对话“外部终端甲 · 2026-01-02 03:04”'],
+        enContains: ['conversation “外部终端甲 · 2026-01-02 03:04”'],
+      },
+      {
         name: 'already_claimed anonymous claimant and untitled record',
         issue: {
           row: 6,

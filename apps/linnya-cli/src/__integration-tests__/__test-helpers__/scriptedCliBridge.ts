@@ -47,7 +47,7 @@ function sendJson(response: ServerResponse, status: number, body: unknown): void
 
 export async function createScriptedBridge(
   execute: (request: ConversationControlCommandRequest, response: ServerResponse) => unknown,
-  capabilities: readonly unknown[] = ['send', 'models', 'projects', 'list', 'messages', 'status', 'resume', 'respond', 'stop', 'result', 'audit', 'audit_level', 'tools', 'command_approvals', 'future_additive_capability'],
+  capabilities: readonly unknown[] = ['send', 'models', 'projects', 'list', 'messages', 'status', 'resume', 'respond', 'stop', 'result', 'audit', 'audit_level', 'tools', 'commands', 'command_approvals', 'future_additive_capability'],
   instance: ConversationControlInstance = { kind: 'source', source_root: repoRoot, branch: 'main', audit_level: 'off' },
 ): Promise<{
   readonly connectionFile: string;

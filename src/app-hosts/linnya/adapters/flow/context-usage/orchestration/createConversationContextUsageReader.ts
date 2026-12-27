@@ -13,11 +13,13 @@ import type { AgentInvokeRequest } from 'src/app-hosts/linnya/context/agent/cont
 import type { ConversationListItem } from '../../../persistence/event-store/event-store.interface';
 import { HistoryBuilder } from '../../flow.history-builder.service';
 import { findConversationAgentPromptKey } from '../../functions/admitConversationAgentChoice';
+import type { ProjectMetadataReader } from '../../definitions/projectMetadataReader';
 import { projectContextEstimate } from '../functions/projectContextEstimate';
 
 interface ContextUsageReaderDependencies {
   readMetadata(conversationId: string): Promise<ConversationListItem | null>;
   readHistory(conversationId: string): Promise<RuntimeEvent[]>;
+  readonly readProjectMetadata: ProjectMetadataReader;
   readonly toolRuntime: Pick<ToolRuntimePort, 'getToolSchemas'>;
   readonly toolManager?: agentTools.ToolManager;
 }
@@ -49,17 +51,21 @@ export function createConversationContextUsageReader(dependencies: ContextUsageR
   });
   let latest: { key: string; usage: Promise<ConversationContextUsage | null> } | undefined;
 
-  async function estimate(metadata: ConversationListItem, modelId: string, promptKey: string | undefined) {
+  async function estimate(
+    metadata: ConversationListItem,
+    project: AgentInvokeRequest['project_metadata'],
+    modelId: string,
+    promptKey: string | undefined,
+  ) {
     // 历史窗口读请求可以先处理，避免本地分词占住打开对话时的第一批 I/O。
     await yieldToEventLoop();
     const conversationId = metadata.conversation_id;
     const history = await dependencies.readHistory(conversationId);
     const request = admitNextRequest(
-      HistoryBuilder.buildForContextEstimate(conversationId, {
-        model_id: modelId,
-        promptKey,
-        project_metadata: metadata.project_id ? { id: metadata.project_id } : undefined,
-      }),
+      {
+        ...HistoryBuilder.buildForContextEstimate(conversationId, { model_id: modelId, promptKey }),
+        project_metadata: project,
+      },
       history,
     );
     if (!request) return null;
@@ -95,13 +101,17 @@ export function createConversationContextUsageReader(dependencies: ContextUsageR
       ? findConversationAgentPromptKey(metadata.selected_agent_id)
       : undefined;
     if (metadata.selected_agent_id && promptKey === undefined) return null;
+    // 与正式运行读同一份项目信息；放进键里，改了项目名称或描述后重新估算。
+    const project = metadata.project_id
+      ? (await dependencies.readProjectMetadata(metadata.project_id)) ?? { id: metadata.project_id }
+      : undefined;
     // 只保留最近一次估算。外部运行和截断改变持久化统计，历史翻页不会改变它们。
     const key = JSON.stringify([
       conversationId, metadata.created_at, metadata.last_event_at, metadata.total_events,
-      metadata.project_id, metadata.selected_agent_id, modelId, model.inference_route,
+      project, metadata.selected_agent_id, modelId, model.inference_route,
     ]);
     if (latest?.key === key) return latest.usage;
-    const entry = { key, usage: estimate(metadata, modelId, promptKey) };
+    const entry = { key, usage: estimate(metadata, project, modelId, promptKey) };
     latest = entry;
     try {
       return await entry.usage;

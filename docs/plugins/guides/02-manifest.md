@@ -26,8 +26,8 @@
 
 `entry.command` 只声明当前插件 artifact 内的相对入口，不代表插件获得任意进程执行权限，也不进入
 `PluginBackendContribution`。发布环境必须从当前 `active.json` 对应版本读取该 entry；插件停用、entry
-缺失或文件缺失时 standalone CLI 不可用。Agent 不直接调用该 entry；App 为 Agent Shell 安装的是独立的
-`linnya-<plugin>` 薄 client facade。
+缺失或文件缺失时 standalone CLI 不可用。Agent 不直接调用该 entry；对话和终端里写 `linnya <插件 ID> …`，
+由当前 App 执行。
 
 官方内置插件如需向 Agent 暴露 CLI，应通过 backend contribution 的 `pluginCli` 注册 opaque argv 能力。
 该能力不写进 manifest、不允许第三方插件贡献，并受父 Shell 权限、execution-scoped bridge 和 draining
@@ -46,7 +46,7 @@
 | `dependsOn` | 依赖插件 ID 列表，例如依赖 `platform`。 |
 | `permissions` | 桌面文件链接需显式声明 `localFileLinks` 并通过[来源与运行态准入](../production-distribution-and-trust.md)。`filesystem` 等其他值只用于描述。接口见[文件链接](../../../packages/plugin-host-contract/README.md#桌面本机文件链接)。 |
 | `compat.minApp` | 最低主应用版本。安装和加载都会校验。 |
-| `ownedFileTypes` | 插件拥有的文件类型归属，用于缺失态识别和安装引导。 |
+| `ownedFileTypes` | 插件拥有的文件类型归属，用于缺失态识别和安装引导。文件里带项目任务时加 `workItems: true`：插件没启用或没安装时，总览和项目概览据此说明任务未计入，停用和卸载前也会说明影响。 |
 | `ownedTables` | 插件拥有的数据表，用于升级备份和数据归属。 |
 | `migrations` | 对外声明的插件迁移编号和说明，版本必须严格递增。 |
 

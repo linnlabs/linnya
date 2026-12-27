@@ -83,6 +83,8 @@ export interface GridActiveColumnDialog extends ColumnFormatDraft {
   readonly ratingCap: GridRatingCapCheck | null;
   /** 开关的草稿。验收列总是 false 且不可改，见 BaseGridColumn.agentLock。 */
   readonly agentEditable: boolean;
+  /** 绑定了数据来源时的修改锁定开关草稿；独立于 agentEditable。 */
+  readonly sourceLocked?: boolean;
   /** “不允许重复”的草稿；类型不支持或是生成列时对话框不显示开关。 */
   readonly unique: boolean;
   /** 开启“不允许重复”时后端找到的重复值；对话框按它列出重复的值和行。 */
@@ -121,6 +123,7 @@ export type GridColumnEditDraftPatch = Partial<
     readonly draftName: string;
     readonly choiceDisplay: BaseChoiceDisplay;
     readonly agentEditable: boolean;
+    readonly sourceLocked: boolean;
     readonly unique: boolean;
   }
 >;
@@ -186,6 +189,7 @@ function columnDialogState(column: BaseGridColumn, canReadRelationTables: boolea
     ...columnFormatDraftOf(column),
     ratingCap: null,
     agentEditable: column.agentLock === undefined,
+    sourceLocked: column.ingestSource?.locked === true,
     unique: column.unique === true,
     uniqueDuplicates: null,
     uniqueDuplicateTitles: null,
@@ -530,9 +534,15 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       normalizedOptions = normalized.options;
     }
 
-    // 列权限没有撤回批次：开关本身就是撤回方式。AI 生成列不接受这个设置，对话框里也不显示开关。
+    // 列权限与数据来源锁没有撤回批次：开关本身就是撤回方式。AI 生成列不接受这两个设置。
     const accessChanged =
       !typeChanged && !col.generation && dialog.agentEditable !== (col.agentLock === undefined);
+    const nextSourceLocked = dialog.sourceLocked ?? col.ingestSource?.locked ?? false;
+    const sourceLockChanged =
+      !typeChanged &&
+      !col.generation &&
+      col.ingestSource !== undefined &&
+      nextSourceLocked !== col.ingestSource.locked;
     const uniqueChanged =
       !typeChanged &&
       !col.generation &&
@@ -546,6 +556,7 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       !displayChanged &&
       !normalizedOptions &&
       !accessChanged &&
+      !sourceLockChanged &&
       !uniqueChanged
     ) {
       activeDialog.value = null;
@@ -650,7 +661,10 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       // 用户的改动写进新类型，多记一步撤销；选项也会按改型前的清单整份覆盖。
       const retyped = receipt.result.column;
       if (!retyped) throw new Error('改型回执缺少改型后的列。');
-      currentColumn = gridColumnOf(retyped, currentColumn.storedWidth);
+      const retypedColumn = gridColumnOf(retyped, currentColumn.storedWidth);
+      currentColumn = currentColumn.ingestSource
+        ? { ...retypedColumn, ingestSource: currentColumn.ingestSource }
+        : retypedColumn;
       retryDialog = {
         ...dialog,
         ...columnDialogState(currentColumn, Boolean(options.listRelationTables)),
@@ -776,6 +790,22 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       if (dialog.agentEditable) delete nextColumn.agentLock;
       else nextColumn.agentLock = 'setting';
       currentColumn = nextColumn;
+    }
+
+    // 6b. 数据来源修改锁定（独立于允许 Agent 编辑，走既有 columnOperations.ingestLock 合同）
+    if (sourceLockChanged) {
+      const receipt = await options.mutations.applyColumnMutation({
+        kind: 'ingestLock',
+        containerId: options.containerId.value,
+        columnId: currentColumn.id,
+        ...(currentColumn.tagId ? { tagId: currentColumn.tagId } : {}),
+        locked: nextSourceLocked,
+        expectedLayoutRevision: options.getLayoutTarget().expectedLayoutRevision,
+      });
+      if (!receipt.ok) return failWith(resolveGridText(translate, receipt.message));
+      options.updateLayoutRevision(receipt.result.revision);
+      latestResult = receipt.result;
+      // 锁是否生效还取决于规则状态，由变更通知重读表布局，不在本地推断。
     }
 
     // 7. 不允许重复。已有重复时开启失败，留在对话框里列出重复的值，由人处理后再开。

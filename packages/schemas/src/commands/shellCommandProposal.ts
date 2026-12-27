@@ -9,6 +9,21 @@ import {
 import { CommandPermissionSnapshotV1Schema } from './commandPermission';
 
 export const SHELL_COMMAND_MAX_LENGTH = 12_000;
+export const SHELL_DESCRIPTION_MAX_LENGTH = 200;
+
+/**
+ * 命令说明只用于对话命令卡、审批卡和总览展示，不参与授权、风险、审批匹配、身份或去重。
+ * 模型可能传出空串、换行或超长文本；在 schema 边界收敛成缺省值，
+ * 避免因为展示字段拒绝本来可以执行的命令。
+ */
+export const ShellCommandDescriptionSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(SHELL_DESCRIPTION_MAX_LENGTH)
+  .regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u, 'shell description must be a single line of visible text')
+  .optional()
+  .catch(undefined);
 
 export function countShellCommandCharacters(value: string): number {
   return Array.from(value).length;
@@ -36,6 +51,7 @@ export const ShellCommandProposalV1Schema = z.object({
   kind: z.literal('shell_command_proposal'),
   identity: CommandExecutionIdentitySchema,
   command: ShellCommandTextSchema,
+  description: ShellCommandDescriptionSchema,
   cwd: ShellWorkingDirectorySchema,
   permission: CommandPermissionSnapshotV1Schema,
   references_sensitive_path: z.boolean().optional(),

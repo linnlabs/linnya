@@ -3,7 +3,10 @@
  * 由 baseGrid.css 按原先的先后顺序引入；同等权重的规则靠先后决定谁生效，挪动引入顺序前先核对覆盖关系。
  */
 
-/* 表格底部统计行：固定贴底，与列宽对齐并跟随横向偏移，不随滚动重算。 */
+/*
+ * 表格底部统计行：固定贴底，与列宽对齐并跟随横向偏移，不随滚动重算。
+ * 它是辅助信息，比表头矮一档，底色与表体一致，只留一条上边线。
+ */
 /* 用汇总栏前的零高度锚点固定浮层，保留上方滚动视口的原始尺寸。 */
 .base-grid__bottom-overlay {
   position: relative;
@@ -15,14 +18,15 @@
   flex: 0 0 auto;
   display: flex;
   align-items: stretch;
-  height: 32px;
+  height: 26px;
   border-top: var(--border-width-hairline) solid var(--color-border-light);
-  background-color: var(--color-bg-subtle);
+  background-color: var(--color-bg-default);
   color: var(--color-text-secondary);
   font-size: var(--font-size-footnote);
   line-height: var(--line-height-footnote);
   font-variant-numeric: tabular-nums;
-  overflow: hidden;
+  /* 用 clip 而不是 hidden：焦点移到被裁掉的触发按钮时，hidden 会让这一行自己横向滚动，与上面的列错开。 */
+  overflow: clip;
 }
 
 .base-grid__summary-cell {
@@ -31,21 +35,20 @@
   min-width: 0;
   height: 100%;
   box-sizing: border-box;
-  border-right: var(--border-width-hairline) solid var(--color-border-light);
+  /* 列间不画竖线，只占住格线的宽度；多列冻结时由 baseGridLayout.css 给冻结边界上色。 */
+  border-right: var(--border-width-hairline) solid transparent;
 }
 
 .base-grid__summary-cell--frozen-left {
   position: relative;
   flex: 0 0 auto;
-  justify-content: space-between;
-  gap: var(--space-1-5);
+  gap: var(--space-1);
   padding: 0 var(--space-2) 0 var(--base-document-chrome-inset);
-  background-color: var(--color-bg-subtle);
+  background-color: var(--color-bg-default);
   z-index: 2;
 }
 
 .base-grid__summary-cell--frozen-extra {
-  justify-content: flex-end;
   padding: 0;
 }
 
@@ -66,7 +69,7 @@
   flex: 1 1 auto;
   min-width: 0;
   height: 100%;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .base-grid__summary-track-inner {
@@ -87,32 +90,41 @@
   color: var(--color-text-secondary);
 }
 
-.base-grid__summary-trigger {
-  display: inline-flex;
+/*
+ * 统计选择器用共享 CustomSelect 的触发器，箭头开合动画与悬停浅底都由它提供；这里只收紧尺寸，
+ * 触发器与箭头都用 classNames 注入的类，不碰组件库的内部类和变量。
+ * 浅底离格边留白，文字距格边仍是 10px，与上方单元格内容对齐。
+ */
+.base-grid__summary-cell .base-grid__summary-select {
+  display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-1);
-  width: 100%;
   height: 100%;
   min-width: 0;
-  padding: 0 var(--space-2-5);
-  border: none;
-  background-color: transparent;
+  padding: 0 var(--space-1);
+}
+
+.base-grid__summary-cell .base-grid__summary-select .base-grid__summary-trigger {
+  --base-grid-summary-arrow-size: 12px;
+
+  justify-content: flex-start;
+  gap: var(--space-1);
+  width: 100%;
+  min-width: 0;
+  height: 20px;
+  padding: 0 calc(var(--space-1-5) + var(--base-grid-summary-arrow-size) + var(--space-1)) 0 var(--space-1-5);
   color: var(--color-text-secondary);
-  font: inherit;
-  cursor: pointer;
-  transition: background-color var(--duration-micro), opacity var(--duration-micro);
+  line-height: inherit;
 }
 
-.base-grid__summary-trigger--compact {
-  width: auto;
-  max-width: 58%;
-  padding: 0 var(--space-1-5);
-  border-radius: var(--radius-xs);
+.base-grid__summary-cell .base-grid__summary-select .base-grid__summary-arrow {
+  right: var(--space-1-5);
+  width: var(--base-grid-summary-arrow-size);
+  height: var(--base-grid-summary-arrow-size);
+  transition: transform var(--duration-medium) var(--ease-standard), opacity var(--duration-micro);
 }
 
-.base-grid__summary-trigger:hover,
-.base-grid__summary-trigger:focus-visible {
+.base-grid__summary-cell .base-grid__summary-select .base-grid__summary-trigger:focus-visible,
+.base-grid__summary-cell .base-grid__summary-select .base-grid__summary-trigger[aria-expanded='true'] {
   background-color: var(--color-bg-hover);
 }
 
@@ -122,42 +134,61 @@
   outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
-.base-grid__summary-trigger--loading {
+/* 首格左侧是记录数，选择器只包住自己的文字，紧跟在记录数后面。 */
+.base-grid__summary-cell .base-grid__summary-select--compact {
+  flex: 0 1 auto;
+  width: auto;
+  padding: 0;
+}
+
+/* 统计值跟随本列内容的对齐方向：数字列靠右，箭头让到左侧，数值才能与上方数字对齐。 */
+.base-grid__summary-cell--numeric .base-grid__summary-select .base-grid__summary-trigger {
+  justify-content: flex-end;
+  padding: 0 var(--space-1-5) 0 calc(var(--space-1-5) + var(--base-grid-summary-arrow-size) + var(--space-1));
+}
+
+.base-grid__summary-cell--numeric .base-grid__summary-select .base-grid__summary-arrow {
+  right: auto;
+  left: var(--space-1-5);
+}
+
+.base-grid__summary-select--loading {
   opacity: 0.56;
 }
 
-.base-grid__summary-placeholder {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-0-5);
-  color: var(--color-text-tertiary);
+/* 占位文字和箭头平时隐藏，指到这一格、键盘聚焦或菜单打开时出现。 */
+.base-grid__summary-placeholder,
+.base-grid__summary-select .base-grid__summary-arrow {
   opacity: 0;
+}
+
+.base-grid__summary-placeholder {
+  color: var(--color-text-tertiary);
   white-space: nowrap;
   transition: opacity var(--duration-micro);
 }
 
-.base-grid__summary-cell:hover .base-grid__summary-placeholder,
-.base-grid__summary-trigger:focus-visible .base-grid__summary-placeholder,
-.base-grid__summary-trigger[aria-expanded='true'] .base-grid__summary-placeholder {
+.base-grid__summary-cell:hover :is(.base-grid__summary-placeholder, .base-grid__summary-arrow),
+.base-grid__summary-trigger:is(:focus-visible, [aria-expanded='true']) :is(.base-grid__summary-placeholder, .base-grid__summary-arrow) {
   opacity: 1;
 }
 
-.base-grid__summary-chevron {
-  width: 12px;
-  height: 12px;
-}
-
-.base-grid__summary-label {
-  flex: 0 0 auto;
-  color: var(--color-text-tertiary);
-  white-space: nowrap;
-}
-
+/* 放不下时先省略统计方式的名字，数值尽量完整。 */
+.base-grid__summary-label,
 .base-grid__summary-value {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.base-grid__summary-label {
+  flex: 0 1000 auto;
+  color: var(--color-text-tertiary);
+}
+
+.base-grid__summary-value {
+  flex: 0 1 auto;
   color: var(--color-text-primary);
   font-weight: var(--font-weight-medium);
 }

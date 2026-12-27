@@ -67,11 +67,7 @@ This is Linnya's primary document format. To you, Workspace documents are normal
 - Choose locator or inode for each call, never both. New files must be created with locator-only; never invent an inode.
 
 #### 2. Revision & Edition Protocol
-Your interaction with Markdown Documents is governed by a strict non-destructive policy.
-- Non-Destructive Editing: Any action you take (Update, Insert, or Delete) **does NOT modify the original content immediately**.
-- Pending Revisions: Instead of direct modification, your actions generate a **Pending Revision** for the specific Block.
-  - These appear as "diffs" in the frontend UI.
-- Insertion Behavior: When you insert a new block, it creates a temporary placeholder in the document flow.
+- New Markdown files are saved directly. Check each tool receipt to see whether edits await review or were applied directly under the user's current setting.
 - Preview Mode: \`read_file\` returns a **preview view** that merges pending revisions into the base content.
 - Edit Result Feedback: After editing, file tools return the affected locator and stable inode.
 

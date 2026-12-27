@@ -91,7 +91,7 @@ describe('parseSlidesCliArgs', () => {
     expect(() => parseSlidesCliArgs([
       'diagnose',
       '--presentation', 'deck-1',
-    ])).toThrow('Expected one of: render, inspect, export, fonts');
+    ])).toThrow('There is no command diagnose.');
   });
 
   it('拒绝互相冲突的页选择参数并返回稳定 usage exit code', () => {
@@ -120,32 +120,39 @@ describe('parseSlidesCliArgs', () => {
     }));
   });
 
-  it('help 明确说明 render JSON 与 Linux display 合同', () => {
-    const invocation = parseSlidesCliArgs(['--help']);
-    expect(invocation.kind).toBe('help');
-    if (invocation.kind !== 'help') {
-      throw new Error('Expected help invocation');
+  it('帮助先给命令一览，单条命令的 --help 只讲这一条；App 与独立程序各讲自己支持的写法', () => {
+    const managed = () => ({
+      root: '/conversation/slides',
+      directoryReference: formatConversationFileLocator('slides'),
+    });
+    const help = (argv: readonly string[], app: boolean) => {
+      const invocation = parseSlidesCliArgs(argv, app ? { render: managed, export: managed } : undefined);
+      if (invocation.kind !== 'help') throw new Error('Expected help invocation');
+      return invocation.text;
+    };
+    for (const name of ['inspect', 'render', 'export', 'fonts list', 'fonts check']) {
+      expect(help(['--help'], true)).toContain(`\nlinnya slides ${name} --`);
     }
-    expect(invocation.text).toContain('JPEG locators');
-    expect(invocation.text).toContain('non-zero exit code means the command failed');
-    expect(invocation.text).toContain('do not pipe render through');
-    expect(invocation.text).toContain('Xvfb');
-    expect(invocation.text).toContain('fonts list');
-    expect(invocation.text).toContain('fonts check');
+    // 问用法不要求先写对参数，写在哪一级后面都算。
+    const render = help(['render', '--help'], true);
+    expect(render).toContain('do not hide it behind a pipe');
+    expect(render).not.toContain('fonts');
+    expect(help(['help', 'render'], true)).toBe(render);
+    expect(help(['fonts', 'list', '-h'], true)).toContain('--target office (default)');
+
+    expect(help(['--help'], true)).not.toMatch(/--database|--output/u);
+    expect(render).not.toMatch(/--database|--output|Xvfb/u);
+    expect(help(['render', '--help'], false)).toMatch(/^slides render .*--output DIRECTORY[^]*Xvfb/u);
+    expect(help([], false)).not.toContain('\nslides export');
   });
 
   it('受管调用自动选择对话根目录下的输出，并拒绝调用方覆盖输出目录', () => {
-    const invocation = parseSlidesCliArgs(
-      ['render', '--presentation', 'deck-1'],
-      {
-        resolveManagedRenderOutput: () => ({
-          root: '/conversation/slides-renders/presentation-deck',
-          directoryReference: formatConversationFileLocator(
-            'slides-renders/presentation-deck',
-          ),
-        }),
-      },
-    );
+    const output = () => ({
+      root: '/conversation/slides-renders/presentation-deck',
+      directoryReference: formatConversationFileLocator('slides-renders/presentation-deck'),
+    });
+    const managed = { render: output, export: output };
+    const invocation = parseSlidesCliArgs(['render', '--presentation', 'deck-1'], managed);
     expect(invocation).toMatchObject({
       kind: 'command',
       command: {
@@ -160,17 +167,7 @@ describe('parseSlidesCliArgs', () => {
         },
       },
     });
-    expect(() => parseSlidesCliArgs(
-      ['render', '--presentation', 'deck-1', '--output', '/tmp/out'],
-      {
-        resolveManagedRenderOutput: () => ({
-          root: '/conversation/slides-renders/presentation-deck',
-          directoryReference: formatConversationFileLocator(
-            'slides-renders/presentation-deck',
-          ),
-        }),
-      },
-    )).toThrow('output and --overwrite are managed by the Linnya Slides host');
+    expect(() => parseSlidesCliArgs(['render', '--presentation', 'deck-1', '--output', '/tmp/out'], managed)).toThrow('Linnya chooses the output directory; --output and --overwrite work only in the standalone Slides CLI');
   });
 
   it('fonts check 不要求 presentation，并保留精确 family 查询', () => {
@@ -227,14 +224,14 @@ describe('parseSlidesCliArgs', () => {
 
   it('独立 CLI 没有受管导出目录，export 不可用', () => {
     expect(() => parseSlidesCliArgs(['export', '--presentation', 'deck-1']))
-      .toThrow(/standalone Slides CLI cannot export.*linnya tools call plugin_cli/u);
+      .toThrow(/standalone Slides CLI only reads.*linnya slides export/u);
   });
 
   it('选项写错时报出具体哪个选项，外部 Agent 能据此自行改正', () => {
     expect(() => parseSlidesCliArgs(['render', '--presentation', 'deck-1', '--slides', '2']))
       .toThrowError(expect.objectContaining<Partial<SlidesCliError>>({
         code: 'slides.cli.invalid_arguments',
-        message: "Invalid command options: Unknown option '--slides'",
+        message: expect.stringMatching(/^Invalid command options: Unknown option '--slides'\nUsage: slides render --presentation ID /u),
       }));
     expect(() => parseSlidesCliArgs(['fonts', 'check', '--family']))
       .toThrow(/^Invalid font command options: Option '--family <value>' argument missing/u);
@@ -246,7 +243,7 @@ describe('parseSlidesCliArgs', () => {
         .toThrowError(expect.objectContaining<Partial<SlidesCliError>>({
           code: 'slides.cli.invalid_arguments',
           exitCode: SlidesCliExitCode.INVALID_ARGUMENTS,
-          message: 'Expected one of: render, inspect, export, fonts',
+          message: expect.stringContaining(`There is no command ${subcommand}.\nCommands: inspect, render, fonts list, fonts check.`),
         }));
     }
   });

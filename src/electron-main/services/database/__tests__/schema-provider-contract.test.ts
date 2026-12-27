@@ -17,6 +17,7 @@ import { getConversationFilesSchemaProviders } from '../../../../app-hosts/linny
 import { getCommandApprovalsSchemaProviders } from '../../../../app-hosts/linnya/adapters/persistence/command-approvals/schema-providers';
 import { getCommandCardSettlementsSchemaProviders } from '../../../../app-hosts/linnya/adapters/persistence/command-card-settlements/schema-providers';
 import { getCheckpointerSchemaProviders } from '../../../../app-hosts/linnya/adapters/persistence/checkpointer/schema-providers';
+import { getProjectProgressDocumentSchemaProviders } from '../../../../app-hosts/linnya/adapters/persistence/workbench';
 import { getTelemetrySchemaProviders } from '../../../../app-hosts/linnya/adapters/telemetry/schema-providers';
 import { getWorkspaceSchemaProviders } from '../../../../features/workspace/infrastructure/sqlite/schema-providers';
 import { getAssetSchemaProviders } from '../../../../domains/assets/features/asset-ledger/infrastructure/sqlite/schemaProviders';
@@ -48,6 +49,7 @@ function getCoreSchemaProviders(): ISchemaProvider[] {
     ...getCommandCardSettlementsSchemaProviders(),
     ...getCheckpointerSchemaProviders(),
     ...getTelemetrySchemaProviders(),
+    ...getProjectProgressDocumentSchemaProviders(),
     ...getColorPaletteSchemaProviders(),
     ...getCustomAgentsSchemaProviders(),
   ];

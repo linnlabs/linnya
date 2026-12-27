@@ -31,7 +31,7 @@ export function readCanvasStandalone(
           readCanvasAgentRequestStatus(
             database,
             node.id,
-            // 独立命令只给人和脚本查 Linnya Agent 的回执；外部执行者的回执经 App 里的 plugin_cli 查。
+            // 独立命令只给人和脚本查 Linnya Agent 的回执；外部执行者的回执用 linnya canvas receipt 向正在运行的 App 查。
             canvasAgentSourceKey(command.conversationId),
             command.requestId
           )

@@ -1,4 +1,12 @@
 export { createProjectLifecycle } from './features/lifecycle/orchestration/createProjectLifecycle';
+export { createProjectLocalFolders } from './features/local-folder/orchestration/createProjectLocalFolders';
+export type {
+  LocalFolderBoundary,
+  LocalFolderFileSystemPort,
+  ProjectLocalFolder,
+  ProjectLocalFolderRejection,
+  ProjectLocalFolders,
+} from './definitions/projectLocalFolder';
 export {
   DEFAULT_PROJECT_SYSTEM_ROLE,
   DEFAULT_PROJECT_NAME,
@@ -12,6 +20,7 @@ export {
   ProjectNotEmptyError,
   ProjectDeleteBlockedError,
   DefaultProjectDeleteBlockedError,
+  ProjectLocalFolderRejectedError,
 } from './definitions/projectErrors';
 export type {
   ProjectRecord,

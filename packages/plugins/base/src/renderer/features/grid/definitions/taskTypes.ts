@@ -1,4 +1,8 @@
-export const BASE_GRID_TASK_ACTION_COLUMN_WIDTH = 368;
+/**
+ * 表尾“执行与审核”列的宽度：放得下“Agent 已交付”加“通过、退回”两个按钮。
+ * 进行中的行悬停时按钮更宽，由左侧文字省略让位，不为它加宽整列。
+ */
+export const BASE_GRID_TASK_ACTION_COLUMN_WIDTH = 264;
 
 export type {
   BaseGridTaskActionKind,

@@ -93,7 +93,7 @@ flowchart LR
 
     Agent -->|"shell / process"| Host["受权限控制的宿主 Shell"]
     Workdir --> Host
-    Host -->|"linnya-<plugin-id>"| Plugins["插件 CLI / 当前 App 的窄桥接"]
+    Host -->|"linnya <plugin-id>"| Plugins["插件 CLI / 当前 App 的窄桥接"]
     Plugins --> Database
     Plugins --> Workdir
     Agent -->|"skill"| Skills["Skill 能力包"]
@@ -156,6 +156,8 @@ Agent 执行 Shell 时默认以这个目录为 cwd，并向 Linnya 传递相对�
 
 Shell 是**受权限控制的宿主命令能力**，不是严格的 conversation-only 沙箱。它可以在权限和审批允许的范围内访问显式宿主路径；会话工作目录是默认工作目录和过程文件归宿，不是虚假的操作系统安全边界。`process` 负责同一宿主命令模型下的长进程生命周期。
 
+用户可以给项目指定一个**本地文件夹**，让 Agent 在里面工作。它是 Linnya 外面的位置：文件不进项目文档树，不收录、不显示、不备份，清空登记后项目里什么都不少。指定以后，标准权限的命令可以在里面写，和在会话工作目录里一样；默认 cwd 和过程文件的归宿不变。规则见 [Project domain](../src/domains/projects/README.md#本地文件夹)。
+
 三类 locator 的事实源不同，但都属于 `read_file` 的阅读范围：
 
 | locator | Agent 入口 | 事实源 |
@@ -165,7 +167,7 @@ Shell 是**受权限控制的宿主命令能力**，不是严格的 conversation
 | `file:///...` | `read_file` 只读；`shell`、`process` 仍使用普通 OS 路径 | conversation 外的宿主文件系统 |
 
 `workspace:` 与 `conversation:` 是逻辑路径，不是 URL：没有查询和片段，名称里的 `#`、`?`、`%` 原样出现，不转义；
-`file:///` 是真正的 URL，路径里的这些字符必须转义。
+`file:///` 是真正的 URL，保存和传递时路径里的这些字符必须转义；Agent 照文件名原样填写时，由接收入口补上转义。
 
 同一套 locator 也可作为标准 Markdown link 的 destination 出现在 Conversation 回答中。`workspace:`
 链接按该回答所属 Conversation 的项目解析，使用 Workspace 真实标题和已注册文档类型图标，并在应用内
@@ -184,7 +186,7 @@ Linnya 不引入“中间产物库”。用户可见内容有两种稳定归宿�
 | Markdown、Slides、Canvas、Sheet 及未来文档类型 | 逻辑数据库 → 项目树 | 是 |
 | AI 生成图片、图表、分析结果 | 对话事件流 | 否 |
 | 中间脚本、临时数据、渲染缓存 | 会话工作目录 | 否 |
-| 用户明确要求的导出文件 | 获准的操作系统路径 | 否 |
+| 用户明确要求的导出文件 | 项目的本地文件夹，或其他获准的操作系统路径 | 否 |
 
 对话产物和过程文件通过 `conversation:/...` locator 交给 Agent。它是跨工具阅读合同；Shell 和进程内部仍使用普通相对/绝对 OS 路径。Agent 可以通过 Shell 裁剪、转换、复制文件，也可以把 locator 交给理解该合同的插件。locator 本身只声明身份；`read_file` 的图片结果会把已校验像素作为模型附件送入当前回合，`generate_image` 则只在本次聊天模型和 route 支持工具结果图片时附加同一生成图。非视觉模型仍能完成生成并获得文字与 locator。
 
@@ -316,7 +318,7 @@ Skill 的完整渐进披露都由 `skill` 工具负责：激活时读取 `SKILL.
 
 ### 4.4 插件 CLI 与宿主复用边界
 
-Agent 通过通用 `shell` / `process` 调用 `linnya-<plugin-id>` 形式的插件 CLI。CLI 的子命令、参数 schema、错误码、exit code 和领域输出全部归插件自己；`plugin.json.entry.command` 只声明当前 artifact 的 CLI 入口，不承载 Agent 参数 schema。
+Agent 通过通用 `shell` / `process` 运行 `linnya <plugin-id> …` 形式的插件 CLI，Linnya 外的终端用同一行命令。CLI 的子命令、参数 schema、错误码、exit code 和领域输出全部归插件自己；`plugin.json.entry.command` 只声明当前 artifact 的 CLI 入口，不承载 Agent 参数 schema。
 
 **host 不解析插件参数。** 一旦 host 开始理解插件子命令，Linnya 本体就会长出一份插件语义的副本，每新增一个子命令就要改两处。Host 只负责 active artifact、launcher、Shell 权限、进程生命周期、输出审计，以及 CLI 访问当前 App 能力时所需的通用窄桥接。
 
@@ -433,7 +435,7 @@ Default Agent 和 Subagent 都应能通过基础工具、Skill 和 CLI 完成插
 | Web 工具边界 | `src/tools/web/README.md` |
 | ToolOutput 续读边界 | `src/tools/tool_output/README.md` |
 | Asset 模型输入边界 | `src/domains/assets/README.md` |
-| 行动账本（谁在哪次运行改了哪份文档） | `src/domains/action-ledger/README.md` |
+| 操作记录（谁在哪次运行改了哪份文档） | `src/domains/action-ledger/README.md` |
 | 会话物理文件 | `src/domains/conversation-files/README.md` |
 | 文档 Citation 阅读 | `src/domains/citation/features/document-read/README.md` |
 | Evidence 边界 | `src/domains/evidence/README.md` |

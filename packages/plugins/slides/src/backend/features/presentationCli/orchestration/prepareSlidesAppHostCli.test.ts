@@ -126,7 +126,7 @@ describe('slidesPluginCli', () => {
       result: {
         exitCode: 2,
         stdout: '',
-        stderr: 'slides.cli.invalid_arguments: --database is not available through the current App bridge\n',
+        stderr: 'slides.cli.invalid_arguments: --database works only in the standalone Slides CLI; here the running App is read\n',
       },
     });
     expect(mocks.getSharedPptCoordinator).not.toHaveBeenCalled();
@@ -244,7 +244,10 @@ describe('slidesPluginCli', () => {
     });
     expect(preparation).toMatchObject({
       status: 'completed',
-      result: { exitCode: 2, stderr: 'slides.cli.invalid_arguments: export accepts only --presentation and --format\n' },
+      result: {
+        exitCode: 2,
+        stderr: 'slides.cli.invalid_arguments: export accepts only --presentation and --format\nUsage: linnya slides export --presentation ID\n',
+      },
     });
   });
 
@@ -260,7 +263,7 @@ describe('slidesPluginCli', () => {
         result: {
           exitCode: 2,
           stdout: '',
-          stderr: 'slides.cli.invalid_arguments: Expected one of: render, inspect, export, fonts\n',
+          stderr: `slides.cli.invalid_arguments: There is no command ${subcommand}.\nCommands: inspect, render, export, fonts list, fonts check. See linnya slides --help.\n`,
         },
       });
     }

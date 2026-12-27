@@ -12,7 +12,7 @@ import { WINDOW_MAX_ROWS } from '../definitions/messageWindow';
 import type { ConversationUiWindowLeadingTurn, ConversationUiWindowTurnAgents } from '@app/schemas';
 import type { BaseMessage } from '../../types';
 import { cloneConversationMessage } from '../../functions/cloneConversationMessage';
-import { isTurnRootUserMessage } from '../../functions/isTurnRootUserMessage';
+import { isTurnRootMessage } from '../../functions/isTurnRootMessage';
 import {
   isConversationPerfEnabled,
   publishConversationPerf,
@@ -44,10 +44,10 @@ function mergeTurnAgents(
   existing: readonly ConversationUiWindowTurnAgents[],
   incoming: readonly ConversationUiWindowTurnAgents[],
 ): readonly ConversationUiWindowTurnAgents[] {
-  const byUserMessage = new Map<string, ConversationUiWindowTurnAgents>();
-  for (const entry of existing) byUserMessage.set(entry.user_message_id, entry);
-  for (const entry of incoming) byUserMessage.set(entry.user_message_id, entry);
-  return [...byUserMessage.values()];
+  const byRootMessage = new Map<string, ConversationUiWindowTurnAgents>();
+  for (const entry of existing) byRootMessage.set(entry.root_message_id, entry);
+  for (const entry of incoming) byRootMessage.set(entry.root_message_id, entry);
+  return [...byRootMessage.values()];
 }
 
 function readFirstSortSeq(rows: readonly WindowMessageRow[]): number | undefined {
@@ -68,9 +68,9 @@ function resolveLeadingTurnAfterHeadTrim(
 ): ConversationUiWindowLeadingTurn | null {
   for (let index = trimmedRows.length - 1; index >= 0; index -= 1) {
     const message = trimmedRows[index]?.message;
-    if (!message || !isTurnRootUserMessage(message)) continue;
+    if (!message || !isTurnRootMessage(message)) continue;
     const agentWork = message.metadata?.agent_work;
-    return { user_message_id: message.id, ...(agentWork ? { agent_work: agentWork } : {}) };
+    return { root_message_id: message.id, ...(agentWork ? { agent_work: agentWork } : {}) };
   }
   return leadingTurn;
 }

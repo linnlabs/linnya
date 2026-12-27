@@ -9,6 +9,7 @@ import type {
   PendingRevisionOperation,
 } from '../persistence';
 import type {
+  MarkdownRevisionProposal,
   MarkdownRootBlockJson,
   PreparedPendingReplacement,
 } from '../definitions/pendingRevisionApply';
@@ -124,7 +125,7 @@ function withoutRemovedSlots(docJson: MarkdownDocJson, slots: RootBlockSlot[]): 
 
 export function applyAcceptedPendingsToDocument(input: {
   readonly docJson: MarkdownDocJson;
-  readonly pendings: readonly PendingRevision[];
+  readonly pendings: readonly MarkdownRevisionProposal[];
   readonly prepared: ReadonlyMap<string, PreparedPendingReplacement>;
 }): MarkdownDocJson {
   const slots: RootBlockSlot[] = [...input.docJson.content];
@@ -143,7 +144,7 @@ export function applyAcceptedPendingsToDocument(input: {
       continue;
     }
 
-    const replacement = input.prepared.get(pending.id);
+    const replacement = input.prepared.get(pending.target_block_id);
     if (!replacement) {
       throw new Error(`[PendingRevisionApplyService] 缺少预解析结果: blockId=${pending.target_block_id}`);
     }

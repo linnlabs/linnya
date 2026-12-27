@@ -3,6 +3,7 @@ import { ConversationThoughtMessageMetadataSchema, type ConversationAgentWorkOut
 import type { BaseMessage, ThoughtMessage, ToolCallMessage } from '../../../types';
 import {
   createTestAnswerMessage,
+  createTestHostNotificationMessage,
   createTestToolMessage,
   createTestUserMessage,
 } from '../../../testing/functions/createConversationTestMessage';
@@ -54,7 +55,8 @@ function project(
 
 function describeRows(rows: readonly ConversationVisualRow[]): string[] {
   return rows.map(row => {
-    const id = row.kind === 'turn-work-fold' ? `fold:${row.fold.durationMs}` : row.payload.id;
+    const id = row.kind === 'turn-work-fold' ? `fold:${row.fold.durationMs}`
+      : row.kind === 'message' ? row.payload.id : row.key;
     return `${id}${row.isTurnStart ? '^' : ''}${row.isTurnEnd ? '$' : ''}`;
   });
 }
@@ -99,10 +101,36 @@ describe('终态折叠投影', () => {
     expect(describeRows(rows)).toEqual(['u1^', 'fold:341000$', 'steer^', 'img', 'a1$', 'u2^', 'a2$']);
   });
 
+  it('系统提醒叫醒的每一轮各算一轮：用各自的时长，收各自的过程，不并进用户那一轮', () => {
+    const woken = (id: string, runId: string, durationMs?: number) => createTestHostNotificationMessage({
+      id,
+      metadata: {
+        run_id: runId, delivery: 'run_start', opens_turn: true,
+        ...(durationMs === undefined ? {} : { agent_work: { duration_ms: durationMs, ended_at: 9, outcome: 'completed' } }),
+      },
+    });
+    const of = (runId: string) => ({
+      tool: (id: string) => createTestToolMessage({ id, metadata: { tool_name: 'shell', run_id: runId } }),
+      answer: (id: string) => createTestAnswerMessage({ id, metadata: { run_id: runId } }),
+    });
+    const conversation = [
+      rootUser('u1', 'completed'), tool('s1'), answer('a1'),
+      woken('n2', 'run-2', 5_000), of('run-2').tool('s2'),
+      // 同一轮里顺带送达的提醒不另起一轮。
+      createTestHostNotificationMessage({ id: 'n2-extra', metadata: { run_id: 'run-2', delivery: 'run_start' } }),
+      of('run-2').answer('a2'),
+      woken('n3', 'run-3'), of('run-3').tool('s3'),
+    ];
+
+    expect(describeRows(project(conversation, { busyRunIds: new Set(['run-3']) }))).toEqual([
+      'u1^', 'fold:341000', 'a1$', 'n2^', 'fold:5000', 'n2-extra', 'a2$', 'n3^', 's3$',
+    ]);
+  });
+
   it('长运行只加载了尾部：用户消息在窗口外，按随窗口带回的结算照样收起', () => {
     // 外部 Agent 发起的运行常有几百步；打开对话只加载最后一段，开启这一轮的用户消息不在其中。
     const tail = [tool('s8'), thought('th9'), tool('s9'), answer('a1'), rootUser('u2', 'completed'), answer('a2')];
-    const leadingTurn = { user_message_id: 'u1', agent_work: { duration_ms: 2_125_000, ended_at: 9, outcome: 'completed' as const } };
+    const leadingTurn = { root_message_id: 'u1', agent_work: { duration_ms: 2_125_000, ended_at: 9, outcome: 'completed' as const } };
 
     expect(describeRows(project(tail, { leadingTurn }))).toEqual(['fold:2125000^', 'a1$', 'u2^', 'a2$']);
     const expanded = project(tail, { leadingTurn, isExpanded: id => id === 'u1' });
@@ -114,9 +142,9 @@ describe('终态折叠投影', () => {
 
     // 这一轮被停止、还没结算，或不知道是哪一轮时，开头那些行保持原样。
     const full = ['s8^', 'th9', 's9', 'a1$', 'u2^', 'a2$'];
-    const cancelled = { user_message_id: 'u1', agent_work: { duration_ms: 1, ended_at: 9, outcome: 'cancelled' as const } };
+    const cancelled = { root_message_id: 'u1', agent_work: { duration_ms: 1, ended_at: 9, outcome: 'cancelled' as const } };
     expect(describeRows(project(tail, { leadingTurn: cancelled }))).toEqual(full);
-    expect(describeRows(project(tail, { leadingTurn: { user_message_id: 'u1' } }))).toEqual(full);
+    expect(describeRows(project(tail, { leadingTurn: { root_message_id: 'u1' } }))).toEqual(full);
     expect(describeRows(project(tail, { leadingTurn: null }))).toEqual(full);
     expect(describeRows(project(tail, { leadingTurn, busyRunIds: new Set([RUN]) }))).toEqual(full);
   });
@@ -130,14 +158,14 @@ describe('终态折叠投影', () => {
     expect(describeRows(project(loaded, { foldableTurnIds }))).toEqual(['u1^', 'fold:341000', 'a1$', 'u2^', 'a2$']);
     // 用户刚点开、过程行还在读取：折叠行已是展开状态，位置不变。
     const opening = project(loaded, { foldableTurnIds, isExpanded: id => id === 'u1' });
-    expect(opening[1]).toMatchObject({ kind: 'turn-work-fold', fold: { rootUserMessageId: 'u1', expanded: true } });
+    expect(opening[1]).toMatchObject({ kind: 'turn-work-fold', fold: { rootMessageId: 'u1', expanded: true } });
     // 点开一轮几百步的运行：窗口从头装满也到不了它的最终回答，“已工作”那一行仍在，可以再收起。
     const withoutAnswer = project([rootUser('u1', 'completed'), tool('s1'), thought('th1')], {
       foldableTurnIds, isExpanded: id => id === 'u1',
     });
     expect(describeRows(withoutAnswer)).toEqual(['u1^', 'fold:341000', 's1', 'th1$']);
     // 用户消息也在窗口之前时，由随窗口带回的那一轮承接。
-    const leadingTurn = { user_message_id: 'u1', agent_work: { duration_ms: 2_125_000, ended_at: 9, outcome: 'completed' as const } };
+    const leadingTurn = { root_message_id: 'u1', agent_work: { duration_ms: 2_125_000, ended_at: 9, outcome: 'completed' as const } };
     expect(describeRows(project(loaded.slice(1), { leadingTurn, foldableTurnIds })))
       .toEqual(['fold:2125000^', 'a1$', 'u2^', 'a2$']);
   });

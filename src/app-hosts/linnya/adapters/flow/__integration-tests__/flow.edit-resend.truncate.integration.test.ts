@@ -313,6 +313,7 @@ describe('Flow edit resend truncate regression', () => {
       persistenceCoordinator,
       new FlowIncomingEventPreparer({ kind: 'disabled' }),
       createPersistOnlyRuntimePersistence(),
+      async () => undefined,
     );
 
     const conversationId = `conv_${action}_truncate_regression`;
@@ -396,6 +397,7 @@ describe('Flow edit resend truncate regression', () => {
         persistenceCoordinator,
         new FlowIncomingEventPreparer({ kind: 'disabled' }),
         createPersistOnlyRuntimePersistence(),
+        async () => undefined,
       );
 
       await orchestrator.next(

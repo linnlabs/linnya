@@ -178,4 +178,54 @@ describe('grid column option projection', () => {
     expect(status.unclaimableOptionIds).toEqual(['triage']);
     expect(projected.find(column => column.id === 'plain')?.options?.[0]?.category).toBe('todo');
   });
+
+  it('projects ingestSource independently from agentLock and without forcing column readonly', () => {
+    const { layout: parsed } = layout(
+      [
+        { columnId: 'title', type: 'text', label: '商品名称' },
+        {
+          columnId: 'stock',
+          type: 'number',
+          label: '实时库存',
+          ingestSource: {
+            sourceId: 'src_wms',
+            sourceLabel: '仓库同步',
+            locked: true,
+            active: true,
+          },
+        },
+        {
+          columnId: 'cost',
+          type: 'number',
+          label: '成本价',
+          agentEditable: false,
+          ingestSource: {
+            sourceId: 'src_wms',
+            sourceLabel: '仓库同步',
+            locked: false,
+            active: false,
+          },
+        },
+      ],
+      {}
+    );
+    const projected = gridColumns(parsed, parsed.columns).columns;
+    const stock = projected.find(col => col.id === 'stock');
+    const cost = projected.find(col => col.id === 'cost');
+    expect(stock?.ingestSource).toEqual({
+      sourceId: 'src_wms',
+      sourceLabel: '仓库同步',
+      locked: true,
+      active: true,
+    });
+    expect(stock?.readonly).toBeUndefined();
+    expect(stock?.agentLock).toBeUndefined();
+    expect(cost?.agentLock).toBe('setting');
+    expect(cost?.ingestSource).toEqual({
+      sourceId: 'src_wms',
+      sourceLabel: '仓库同步',
+      locked: false,
+      active: false,
+    });
+  });
 });

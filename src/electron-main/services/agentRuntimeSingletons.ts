@@ -49,6 +49,7 @@ import {
 type DefaultRunSupervisor = runSupervisor.DefaultRunSupervisor<AgentInvokeRequest>;
 
 export interface ConfigureAgentRuntimeSingletonsOptions {
+  readonly inboxChanged?: (projectId: string) => void;
   db: Database.Database;
   eventStore: IEventStore;
   /** 来自已验证的 Backend bootstrap；生产包不能靠环境变量打开开发审计。 */
@@ -168,7 +169,7 @@ export async function bootstrapAgentRuntimeSingletons(
 }> {
   // 必须先登记用户 Agent 来源：恢复运行与随后的定时任务都可能按 promptKey 解析定义。
   registerUserAgentDefinitionSource(createUserAgentDefinitionSource(options.db));
-  const executionCommit = new SqliteExecutionCommit(options.db);
+  const executionCommit = new SqliteExecutionCommit(options.db, options.inboxChanged);
   const registry = new SQLiteRunRegistryStore(options.db);
   const recoveryCheckpointer = new SqliteCheckpointer(options.db);
   const runtime = configureAgentRuntimeSingletons({

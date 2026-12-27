@@ -247,6 +247,10 @@ it('accepts absolute paths for file columns, keeps the order once per file and r
     ok: true,
     value: { kind: 'files', locators: ['file:///Volumes/example/%E7%89%87%E5%AD%90.mov'] },
   });
+  // Agent 照文件名写的 file: 地址，和路径写法得到同一个链接。
+  expect(baseColumnTypes.file.parse('file:///Users/me/合同/报价单 #2.pdf', file)).toEqual(
+    baseColumnTypes.file.parse('/Users/me/合同/报价单 #2.pdf', file)
+  );
   // 存储形状里写路径也认；任何一项认不出就整格拒绝，不悄悄丢掉。
   expect(baseColumnTypes.file.parse({ kind: 'files', locators: ['/tmp/a', 'file:///tmp/b'] }, file)).toEqual({
     ok: true,
@@ -261,6 +265,24 @@ it('accepts absolute paths for file columns, keeps the order once per file and r
   expect(baseColumnTypes.file.storedLabel({ kind: 'files', locators: ['file:///tmp/a', 'file:///tmp/b'] }, file)).toBe(
     'a、b'
   );
+});
+
+it('records the local user as one assignee whatever id the caller guesses, and accepts what it reads back', () => {
+  const parse = (value: unknown) => baseColumnTypes.assignee.parse(value, column('assignee'));
+  const user = { ok: true, value: { kind: 'actor', actor: { kind: 'user', id: 'local' } } };
+  const external = { ok: true, value: { kind: 'actor', actor: { kind: 'external' } } };
+  for (const input of [
+    '用户',
+    '本机用户',
+    { kind: 'actor', actor: { kind: 'user' } },
+    { kind: 'actor', actor: { kind: 'user', id: 'me' } },
+  ])
+    expect(parse(input)).toEqual(user);
+  expect(parse('外部 Agent')).toEqual(external);
+  for (const stored of [user.value, external.value])
+    expect(parse(baseColumnTypes.assignee.displayText(stored, column('assignee')))).toEqual({ ok: true, value: stored });
+  // “我”说不清是用户还是正在写入的 Agent，不替调用方猜，说明里给出能写什么。
+  expect(parse('我')).toMatchObject({ ok: false, message: expect.stringContaining('“用户”') });
 });
 
 it('lets the record owner reject a relation to a trashed row without leaving the preceding row behind', () => {

@@ -66,6 +66,43 @@
   white-space: nowrap;
 }
 
+/* 派出过对话的行：折叠数紧跟标题，悬停时不让位，否则点不到。 */
+.sidebar-chat-list .chat-list-delegated {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-0-5);
+  height: 20px;
+  padding: 0 var(--space-1);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--workspace-sidebar-muted-color);
+  cursor: pointer;
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.sidebar-chat-list .chat-list-delegated:hover {
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
+
+.sidebar-chat-list .chat-list-delegated__chevron {
+  width: 12px;
+  height: 12px;
+  transition: transform var(--duration-short) var(--ease-standard);
+}
+
+.sidebar-chat-list .chat-list-delegated.is-expanded .chat-list-delegated__chevron {
+  transform: rotate(90deg);
+}
+
+/* 被派对话缩进一级，和派它的对话区分开。 */
+.sidebar-chat-list .chat-list-item.is-delegated .chat-list-status-slot {
+  margin-left: var(--space-4);
+}
+
 /* 定时任务折叠行：没看过的运行次数，位置与时间相同，悬停时同样让位给“更多”按钮。 */
 .sidebar-chat-list .chat-list-badge {
   display: inline-flex;

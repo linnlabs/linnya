@@ -18,7 +18,13 @@ const DummyIcon = defineComponent({
 
 function makeDescriptors(options: { includeKnowledgeBase?: boolean; scheduledUnread?: number; selectedId?: string } = {}): SidebarNavEntryDescriptor[] {
   const { includeKnowledgeBase = true, scheduledUnread = 0, selectedId } = options;
-  const list: SidebarNavEntryDescriptor[] = [];
+  const list: SidebarNavEntryDescriptor[] = [{
+    id: 'workbench',
+    label: '总览',
+    icon: DummyIcon,
+    selected: false,
+    open: () => {},
+  }];
   if (includeKnowledgeBase) {
     list.push({
       id: 'knowledge-base',
@@ -62,7 +68,7 @@ describe('侧边栏入口布局规则', () => {
     expect(isDefaultSidebarNavLayout(restored)).toBe(true);
 
     const moved = moveSidebarNavEntry(DEFAULT_SIDEBAR_NAV_LAYOUT, 'scheduled-tasks', 'knowledge-base');
-    expect(moved.entries.map(item => item.id)).toEqual(['scheduled-tasks', 'knowledge-base', 'plugins']);
+    expect(moved.entries.map(item => item.id)).toEqual(['workbench', 'scheduled-tasks', 'knowledge-base', 'plugins']);
     expect(isDefaultSidebarNavLayout(moved)).toBe(false);
   });
 
@@ -82,6 +88,7 @@ describe('侧边栏入口布局规则', () => {
       ],
     });
     expect(normalized.entries).toEqual([
+      { id: 'workbench', visible: true },
       { id: 'knowledge-base', visible: true },
       { id: 'plugins', visible: true },
       { id: 'scheduled-tasks', visible: false },
@@ -89,7 +96,7 @@ describe('侧边栏入口布局规则', () => {
   });
 
   it('保存过的旧清单遇到新增入口时插到默认相对位置且默认显示', () => {
-    // 模拟旧清单只有定时任务与知识库（且用户已调序并隐藏知识库），新增了位于知识库之后的“插件”
+    // 模拟旧清单只有定时任务与知识库（且用户已调序并隐藏知识库），新增了排在最前的“总览”和位于知识库之后的“Agent”“插件”
     const insertedMiddle = normalizeSidebarNavLayout({
       version: 1,
       entries: [
@@ -98,6 +105,7 @@ describe('侧边栏入口布局规则', () => {
       ],
     });
     expect(insertedMiddle.entries).toEqual([
+      { id: 'workbench', visible: true },
       { id: 'scheduled-tasks', visible: true },
       { id: 'knowledge-base', visible: false },
       { id: 'plugins', visible: true },
@@ -112,6 +120,7 @@ describe('侧边栏入口布局规则', () => {
       ],
     });
     expect(insertedHead.entries).toEqual([
+      { id: 'workbench', visible: true },
       { id: 'knowledge-base', visible: true },
       { id: 'plugins', visible: true },
       { id: 'scheduled-tasks', visible: false },
@@ -123,6 +132,7 @@ describe('侧边栏入口布局规则', () => {
     let layout = moveSidebarNavEntry(DEFAULT_SIDEBAR_NAV_LAYOUT, 'knowledge-base', 'plugins');
     layout = hideSidebarNavEntry(layout, 'knowledge-base');
     expect(layout.entries).toEqual([
+      { id: 'workbench', visible: true },
       { id: 'plugins', visible: true },
       { id: 'knowledge-base', visible: false },
       { id: 'scheduled-tasks', visible: true },
@@ -130,9 +140,9 @@ describe('侧边栏入口布局规则', () => {
 
     // 知识库停用：投影和面板里都不出现知识库
     const whileDisabled = projectSidebarNavEntries(layout, makeDescriptors({ includeKnowledgeBase: false }));
-    expect(whileDisabled.shown.map(item => item.id)).toEqual(['plugins', 'scheduled-tasks']);
+    expect(whileDisabled.shown.map(item => item.id)).toEqual(['workbench', 'plugins', 'scheduled-tasks']);
     expect(whileDisabled.hidden).toEqual([]);
-    expect(whileDisabled.panelItems.map(item => item.id)).toEqual(['plugins', 'scheduled-tasks']);
+    expect(whileDisabled.panelItems.map(item => item.id)).toEqual(['workbench', 'plugins', 'scheduled-tasks']);
 
     // 停用期间操作其他项（例如把定时任务移到最前），知识库的隐藏态与相对位置仍保存在 layout 中
     const afterReorder = moveSidebarNavEntry(layout, 'scheduled-tasks', 'plugins');
@@ -140,10 +150,11 @@ describe('侧边栏入口布局规则', () => {
       afterReorder,
       makeDescriptors({ includeKnowledgeBase: true, selectedId: 'knowledge-base' }),
     );
-    expect(afterReenabled.shown.map(item => item.id)).toEqual(['scheduled-tasks', 'plugins']);
+    expect(afterReenabled.shown.map(item => item.id)).toEqual(['workbench', 'scheduled-tasks', 'plugins']);
     expect(afterReenabled.hidden.map(item => item.id)).toEqual(['knowledge-base']);
     expect(afterReenabled.hasSelectedHidden).toBe(true);
     expect(afterReenabled.panelItems.map(item => ({ id: item.id, visible: item.visible }))).toEqual([
+      { id: 'workbench', visible: true },
       { id: 'scheduled-tasks', visible: true },
       { id: 'plugins', visible: true },
       { id: 'knowledge-base', visible: false },

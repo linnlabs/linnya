@@ -11,7 +11,7 @@
     :knowledge-base-count="knowledgeBaseCount"
     :knowledge-base-available="knowledgeBaseAvailable"
     :presentation="presentation"
-    :extension-tabs="extensionTabs"
+    :extension-tabs="[...extensionTabs, ...taskPluginTabs]"
     :conversation-actions="conversationActions"
     :running-conversation-ids="runningConversationIds"
     :conversation-history-key="conversationHistoryKey"
@@ -22,6 +22,7 @@
     <template #extension-page="{ pageId }">
       <ProjectExtensionPage v-for="entry in pages.filter(item => item.id === pageId)" :key="`${projectId}/${entry.id}`"
         :entry="entry" :project-id="projectId" />
+      <ProjectTasksUnavailable v-if="inactiveTasks && pageId === taskPluginTabId" :tasks="inactiveTasks" />
     </template>
     <template #peek-preview="{ target }">
       <ReadonlyDocumentPreview
@@ -45,10 +46,12 @@ import { useProjectKnowledgeBaseModalStore } from '@/domains/workspace/features/
 import { useWorkspaceProjectsStore } from '@/domains/workspace/store';
 import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
 import ProjectExtensionPage from './ProjectExtensionPage.vue';
+import ProjectTasksUnavailable from './ProjectTasksUnavailable.vue';
 import { useProjectExtensionTabs } from './orchestration/useProjectExtensionTabs';
+import { useProjectTaskPluginTab } from './orchestration/useProjectTaskPluginTab';
 import ReadonlyDocumentPreview from '@/app/workflows/document-preview/ui/ReadonlyDocumentPreview.vue';
 import { useProjectOverviewConversations } from './orchestration/useProjectOverviewConversations';
-import { useProjectOverviewDocumentNavigation } from './orchestration/useProjectOverviewDocumentNavigation';
+import { useWorkspaceDocumentOpen } from '@/app/workflows/workspace-document-open/useWorkspaceDocumentOpen';
 import type {
   ProjectOverviewDocumentTarget,
   ProjectOverviewDocumentTypePresentation,
@@ -60,12 +63,13 @@ const props = defineProps<{
 }>();
 
 const { extensionTabs, pages } = useProjectExtensionTabs(toRef(props, 'projectId'));
+const { inactiveTasks, taskPluginTabs, taskPluginTabId } = useProjectTaskPluginTab(toRef(props, 'projectId'));
 const projectsStore = useWorkspaceProjectsStore();
 const knowledgeBaseModalStore = useProjectKnowledgeBaseModalStore();
 const knowledgeSurface = useApplicationSurface('knowledge-base');
 const knowledgeBaseAvailable = computed(() => Boolean(knowledgeSurface.value?.contribution.projectAssociationComponent));
 const navigation = getWorkspaceNavigationPort();
-const openDocument = useProjectOverviewDocumentNavigation();
+const openDocument = useWorkspaceDocumentOpen();
 const documentTypes = useDocumentTypes();
 const actorNames = useActorDisplayNames();
 const {

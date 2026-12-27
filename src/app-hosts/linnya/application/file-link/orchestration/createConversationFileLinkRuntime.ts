@@ -1,6 +1,5 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import type Database from 'better-sqlite3';
 import {
@@ -19,6 +18,7 @@ import type { ConversationWorkDirectoryAdmissionPort } from 'src/app-hosts/linny
 import {
   PhysicalFileReadError,
   resolveConversationFilePath,
+  withPhysicalTarget,
 } from 'src/app-hosts/linnya/application/file-read';
 import {
   ImageInspectionError,
@@ -49,39 +49,6 @@ function projectPhysicalIssue(
     return { state: 'unavailable', locator, issue_code: 'target_not_regular_file' };
   }
   throw error;
-}
-
-function hostAbsolutePath(parsed: Extract<ParsedFileLocator, { kind: 'file' }>): string {
-  const absolutePath = fileURLToPath(parsed.url);
-  if (absolutePath.includes('\0')) {
-    throw new PhysicalFileReadError('READ_FILE_LOCATOR_INVALID', 'file locator 解码后包含 NUL。');
-  }
-  return absolutePath;
-}
-
-async function withPhysicalTarget<T>(input: {
-  readonly parsed: Extract<ParsedFileLocator, { kind: 'conversation' | 'file' }>;
-  readonly conversationId: string;
-  readonly admission: ConversationWorkDirectoryAdmissionPort;
-  readonly use: (target: {
-    readonly absolutePath: string;
-    readonly scope: { readonly kind: 'host' } | { readonly kind: 'conversation'; readonly rootPath: string };
-  }) => Promise<T>;
-}): Promise<T> {
-  if (input.parsed.kind === 'file') {
-    return input.use({
-      absolutePath: hostAbsolutePath(input.parsed),
-      scope: { kind: 'host' },
-    });
-  }
-  const conversationParsed = input.parsed;
-  return input.admission.withAdmission(
-    { conversationId: input.conversationId },
-    directory => input.use({
-      absolutePath: path.resolve(directory.absolutePath, ...conversationParsed.relativePath.split('/')),
-      scope: { kind: 'conversation', rootPath: directory.absolutePath },
-    }),
-  );
 }
 
 export function createConversationFileLinkRuntime(input: {
@@ -208,6 +175,21 @@ export function createConversationFileLinkRuntime(input: {
     }
   }
 
+  function useFile<T>(request: ConversationFileLinkRevealRequest, use: (absolutePath: string, fileName: string) => T | Promise<T>) {
+    const parsed = parseFileLocator(request.locator);
+    if (parsed.kind === 'workspace') throw new Error('Workspace 文件必须在应用内打开。');
+    return withPhysicalTarget({
+      parsed,
+      conversationId: request.conversation_id,
+      admission: input.conversationWorkDirectoryAdmission,
+      use: async target => {
+        const inspected = await inspectNodePhysicalRegularFile(target);
+        // 准入覆盖系统调用。原名和真实路径一起给 Desktop 判定扩展名，防止链接把执行文件伪装成普通文档。
+        return use(inspected.resolvedPath, inspected.fileName);
+      },
+    });
+  }
+
   const runtime: ConversationFileLinkRuntimePort = {
     async resolve(request) {
       const parsed = parseFileLocator(request.locator);
@@ -216,22 +198,8 @@ export function createConversationFileLinkRuntime(input: {
         : await resolvePhysical(request, parsed);
       return ConversationFileLinkResolutionSchema.parse(resolution);
     },
-    async reveal(request, revealFile) {
-      const parsed = parseFileLocator(request.locator);
-      if (parsed.kind === 'workspace') {
-        throw new Error('[CONVERSATION_FILE_LINK_REVEAL_KIND_INVALID] Workspace 文件必须在应用内打开。');
-      }
-      await withPhysicalTarget({
-        parsed,
-        conversationId: request.conversation_id,
-        admission: input.conversationWorkDirectoryAdmission,
-        use: async target => {
-          const inspected = await inspectNodePhysicalRegularFile(target);
-          // conversation admission 必须覆盖 shell 调用，不能在释放删除 barrier 后再使用路径。
-          await revealFile(inspected.resolvedPath);
-        },
-      });
-    },
+    open: useFile,
+    reveal: (request, revealFile) => useFile(request, absolutePath => revealFile(absolutePath)),
     async readImage(request) {
       return await input.conversationWorkDirectoryAdmission.withAdmission(
         { conversationId: request.conversation_id },

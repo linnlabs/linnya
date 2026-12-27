@@ -9,6 +9,8 @@ export interface AgentProjectMetadata {
   id?: string;
   name?: string;
   description?: string;
+  /** 只由后台按项目编号读出；客户端请求的合同里没有这一项。 */
+  localFolder?: { path: string; available: boolean };
 }
 
 export interface AgentDocumentMetadata {

@@ -86,6 +86,7 @@ export async function executeCreateLinkedRow(
     rowId: session.rowId,
     columnId: session.columnId,
     expectedVersion: session.expectedVersion,
+    expectedValue: session.initialValue,
     targetTableId,
     title: trimmedTitle,
   });
@@ -116,6 +117,7 @@ export async function executeCreateLinkedRow(
       columnId: session.columnId,
       expectedVersion: receipt.result.version,
       value: mergedValue,
+      expectedValue: persistedValue,
     });
     if (extra.ok) {
       finalValue = mergedValue;
@@ -132,7 +134,7 @@ export async function executeCreateLinkedRow(
         columnId: session.columnId,
         beforeValue,
         afterValue: cloneUndoJsonValue(finalValue),
-        baseVersion: session.expectedVersion,
+        baseVersion: receipt.result.version - 1,
         version: finalVersion,
       },
     ],

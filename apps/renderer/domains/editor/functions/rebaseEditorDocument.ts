@@ -3,7 +3,8 @@ import { createUserFacingMessage, type UserFacingMessage } from '@app/schemas';
 
 type DocumentRebaseConflictMessageKey =
   | 'workspace.fileManager.markdown.overlappingEditConflict'
-  | 'workspace.fileManager.markdown.concurrentReorderConflict';
+  | 'workspace.fileManager.markdown.concurrentReorderConflict'
+  | 'workspace.fileManager.markdown.editedInsertionConflict';
 
 /**
  * 本地草稿与远端基线无法自动合并。`message` 可带块身份等内部编号，只供日志排查；

@@ -19,6 +19,12 @@ Settings 是设置壳与 contribution registry，不是所有设置业务的统�
 - **子页**：列表与编辑页共用壳层的滚动区。用 `useSettingsSubpageScroll` 让子页从顶部开始，返回时回到列表原来的位置。
 - **分组**：顺序在 `definitions/settingsGroups.ts`：通用、模型、Agent、文档与插件、开发（仅开发模式）、关于。“模型”组每种模型一页，页面归 `model-configuration`；知识库检索页用 `isAvailable` 跟随知识库插件的启用状态。“Agent”组放用户自己的 Agent、Skill、网络搜索、命令权限和外部 Agent。中文界面统一写“Skill”，不写“技能”。
 
+## 对话页的改动修订
+
+「设置 → 对话 → 改动修订」保留在通知之前，自动标题移到「AI 功能」，与通知一样用 `SettingsSwitchRow`。`features/markdown-revision-settings` 沿用对话通知的分层。网关通过 Preload 读写并校验[设置合同](../../../../packages/schemas/src/markdown-revisions.ts)，编排处理加载、保存和回退，store 只持有当前模式和请求状态。读取失败时单独显示不可用，保存失败时还原之前的设置。
+
+App Server 通过 `createProfileSettingsFile` 将设置保存在当前应用 profile 的 `config/markdown_revisions.json`，默认关闭，改动由用户确认。打开「自动接受所有 AI 的改动」后，从下一次 Agent 写入 Markdown 开始生效。编辑器没有整篇历史入口，说明文字因此只写“让 Agent 恢复”（Agent 用 `linnya restore`），接入[历史面板](../document-history/README.md)后再改。切换设置不扫描文档，不改变其他文档类型或安全确认。详见 [Markdown 提交规则](../../../../src/domains/markdown/README.md#pending-与-editor-提交)。
+
 ## 不负责
 
 - 模型注册、模型目录、Provider connection 或用途绑定；这些属于 `model-configuration`；

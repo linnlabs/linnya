@@ -189,3 +189,6 @@ export interface BaseColumnTypeDefinition<Id extends BaseColumnTypeId = BaseColu
 export type BaseColumnTypeRegistry = {
   readonly [Id in BaseColumnTypeId]: BaseColumnTypeDefinition<Id>;
 };
+
+/** 本机只有一位用户。界面候选、写入和筛选都用这一个编号，同一个人不会被记成几个执行者。 */
+export const LOCAL_USER_ACTOR = { kind: 'user', id: 'local' } as const;

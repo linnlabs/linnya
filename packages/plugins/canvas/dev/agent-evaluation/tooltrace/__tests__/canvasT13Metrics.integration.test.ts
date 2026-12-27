@@ -54,7 +54,7 @@ function planT13Batches() {
     CanvasCliBatchSchema.parse(input);
     const argv = ['apply', 'workspace:/T13.canvas', '--ops-file', `ops-${batch}.json`, '--request-id', `layout-${batch}`];
     expect(parseCanvasCli(argv).kind).toBe('apply');
-    commands.push(`cat > ops-${batch}.json <<'OPS'\n${JSON.stringify(input)}\nOPS\nlinnya-canvas ${argv.join(' ')}`);
+    commands.push(`cat > ops-${batch}.json <<'OPS'\n${JSON.stringify(input)}\nOPS\nlinnya canvas ${argv.join(' ')}`);
     rows.push({ event: { documentId: 'doc', sequence: state.sequence, committedAt: 1000 + batch * 200, sourceKind: 'agent' },
       scope: { sequence: state.sequence, cards: planned.changes.flatMap(change => change.after && change.after.type !== 'edge'
         ? [{ id: change.after.id, revision: change.after.revision }] : []), deletedCardIds: [] } });
@@ -258,10 +258,10 @@ it('正式unchanged布局与全skip确认请求同seq不抢实际delta，保留W
     const response = { status: 'committed', requestId: 'noop', sequence: empty.state.sequence, refs: empty.refs, results: empty.results, computation, replayed: false };
     const base = data.messages[0];
     const noopMessage = { ...base, message_id: 'noop', sort_seq: 3, payload: { ...base.payload, tool_call_id: 'noop',
-      args: { command: 'linnya-canvas arrange workspace:/T13.canvas --request-id noop --algorithm grid --scope c1' },
+      args: { command: 'linnya canvas arrange workspace:/T13.canvas --request-id noop --algorithm grid --scope c1' },
       data: { ...base.payload.data, presentationText: 'stdout:\n' + JSON.stringify(response) } } };
     const blockedMessage = { ...base, message_id: 'blocked', sort_seq: 4, payload: { ...base.payload, tool_call_id: 'blocked',
-      args: { command: `cat > blocked.json <<'OPS'\n${JSON.stringify([{ op: 'update', id: 'c1', revision: card.revision, text: '拒绝本次正文' }])}\nOPS\nlinnya-canvas apply workspace:/T13.canvas --ops-file blocked.json --request-id blocked` },
+      args: { command: `cat > blocked.json <<'OPS'\n${JSON.stringify([{ op: 'update', id: 'c1', revision: card.revision, text: '拒绝本次正文' }])}\nOPS\nlinnya canvas apply workspace:/T13.canvas --ops-file blocked.json --request-id blocked` },
       data: { ...base.payload.data, presentationText: 'stdout:\n' + JSON.stringify({ status: 'committed', requestId: 'blocked',
         sequence: skipped.state.sequence, refs: skipped.refs, results: skipped.results, computation: null, replayed: false }) } } };
     const facts = parseCanvasToolTrace({ scope: data.facts.scope, audit: data.audit,
@@ -286,7 +286,7 @@ it('真实失败前史留下correction_unknown，性能事实可独立完整而d
     const base = data.messages[0], line = base.payload.args.command.split('\n').slice(-1)[0];
     const rejected = { ...base, message_id: 'failed-before', sort_seq: 1, timestamp: 940, payload: { ...base.payload,
       started_at: 930, completed_at: 940, tool_call_id: 'failed-before',
-      args: { command: 'linnya-canvas apply workspace:/T13.canvas --ops-file ops-0.json --request-id failed-before' },
+      args: { command: 'linnya canvas apply workspace:/T13.canvas --ops-file ops-0.json --request-id failed-before' },
       data: { ...base.payload.data, presentationText: 'stdout:\n' + JSON.stringify({ error: { code: 'invalid_operations', message: '不合法批次' } }) } } };
     const messages = [rejected, { ...base, sort_seq: 2, payload: { ...base.payload, args: { command: line } } }, { ...data.messages[1], sort_seq: 3 }];
     const facts = parseCanvasToolTrace({ scope: data.facts.scope, audit: data.audit,
@@ -439,14 +439,14 @@ it('正式apply批末arrange、独立arrange和未知ops文件按实际合同判
     expect(readLiteralCanvasCommands(original, new Map(), '.').invocations[0]?.layoutRequested).toBe(true);
     const arrange = ['arrange', 'workspace:/T13.canvas', '--request-id', 'standalone', '--algorithm', 'grid', '--scope', 'c2001,c2002'];
     expect(parseCanvasCli(arrange).kind).toBe('arrange');
-    expect(readLiteralCanvasCommands('linnya-canvas ' + arrange.join(' '), new Map(), '.').invocations[0]?.layoutRequested).toBe(true);
+    expect(readLiteralCanvasCommands('linnya canvas ' + arrange.join(' '), new Map(), '.').invocations[0]?.layoutRequested).toBe(true);
     const standalone = { status: 'committed', requestId: 'standalone', sequence: data.input.after.sequence + 1, refs: {},
       results: [{ index: 0, status: 'applied', id: 'c2001', reason: null }, { index: 1, status: 'applied', id: 'c2002', reason: null }],
       computation: { origin: 'node-worker', requestId: 'standalone', sequence: data.input.after.sequence, algorithm: 'grid', executionMs: 50 }, replayed: false };
     const message = data.messages[0];
     const standaloneFacts = parseCanvasToolTrace({ scope: data.facts.scope, audit: data.audit,
       pages: [{ sourceFile: 'messages.json', value: { ...data.page, messages: [{ ...message, payload: { ...message.payload,
-        args: { command: 'linnya-canvas ' + arrange.join(' ') },
+        args: { command: 'linnya canvas ' + arrange.join(' ') },
         data: { ...message.payload.data, presentationText: 'stdout:\n' + JSON.stringify(standalone) } } }] } }] });
     expect(standaloneFacts.layoutComputations).toHaveLength(1); expect(standaloneFacts.layoutComputationGaps).toHaveLength(0);
     const line = original.split('\n').slice(-1)[0], payload = original.split('\n')[1];

@@ -1,9 +1,11 @@
 import type {
   CommandApprovalPageSnapshotV1,
+  CommandApprovalPendingProjectionV1,
   CommandCardControlPageSnapshotV1,
 } from '@app/schemas/commands';
 import type {
   ToolCardPresentation,
+  ToolLocalizedTextDescriptor,
   ToolUiExecutionIdentity,
 } from '@linnya/plugin-host-contract/renderer/toolUi';
 import type {
@@ -11,7 +13,33 @@ import type {
   CommandExecutionPresentationData,
 } from '../definitions/commandExecutionPresentation';
 import { applyCommandCardSettlement } from './applyCommandCardSettlement';
-import { projectCommandExecutionTitle } from './projectCommandExecutionPresentation';
+import {
+  projectCommandExecutionTitle,
+  resolveCommandDescriptionFallback,
+} from './projectCommandExecutionPresentation';
+
+const COMMAND_APPROVAL_TITLE_BY_STATUS = {
+  awaiting_reply: {
+    key: 'conversation.tool.command.shellAwaitingApproval',
+    descriptionKey: 'conversation.tool.command.descriptionAwaitingApproval',
+    fallback: 'Awaiting approval',
+    descriptionFallback: 'Awaiting approval: {description}',
+  },
+  processing: {
+    key: 'conversation.tool.command.shellApprovalProcessing',
+    descriptionKey: 'conversation.tool.command.descriptionApprovalProcessing',
+    fallback: 'Processing approval',
+    descriptionFallback: 'Processing approval: {description}',
+  },
+} as const satisfies Record<
+  CommandApprovalPendingProjectionV1['status'],
+  {
+    readonly key: string;
+    readonly descriptionKey: string;
+    readonly fallback: string;
+    readonly descriptionFallback: string;
+  }
+>;
 
 /**
  * 审批与进程终态是两个 owner 的事实，不能用工具 loading 代替它们。
@@ -49,21 +77,23 @@ export function resolveCommandExecutionDisplay(input: {
         )
       : undefined;
   if (!pending) return { data, title: projectCommandExecutionTitle(data) };
+  const title = COMMAND_APPROVAL_TITLE_BY_STATUS[pending.status];
+  const { description } = pending;
+  const text: ToolLocalizedTextDescriptor =
+    description === undefined
+      ? {
+          key: title.key,
+          fallback: `${title.fallback}: ${pending.command}`,
+          params: { command: pending.command },
+        }
+      : {
+          key: title.descriptionKey,
+          fallback: resolveCommandDescriptionFallback(title.descriptionFallback, description),
+          params: { description },
+        };
   return {
     data,
     approvalStatus: pending.status,
-    title: {
-      text: {
-        key:
-          pending.status === 'awaiting_reply'
-            ? 'conversation.tool.command.shellAwaitingApproval'
-            : 'conversation.tool.command.shellApprovalProcessing',
-        fallback:
-          pending.status === 'awaiting_reply'
-            ? `Awaiting approval: ${pending.command}`
-            : `Processing approval: ${pending.command}`,
-        params: { command: pending.command },
-      },
-    },
+    title: { text },
   };
 }

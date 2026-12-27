@@ -1,12 +1,17 @@
 // @vitest-environment jsdom
 import type { JsonValue } from '@app/schemas';
-import type { BaseCellWriteReceipt, BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
+import type {
+  BaseCellWrite,
+  BaseCellWriteReceipt,
+  BaseRowWindowSource,
+  BaseWindowRow,
+} from '@plugin/base/shared';
 import { ref } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import { DEFAULT_GRID_CELL_EDITOR_REGISTRY } from '../functions/cellEditors';
 import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
-import { useGridEditController } from './useGridEditController';
+import { useGridEditController, type GridCommittedCellEdit } from './useGridEditController';
 
 function createConflictSource() {
   let rowVersion = 1;
@@ -36,7 +41,7 @@ function createConflictSource() {
       if (rowDeleted || req.rowId !== 'r0') {
         return { ok: false, code: 'not_found', message: '找不到目标单元格' };
       }
-      if (req.expectedVersion !== rowVersion) {
+      if (req.expectedVersion !== rowVersion && req.expectedValue !== cellValue) {
         return { ok: false, code: 'version_conflict', message: '行版本已变化，请重新读取。' };
       }
       rowVersion += 1;
@@ -104,6 +109,69 @@ describe('useGridEditController version conflict resolution', () => {
     expect(cachedRow).toEqual({ rowId: 'r0', version: 3, cells: { c0: '我的改稿' } });
   });
 
+  it('saves the draft without a conflict when only another cell of the record changed', async () => {
+    const note: BaseGridColumn = { id: 'c_note', label: '备注', type: 'text', width: 160 };
+    const stored = { version: 1, cells: { c_note: '旧备注', c_heat: 10 } as Record<string, JsonValue> };
+    let cached: BaseWindowRow = { rowId: 'r0', version: 1, cells: { ...stored.cells } };
+    const requests: BaseCellWrite[] = [];
+    const source: BaseRowWindowSource = {
+      ...createConflictSource().source,
+      async writeCell(req) {
+        requests.push(req);
+        if (req.expectedVersion !== stored.version && req.expectedValue !== stored.cells[req.columnId])
+          return { ok: false, code: 'version_conflict', message: '行版本已变化，请重新读取。' };
+        stored.version += 1;
+        stored.cells[req.columnId] = req.value;
+        return { ok: true, result: { rowId: 'r0', columnId: req.columnId, version: stored.version } };
+      },
+    };
+    const committed: GridCommittedCellEdit[] = [];
+    const controller = useGridEditController({
+      source: ref(source),
+      tableRows: ref(readRowsByQuery(source)),
+      containerId: ref('sample'),
+      registry: ref(DEFAULT_GRID_CELL_EDITOR_REGISTRY),
+      getRow: () => cached,
+      applyConfirmedWrite: (_rowId, columnId, value, version) => {
+        cached = { ...cached, version, cells: { ...cached.cells, [columnId]: value } };
+      },
+      onCellWriteCommitted: edit => committed.push(edit),
+    });
+
+    controller.startEdit({ rowIndex: 0, column: note });
+    controller.setDraft('我写的备注');
+    // 输入期间脚本更新了同一行的热度。
+    stored.version = 2;
+    stored.cells.c_heat = 99;
+
+    expect(await controller.commitEdit()).toBe(true);
+    expect(controller.session.value).toBeNull();
+    expect(requests).toEqual([
+      {
+        containerId: 'sample',
+        rowId: 'r0',
+        columnId: 'c_note',
+        expectedVersion: 1,
+        value: '我写的备注',
+        expectedValue: '旧备注',
+      },
+    ]);
+    expect(stored).toEqual({ version: 3, cells: { c_note: '我写的备注', c_heat: 99 } });
+    // 本地热度还是旧值：版本留在 1，随后的变更通知才会触发重读。
+    expect(cached).toEqual({ rowId: 'r0', version: 1, cells: { c_note: '我写的备注', c_heat: 10 } });
+    // 撤销记录写入前的实际版本，据此知道中间有别人的改动。
+    expect(committed).toEqual([
+      {
+        rowId: 'r0',
+        columnId: 'c_note',
+        beforeValue: '旧备注',
+        afterValue: '我写的备注',
+        baseVersion: 2,
+        version: 3,
+      },
+    ]);
+  });
+
   it('discards draft and syncs remote latest value into cache when user chooses use-latest', async () => {
     const mock = createConflictSource();
     const cachedRow: { rowId: string; version: number; cells: Record<string, JsonValue> } = {
@@ -131,13 +199,14 @@ describe('useGridEditController version conflict resolution', () => {
     expect(await controller.commitEdit()).toBe(false);
     expect(controller.session.value?.conflict?.latestValue).toBe('对方最终值');
 
-    // 用户选“用最新的”：放弃草稿并把远端最新值和版本同步回本地缓存
+    // 用户选“用最新的”：放弃草稿并显示远端最新值。对方可能同时改了这一行别的格，
+    // 版本仍记开始编辑时的，等变更通知重读整行。
     expect(controller.resolveConflictUseLatest()).toBe(true);
     expect(controller.session.value).toBeNull();
     expect(mock.getState()).toEqual({ rowVersion: 2, cellValue: '对方最终值' });
-    expect(cachedRow).toEqual({ rowId: 'r0', version: 2, cells: { c0: '对方最终值' } });
+    expect(cachedRow).toEqual({ rowId: 'r0', version: 1, cells: { c0: '对方最终值' } });
   });
-  it('use-mine with a draft equal to the other side syncs the latest version without writing again', async () => {
+  it('use-mine with a draft equal to the other side shows the latest value without writing again', async () => {
     const mock = createConflictSource();
     const cachedRow: { rowId: string; version: number; cells: Record<string, JsonValue> } = {
       rowId: 'r0',
@@ -164,12 +233,12 @@ describe('useGridEditController version conflict resolution', () => {
     expect(await controller.commitEdit()).toBe(false);
     expect(writeCell).toHaveBeenCalledTimes(1);
 
-    // 我的草稿和对方的值相同：不再写第二次，本地缓存推进到对方的版本。
+    // 我的草稿和对方的值相同：不再写第二次，整行由变更通知重读。
     expect(await controller.resolveConflictUseMine()).toBe(true);
     expect(controller.session.value).toBeNull();
     expect(writeCell).toHaveBeenCalledTimes(1);
     expect(mock.getState()).toEqual({ rowVersion: 2, cellValue: '两边写成一样' });
-    expect(cachedRow).toEqual({ rowId: 'r0', version: 2, cells: { c0: '两边写成一样' } });
+    expect(cachedRow).toEqual({ rowId: 'r0', version: 1, cells: { c0: '两边写成一样' } });
   });
 
   it('reads conflict latest state from the whole-table reader when the view source no longer contains the row', async () => {
@@ -624,7 +693,7 @@ describe('click-to-write cells pressed in quick succession', () => {
     return element;
   };
 
-  /** 与后端同一条规则：期望版本对不上就拒绝；每次写入都要过一会儿才有回执。 */
+  /** 与后端同一条规则：行版本变了，但这一格仍是期望值时照常写入；每次写入都要过一会儿才有回执。 */
   function setup(respond: () => Promise<void> = () => new Promise(resolve => setTimeout(resolve, 5))) {
     const stored = { version: 1, cells: { c_done: false, c_score: 3, c_amount: 1 } as Record<string, JsonValue> };
     let cached: BaseWindowRow = { rowId: 'r0', version: 1, cells: { ...stored.cells } };
@@ -633,7 +702,7 @@ describe('click-to-write cells pressed in quick succession', () => {
       ...base,
       async writeCell(req) {
         await respond();
-        if (req.expectedVersion !== stored.version)
+        if (req.expectedVersion !== stored.version && req.expectedValue !== stored.cells[req.columnId])
           return { ok: false, code: 'version_conflict', message: '此记录已更改，请刷新后重试。' };
         stored.version += 1;
         stored.cells[req.columnId] = req.value;
@@ -657,8 +726,39 @@ describe('click-to-write cells pressed in quick succession', () => {
     });
     const click = (column: BaseGridColumn, value: number, clickCount = 1) =>
       controller.clickCellValue({ rowIndex: 0, column, target: star(value), clickCount });
-    return { controller, click, stored, committed, errors };
+    const updateByScript = (columnId: string, value: JsonValue): void => {
+      stored.version += 1;
+      stored.cells[columnId] = value;
+    };
+    return { controller, click, stored, committed, errors, updateByScript, cachedRow: () => cached };
   }
+
+  it('keeps every press when a script updates another cell of the same record in between', async () => {
+    const t = setup();
+    t.updateByScript('c_amount', 42);
+    expect(await Promise.all([t.click(score, 5), t.click(score, 2)])).toEqual([true, true]);
+    expect(t.stored).toEqual({ version: 4, cells: { c_done: false, c_score: 2, c_amount: 42 } });
+    expect(t.errors).toEqual([null, null]);
+    // 第二次点按从第一次写入的值算起；本地金额还是旧的，所以版本不推进，留给变更通知重读。
+    expect(t.committed).toEqual([
+      ['c_score', 3, 5],
+      ['c_score', 5, 2],
+    ]);
+    expect(t.cachedRow()).toEqual({
+      rowId: 'r0',
+      version: 1,
+      cells: { c_done: false, c_score: 2, c_amount: 1 },
+    });
+  });
+
+  it('refuses a press when the cell itself was changed by someone else', async () => {
+    const t = setup();
+    t.updateByScript('c_score', 1);
+    expect(await t.click(score, 5)).toBe(false);
+    expect(t.stored).toEqual({ version: 2, cells: { c_done: false, c_score: 1, c_amount: 1 } });
+    expect(t.errors).toHaveLength(1);
+    expect(t.errors[0]).toBeTruthy();
+  });
 
   it('writes every press in order, each on top of the one before it', async () => {
     const t = setup();

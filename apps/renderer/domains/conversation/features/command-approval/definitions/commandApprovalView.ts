@@ -7,6 +7,7 @@ export interface CommandApprovalView {
   readonly requestId: CommandApprovalPendingProjectionV1['approval_request_id'];
   readonly conversationId: CommandApprovalPendingProjectionV1['conversation_id'];
   readonly command: string;
+  readonly description?: string;
   readonly cwd: string;
   readonly reasons: readonly CommandApprovalReason[];
   readonly canAllowForConversation: boolean;
@@ -21,6 +22,7 @@ export function projectCommandApprovalView(
     requestId: pending.approval_request_id,
     conversationId: pending.conversation_id,
     command: pending.command,
+    ...(pending.description === undefined ? {} : { description: pending.description }),
     cwd: pending.cwd,
     reasons: pending.reasons,
     canAllowForConversation: pending.available_choices.includes('allow_for_conversation'),

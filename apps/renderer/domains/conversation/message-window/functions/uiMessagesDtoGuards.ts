@@ -114,7 +114,7 @@ function isUiMessagesAnchorNotFoundDto(value: unknown): value is UiMessagesAncho
     && value.success === false
     && typeof value.error === 'string'
     && typeof value.conversation_id === 'string'
-    && typeof value.anchor_message_id === 'string';
+    && (typeof value.anchor_message_id === 'string' || typeof value.run_id === 'string');
 }
 
 function isOptionalNumber(value: unknown): boolean {

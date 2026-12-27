@@ -2,6 +2,7 @@ import type { RecordClaimRevocationTarget } from '@app/schemas';
 import { agentReviewTransport } from '../agentReview';
 import { z } from 'zod';
 import { generationOperations } from './generation';
+import { ingestOperations } from './ingest';
 import {
   tagsResult,
   columnMessage,
@@ -153,6 +154,7 @@ export function createBaseRendererRowSource(
   }
   return {
     generation: generationOperations,
+    ingest: ingestOperations,
     agentReview: agentReviewTransport,
     async readBacklinks(containerId, rowId) {
       return backlinksResult.parse(
@@ -383,10 +385,11 @@ export async function searchRelationTargets(request: {
   containerId: string;
   columnId: string;
   query: string;
+  rowId?: string;
 }) {
-  const { containerId, columnId, query } = request;
+  const { containerId, columnId, query, rowId } = request;
   return relationChoices.parse(
-    await invoke({ op: 'relationCandidates', request: { containerId, columnId, query } })
+    await invoke({ op: 'relationCandidates', request: { containerId, columnId, query, rowId } })
   );
 }
 export async function saveViewSettings(request: {

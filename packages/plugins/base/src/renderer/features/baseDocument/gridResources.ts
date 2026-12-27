@@ -1,6 +1,7 @@
 import { projectImageCatalog } from './projectImageCatalog';
 import { pickImages, uploadImageFiles } from './pickImages';
 import { errorToString } from '@linnya/foundation';
+import { LOCAL_USER_ACTOR } from '../../../shared/definitions/columnTypes';
 import { isSafeClickableUrl } from '../grid';
 import type { BaseGridTableSource } from '../grid';
 import {
@@ -35,7 +36,7 @@ export function gridResources(
     async listAssigneeCandidates(containerId) {
       const agents = await readAssignableAgents(containerId);
       return [
-        { actor: { kind: 'user', id: 'local' }, label: translate('base.grid.assignee.user') },
+        { actor: LOCAL_USER_ACTOR, label: translate('base.grid.assignee.user') },
         ...agents.map(agent => ({
           actor: { kind: 'agent' as const, id: agent.id },
           label: agent.displayName,

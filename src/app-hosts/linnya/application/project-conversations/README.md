@@ -11,7 +11,7 @@
 - 派出的子 Agent：详情里按 Agent 计子运行次数（含多层子运行），次数多的在前，同样不算内部 Agent。子 Agent 还没有面向用户的名字，界面目前只显示合计的“子任务 N 次”。
 - `queryProjectConversations` / `POST /:projectId/query` 是面板和 Shell 的同一查询，统一 query、Agent、活动日历窗口、文档有无及五种排序。Agent 筛选看对话里的执行者（`projectConversationActorIds`：发起入口在前，其后是回复过的 Agent `replied_agent_ids`），筛选值 `default` 即默认 Agent，`linnya_cli` 是 Linnya CLI 创建的对话，不拿当前选用的 Agent 替代；这些值与 Shell 内建 CLI 输出的 `agents` 一致。入口值与 Agent 注册表 ID 共用一个取值空间，注册表 ID 不得取 `linnya_cli`。结构化筛选先于全文搜索的 200 条上限；置顶在前，未测占用组内末尾。活动是宿主当地今天、含今天的七天/三十天，跨夏令时按日历计算。Agent 本地化名称排序仍归 Renderer 展示层，CLI 不开放该排序。
 - 查询返回[当前执行事实](../conversation-activity/README.md)，基于 RunRegistry 与 Commands 审批 owner，不新增状态表、不消费“已查看”。list/read 的项目范围都由已授权调用方给出。
-- 改过的文档：[行动账本](../../../../domains/action-ledger/README.md)按对话去重计数；详情另给每份文档的类型、最近改动时间、
+- 改过的文档：[操作记录](../../../../domains/action-ledger/README.md)按对话去重计数；详情另给每份文档的类型、最近改动时间、
   是否已删除（已删除不可打开），内建 Markdown 再给待审阅修订数。
 - 详情的第一个问题与最后的答复取自[可读对话](../../../../../docs/conversation-platform/06-read-model.md#8-可读对话)，
   各截取开头 600 字。

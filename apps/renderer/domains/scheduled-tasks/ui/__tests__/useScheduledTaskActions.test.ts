@@ -3,10 +3,22 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScheduledTask } from '@app/schemas/scheduled-tasks';
 import { useNotificationStore } from '@/app/notification';
 
-const mocks = vi.hoisted(() => ({ runNow: vi.fn(), setEnabled: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  runNow: vi.fn(),
+  setEnabled: vi.fn(),
+  controlCommand: vi.fn(),
+  list: vi.fn(),
+  update: vi.fn(),
+}));
 
 vi.mock('../../adapters/scheduledTasksClient', () => ({
-  scheduledTasksClient: { runNow: mocks.runNow, setEnabled: mocks.setEnabled },
+  scheduledTasksClient: {
+    runNow: mocks.runNow,
+    setEnabled: mocks.setEnabled,
+    controlCommand: mocks.controlCommand,
+    list: mocks.list,
+    update: mocks.update,
+  },
 }));
 
 vi.mock('../useScheduledTaskLocalization', () => ({
@@ -33,6 +45,7 @@ function task(state: ScheduledTask['state']): ScheduledTask {
     schedule: { kind: 'daily', time: '09:00' },
     missed_policy: 'run_latest',
     permission_level: 'standard',
+    enabled: true,
     state,
     next_run_at: null,
     last_run: null,
@@ -52,6 +65,14 @@ describe('定时任务立即运行提示', () => {
     setActivePinia(createPinia());
     mocks.runNow.mockReset();
     mocks.setEnabled.mockReset();
+    mocks.controlCommand.mockReset();
+    mocks.update.mockReset();
+    mocks.list.mockReset().mockResolvedValue({
+      tasks: [],
+      settings: { max_concurrent_runs: 5 },
+      running_count: 0,
+      scheduler_enabled: true,
+    });
   });
 
   it('真正开始运行时不弹成功提示', async () => {
@@ -102,5 +123,51 @@ describe('定时任务立即运行提示', () => {
     expect(useNotificationStore().visible.map(item => item.message)).toEqual([
       'scheduledTasks.actionFailed:{"reason":"scheduledTasks.actionError.agentUnavailable"}',
     ]);
+  });
+
+  it('本地命令审批与停止成功后刷新快照；失效时给出明确提示，名额满等待继续时提示等待空位', async () => {
+    const store = useScheduledTasksStore();
+    const actions = useScheduledTaskActions(() => task('awaiting_approval'));
+
+    mocks.controlCommand.mockResolvedValueOnce(true);
+    mocks.list.mockResolvedValueOnce({
+      tasks: [task('awaiting_approval')],
+      settings: { max_concurrent_runs: 1 },
+      running_count: 1,
+      scheduler_enabled: true,
+    });
+    expect(await actions.controlCommand('run-1', 'allow_once')).toBe(true);
+    expect(mocks.controlCommand).toHaveBeenCalledWith({ task_id: 't1', run_id: 'run-1', action: 'allow_once' });
+    expect(store.changeSeq).toBe(1);
+    expect(useNotificationStore().visible.map(item => item.message)).toEqual([
+      'scheduledTasks.command.allowOnceWaitingSlot',
+    ]);
+
+    mocks.controlCommand.mockResolvedValueOnce(false);
+    expect(await actions.controlCommand('run-1', 'stop')).toBe(false);
+    const lastNotice = useNotificationStore().visible[useNotificationStore().visible.length - 1];
+    expect(lastNotice?.message).toBe('scheduledTasks.command.controlStaleStop');
+    expect(lastNotice?.type).toBe('warning');
+  });
+
+  it('关闭目录触发携带乐观版本更新，遇版本冲突时刷新任务并给出冲突提示', async () => {
+    const store = useScheduledTasksStore();
+    const actions = useScheduledTaskActions(() => task('scheduled'));
+
+    const updatedTask = { ...task('scheduled'), watch_folder: false, watch_status: 'off' as const, revision: 2 };
+    mocks.update.mockResolvedValueOnce({ ok: true, task: updatedTask });
+    expect(await actions.setWatchFolder(false)).toEqual(updatedTask);
+    expect(mocks.update).toHaveBeenCalledWith({
+      task_id: 't1',
+      expected_revision: 1,
+      watch_folder: false,
+    });
+    expect(store.taskById('t1')?.revision).toBe(2);
+
+    mocks.update.mockResolvedValueOnce({ ok: false, code: 'revision_conflict', message: 'conflict' });
+    expect(await actions.setWatchFolder(true)).toBeNull();
+    expect(mocks.list).toHaveBeenCalled();
+    const notices = useNotificationStore().visible;
+    expect(notices[notices.length - 1]?.message).toBe('scheduledTasks.editor.revisionConflict');
   });
 });

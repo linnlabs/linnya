@@ -55,7 +55,8 @@ export function gridTaskProjection(
         const holder = readHolder(row.id, owner);
         handler = {
           kind: 'claimed',
-          agentLabel: names.agentName(holder?.agentId ?? null),
+          agentLabel: names.executorLabel(holder),
+          ...(holder?.external ? { external: true } : {}),
           conversationId: owner,
           conversationTitle: names.title(owner),
           at: holder?.at ?? null,
@@ -75,7 +76,8 @@ export function gridTaskProjection(
         if (delivery)
           handler = {
             kind: 'delivered',
-            agentLabel: names.agentName(delivery.agentId),
+            agentLabel: names.executorLabel(delivery.executor),
+            ...(delivery.executor?.external ? { external: true } : {}),
             conversationId: delivery.conversationId,
             conversationTitle: names.title(delivery.conversationId),
             at: delivery.at,

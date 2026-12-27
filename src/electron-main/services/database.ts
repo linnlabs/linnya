@@ -24,7 +24,9 @@ import { getProjectDeletionSchemaProviders } from 'src/app-hosts/linnya/adapters
 import { completeConversationCommandPermissionSchema } from 'src/app-hosts/linnya/adapters/persistence/conversation-command-permissions/schema';
 import { completeScheduledTaskSchema, getScheduledTaskSchemaProviders } from 'src/app-hosts/linnya/adapters/persistence/scheduled-tasks/schema-providers';
 import { getProjectSavedFilterSchemaProviders } from 'src/app-hosts/linnya/adapters/persistence/saved-filters';
+import { getProjectProgressDocumentSchemaProviders } from 'src/app-hosts/linnya/adapters/persistence/workbench';
 import { getConversationSchemaProviders } from '../../app-hosts/linnya/adapters/persistence/event-store/schema-providers';
+import { inboxSchema } from '../../app-hosts/linnya/adapters/persistence/inbox/schema';
 import { getCitationRefClaimSchemaProviders } from '../../app-hosts/linnya/adapters/persistence/citation-ref-claims/schema-provider';
 import { getConversationFilesSchemaProviders } from '../../app-hosts/linnya/adapters/persistence/conversation-files/schema-providers';
 import { getCommandApprovalsSchemaProviders } from '../../app-hosts/linnya/adapters/persistence/command-approvals/schema-providers';
@@ -100,7 +102,9 @@ export class DatabaseService {
       ...getProjectDeletionSchemaProviders(),
       ...getProjectTrashSchemaProviders(),
       ...getProjectSavedFilterSchemaProviders(),
+      ...getProjectProgressDocumentSchemaProviders(),
       ...getCitationRefClaimSchemaProviders(),
+      inboxSchema,
       ...getConversationFilesSchemaProviders(),
       ...getCommandApprovalsSchemaProviders(),
       ...getCommandCardSettlementsSchemaProviders(),

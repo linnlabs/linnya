@@ -8,6 +8,7 @@ import { HistoryBuilder } from 'src/app-hosts/linnya/adapters/flow/flow.history-
 import { HistoryHandlerService } from 'src/app-hosts/linnya/adapters/flow/flow.history-handler.service';
 import type { FlowExecutionResult } from 'src/app-hosts/linnya/adapters/flow/flow.schemas';
 import type { FlowIncomingEventBatch } from './incoming-events/definitions/flowIncomingEventBatch';
+import type { ProjectMetadataReader } from './definitions/projectMetadataReader';
 import { FlowIncomingEventPreparer } from './incoming-events/orchestration/prepareFlowIncomingEventBatch';
 import { isStandaloneRun } from './functions/isStandaloneRun';
 import { resolveAgentHostEntry } from '../../agent-registry/resolveAgentHostEntry';
@@ -62,7 +63,8 @@ export type FlowRunPreparationResult =
 export class FlowRunPreparationService {
   constructor(
     private readonly historyHandler: HistoryHandlerService,
-    private readonly incomingEventPreparer: FlowIncomingEventPreparer
+    private readonly incomingEventPreparer: FlowIncomingEventPreparer,
+    private readonly readProjectMetadata: ProjectMetadataReader
   ) {}
 
   async prepareForRun(
@@ -70,7 +72,8 @@ export class FlowRunPreparationService {
     conversationId: string,
     turnId: string,
     shouldPersist: boolean,
-    activationKind: 'start' | 'resume' = 'start'
+    activationKind: 'start' | 'resume' = 'start',
+    deliveryContent?: string
   ): Promise<FlowRunPreparationResult> {
     // preparation 不修改 conversation/run/event 事实；replace 真正发生在 destination run
     // 注册后的 EventStore 事务中。图片 draft 可能在这里 materialize 为可回收的 managed file，
@@ -107,12 +110,13 @@ export class FlowRunPreparationService {
     );
     return {
       kind: 'execute',
-      prepared: this.buildPreparedRunInput(
+      prepared: await this.buildPreparedRunInput(
         req,
         conversationId,
         incomingBatch,
         intendedPostOperationHistory,
-        activationKind === 'start'
+        activationKind === 'start',
+        deliveryContent
       ),
     };
   }
@@ -133,13 +137,14 @@ export class FlowRunPreparationService {
     };
   }
 
-  private buildPreparedRunInput(
+  private async buildPreparedRunInput(
     req: ConversationNextRequest,
     conversationId: string,
     incomingBatch: FlowIncomingEventBatch,
     postOperationHistory: readonly RuntimeEvent[],
-    admitNewRequest: boolean
-  ): PreparedFlowRunInput {
+    admitNewRequest: boolean,
+    deliveryContent?: string
+  ): Promise<PreparedFlowRunInput> {
     const contextOptions = req.options;
     const isHistoryIsolated = contextOptions?.history_mode === 'isolated';
     const contextHistoryEvents = isHistoryIsolated ? [] : [...postOperationHistory];
@@ -163,12 +168,17 @@ export class FlowRunPreparationService {
       historyMode: contextOptions?.history_mode,
     });
 
-    const builtRequest = HistoryBuilder.buildForAgent(
-      conversationId,
-      [...incomingBatch.events],
-      contextHistoryEvents,
-      effectiveOptions
-    );
+    // 后台新轮没有首问。只把正文交给 Agent 接纳（例如研究范围），模型从持久围栏读取，
+    // 不能复制上次用户的输入。交互恢复执行时使用原 descriptor，可能从来没有过用户消息。
+    const resumeWithoutUser = !admitNewRequest && !contextHistoryEvents.some(event => event.type === 'user_input');
+    const builtRequest = deliveryContent !== undefined || resumeWithoutUser
+      ? HistoryBuilder.buildWithoutUserInput(conversationId, effectiveOptions, deliveryContent)
+      : HistoryBuilder.buildForAgent(
+          conversationId,
+          [...incomingBatch.events],
+          contextHistoryEvents,
+          effectiveOptions
+        );
 
     if (!builtRequest) {
       throw new Error('Failed to build Agent request from events or history');
@@ -176,7 +186,7 @@ export class FlowRunPreparationService {
 
     if (admitNewRequest) assertAgentNewRunAvailable(builtRequest.promptKey);
     const agentInvokeReq = admitNewRequest
-      ? resolveAgentRequestAdmission(builtRequest, {
+      ? resolveAgentRequestAdmission(await this.withStoredProject(builtRequest, req.project_id), {
           history: contextHistoryEvents,
           hostToolCall: effectiveOptions?.host_tool_call,
         })
@@ -191,12 +201,31 @@ export class FlowRunPreparationService {
       : effectiveOptions?.host_tool_call;
 
     return {
-      agentInvokeReq,
+      agentInvokeReq: deliveryContent === undefined ? agentInvokeReq : { ...agentInvokeReq, query: '' },
       contextHistoryEvents,
       effectiveOptions: hostToolCall
         ? { ...effectiveOptions, host_tool_call: hostToolCall }
         : effectiveOptions,
       incomingBatch,
     };
+  }
+
+  /**
+   * 所有入口在这里汇合，项目名称、描述以数据库为准：有的入口只带编号，界面带来的也可能是改名前的。
+   * 接纳后随原请求冻结，继续与审批响应不重读，所以改动从下一条消息生效。
+   */
+  private async withStoredProject(
+    request: AgentInvokeRequest,
+    conversationProjectId: string | undefined
+  ): Promise<AgentInvokeRequest> {
+    const metadataId = request.project_metadata?.id;
+    const projectId = conversationProjectId ?? metadataId;
+    if (!projectId) return request;
+    const project = await this.readProjectMetadata(projectId);
+    // 名称、目录和文件清单来自同一份界面上下文，不能把上一个项目的材料带进当前会话。
+    if (metadataId && metadataId !== projectId) {
+      return { ...request, project_metadata: project, document_list: undefined };
+    }
+    return project ? { ...request, project_metadata: project } : request;
   }
 }

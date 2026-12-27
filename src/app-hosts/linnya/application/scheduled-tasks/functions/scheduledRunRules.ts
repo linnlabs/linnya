@@ -3,16 +3,27 @@ import type { ScheduledTaskRunReason, ScheduledTaskRunTrigger } from '@app/schem
 import { SCHEDULED_TASK_CATCH_UP_WINDOW_MS, SCHEDULED_TASK_MISSED_TOLERANCE_MS } from '@app/schemas/scheduled-tasks';
 import type { ScheduledExecutionState } from '../definitions/scheduledTaskRuntime';
 import type { ScheduledRunRecord, ScheduledTaskRecord } from '../definitions/scheduledTaskStore';
-import { elapsedScheduledTimes, type ScheduleTimeZone } from './scheduleTime';
+import { elapsedScheduledTimes, MINUTE_MS, type ScheduleTimeZone } from './scheduleTime';
 import { elapsedSince } from './scheduledClock';
+
+/** 整分钟留给自动计划，手动与目录触发不得占用同一任务的日历分钟身份。 */
+export function allocateNonCalendarPlannedAt(
+  now: number,
+  hasRunAt: (plannedAt: number) => boolean,
+): number {
+  let plannedAt = now;
+  while (plannedAt % MINUTE_MS === 0 || hasRunAt(plannedAt)) plannedAt += 1;
+  return plannedAt;
+}
 
 export function createScheduledRun(task: ScheduledTaskRecord, plannedAt: number, trigger: ScheduledTaskRunTrigger, timezone: ScheduleTimeZone): ScheduledRunRecord {
   return {
     id: randomUUID(), task_id: task.id, planned_at: plannedAt, trigger, status: 'queued', reason: null,
-    planned_local: trigger === 'manual' ? null : timezone.localMinute(plannedAt), time_zone: timezone.name,
+    // 目录触发不占本地日历分钟，避免抢占或跳过同一分钟的周期计划。
+    planned_local: trigger === 'manual' || trigger === 'folder_change' ? null : timezone.localMinute(plannedAt), time_zone: timezone.name,
     unread_since_at: null, conversation_id: null, run_id: null, skipped_count: 1, started_at: null, ended_at: null, viewed_at: null,
     approval_notified_at: null, approval_pending: 0, model_config_id: task.model_config_id, permission_level: task.permission_level,
-    schedule_generation: task.schedule_generation,
+    permission_raised_from: null, schedule_generation: task.schedule_generation,
   };
 }
 

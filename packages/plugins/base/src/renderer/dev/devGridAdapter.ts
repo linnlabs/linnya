@@ -770,18 +770,21 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
         listeners.delete(listener);
       };
     },
-    async writeCell({ containerId: id, rowId, columnId, expectedVersion, value }) {
+    async writeCell({ containerId: id, rowId, columnId, expectedVersion, value, expectedValue }) {
       if (id !== containerId || !rowExists(rowId) || !columnIndex.has(columnId)) {
         return { ok: false, code: 'not_found', message: '找不到目标单元格。' };
       }
       const currentVersion = versionForRowId(rowId);
-      if (expectedVersion !== currentVersion) {
+      if (
+        expectedVersion !== currentVersion &&
+        valueForRowId(rowId, requireColumn(columnId)) !== expectedValue
+      ) {
         return { ok: false, code: 'version_conflict', message: '行版本已变化，请重新读取。' };
       }
       if (!isSampleValue(value)) {
         return { ok: false, code: 'invalid_value', message: '合成数据只接受文字、数字或空值。' };
       }
-      const version = expectedVersion + 1;
+      const version = currentVersion + 1;
       const existing = recordById.get(rowId);
       const cells = existing?.cells ?? new Map<string, SampleValue>();
       cells.set(columnId, value);

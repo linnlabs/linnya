@@ -84,6 +84,7 @@
           <li>{{ settingsMessage('settings.agentSkill.trust.access') }}</li>
           <li>{{ settingsMessage('settings.agentSkill.trust.review') }}</li>
           <li>{{ settingsMessage('settings.agentSkill.trust.approval') }}</li>
+          <li>{{ settingsMessage('settings.agentSkill.trust.schedules') }}</li>
           <li>{{ settingsMessage('settings.agentSkill.trust.sameUser') }}</li>
         </ul>
       </SettingsSection>

@@ -1,4 +1,5 @@
 import { parseArgs } from 'node:util';
+import { asksForLinnyaCommandHelp } from '@app/schemas/linnya-commands';
 import type { CutoutMethod, ImageQuad, ImageRegion, RgbColor, SheetKeyMode, TextureKind, TitleDirection } from 'src/domains/image-processing';
 
 export const IMAGE_USAGE = [
@@ -109,10 +110,8 @@ function parseSubcommand(subcommand: Subcommand, argv: readonly string[]): Image
       text: { type: 'string' },
       vertical: { type: 'boolean', default: false },
       thicken: { type: 'string' },
-      help: { type: 'boolean', default: false },
     },
   });
-  if (values.help) return { kind: 'help', text: usageOf(subcommand) };
   // 各子命令不认的选项直接拒绝：模型把 frost 的 --region 写到 grid 上时，静默忽略会让它以为生效了。
   const allowed: Record<Subcommand, readonly string[]> = {
     trim: ['tolerance', 'save'],
@@ -126,7 +125,7 @@ function parseSubcommand(subcommand: Subcommand, argv: readonly string[]): Image
     title: ['text', 'color', 'size', 'vertical', 'thicken'],
   };
   const extra = Object.entries(values)
-    .filter(([key, value]) => key !== 'help' && value !== undefined && value !== false && !allowed[subcommand].includes(key));
+    .filter(([key, value]) => value !== undefined && value !== false && !allowed[subcommand].includes(key));
   if (extra.length > 0) throw new Error(`${subcommand} 不接受 ${extra.map(([key]) => `--${key}`).join('、')}`);
 
   switch (subcommand) {
@@ -204,7 +203,7 @@ function isSubcommand(value: string): value is Subcommand {
   return SUBCOMMANDS.some(subcommand => subcommand === value);
 }
 
-/** 参数写错时只给出那一个子命令的用法；子命令本身不认识时给全部。 */
+/** 只给出那一个子命令的用法；没写子命令，或不认识时给全部。 */
 export function imageUsageFor(argv: readonly string[]): string {
   const [subcommand] = argv;
   return subcommand !== undefined && isSubcommand(subcommand) ? usageOf(subcommand) : IMAGE_USAGE;
@@ -213,7 +212,7 @@ export function imageUsageFor(argv: readonly string[]): string {
 /** argv 不含前面的 `image`。 */
 export function parseImageCommand(argv: readonly string[]): ImageCommand {
   const [subcommand, ...args] = argv;
-  if (subcommand === undefined || subcommand === '--help') return { kind: 'help', text: IMAGE_USAGE };
+  if (subcommand === undefined || asksForLinnyaCommandHelp(argv)) return { kind: 'help', text: imageUsageFor(argv) };
   if (!isSubcommand(subcommand)) throw new Error(`未知子命令：${subcommand}`);
   return parseSubcommand(subcommand, args);
 }

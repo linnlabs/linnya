@@ -23,6 +23,8 @@ export interface WorkspaceDocumentNavigationRequest {
 export interface WorkspaceConversationNavigationRequest {
   conversationId: string;
   scope: WorkspaceNavigationScope;
+  /** 点击决策卡通知或工作台入口需要打开对话并定位到指定卡片时携带，由导航层转交给对话域一次性消费。 */
+  decisionCardId?: string | null;
   initialConversation?: {
     title?: string | null;
     createdAt?: number;
@@ -48,6 +50,8 @@ export interface WorkspaceNavigationPort {
    * 进入定时任务页。带项目时侧栏保持在该项目、当前项目的任务列在前；`scheduledTaskId` 指定选中的任务。
    */
   openScheduledTasks(request: { readonly projectId: string | null; readonly scheduledTaskId?: string | null }): Promise<boolean>;
+  /** 进入跨项目工作台。`returning` 表示从工作台点进别处后返回，页面恢复离开前的位置。 */
+  openWorkbench(request?: { readonly returning?: boolean }): Promise<boolean>;
   /** 离开整页，恢复进入前的工作区：文档重新载入，对话、两栏摆放和侧栏回到原样。 */
   returnToWorkspace(): Promise<boolean>;
   /**

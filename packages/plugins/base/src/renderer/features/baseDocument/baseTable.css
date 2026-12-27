@@ -119,7 +119,7 @@
   display: flex;
   min-width: 0;
 }
-.base-document__grid-detail > :is(.base-grid, .base-board, .base-gallery) {
+.base-document__grid-detail > :is(.base-grid, .base-board, .base-gallery, .base-table) {
   flex: 1;
   min-width: 0;
 }

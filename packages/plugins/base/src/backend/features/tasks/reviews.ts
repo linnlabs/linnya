@@ -30,6 +30,8 @@ const review = noteAuthor.extend({
   action: z.enum(['return', 'approve', 'reclaim', 'cancel']),
   note: z.string(),
 });
+// 早期审核没有记录时刻，按原始事实保留空值。
+const datedReview = review.extend({ at: z.number().nullable() });
 export function latestPageReviews(
   db: PluginSqliteDatabasePort,
   table: string,
@@ -37,7 +39,7 @@ export function latestPageReviews(
 ) {
   const rows = db
     .prepare(
-      `SELECT h.row_id AS rowId, h.version, h.action, h.note, h.author_label AS authorLabel,
+      `SELECT h.row_id AS rowId, h.version, h.action, h.note, h.created_at AS at, h.author_label AS authorLabel,
       h.author_conversation_id AS authorConversationId FROM json_each(?) page
     JOIN base_task_reviews h ON h.table_id=? AND h.row_id=page.value AND h.version=(
       SELECT max(latest.version) FROM base_task_reviews latest WHERE latest.table_id=h.table_id AND latest.row_id=h.row_id
@@ -46,11 +48,21 @@ export function latestPageReviews(
     .all(JSON.stringify(ids), table);
   return new Map(
     rows.map(raw => {
-      const result = review.parse(raw);
+      const result = datedReview.parse(raw);
       return [result.rowId, result];
     })
   );
 }
+const userReview = review.pick({ rowId: true, version: true, action: true, note: true }).extend({ at: z.number() });
+
+/** 未记时间的旧审核不能参与时间翻页。没有名称的 Agent 仍有对话署名。 */
+export function readUserReviews(db: PluginSqliteDatabasePort, table: string, before: number, limit: number, offset: number) {
+  return db.prepare(`SELECT row_id AS rowId, version, action, note, created_at AS at FROM base_task_reviews
+    WHERE table_id=? AND created_at < ? AND author_label IS NULL AND author_conversation_id IS NULL
+    ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?`)
+    .all(table, before, limit, offset).map(raw => userReview.parse(raw));
+}
+
 export function latestReturnedRowIds(db: PluginSqliteDatabasePort, table: string): string[] {
   return db
     .prepare(

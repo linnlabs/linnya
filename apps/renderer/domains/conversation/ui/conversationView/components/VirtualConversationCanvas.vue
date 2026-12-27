@@ -55,7 +55,7 @@ const emit = defineEmits<{
   'layout-change': [positions: TanstackConversationTimelinePosition[]];
   'edit-message': [command: EditUserMessageCommand];
   'regenerate-response': [command: RegenerateUserMessageCommand];
-  'toggle-work-fold': [rootUserMessageId: string];
+  'toggle-work-fold': [rootMessageId: string];
 }>();
 
 const placements = computed<readonly ConversationMessageCanvasRowPlacement[]>(() => (

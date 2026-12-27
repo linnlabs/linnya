@@ -1446,7 +1446,7 @@ describe('list_files / read_file', () => {
         },
       });
       return [
-        row(renderOrder, 'shell', { command: 'linnya-canvas render workspace:/T1.canvas' }, {
+        row(renderOrder, 'shell', { command: 'linnya canvas render workspace:/T1.canvas' }, {
           status: 'completed',
           presentationText: 'stdout:\n' + JSON.stringify({
             sequence: index === 0 ? 7 : 9, locator: result.data.locator,

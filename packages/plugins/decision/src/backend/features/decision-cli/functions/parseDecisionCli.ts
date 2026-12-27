@@ -1,37 +1,51 @@
 import { z } from 'zod';
 import { ResearchRunArgsSchema } from '@app/schemas';
+import { asksForLinnyaCommandHelp } from '@app/schemas/linnya-commands';
 import { DecisionModelSchema, DecisionRecommendationSchema, DecisionUpdateSchema, DecisionScenariosSchema, DecisionActionPlanSchema, DecisionActionResolutionSchema, DecisionActionWithdrawalRequestSchema, DecisionOptionCheckSchema, DecisionActionProgressSchema, DecisionActionReviewRequestSchema } from '../../../../shared';
 import { parseDecisionActionCli } from './parseDecisionActionCli';
 
-export const DECISION_CLI_HELP = `Linnya decision prototype
-  linnya-decision create --json '<model>'
-  linnya-decision research prepare <decision-id> --expected-revision <n> --json '<research scope>'
-  linnya-decision research read|receive <request-id>
-  linnya-decision research list <decision-id>
-  linnya-decision list
-  linnya-decision read <decision-id> [--revision <n>]
-  linnya-decision export <decision-id> --expected-revision <n>
-  linnya-decision delivery <decision-id> --expected-revision <n> (current saved recommendation; deterministic delivery artifact)
-  linnya-decision compare <decision-id> --from <revision> --to <revision>
-  linnya-decision update <decision-id> --expected-revision <n> --json '<update>'
-  linnya-decision recommend <decision-id> --expected-revision <n> --json '<recommendation>'
-  linnya-decision simulate <decision-id> --expected-revision <n> --json '<scenarios>'
-  linnya-decision check <decision-id> --expected-revision <n> --json '<optionIds>' [--full] (compact read-only preview; --full for structure)
-  linnya-decision action plan <decision-id> --expected-revision <n> --json '<plan>'
-  linnya-decision action progress <decision-id> <action-id> --expected-revision <n> --json '<planRevision, summary, origin, actualCost; optional sourceQuote/update>'
-  linnya-decision action review <decision-id> <action-id> --expected-revision <n> --json '<reason, origin, full plan; optional sourceQuote>'
-  linnya-decision action resolve <decision-id> <action-id> --expected-revision <n> --json '<result with optional update>'
-  linnya-decision action withdraw <decision-id> <action-id> --expected-revision <n> --json '<reason, origin; optional reportId/sourceQuote/update>'
-  For larger JSON, replace --json '<...>' with --input relative-file.json.
+const USAGE = `  linnya decision create --json '<model>'
+  linnya decision research prepare <decision-id> --expected-revision <n> --json '<research scope>'
+  linnya decision research read|receive <request-id>
+  linnya decision research list <decision-id>
+  linnya decision list
+  linnya decision read <decision-id> [--revision <n>]
+  linnya decision export <decision-id> --expected-revision <n>
+  linnya decision delivery <decision-id> --expected-revision <n> (current saved recommendation; deterministic delivery artifact)
+  linnya decision compare <decision-id> --from <revision> --to <revision>
+  linnya decision update <decision-id> --expected-revision <n> --json '<update>'
+  linnya decision recommend <decision-id> --expected-revision <n> --json '<recommendation>'
+  linnya decision simulate <decision-id> --expected-revision <n> --json '<scenarios>'
+  linnya decision check <decision-id> --expected-revision <n> --json '<optionIds>' [--full] (compact read-only preview; --full for structure)
+  linnya decision action plan <decision-id> --expected-revision <n> --json '<plan>'
+  linnya decision action progress <decision-id> <action-id> --expected-revision <n> --json '<planRevision, summary, origin, actualCost; optional sourceQuote/update>'
+  linnya decision action review <decision-id> <action-id> --expected-revision <n> --json '<reason, origin, full plan; optional sourceQuote>'
+  linnya decision action resolve <decision-id> <action-id> --expected-revision <n> --json '<result with optional update>'
+  linnya decision action withdraw <decision-id> <action-id> --expected-revision <n> --json '<reason, origin; optional reportId/sourceQuote/update>'
+`;
+const RULES = `For larger JSON, replace --json '<...>' with --input file.json: a file in the conversation directory, or on this computer when you run it from a terminal.
 Use skill decision-exploration references/record.md for JSON shapes.
 Commands operate only in the current project. read/recommendationStatus=current is not correctness certification.
 `;
+
+/** 命令名认得出就只给这条命令的写法，认不出才列全部；写错参数时的提示用同一份。 */
+export function formatDecisionCliHelp(argv: readonly string[]): string {
+  const words = argv.filter(word => !['help', '--help', '-h'].includes(word));
+  for (const length of [2, 1]) {
+    if (words.length < length) continue;
+    const prefix = `  linnya decision ${words.slice(0, length).join(' ')} `;
+    const lines = USAGE.split('\n').filter(line => `${line} `.startsWith(prefix));
+    if (lines.length) return `${lines.join('\n')}\n${RULES}`;
+  }
+  return `linnya decision — decision records of the current project (prototype)\n${USAGE}${RULES}`;
+}
 
 function parseJson(value: string): unknown { return JSON.parse(value); }
 const positiveInteger = z.coerce.number().int().positive();
 const decisionId = z.string().uuid();
 
 export function parseDecisionCli(argv: readonly string[]) {
+  if (!argv.length || asksForLinnyaCommandHelp(argv)) return { kind: 'help', text: formatDecisionCliHelp(argv) } as const;
   const [command, ...suppliedRest] = argv;
   const full = command === 'check' && suppliedRest[suppliedRest.length - 1] === '--full';
   const rest = full ? suppliedRest.slice(0, -1) : suppliedRest;
@@ -49,9 +63,8 @@ export function parseDecisionCli(argv: readonly string[]) {
       return { kind: 'research_prepare', ...common,
         scope: ResearchRunArgsSchema.parse(parseJson(z.string().parse(flags[3]))) } as const;
     }
-    throw new Error(`Invalid research arguments.\n${DECISION_CLI_HELP}`);
+    throw new Error(`Invalid research arguments.\n${formatDecisionCliHelp(argv)}`);
   }
-  if (command === undefined || command === 'help' || command === '--help') return { kind: 'help' } as const;
   if (command === 'list' && rest.length === 0) return { kind: 'list' } as const;
   if (command === 'create' && rest.length === 2 && rest[0] === '--input') {
     return { kind: 'file', filePath: z.string().min(1).parse(rest[1]), operation: { kind: 'create' } } as const;
@@ -88,7 +101,7 @@ export function parseDecisionCli(argv: readonly string[]) {
       ? { kind: 'update', ...common, update: DecisionUpdateSchema.parse(payload) } as const
       : { kind: 'recommend', ...common, recommendation: DecisionRecommendationSchema.parse(payload) } as const;
   }
-  throw new Error(`Invalid arguments.\n${DECISION_CLI_HELP}`);
+  throw new Error(`Invalid arguments.\n${formatDecisionCliHelp(argv)}`);
 }
 
 export type DecisionCliCommand = ReturnType<typeof parseDecisionCli>;

@@ -339,6 +339,9 @@ export function openBypassViewState(state: LayoutState, bypassView: BypassView):
         visit: state.scene.kind === 'scheduled-tasks' ? state.scene.visit + 1 : 0,
       };
       break;
+    case 'workbench':
+      next.scene = { kind: 'workbench', returning: bypassView.returning };
+      break;
   }
   // 整页没有打开的文档：文档会话在进入前已经停用，留着 activeDocument 会让顶栏、快捷键和侧栏
   // 继续操作一个没有会话的编辑器，输入的内容无法保存。原来的文档由 workspaceReturnStore 记住。

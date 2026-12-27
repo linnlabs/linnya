@@ -61,12 +61,22 @@ Flow 不负责：
 或其它业务。接纳后的 Host 请求交给后续冻结，持久化后的准备只刷新 context history，保留原
 请求和 effective options。resume 跳过此扩展点，仍从原 descriptor 恢复。
 
+首次准备按请求里的项目编号从数据库读取[项目信息](./orchestration/createProjectMetadataReader.ts)（名称、描述、[本地文件夹](../../../../domains/projects/README.md#本地文件夹)），再交给上述接纳。
+会话归属和运行准备都以请求顶层的 `project_id` 为准。未指定时才用 `options.project_metadata.id`。
+两个编号冲突时，不沿用其他项目的名称、描述或文件清单，即使当前项目已不存在也一样。
+定时任务、命令行和外部 Agent 只带编号，得到的内容与界面发起的运行相同；界面随消息带来的名称和描述不作数。
+读到的内容随请求冻结，continue / resume 不重读，所以改动从下一条消息生效。
+冻结的本地文件夹只用来告诉 Agent 位置；命令能不能写进去，由[命令执行](../commands/shell-runtime/README.md)在每条命令启动时重新读取。项目已不存在时保留请求自带的同项目内容。
+上下文用量估算使用同一个读取端口。
+
 首次准备还会读取 AgentDefinition 的可选 `hostEntry`，在 run admission 前生成并校验固定工具
 入口。参数规则由声明的用例拥有，Flow 只要求工具名及 `yield_after_batch` 与声明一致；实际
 执行继续使用现有 host-forced ToolNode。descriptor 保存接纳后的工具请求，继续、审批响应和
 持久化后的 history 刷新均不重新求入口参数，不把阶段调度交给首次模型输出。
 
 Foreground cancel command 有额外完成屏障：`RunSupervisor.cancel()` 只表示 abort 已触发且 cancelled 控制态已写入，不表示正在执行的 ToolNode、execution settlement 与 Host persistence 已收口。`FlowOrchestrator` 按精确 runId 读取持久身份并等待原 Flow execution 完成 drain 与 Host finalize 后，取消 HTTP 才能返回成功；Renderer 只可在成功响应后读取 durable window / subrun trace。自然完成可能先于取消，成功响应因此明确区分 `cancelled` 与 `already_terminal`，并携带真实 `terminal_status`。纯 `awaiting_user` 没有在途 execution，可以直接取消；但 resume 从 claim 前就必须登记新的 completion，即使 RunRecord 在 incoming fact 持久化期间仍显示 `awaiting_user`，cancel 也必须等待该 resume transport 完整收尾。RunRecord 状态不能替代 Host execution registry，active-run 列表也不能作为 cancel admission。
+
+主控和用户同时停止被派运行时，取消回执无法单独证明谁先改变了状态。[派活规则](../../application/conversation-delegation/README.md)读取运行记录的取消原因。进程内主控操作传入专用身份，HTTP 和外部 CLI 的自由文本即使同名也保留为外部来源。
 
 incoming facts 与 generated facts 的写入入口不同是有意设计：incoming facts 在执行前已经存在并需要先提交；generated facts 必须从 RuntimeEventPublisher 进入 EventBus。自动 compaction 的 `history_summary` 仍是 generated fact，但为保证 durable-before-fanout，会先由 `RuntimeEventCommitPort` 在同一队列完成提交，再由唯一 publisher fan-out；EventBus persistence consumer 按 fact ID 去重。两者不能互相 fallback，也不能写出第二份摘要事实。
 
@@ -142,6 +152,10 @@ RunEventPersistence 的首个写入错误会阻止后续写入；drain 将错误
 - run 停下时没送达的由 Renderer 调 drain 一次取回，Host 不自行转成下一次 run。
 - `persistence/claim-revocation-notices` 为原对话保存领取结束通知。前台根运行在回复起点用 `request.fences`、工具批次结算后用 `pendingNotificationPort` 送达，同一个事件 ID 随断点提交并结清队列。只有用户插话进入 `pendingUserInputPort` 及草稿撤回、取回流程。详见[领取结束通知](../../../../../docs/conversation-platform/08-lifecycle.md#381-领取结束通知)。
 - 用户可见语义（送达时机、等待用户、暂停与结束后的去向）见 [08 §3.8](../../../../../docs/conversation-platform/08-lifecycle.md#38-运行中插话)。
+
+### 5.2 Host 持久输入
+
+[后台送达](../../application/conversation-delivery/README.md)复用 `PendingNotificationPort`。Host 在空闲时通过 `nextDetached` 的进程内参数指明批次，入口为模型节点，空查询不复制上一条用户消息。起点围栏与断点一起提交。普通用户发送仍从用户节点开始，可一并接纳积压消息。后台接纳只可取代送达请求明确指定的中断断点。提交前按运行编号、暂停状态和停下时间核对原运行，随后由同一事务条件更新。用户已停止或继续时保留投递，不能转为普通新建。后台接纳不得重新创建已删身份。HTTP 请求不能设置批次、名额回调或权限上限。
 
 ## 6. 身份与并发
 

@@ -8,6 +8,7 @@
  * - **统一协议**：原始 args/result/interaction 已在 admission projector 中转为 presentation。
  */
 
+import { compileAnswersToText, type QuestionnaireAnswers } from '@app/schemas';
 import { computed, reactive, ref, watch } from 'vue';
 import { useToolingFlowOrchestrator } from '../../../../assistantActions';
 import type { ConversationMessageResolver } from '../../../../definitions/conversationMessages';
@@ -24,6 +25,19 @@ import type {
   ValidationErrors,
 } from '../definitions/questionnaire';
 import { toggleMultiAnswerSelection } from '../functions/toggleMultiAnswerSelection';
+
+export interface UseQuestionnaireOptions {
+  /** 外部提交动作（例如总览就地回答）；未提供时默认走当前对话的 toolingFlow。 */
+  readonly submit?: (answers: QuestionnaireAnswers) => Promise<void>;
+  /** 外部跳过动作；未提供时默认走当前对话的 toolingFlow。 */
+  readonly skip?: () => Promise<void>;
+  /** 是否将 Escape 当作跳过；对话中默认为 true，总览等嵌入面板中为 false。 */
+  readonly escapeToSkip?: boolean;
+  /** 初始草稿（切走再切回时恢复已填答案）。 */
+  readonly initialDraft?: QuestionnaireAnswers | null;
+  /** 本地答案变化时通知外部保存草稿。 */
+  readonly onDraftChange?: (draft: QuestionnaireAnswers) => void;
+}
 
 function replaceStringRecord(target: Record<string, string>, source: Record<string, string>): void {
   Object.keys(target).forEach(key => delete target[key]);
@@ -46,9 +60,11 @@ export function useQuestionnaire(
   props: Readonly<{
     presentation: ToolCardPresentation<AskPresentationData>;
   }>,
-  conversationMessage: ConversationMessageResolver
+  conversationMessage: ConversationMessageResolver,
+  options?: UseQuestionnaireOptions
 ) {
-  const toolingFlow = useToolingFlowOrchestrator();
+  const toolingFlow = options?.submit && options?.skip ? null : useToolingFlowOrchestrator();
+  const escapeToSkip = options?.escapeToSkip ?? true;
 
   // ===============================
   // 本地状态（高内聚）
@@ -57,6 +73,7 @@ export function useQuestionnaire(
   const localMultiAnswers = reactive<MultiAnswers>({});
   const localTextAnswers = reactive<TextAnswers>({});
   const localOtherAnswers = reactive<OtherAnswers>({});
+  let draftSeeded = false;
 
   const isSubmitting = ref(false);
   const validationErrors = reactive<ValidationErrors>({});
@@ -116,6 +133,11 @@ export function useQuestionnaire(
     return questionnaireStatus.value.userAnswers;
   });
 
+  const emitDraft = () => {
+    if (!options?.onDraftChange) return;
+    options.onDraftChange(compileAnswersToObject());
+  };
+
   // ===============================
   // 统一更新 API
   // ===============================
@@ -123,6 +145,7 @@ export function useQuestionnaire(
     if (isCompleted.value) return;
     localAnswers[questionId] = value;
     if (validationErrors[questionId]) delete validationErrors[questionId];
+    emitDraft();
   };
 
   const updateMultiAnswer = (question: Question, optionId: string) => {
@@ -143,17 +166,20 @@ export function useQuestionnaire(
     }
 
     if (validationErrors[question.id]) delete validationErrors[question.id];
+    emitDraft();
   };
 
   const updateTextAnswer = (questionId: string, value: string) => {
     if (isCompleted.value) return;
     localTextAnswers[questionId] = value;
     if (validationErrors[questionId]) delete validationErrors[questionId];
+    emitDraft();
   };
 
   const updateOtherAnswer = (questionId: string, value: string) => {
     if (isCompleted.value) return;
     localOtherAnswers[questionId] = value;
+    emitDraft();
   };
 
   // ===============================
@@ -248,52 +274,21 @@ export function useQuestionnaire(
   // ===============================
   // 提交/跳过：通过 Store 统一结束交互
   // ===============================
-  const compileAnswersToText = (questionnaireId: string): string => {
-    const qid = questionnaireId;
-    let t = `问卷(ID: ${qid}) 回答：\n\n`;
-    questionnaireData.value.questions.forEach((q, i) => {
-      t += `${i + 1}) ${q.question}\n`;
-      if (q.type === 'single') {
-        const selectedId = localAnswers[q.id];
-        if (selectedId === '__other__') {
-          t += `   答案: 其他 - ${localOtherAnswers[q.id] || '未填写'}\n\n`;
-          return;
-        }
-        const option = q.options?.find(opt => opt.id === selectedId);
-        t += `   答案: ${option?.label || '未选择'}\n\n`;
-        return;
-      }
-      if (q.type === 'multi') {
-        const selectedIds = localMultiAnswers[q.id] || [];
-        if (selectedIds.length === 0) {
-          t += `   答案: 未选择\n\n`;
-          return;
-        }
-        const labels = selectedIds.map(id => {
-          if (id === '__other__') return `其他 - ${localOtherAnswers[q.id] || '未填写'}`;
-          const option = q.options?.find(opt => opt.id === id);
-          return option?.label || id;
-        });
-        t += `   答案: ${labels.join(', ')}\n\n`;
-        return;
-      }
-      if (q.type === 'text') {
-        t += `   答案: ${localTextAnswers[q.id] || '未填写'}\n\n`;
-      }
+  const compileAnswersToObject = (): QuestionnaireAnswers => {
+    const multiAnswers: MultiAnswers = {};
+    Object.entries(localMultiAnswers).forEach(([key, value]) => {
+      multiAnswers[key] = [...value];
     });
-    return t;
-  };
-
-  const compileAnswersToObject = (): Record<string, unknown> => {
     return {
       answers: { ...localAnswers },
-      multiAnswers: { ...localMultiAnswers },
+      multiAnswers,
       textAnswers: { ...localTextAnswers },
       otherAnswers: { ...localOtherAnswers },
     };
   };
 
   const handleSubmit = async () => {
+    if (isSubmitting.value) return;
     if (!validateForm()) return;
     const canonicalQuestionnaire = canonicalQuestionnaireData.value;
     if (!canonicalQuestionnaire) {
@@ -306,21 +301,25 @@ export function useQuestionnaire(
 
     isSubmitting.value = true;
     try {
-      const answersText = compileAnswersToText(canonicalQuestionnaire.questionnaireId);
       const answersPayload = compileAnswersToObject();
-      await toolingFlow.concludeAskQuestionsInteraction({
-        observation: answersText,
-        isSkipped: false,
-        answersPayload,
-        toolCallId: props.presentation.data.toolCallId,
-        toolName: props.presentation.data.toolName,
-      });
+      if (options?.submit) {
+        await options.submit(answersPayload);
+      } else if (toolingFlow) {
+        await toolingFlow.concludeAskQuestionsInteraction({
+          observation: compileAnswersToText(canonicalQuestionnaire, answersPayload),
+          isSkipped: false,
+          answersPayload,
+          toolCallId: props.presentation.data.toolCallId,
+          toolName: props.presentation.data.toolName,
+        });
+      }
     } finally {
       isSubmitting.value = false;
     }
   };
 
   const handleSkip = async () => {
+    if (isSubmitting.value) return;
     const canonicalQuestionnaire = canonicalQuestionnaireData.value;
     if (!canonicalQuestionnaire) {
       validationErrors['__global__'] = conversationMessage(
@@ -331,14 +330,16 @@ export function useQuestionnaire(
 
     isSubmitting.value = true;
     try {
-      const qid = canonicalQuestionnaire.questionnaireId;
-      const skipText = `问卷(ID: ${qid}) - 用户选择跳过回答。请继续提供帮助。`;
-      await toolingFlow.concludeAskQuestionsInteraction({
-        observation: skipText,
-        isSkipped: true,
-        toolCallId: props.presentation.data.toolCallId,
-        toolName: props.presentation.data.toolName,
-      });
+      if (options?.skip) {
+        await options.skip();
+      } else if (toolingFlow) {
+        await toolingFlow.concludeAskQuestionsInteraction({
+          observation: compileAnswersToText(canonicalQuestionnaire, null),
+          isSkipped: true,
+          toolCallId: props.presentation.data.toolCallId,
+          toolName: props.presentation.data.toolName,
+        });
+      }
     } finally {
       isSubmitting.value = false;
     }
@@ -376,6 +377,14 @@ export function useQuestionnaire(
       // 已完成时不再初始化，保持展示（由外部 metadata 控制）
       if (isCompleted.value) return;
 
+      if (!draftSeeded && options?.initialDraft) {
+        draftSeeded = true;
+        replaceStringRecord(localAnswers, options.initialDraft.answers);
+        replaceStringArrayRecord(localMultiAnswers, options.initialDraft.multiAnswers);
+        replaceStringRecord(localTextAnswers, options.initialDraft.textAnswers);
+        replaceStringRecord(localOtherAnswers, options.initialDraft.otherAnswers);
+      }
+
       questionnaireData.value.questions.forEach(q => {
         if (q.type === 'single' && !(q.id in localAnswers)) localAnswers[q.id] = '';
         if (q.type === 'multi' && !(q.id in localMultiAnswers)) localMultiAnswers[q.id] = [];
@@ -390,20 +399,18 @@ export function useQuestionnaire(
   // 键盘事件
   // ===============================
   const handleKeyDown = (event: KeyboardEvent) => {
-    if (isCompleted.value) return;
-    if (event.key === 'Escape' && !isSubmitting.value) {
+    // 拼音选字时按 Esc 只取消候选，不是跳过。
+    if (event.isComposing) return;
+    // 与“跳过”“提交”按钮同一套可用条件。
+    if (isCompleted.value || isSubmitting.value || !canRespond.value) return;
+    if (escapeToSkip && event.key === 'Escape') {
       event.preventDefault();
-      handleSkip();
+      void handleSkip();
+      return;
     }
-    if (
-      (event.ctrlKey || event.metaKey) &&
-      event.key === 'Enter' &&
-      isFormValid.value &&
-      canRespond.value &&
-      !isSubmitting.value
-    ) {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && isFormValid.value) {
       event.preventDefault();
-      handleSubmit();
+      void handleSubmit();
     }
   };
 

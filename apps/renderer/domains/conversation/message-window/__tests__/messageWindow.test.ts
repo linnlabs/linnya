@@ -1051,6 +1051,30 @@ describe('message-window DTO adapter', () => {
     expect(store.status).toBe('preparing');
   });
 
+  it('loadAround 复用同一请求归属，按运行换窗', async () => {
+    const store = useMessageWindowStore();
+    const aroundDto = createWindowDto([
+      createMessageDto({ message_id: 'run-target', sort_seq: 42, content: 'run target' }),
+    ]);
+    const baseApi = createApi({ around: aroundDto });
+    const anchors: unknown[] = [];
+    const api: MessageWindowApiPort = {
+      ...baseApi,
+      readAround: async (conversationId, anchor, limit) => {
+        anchors.push({ conversationId, anchor, limit });
+        return baseApi.readAround(conversationId, anchor, limit);
+      },
+    };
+
+    await expect(loadAround('conv-window', { runId: 'run-1' }, {}, {
+      store,
+      readLiveMessages: readNoLiveMessages,
+      api,
+    })).resolves.toBe('replaced');
+    expect(anchors).toEqual([{ conversationId: 'conv-window', anchor: { runId: 'run-1' }, limit: 80 }]);
+    expect(store.rows.map(row => row.messageId)).toEqual(['run-target']);
+  });
+
   it('reloads tail instead of prepending when the before window revision is stale', async () => {
     const store = useMessageWindowStore();
     const tailDto = createWindowDto([
@@ -1359,6 +1383,40 @@ describe('message-window DTO adapter', () => {
     expect(store.rows).toEqual([]);
   });
 
+  it('在本窗口新建的对话还没有历史窗口时，后台检查接纳别处写入的新一轮，且不进入加载态', async () => {
+    const store = useMessageWindowStore();
+    const pending = createDeferred<UiMessagesWindowDto>();
+    const live = [createTestUserMessage({ id: 'live-user', content: '只在本窗口出现过的一句话' })];
+    const refresh = refreshCurrentWindow('conversation-a', {
+      store, readLiveMessages: () => live, api: createApi({ tail: pending.promise }),
+    });
+
+    expect(store.status).toBe('idle');
+    pending.resolve(createConversationWindowDto('conversation-a', 'woken-answer', '主控被叫醒后的回答'));
+
+    await expect(refresh).resolves.toBe('updated');
+    expect(store.status).toBe('ready');
+    expect(store.rows.map(row => row.messageId)).toEqual(['woken-answer']);
+  });
+
+  it('接纳首个窗口期间用户打开了别的对话，迟到的答复不占用当前窗口', async () => {
+    const store = useMessageWindowStore();
+    const pending = createDeferred<UiMessagesWindowDto>();
+    const live = [createTestUserMessage({ id: 'live-user', content: '只在本窗口出现过的一句话' })];
+    const refresh = refreshCurrentWindow('conversation-a', {
+      store, readLiveMessages: () => live, api: createApi({ tail: pending.promise }),
+    });
+    await loadTail('conversation-b', {}, {
+      store, readLiveMessages: readNoLiveMessages,
+      api: createApi({ tail: createConversationWindowDto('conversation-b', 'message-b', '另一段对话') }),
+    });
+    pending.resolve(createConversationWindowDto('conversation-a', 'woken-answer', '主控被叫醒后的回答'));
+
+    await expect(refresh).resolves.toBe('superseded');
+    expect(store.conversationId).toBe('conversation-b');
+    expect(store.rows.map(row => row.messageId)).toEqual(['message-b']);
+  });
+
   it('keeps the latest conversation window when an older tail response arrives late', async () => {
     const store = useMessageWindowStore();
     const firstResponse = createDeferred<UiMessagesWindowDto>();
@@ -1462,7 +1520,7 @@ describe('长运行：窗口之前最近的一轮跟着窗口移动', () => {
   it('打开只读尾部时记下这一轮；往前翻到用户消息、往后翻裁掉它之后都指向正确的一轮', async () => {
     const store = useMessageWindowStore();
     const agentWork = { duration_ms: 2_125_000, ended_at: 9, outcome: 'completed' as const };
-    const turn = { user_message_id: 'user-long', agent_work: agentWork };
+    const turn = { root_message_id: 'user-long', agent_work: agentWork };
     const step = (sortSeq: number): UiMessageDto => createMessageDto({ message_id: `step-${sortSeq}`, sort_seq: sortSeq });
     const steps = (from: number, to: number): UiMessageDto[] => (
       Array.from({ length: to - from + 1 }, (_, index) => step(from + index))
@@ -1507,11 +1565,11 @@ describe('收起轮次带回的 Agent 列表', () => {
     const store = useMessageWindowStore();
     const tail = createWindowDto([createMessageDto({ message_id: 'answer-1', sort_seq: 2 })], {
       foldable_turn_ids: ['user-1'],
-      turn_agents: [{ user_message_id: 'user-1', agents: [{ agent_id: 'custom:review-1', name: '审稿' }] }],
+      turn_agents: [{ root_message_id: 'user-1', agents: [{ agent_id: 'custom:review-1', name: '审稿' }] }],
     });
     expect(() => readUiMessagesWindowDto({
       ...tail,
-      turn_agents: [{ user_message_id: 'user-1', agents: [{ agent_id: '', name: '审稿' }] }],
+      turn_agents: [{ root_message_id: 'user-1', agents: [{ agent_id: '', name: '审稿' }] }],
     })).toThrow();
     await loadTail('conv-window', {}, {
       store,
@@ -1522,7 +1580,7 @@ describe('收起轮次带回的 Agent 列表', () => {
 
     const before = createWindowDto([createMessageDto({ message_id: 'user-1', sort_seq: 1, role: 'user', message_type: 'user_input', payload: null })], {
       foldable_turn_ids: ['user-1'],
-      turn_agents: [{ user_message_id: 'user-1', agents: [{ agent_id: 'custom:review-1', name: '审稿' }] }],
+      turn_agents: [{ root_message_id: 'user-1', agents: [{ agent_id: 'custom:review-1', name: '审稿' }] }],
     });
     expect(await loadBefore('conv-window', 2, {}, {
       store,

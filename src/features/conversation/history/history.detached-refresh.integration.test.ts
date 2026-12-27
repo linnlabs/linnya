@@ -83,6 +83,7 @@ async function setup(toolName = 'subagent') {
     createConversationContextUsageReader({
       readMetadata: id => eventStore.getConversationMetadata(id),
       readHistory,
+      readProjectMetadata: async () => undefined,
       toolRuntime: { getToolSchemas: () => [] },
     }),
   );

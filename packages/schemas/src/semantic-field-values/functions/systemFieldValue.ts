@@ -28,12 +28,11 @@ export function validateGeneratedField(
     );
 }
 
-/**
- * 执行者写成执行者字段的值。程序写入记发起它的人：界面发起的批量任务没有 Agent，插件后台也没有，
- * 都算本机用户。外部入口分不出是谁，只记“外部”。
- */
+// 执行者和发起者分开。自动化即使由 Agent 触发，也只显示实际写入者。
 function editorValue(by: SemanticRecordStamp['by']): SemanticValue {
-  if (by.kind === 'external') return { kind: 'actor', actor: { kind: 'external' } };
+  if (by.kind === 'external' || by.kind === 'automation' || by.kind === 'plugin') {
+    return { kind: 'actor', actor: { kind: by.kind } };
+  }
   const agent = by.kind === 'run' || by.kind === 'subrun' ? (by.agentId ?? by.rootAgentId) : null;
   return {
     kind: 'actor',

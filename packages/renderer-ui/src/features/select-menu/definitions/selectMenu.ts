@@ -65,6 +65,11 @@ export interface CustomSelectOption<
    * 开着时只打勾，不铺选中底色，和同一菜单里“几选一”的当前项区分开。开关项总有对勾槽位，不依赖 `showSelectedCheckmark`。
    */
   toggle?: boolean;
+  /**
+   * 选中后菜单保持打开（自 3.49.0），用于一次要勾几项的菜单，例如按标签筛选。
+   * 只交出选中值，焦点留在这一项上；调用方随后给出的新 `options` 会同步到已展开的子菜单。
+   */
+  keepOpen?: boolean;
   allowDirectSelect?: boolean;
   shortcut?: string;
   variant?: CustomSelectOptionVariant;

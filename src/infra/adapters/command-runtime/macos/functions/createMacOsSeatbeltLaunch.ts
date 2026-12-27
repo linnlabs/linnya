@@ -36,8 +36,10 @@ import {
   attributionKeyFor,
   buildGitConfigEnv,
   containsGlobChars,
+  DANGEROUS_FILES,
   encodeSandboxedCommand,
   generateProxyEnvVars,
+  getDangerousDirectories,
   isAtOrUnder,
   isStrictlyUnder as isPathStrictlyUnder,
   nameLocation,
@@ -79,6 +81,8 @@ export type MacOsSeatbeltPlan =
 export interface MacOsSeatbeltPlanOptions {
   readonly inheritedEnvironment?: Readonly<Record<string, string | undefined>>;
   readonly logTag?: string;
+  /** 用户给项目指定的本地文件夹；可写范围在 params 里，这里只补上里面的保护名单。 */
+  readonly localFolder?: string;
 }
 
 export interface MacOsSeatbeltCommandInvocation {
@@ -539,6 +543,26 @@ function generateReadRules(resolved: ResolvedReadConfig | undefined, logTag: str
   return rules;
 }
 
+/**
+ * 会被编辑器、git 或终端自动执行的文件，即使在可写范围里也不能改，否则 Agent 写进去的内容会在沙箱外运行。
+ * 名单与 SRT 的 macGetMandatoryDenyEntries 相同；SRT 从宿主进程的启动目录算起，不一定盖得到用户的文件夹，所以按文件夹再算一份。
+ * 子文件夹里 SRT 只管 `.vscode`、`.git/hooks` 这类目录的内容，可以先在别处写好，再改名或用符号链接换上。
+ * 这里连目录本身一起管；`.git`、`.claude` 里面照常可写，但它们自己不能新建或换掉。
+ */
+function protectedEntriesIn(folder: string, allowGitConfig: boolean): {
+  readonly contents: readonly PathEntry[];
+  readonly containers: readonly PathEntry[];
+} {
+  const root = normalizePathForSandbox(folder, { literal: true });
+  // 文件夹名称本身可能含有 [ ] * ?，只有 root 之后的部分按通配符解释；`**/` 也包括 root 这一层。
+  const anywhere = (name: string): PathEntry => ({ glob: true, path: path.join(root, `**/${name}`), anchor: root });
+  const names = [
+    ...DANGEROUS_FILES, ...getDangerousDirectories(), '.git/hooks', ...(allowGitConfig ? [] : ['.git/config']),
+  ];
+  const containers = new Set(names.map(name => path.dirname(name)).filter(name => name !== '.'));
+  return { contents: names.map(anywhere), containers: [...containers].map(anywhere) };
+}
+
 function writeRootEntries(config: FsWriteRestrictionConfig | undefined): PathEntry[] {
   return callerEntries('allow', config?.allowOnly, config?.literalAllowOnly);
 }
@@ -548,6 +572,7 @@ function generateWriteRules(
   logTag: string,
   allowGitConfig: boolean,
   writeRoots: readonly PathEntry[],
+  localFolder: string | undefined,
 ): string[] {
   if (!config) return ['(allow file-write*)'];
 
@@ -558,16 +583,20 @@ function generateWriteRules(
   }
   rules.push(...renderRule('allow', ['file-write*'], allowFilters, logTag));
 
+  const guarded = localFolder === undefined ? undefined : protectedEntriesIn(localFolder, allowGitConfig);
   const denyEntries: PathEntry[] = [
     ...(config.denyWithinAllow || []).map(toPathEntry),
     ...(config.literalDenyWithinAllow ?? []).map(toLiteralPathEntry),
     ...macGetMandatoryDenyEntries(allowGitConfig),
+    ...(guarded?.contents ?? []),
   ];
   denyEntries.push(...alsoReadAs(config.denyWithinAllow, 'deny'));
 
   const { groups, rest: ungrouped } = groupLiteralDenyPaths(denyEntries);
   const groupFilters = groups.map(literalDenyGroupFilters);
-  const denyFilters = new Set<string>();
+  // 前面的规则单独放行过“新建”和“删除”，只写 file-write* 压不过它，所以下面两组都要有。
+  const containerFilters = (guarded?.containers ?? []).map(pathFilter);
+  const denyFilters = new Set<string>(containerFilters);
   for (const { deny } of groupFilters) {
     for (const filter of deny) denyFilters.add(filter);
   }
@@ -577,6 +606,7 @@ function generateWriteRules(
   rules.push(...renderRule('deny', ['file-write*'], denyFilters, logTag));
 
   const moveFilters = moveBlockingFilters(ungrouped);
+  for (const filter of containerFilters) moveFilters.add(filter);
   for (const [index, { deny, pins }] of groupFilters.entries()) {
     for (const filter of [...deny, ...pins]) moveFilters.add(filter);
     const group = groups[index];
@@ -605,6 +635,7 @@ function generateSandboxProfile(input: {
   readonly enableWeakerNetworkIsolation?: boolean;
   readonly allowAppleEvents?: boolean;
   readonly logTag: string;
+  readonly localFolder?: string;
 }): string {
   const {
     readConfig,
@@ -622,6 +653,7 @@ function generateSandboxProfile(input: {
     enableWeakerNetworkIsolation = false,
     allowAppleEvents = false,
     logTag,
+    localFolder,
   } = input;
 
   const profile: string[] = [
@@ -841,7 +873,7 @@ function generateSandboxProfile(input: {
   profile.push(...generateReadRules(resolvedRead, logTag));
   profile.push('');
   profile.push('; File write');
-  profile.push(...generateWriteRules(writeConfig, logTag, allowGitConfig, writeRoots));
+  profile.push(...generateWriteRules(writeConfig, logTag, allowGitConfig, writeRoots, localFolder));
 
   if (resolvedRead) {
     const unlinkRules = generateReadDenyUnlinkRules(resolvedRead, logTag);
@@ -880,6 +912,7 @@ function parseEnvAssignment(assignment: string): readonly [string, string] {
 /**
  * 与 @anthropic-ai/sandbox-runtime@0.0.81 的 wrapCommandWithSandboxMacOS 保持逐字 profile 与
  * env 增删等价，但直接输出结构化 Seatbelt profile 与 env 增量，不经过 whichSync 或两层无 `-f` zsh。
+ * 唯一的增加是 `options.localFolder` 的保护名单；不传时与 SRT 完全相同。
  */
 export function buildMacOsSeatbeltPlan(
   params: Omit<MacOSSandboxParams, 'binShell'>,
@@ -959,6 +992,7 @@ export function buildMacOsSeatbeltPlan(
     enableWeakerNetworkIsolation,
     allowAppleEvents,
     logTag,
+    localFolder: options.localFolder,
   });
 
   const inheritedEnvironment = options.inheritedEnvironment ?? process.env;
@@ -1197,6 +1231,7 @@ export async function prepareMacOsSeatbeltCommandInvocation(input: {
   readonly environment: Readonly<Record<string, string>>;
   readonly permissionLevel: CommandPermissionLevel;
   readonly conversationRoot: string;
+  readonly localFolder?: string;
   readonly allowPty?: boolean;
   readonly abortSignal?: AbortSignal;
 }): Promise<MacOsSeatbeltCommandInvocation> {
@@ -1233,6 +1268,7 @@ export async function prepareMacOsSeatbeltCommandInvocation(input: {
       filesystem: createMacOsCommandFilesystemPolicy({
         permissionLevel: input.permissionLevel,
         conversationRoot: input.conversationRoot,
+        localFolder: input.localFolder,
       }),
       ...(input.allowPty ? { allowPty: true } : {}),
     },
@@ -1241,6 +1277,7 @@ export async function prepareMacOsSeatbeltCommandInvocation(input: {
 
   const plan = buildMacOsSeatbeltPlan(sandboxParams, {
     inheritedEnvironment: input.environment,
+    localFolder: input.localFolder,
   });
   if (!plan.sandboxed) {
     throw new Error('macOS sandbox policy produced an unsandboxed plan for a restricted command');

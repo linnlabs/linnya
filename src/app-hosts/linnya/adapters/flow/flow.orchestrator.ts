@@ -55,7 +55,9 @@ import {
   resolveConversationAgentPromptKey,
 } from './functions/admitConversationAgentChoice';
 import { RetiredAgentRunTerminatedError } from '../../agent-registry/assertAgentNewRunAvailable';
+import { resolveCancellationReason, type DELEGATION_STOP } from '../../application/conversation-delegation';
 import type { FlowCommand } from './definitions/flowCommand';
+import type { ProjectMetadataReader } from './definitions/projectMetadataReader';
 import { createFlowRunExecutor } from './orchestration/createFlowRunExecutor';
 
 const logger = new Logger('FlowOrchestrator');
@@ -80,9 +82,12 @@ export class FlowOrchestrator {
     private readonly persistenceCoordinator: EventPersistenceCoordinator,
     incomingEventPreparer: FlowIncomingEventPreparer,
     private readonly runtime: FlowRuntimePort,
+    readProjectMetadata: ProjectMetadataReader,
     private readonly pendingUserInputs: PendingUserInputRegistry = new PendingUserInputRegistry(),
   ) {
-    const runPreparationService = new FlowRunPreparationService(historyHandler, incomingEventPreparer);
+    const runPreparationService = new FlowRunPreparationService(
+      historyHandler, incomingEventPreparer, readProjectMetadata,
+    );
     this.executionCompletions = createFlowExecutionCompletionRegistry();
     this.execute = createFlowRunExecutor({
       agentRunner,
@@ -128,8 +133,8 @@ export class FlowOrchestrator {
   /**
    * 启动由 Host 持有的持久化执行。调用方连接在回执后结束不会取消 run。
    */
-  async nextDetached(req: ConversationNextRequest): Promise<FlowRunAcceptance> {
-    return this.executeDetached(admitConversationAgentChoice(req), { kind: 'start' });
+  async nextDetached(req: ConversationNextRequest, delivery?: Extract<FlowCommand, { kind: 'start' }>['delivery']): Promise<FlowRunAcceptance> {
+    return this.executeDetached(admitConversationAgentChoice(req), { kind: 'start', delivery });
   }
 
   async respondInteraction(
@@ -215,13 +220,13 @@ export class FlowOrchestrator {
   async cancelRun(
     runId: string,
     conversationId: string,
-    reason: string
+    reason: string | typeof DELEGATION_STOP
   ): Promise<ConversationRunCancelResponse> {
     const admittedRunId = RunIdSchema.parse(runId);
     const settlement = await stopFlowRunAndWait({
       runId: admittedRunId,
       conversationId,
-      reason,
+      reason: resolveCancellationReason(reason),
       runtime: {
         supervisor: this.runtime.supervisor,
         executionCompletions: this.executionCompletions,
@@ -417,6 +422,11 @@ export class FlowOrchestrator {
       candidate => candidate.runId === runId
     );
     if (run) await this.terminateRetiredAgentRun(run, conversationId);
+  }
+
+  /** 批量核对时只观察收口屏障，不能用一段正在停止的工具阻塞其他对话。 */
+  pendingExecution(runId: string): Promise<void> | undefined {
+    return this.executionCompletions.findPending(RunIdSchema.parse(runId));
   }
 
   async getForegroundRunSettlement(

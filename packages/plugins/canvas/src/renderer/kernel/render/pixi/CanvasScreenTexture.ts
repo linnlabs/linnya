@@ -1,4 +1,5 @@
 import { CanvasSource, Sprite, Texture } from 'pixi.js';
+import { destroyCanvasTexture } from './destroyCanvasTexture';
 
 function createDrawing(): {
   readonly canvas: HTMLCanvasElement;
@@ -17,7 +18,7 @@ function createDrawing(): {
 export class CanvasScreenTexture {
   readonly sprite = new Sprite();
   private drawing = createDrawing();
-  private texture: Texture | null = null;
+  private texture: Texture<CanvasSource> | null = null;
 
   get context(): CanvasRenderingContext2D {
     return this.drawing.context;
@@ -61,7 +62,7 @@ export class CanvasScreenTexture {
 
   destroy(): void {
     this.sprite.destroy();
-    this.texture?.destroy(true);
+    if (this.texture) destroyCanvasTexture(this.texture);
     this.texture = null;
   }
 }

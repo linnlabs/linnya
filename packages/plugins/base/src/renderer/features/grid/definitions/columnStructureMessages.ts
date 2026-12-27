@@ -131,10 +131,20 @@ export const COLUMN_STRUCTURE_MESSAGES_ZH = {
   'base.grid.column.format.textLinesHint': '采用单行设置时，文字的显示与编辑均限制为一行。',
   'base.grid.column.access.agentEditableLabel': '允许 Agent 编辑',
   'base.grid.column.access.agentEditableHint': '关闭后，Agent 不可修改此列的内容和设置。',
+  'base.grid.column.access.sourceAgentEditableHint': '关闭后，Agent 和自动同步都无法写入此列。',
   'base.grid.column.access.taskStatusHint':
     '关闭后，Agent 不可直接修改此列的内容和设置，领取、交付等任务操作仍会更新任务状态。',
   'base.grid.column.access.acceptanceHint': '验收结果仅可由用户填写。',
   'base.grid.column.access.headerLocked': '仅用户可编辑',
+  'base.grid.column.source.headerLockedTooltip': '由 {source} 更新，已锁定修改',
+  'base.grid.column.source.label': '数据来源',
+  'base.grid.column.source.lockLabel': '锁定修改',
+  'base.grid.column.source.lockHint': '你和 Agent 需先解锁才能直接修改。锁定不会暂停「{source}」的同步。',
+  'base.grid.column.source.unlockTitle': '解除「{column}」修改锁定？',
+  'base.grid.column.source.unlockMessage':
+    '解锁对整列生效。你和 Agent 都能直接修改，下次同步可能覆盖这些修改。',
+  'base.grid.column.source.unlockConfirm': '解锁此列',
+  'base.grid.column.source.unlockCancel': '保持锁定',
   'base.grid.column.unique.label': '不允许重复',
   'base.grid.column.unique.hint': '开启后，此列不接受重复的值，空值除外。',
   'base.grid.column.unique.duplicatesFound': '此列已有 {count} 条重复记录，去重后才能开启。',
@@ -279,10 +289,22 @@ export const COLUMN_STRUCTURE_MESSAGES_EN: Readonly<
   'base.grid.column.access.agentEditableLabel': 'Allow Agent edits',
   'base.grid.column.access.agentEditableHint':
     'When off, Agents cannot change the values or settings of this column.',
+  'base.grid.column.access.sourceAgentEditableHint':
+    'When off, neither Agents nor automatic sync can write to this column.',
   'base.grid.column.access.taskStatusHint':
     'When off, Agents cannot change the values or settings of this column directly. Claiming, delivering and other task actions still update the task status.',
   'base.grid.column.access.acceptanceHint': 'Only users can record the approval result.',
   'base.grid.column.access.headerLocked': 'Editable by users only',
+  'base.grid.column.source.headerLockedTooltip': 'Updated by {source}; editing locked',
+  'base.grid.column.source.label': 'Data source',
+  'base.grid.column.source.lockLabel': 'Lock editing',
+  'base.grid.column.source.lockHint':
+    'You and Agents must unlock this column to edit it directly. Locking does not pause syncing from “{source}”.',
+  'base.grid.column.source.unlockTitle': 'Unlock editing for “{column}”?',
+  'base.grid.column.source.unlockMessage':
+    'Unlocking applies to the whole column. Both you and Agents can edit it directly, and the next sync may overwrite manual edits.',
+  'base.grid.column.source.unlockConfirm': 'Unlock column',
+  'base.grid.column.source.unlockCancel': 'Keep locked',
   'base.grid.column.unique.label': 'No duplicates',
   'base.grid.column.unique.hint':
     'When on, this column rejects duplicate values. Empty values are exempt.',

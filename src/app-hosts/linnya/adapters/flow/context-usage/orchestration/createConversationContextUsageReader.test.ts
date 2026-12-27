@@ -38,6 +38,7 @@ function readUsage(conversation: ConversationListItem) {
   return createConversationContextUsageReader({
     readMetadata: async () => conversation,
     readHistory: async () => [],
+    readProjectMetadata: async () => undefined,
     toolRuntime: { getToolSchemas: () => [] },
   })(CONVERSATION_ID, MODEL_ID);
 }
@@ -72,6 +73,7 @@ describe('conversation context usage reader', () => {
         reads += 1;
         return history.slice();
       },
+      readProjectMetadata: async () => undefined,
       toolRuntime: { getToolSchemas: () => [] },
     });
     const estimate = () => read(CONVERSATION_ID, MODEL_ID);
@@ -92,6 +94,7 @@ describe('conversation context usage reader', () => {
       readHistory: async id => [createUserInputEvent(
         `user-${id}`, id, `turn-${id}`, id === CONVERSATION_ID ? '共同前缀' : '共同前缀'.repeat(100),
       )],
+      readProjectMetadata: async () => undefined,
       toolRuntime: { getToolSchemas: () => [] },
     });
     const first = await read(CONVERSATION_ID, MODEL_ID);

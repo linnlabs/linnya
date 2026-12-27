@@ -12,7 +12,7 @@ const permissionSchema = z.object({ status: z.literal('available'), snapshot: Co
 /** 只接收保存版身份；最终文本由程序生成，不接受作者再提交一份答复。 */
 export class DecisionFinishTool extends BaseTool {
   readonly name = 'decision_finish';
-  readonly description = 'Deliver the current saved Decision recommendation with program-computed values and an original-file link, then finish this run. Save or update the recommendation through linnya-decision first. This does not perform an external action or certify the model. Input only the record ID and current revision.';
+  readonly description = 'Deliver the current saved Decision recommendation with program-computed values and an original-file link, then finish this run. Save or update the recommendation through linnya decision first. This does not perform an external action or certify the model. Input only the record ID and current revision.';
   readonly parameters: ToolParameterSchema = {
     type: 'object', properties: {
       decisionId: { type: 'string', description: 'Decision record ID returned by the CLI in this project.' },

@@ -26,7 +26,7 @@ export function renderDecisionReport(record: DecisionRecord, expectedRevision: n
     '# 决策记录快照',
     `记录 ${record.id} · revision ${record.revision} · inputRevision ${record.inputRevision}`,
     `题目（作者声明）：${text(record.model.title)}\n\n问题（作者声明）：${text(record.model.question)}`,
-    '这是生成时版本的固定快照，不随以后条件变化更新。当前状态用 linnya-decision read 查看。程序计算已声明算式和检查；名称、单位、来源说明、模型语义和建议均未被认证。本报告不授予执行权限。完整情景与历史仍从记录读取。',
+    '这是生成时版本的固定快照，不随以后条件变化更新。当前状态用 linnya decision read 查看。程序计算已声明算式和检查；名称、单位、来源说明、模型语义和建议均未被认证。本报告不授予执行权限。完整情景与历史仍从记录读取。',
     '## 已登记输入（用户或作者声明）',
     table(['id', '名称', '值', '单位', '类型', '来源状态', '出处说明'], record.model.inputs.map(input => [
       text(input.id), text(input.label), input.value === null ? '未知（null）' : scalar(input.value, input.quantityType), text(input.unit ?? '未声明'),

@@ -11,9 +11,11 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { titlesOfChangedOutputs } from '../functions/changedOutputTitles';
 import BaseRecordDetailTaskNoteList from './BaseRecordDetailTaskNoteList.vue';
 import {
+  agentLabelBesideConversation,
   defaultTaskTranslate,
   formatTaskLastActivity,
   formatTaskMessage,
+  handlerAgentLabel,
   splitHandoffNotes,
   type BaseGridTaskNoteEntry,
   type BaseGridTaskRowState,
@@ -123,6 +125,9 @@ const handlerConversation = computed(() =>
   handler.value
     ? (handler.value.conversationTitle ?? tTask('base.grid.task.untitledConversation'))
     : ''
+);
+const handlerAgent = computed(() =>
+  agentLabelBesideConversation(handlerAgentLabel(handler.value, props.translate), handler.value?.conversationTitle)
 );
 const handlerTime = computed(() =>
   handler.value ? formatTaskLastActivity(handler.value.at, props.translate) : ''
@@ -263,8 +268,8 @@ function handleReturnKeydown(event: KeyboardEvent): void {
               }}
             </span>
             <span class="base-detail-task__fact-value" data-detail-task-claimant="true">
-              <template v-if="handler.agentLabel">
-                <span>{{ handler.agentLabel }}</span>
+              <template v-if="handlerAgent">
+                <span>{{ handlerAgent }}</span>
                 <span class="base-detail-task__separator" aria-hidden="true">·</span>
               </template>
               <LinkButton

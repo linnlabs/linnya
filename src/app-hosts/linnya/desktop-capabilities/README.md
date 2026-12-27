@@ -26,6 +26,10 @@ Desktop 投影到既有 `models-updated` channel。Renderer 先订阅再初次�
 对话运行状态同理：runs 表写入后 `publishConversationActivityChanged()` 发出无 payload 的失效通知（50 ms 内合并），
 Desktop 投影到 `conversation-activity-changed` 并发给所有窗口；侧栏先订阅再读 `GET /api/v1/conversation/activity`。
 信号来源与合并见 [conversation-activity](../application/conversation-activity/README.md)。
+[决策卡](../application/conversation-decisions/README.md)提出、答复、撤回或送达后，`publishConversationDecisionsChanged()` 按同样方式投影到 `conversation-decisions-changed`。
+
+跨项目总览由 `publishWorkbenchChanged(stepOnly)` 发出 `workbench-changed`，只说明是否仅工具步骤变了；
+合并时间与重读条件见 [workbench](../application/workbench/README.md#变化通知)。
 
 定时任务通过只返回 IANA 时区名的反向 RPC 读取 Desktop 时区。macOS 读取系统时区链接，Windows 使用 Chromium 的时区视图。App Server 用该事实更新固定 Node 进程的时区并重新计算日历计划。
 
@@ -68,3 +72,9 @@ Web Read 的 Chromium fallback 同样由 Desktop Host 拥有隐藏页面与隔�
 最终 DOM 允许达到既有 5 MiB 上限，因此请求与结果统一走私有 mailbox，不进入 1 MiB JSON frame；远程错误会还原为
 原 `WebPageRenderError` kind 与可选主响应、数值 net 错误码及子资源失败计数。脚本/样式表与 XHR/fetch 的失败分别传递，
 只含计数与合法 net 错误名，不传请求地址或响应内容；网页读取的 policy、timeout 与失败映射不因进程迁移改变。
+
+## 用户确认与打开材料
+
+[文件 RPC](./features/file-reveal-rpc.ts) 在 Backend 完成准入后把绝对路径和原文件名交给 Desktop 检查并打开，界面只得到打开或定位的结果。插件仍只拿原有定位能力。
+
+[提醒 RPC](./features/conversation-attention-notification-rpc.ts) 支持只含类型和件数的清单提示。它没有单一对话导航目标，点击系统通知只唤起窗口，不占用对话跳转事件。

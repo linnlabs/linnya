@@ -6,12 +6,14 @@ import {
   SandboxManager,
   type SandboxRuntimeConfig,
 } from '@anthropic-ai/sandbox-runtime';
+import { denyGlobRegex } from '@anthropic-ai/sandbox-runtime/dist/sandbox/glob-pattern.js';
 import {
+  macGetMandatoryDenyEntries,
   wrapCommandWithSandboxMacOS,
   type MacOSSandboxParams,
 } from '@anthropic-ai/sandbox-runtime/dist/sandbox/macos-sandbox-utils.js';
 import srtPackageJson from '@anthropic-ai/sandbox-runtime/package.json';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, assert, describe, expect, it } from 'vitest';
 
 import { createMacOsCommandFilesystemPolicy } from '../functions/createMacOsCommandFilesystemPolicy';
 import {
@@ -187,6 +189,25 @@ describe.skipIf(globalThis.process.platform !== 'darwin')(
         expect(ourPlan.envAdjustments.unset).toEqual(srtParsed.unset);
         expect(ourPlan.envAdjustments.set).toEqual(srtParsed.set);
       }
+    });
+
+    it('SRT 名单里的每个名称，本地文件夹都连同目录本身一起保护：SRT 升级时加了名称，这里不能漏', async () => {
+      const localFolder = await fsp.realpath(await createTempRoot());
+      const params = await resolveMacOsSandboxParamsFromConfig({
+        command: 'echo local-folder',
+        customConfig: {
+          filesystem: createMacOsCommandFilesystemPolicy({
+            permissionLevel: 'standard', conversationRoot: await createTempRoot(), localFolder,
+          }),
+        },
+      });
+      const plan = buildMacOsSeatbeltPlan(params, { localFolder });
+      assert(plan.sandboxed, '标准权限下必须启用沙箱，才能保护本地文件夹');
+      const names = macGetMandatoryDenyEntries(false)
+        .filter(entry => !entry.glob)
+        .map(entry => path.relative(process.cwd(), entry.path));
+      expect(names).toContain('.git/hooks');
+      expect(names.filter(name => !plan.profile.includes(JSON.stringify(denyGlobRegex(`${localFolder}/**/${name}`))))).toEqual([]);
     });
 
     it('受限读写、glob/literal 路径、分组 deny、凭据屏蔽与 gitSafeDirectories 与 SRT 0.0.81 逐字一致', async () => {
