@@ -1,9 +1,7 @@
 import { parseArgs, type ParseArgsConfig } from 'node:util';
-import { ConversationFileLocatorSchema } from '@app/schemas';
+import { asksForLinnyaCommandHelp } from '@app/schemas/linnya-commands';
 import type { KnowledgeCliCommand, KnowledgeCliParseResult } from '../definitions/knowledgeCliCommand';
 import { KnowledgeCliUsageError } from '../definitions/knowledgeCliErrors';
-
-export { KNOWLEDGE_CLI_HELP } from '../definitions/knowledgeCliCommand';
 
 type Flags = ReturnType<typeof parseArgs>['values'];
 
@@ -20,13 +18,11 @@ function parseAction(argv: readonly string[]): { action: KnowledgeCliCommand['ac
       return { action: `index.${operation}`, args: argv.slice(2) };
     }
   }
-  throw new KnowledgeCliUsageError('未知知识库命令。');
+  throw new KnowledgeCliUsageError(`没有 ${argv.slice(0, 2).join(' ')} 这条命令。`);
 }
 
 function parseFlags(action: KnowledgeCliCommand['action'], args: readonly string[]): Flags {
-  const options: NonNullable<ParseArgsConfig['options']> = {
-    help: { type: 'boolean', short: 'h' },
-  };
+  const options: NonNullable<ParseArgsConfig['options']> = {};
   if (action !== 'list') options.kb = { type: 'string' };
   if (action === 'documents.import') options.source = { type: 'string' };
   if (action === 'documents.delete') options.document = { type: 'string' };
@@ -57,20 +53,13 @@ function requiredFlag(flags: Flags, name: string): string {
 
 /** prepare 阶段只解释参数，不触及库、文件、模型或运行时。 */
 export function parseKnowledgeCli(argv: readonly string[]): KnowledgeCliParseResult {
-  if (argv.length === 0 || (argv.length === 1 && ['help', '--help', '-h'].includes(argv[0]))) {
-    return { kind: 'help' };
-  }
+  if (argv.length === 0 || asksForLinnyaCommandHelp(argv)) return { kind: 'help' };
   const { action, args } = parseAction(argv);
   const flags = parseFlags(action, args);
-  if (flags.help === true) return { kind: 'help' };
   if (action === 'list') return { kind: 'command', command: { action } };
   const kbId = requiredFlag(flags, 'kb').trim();
   if (action === 'documents.import') {
-    const source = ConversationFileLocatorSchema.safeParse(requiredFlag(flags, 'source'));
-    if (!source.success) {
-      throw new KnowledgeCliUsageError('--source 必须是当前对话的 conversation:/ 文件地址，不接受磁盘路径或 workspace: 地址。');
-    }
-    return { kind: 'command', command: { action, kbId, source: source.data } };
+    return { kind: 'command', command: { action, kbId, source: requiredFlag(flags, 'source') } };
   }
   if (action === 'documents.delete') {
     return { kind: 'command', command: { action, kbId, documentId: requiredFlag(flags, 'document').trim() } };

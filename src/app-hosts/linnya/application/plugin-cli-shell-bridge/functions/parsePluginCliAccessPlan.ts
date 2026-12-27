@@ -1,4 +1,4 @@
-import type { BackendPluginCliAccessPlan } from '@linnya/plugin-host-contract/backend';
+import type { BackendPluginCliAccessPlan, BackendPluginCliInputFile } from '@linnya/plugin-host-contract/backend';
 import { z } from 'zod';
 
 const PluginCliAccessPlanSchema = z
@@ -14,7 +14,15 @@ const PluginCliAccessPlanSchema = z
   })
   .strict();
 
+const PluginCliInputFilesSchema = z.array(
+  z.object({ option: z.string().min(1), path: z.string().min(1) }).strict(),
+).default([]);
+
 /** 磁盘插件是运行时 JavaScript，TypeScript contribution 不能充当授权事实。 */
 export function parsePluginCliAccessPlan(value: unknown): BackendPluginCliAccessPlan {
   return PluginCliAccessPlanSchema.parse(value);
+}
+
+export function parsePluginCliInputFiles(value: unknown): readonly BackendPluginCliInputFile[] {
+  return PluginCliInputFilesSchema.parse(value);
 }

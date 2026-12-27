@@ -74,6 +74,7 @@ const emit = defineEmits<{
   'update:frozenColumnCount': [count: number];
   filterByColumn: [columnId: string];
   'update:filter': [filter: BaseFilter];
+  manageIngestSource: [sourceId: string];
   clearFilter: [];
 }>();
 
@@ -192,6 +193,9 @@ const grid = useGridRuntime({
   },
   onUpdateFilter: filter => {
     emit('update:filter', filter);
+    },
+  onManageIngestSource: sourceId => {
+    emit('manageIngestSource', sourceId);
   },
   onInsertColumn: ({ column, side, anchorEl }) => {
     requestAddOrInsertColumn({
@@ -462,6 +466,7 @@ onDeactivated(() => {
   closeRowMenu();
   columnMenu.closeMenu();
   columnMenu.closeDialog();
+  columnMenu.cancelUnlockColumn();
   generation.closeDialog();
   tasks.cancelPendingDialog();
   closeBatchEditDialog();

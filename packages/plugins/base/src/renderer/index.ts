@@ -8,6 +8,7 @@ import MultitableIcon from './icon/MultitableIcon.vue';
 import type { RendererPluginContribution } from '@plugin/renderer/pluginContribution';
 import { baseFileType, basePluginMeta } from '../shared/manifest/basePlugin';
 import baseGridStyles from './features/grid/styles/baseGrid.css?url';
+import ingestPanelStyles from './features/ingest/styles/baseIngestPanel.css?url';
 import detailStyles from './features/recordDetail/styles/baseRecordDetail.css?url';
 import fileLinkStyles from './features/fileLinks/styles/fileLinks.css?url';
 import boardStyles from './features/board/styles/baseBoard.css?url';
@@ -43,6 +44,7 @@ export const rendererPlugin: RendererPluginContribution = {
     baseTableStyles,
     agentReviewStyles,
     baseGridStyles,
+    ingestPanelStyles,
     fileLinkStyles,
     detailStyles,
     boardStyles,

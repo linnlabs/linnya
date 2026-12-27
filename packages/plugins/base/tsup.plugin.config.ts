@@ -19,9 +19,10 @@ const options: Options = {
     /^@plugin\/backend\//,
     'electron',
   ],
-  // 周期与字段选项的 schema 子路径随列规则打包，字段操作本身走宿主门面。
+  // 周期与字段选项的 schema 子路径随列规则打包，字段操作本身走宿主门面；命令行共用的小函数宿主不提供，也随包带上。
   noExternal: [
     'zod',
+    '@app/schemas/linnya-commands',
     '@app/schemas/scheduled-tasks',
     '@app/schemas/semantic-field-values',
     '@linnya/foundation',

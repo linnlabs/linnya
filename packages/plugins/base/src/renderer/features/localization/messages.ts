@@ -26,6 +26,10 @@ import {
   VIEW_TABS_MESSAGES_EN,
   VIEW_TABS_MESSAGES_ZH,
 } from '../viewTabs/definitions/viewTabsMessages';
+import {
+  INGEST_MESSAGES_EN,
+  INGEST_MESSAGES_ZH,
+} from '../ingest/definitions/ingestMessages';
 import manifest from '../../../../plugin.json';
 
 // 侧栏把默认名称原样交给 Workspace，名称须带扩展名才能按文件路径访问。
@@ -93,6 +97,7 @@ const zh = {
   'base.grid.generation.failureImageShapeMismatch':
     '图片尺寸形式与当前模型不匹配。请更换尺寸形式或图片模型后重试。',
   ...TASK_MESSAGES_ZH,
+  ...INGEST_MESSAGES_ZH,
   'base.document.grid': '表格',
   'base.document.kanban': '看板',
   'base.document.gallery': '画廊',
@@ -171,6 +176,7 @@ const en: Record<keyof typeof zh, string> = {
   'base.grid.generation.failureImageShapeMismatch':
     'This image model does not accept the selected size format. Change the size format or image model, then retry.',
   ...TASK_MESSAGES_EN,
+  ...INGEST_MESSAGES_EN,
   'base.document.grid': 'Grid',
   'base.document.kanban': 'Board',
   'base.document.gallery': 'Gallery',

@@ -5,6 +5,7 @@ import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteT
 import { taskBindings } from '../tasks/functions/resolveTaskBindings';
 import { TaskFailure } from '../tasks/functions/resolveTaskBindings';
 import { guardAgentChange, writeAgentPlans } from './agentGuard';
+import { assertNoSourceColumnLocks } from '../ingest/locks';
 import { errorToString } from '@linnya/foundation';
 import {
   writeSemanticRecordChunks,
@@ -121,14 +122,15 @@ export async function writeRowBatch(
       writing = false;
       return result;
     }
-    // 在写锁里核对当前任务列及领取者，成批写也不能绕过任务审核。
+    // 在写锁里核对当前来源列锁定、任务列及领取者，成批写也不能绕过保护。
     const result = guard
       ? createWorkspaceWriteTransaction(guard.db, () => {
           const layout = runtime.layoutFor(table);
           const bindings = taskBindings(layout);
-          // 列权限对所有表生效，不只是任务表。
+          // 列权限与自动录入来源锁对所有表生效，不只是任务表。
           const guarded = changes.map((change, index) => {
             preparingIndex = committed + index;
+            assertNoSourceColumnLocks(runtime.db, table, layout, change);
             return guardAgentChange(
               change,
               layout,
@@ -143,7 +145,15 @@ export async function writeRowBatch(
           if (result.kind === 'written') guarded.forEach(summary.add);
           return result;
         })()
-      : write(() => records.writeBatch(changes));
+      : createWorkspaceWriteTransaction(runtime.db, () => {
+          const layout = runtime.layoutFor(table);
+          changes.forEach((change, index) => {
+            preparingIndex = committed + index;
+            assertNoSourceColumnLocks(runtime.db, table, layout, change);
+          });
+          preparingIndex = null;
+          return write(() => records.writeBatch(changes));
+        })();
     if (result.kind === 'written') {
       committed += result.receipts.length;
       batches++;

@@ -1,16 +1,18 @@
 import {
   SCHEDULED_TASK_FAILURE_PAUSE_COUNT, SCHEDULED_TASK_MISSED_TOLERANCE_MS, SCHEDULED_TASK_UNVIEWED_PAUSE_MS,
-  type ScheduledTaskNotification, type ScheduledTaskRunReason,
+  type ScheduledCommandControl, type ScheduledTaskNotification, type ScheduledTaskRunReason,
 } from '@app/schemas/scheduled-tasks';
 import type { ScheduledExecutionFact, ScheduledTaskPorts, ScheduledTaskSchedulerLifecycle } from '../definitions/scheduledTaskRuntime';
 import type { ScheduledRunRecord, ScheduledTaskRecord } from '../definitions/scheduledTaskStore';
 import { MINUTE_MS, createScheduleTimeZone, type ScheduleTimeZone } from '../functions/scheduleTime';
 import { elapsedSince, readScheduledClock } from '../functions/scheduledClock';
+import { createScheduledCommandRuns } from './createScheduledCommandRuns';
 import { planScheduledOccurrences } from '../functions/scheduledRunRules';
 import { isTaskAgentAvailable, resolveScheduledTaskModel } from '../functions/scheduledAgent';
 
 export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
   const { store, execution } = ports;
+  const commands = createScheduledCommandRuns(ports, poke);
   let accepting = false;
   let alarm: ReturnType<typeof setTimeout> | undefined;
   let previousCheck: { now: number; timezone: string; offset: number; anomalous: boolean } | undefined;
@@ -36,6 +38,7 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
   function finish(run: ScheduledRunRecord, status: 'completed' | 'failed' | 'interrupted', reason: ScheduledTaskRunReason | null): boolean {
     const { now, anomaly } = readScheduledClock(ports);
     const outcome = anomaly && status === 'failed' ? 'interrupted' : status;
+    const commandResult = commands.release(run.id);
     ownedAdmissions.delete(run.id);
     pausingForAppExit.delete(run.id);
     approvalsWaitingForSlot.delete(run.id);
@@ -56,7 +59,8 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
         && (outcome === 'completed' || run.trigger !== 'manual');
       const autoPause = outcome === 'failed' && failures >= SCHEDULED_TASK_FAILURE_PAUSE_COUNT && task.enabled && !oneShot;
       store.writeRun({ ...run, status: outcome, reason, ended_at: now, approval_pending: 0,
-        unread_since_at: outcome === 'completed' && !anomaly ? now : null });
+        ...(commandResult && { command_result: commandResult }),
+        unread_since_at: run.conversation_id && outcome === 'completed' && !anomaly ? now : null });
       store.write({ ...task, consecutive_failures: failures,
         ...(oneShot || autoPause ? { enabled: false, paused_reason: oneShot ? 'one_shot_done' : 'failures', revision: task.revision + 1, updated_at: now } : {}) });
       return { task, autoPause };
@@ -70,15 +74,23 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
         .catch(error => ports.logError(`Failed to measure scheduled conversation ${run.conversation_id}`, error));
     }
     if (outcome === 'completed' && run.conversation_id) notify({ kind: 'completed', task_id: task.id, task_name: task.name, conversation_id: run.conversation_id });
-    if (outcome === 'failed' && reason) notify({ kind: 'failed', task_id: task.id, task_name: task.name, conversation_id: run.conversation_id, reason });
+    // 用户自己拒绝的运行不用再提示；记录、连续失败和自动暂停照旧。
+    if (outcome === 'failed' && reason && commandResult?.kind !== 'approval_rejected') {
+      notify({ kind: 'failed', task_id: task.id, task_name: task.name, conversation_id: run.conversation_id, reason,
+        ...(commandResult && { command_result: commandResult }) });
+    }
     if (autoPause) notify({ kind: 'auto_paused', task_id: task.id, task_name: task.name, cause: 'failures' });
     return true;
   }
 
   async function readFacts(runs: readonly ScheduledRunRecord[]): Promise<ReadonlyMap<string, ScheduledExecutionFact>> {
-    const live = await execution.read(runs);
-    const facts = new Map(live);
-    for (const [id, fact] of live) {
+    const conversations = runs.filter(run => run.conversation_id !== null);
+    const facts = new Map(conversations.length ? await execution.read(conversations) : []);
+    for (const run of runs) {
+      const command = commands.fact(run.id);
+      if (command) facts.set(run.id, command);
+    }
+    for (const [id, fact] of facts) {
       if (fact.state === 'running' && approvalsWaitingForSlot.has(id)) facts.set(id, { ...fact, state: 'awaiting_approval' });
     }
     return facts;
@@ -98,9 +110,14 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
       else if (fact) {
         const waiting = fact.state === 'awaiting_approval';
         const approval_pending: ScheduledRunRecord['approval_pending'] = waiting ? 1 : 0;
-        // 实时等待批准由 conversation-attention 统一按 scheduled 来源通知并去重；
-        // 这里仍记录 approval_pending，供重启后原审批失效时发出 interrupted 提醒。
-        if (approval_pending !== run.approval_pending) {
+        // 对话审批由 conversation-attention 通知；这里只发送无对话的命令审批。
+        if (waiting && fact.pendingCommand && run.approval_notified_at === null) {
+          const task = store.read(run.task_id);
+          if (!task || task.deleted_at !== null) continue;
+          // 等批准的本地命令还没有启动，不算在运行。
+          store.writeRun({ ...run, approval_pending, approval_notified_at: ports.now(), ...(fact.pendingCommand && { started_at: null }) });
+          notify({ kind: 'awaiting_approval', task_id: task.id, task_name: task.name, conversation_id: run.conversation_id });
+        } else if (approval_pending !== run.approval_pending) {
           store.writeRun({ ...run, approval_pending });
         }
       }
@@ -119,7 +136,7 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
         const interrupted = finish(run, 'interrupted', 'app_quit');
         const task = store.read(run.task_id);
         if (interrupted && (fact?.state === 'awaiting_approval' || run.approval_pending === 1)
-          && run.conversation_id && task?.deleted_at === null) {
+          && task?.deleted_at === null) {
           notify({ kind: 'awaiting_approval', interrupted: true, task_id: task.id,
             task_name: task.name, conversation_id: run.conversation_id });
         }
@@ -152,6 +169,12 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
       if (waiting) {
         const deliver = approvalsWaitingForSlot.get(waiting.id) ?? [];
         approvalsWaitingForSlot.delete(waiting.id);
+        // 本地命令到这时才启动：运行时间从现在算起，并记下这一次实际使用的档位。
+        const approval = commands.approval(waiting.id);
+        if (approval) {
+          store.writeRun({ ...waiting, approval_pending: 0, started_at: ports.now(), permission_level: approval.permission,
+            permission_raised_from: approval.permission === waiting.permission_level ? null : waiting.permission_level });
+        }
         for (const resume of deliver) resume();
         continue;
       }
@@ -161,11 +184,16 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
       if (!queued) return;
       const task = store.read(queued.task_id);
       if (!task || task.deleted_at !== null) throw new Error(`Queued run ${queued.id} has no active task`);
-      const modelId = resolveScheduledTaskModel(ports, task);
+      const modelId = task.command ? null : resolveScheduledTaskModel(ports, task);
       let admitted = { ...queued, status: 'admitted' as const, permission_level: task.permission_level,
         model_config_id: modelId, started_at: ports.now() };
       if (!store.claimRun(admitted)) continue;
       ownedAdmissions.add(admitted.id);
+      if (task.command) {
+        commands.start(task, task.command, admitted.id);
+        ports.publish();
+        continue;
+      }
       if (!isTaskAgentAvailable(ports, task.agent)) {
         finish({ ...admitted, started_at: null }, 'failed', 'agent_unavailable');
         continue;
@@ -255,12 +283,16 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
     if (changed) ports.publish();
   }
 
-  function discardAutomaticQueue(taskId: string, status: 'skipped' | 'superseded' = 'skipped'): void {
+  function discardQueue(taskId: string, status: 'skipped' | 'superseded', automaticOnly = false): void {
     for (const run of store.pendingRuns()) {
-      if (run.task_id === taskId && run.status === 'queued' && run.trigger !== 'manual') {
+      if (run.task_id === taskId && run.status === 'queued' && !(automaticOnly && run.trigger === 'manual')) {
         store.writeRun({ ...run, status, reason: null, ended_at: ports.now() });
       }
     }
+  }
+
+  function discardAutomaticQueue(taskId: string, status: 'skipped' | 'superseded' = 'skipped'): void {
+    discardQueue(taskId, status, true);
   }
 
   function scheduleNextCheck(): void {
@@ -299,23 +331,45 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
     });
   }
 
-  async function stopRuns(taskId: string | undefined, reason: 'app_quit' | 'task_deleted' | 'project_deleted'): Promise<number> {
+  async function stopRuns(taskId: string | undefined, reason: 'app_quit' | 'task_deleted' | 'project_deleted', pendingCommandsOnly = false): Promise<number> {
     const candidates = store.pendingRuns().filter(run => run.status === 'admitted' && (taskId === undefined ? ownedAdmissions.has(run.id) : run.task_id === taskId));
-    const facts = await execution.read(candidates);
+    const facts = await readFacts(candidates);
     let count = 0;
     for (const run of candidates) {
+      if (pendingCommandsOnly && !commands.approval(run.id)) continue;
       const fact = facts.get(run.id);
       if (fact?.state === 'completed' || fact?.state === 'failed') {
         finish(run, fact.state, fact.state === 'failed' ? 'run_failed' : null);
         continue;
       }
-      if (run.conversation_id && fact?.runId && ['running', 'awaiting_approval', 'awaiting_answer'].includes(fact.state)) {
+      if (await commands.stop(run.id)) count++;
+      else if (run.conversation_id && fact?.runId && ['running', 'awaiting_approval', 'awaiting_answer'].includes(fact.state)) {
         await execution.stop(run.conversation_id, fact.runId, reason);
         count++;
       }
       finish(run, 'interrupted', reason);
     }
     return count;
+  }
+
+  function controlCommand(input: ScheduledCommandControl): Promise<boolean> {
+    return serialize(async () => {
+      const run = store.pendingRuns().find(item => item.id === input.run_id && item.task_id === input.task_id);
+      if (!run) return false;
+      if (input.action === 'stop') {
+        if (!await commands.stop(run.id)) return false;
+        finish(run, 'interrupted', 'stopped_by_user');
+      } else {
+        const approval = commands.approval(run.id);
+        if (!approval || approvalsWaitingForSlot.has(run.id)) return false;
+        // 与对话审批共用名额。拒绝不启动进程，批准则等到有空位才交付。
+        if (input.action === 'reject') approval.settle(false);
+        else approvalsWaitingForSlot.set(run.id, [() => approval.settle(true)]);
+      }
+      await drain();
+      ports.publish();
+      return true;
+    });
   }
 
   const lifecycle: ScheduledTaskSchedulerLifecycle = {
@@ -351,7 +405,7 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
   }
 
   return {
-    lifecycle, serialize, tick, stopRuns, discardAutomaticQueue, enqueue, drain, poke, readFacts,
+    lifecycle, serialize, controlCommand, tick, stopRuns, notify, discardAutomaticQueue, discardQueue, enqueue, drain, poke, readFacts,
     recheck: (before: () => void) => tick(before).finally(scheduleNextCheck),
     deferApproval(conversationId: string, deliver: () => void): boolean {
       const run = store.readRunForConversation(conversationId);

@@ -199,7 +199,8 @@ it('uses real Flow admission to freeze the scheduled identity, model and permiss
 
     f.db.prepare("INSERT INTO runs (id, conversation_id, kind, status, parent_run_id, start_ts) VALUES (?, ?, 'agent', 'completed', ?, ?)")
       .run('child-scheduled-test', run.conversation_id, run.run_id, now);
-    const cli = prepareSchedulesCli(f.db, ['create', '--name', 'Self-replicating task', '--prompt', 'Example', '--cron', '0 * * * *'], () => schedules);
+    const cli = prepareSchedulesCli({ db: f.db, environment: 'agent_shell', readTasks: () => schedules,
+      argv: ['create', '--name', 'Self-replicating task', '--prompt', 'Example', '--cron', '0 * * * *'] });
     if (cli.status !== 'ready') throw new Error('Expected a write plan');
     expect(cli.plan.access.internalDataAccess).toBe('write');
     for (const agentRunId of [run.run_id, 'child-scheduled-test']) {
@@ -230,7 +231,7 @@ it('uses real Flow admission to freeze the scheduled identity, model and permiss
       runContext: { ...descriptor.runContext, runId: brandedOriginRunId, rootRunId: brandedOriginRunId },
     });
     const runCli = async (argv: string[]) => {
-      const prepared = prepareSchedulesCli(f.db, argv, () => schedules, () => customAgents);
+      const prepared = prepareSchedulesCli({ db: f.db, argv, environment: 'agent_shell', readTasks: () => schedules, readCustomAgents: () => customAgents });
       if (prepared.status !== 'ready') throw new Error('Expected a schedule plan');
       return prepared.plan.execute({
         projectId, conversationId: originConversationId, agentRunId: originRunId,

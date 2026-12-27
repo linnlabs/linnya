@@ -1,12 +1,7 @@
 import { parseArgs } from 'node:util';
 import type { BatchSelection, NeedsReport } from '../../workbench';
 
-export const NEEDS_USAGE = `linnya needs list
-linnya needs confirm [--all-projects] [--except ID]... [--choose CARD_ID=OPTION_ID]...
-list 只列当前项目。仅当用户在当前对话中明确要求一并同意时才用 confirm，请用户在 Linnya 窗口里核对并确认。
-默认通过待审核任务、选推荐方案。--except 和 --choose 只接受当前项目的编号。其他项目仅返回件数。
-提问、命令审批、需重看材料及其他需单独处理的事项不会代答。取消、断开或超时会撤下等待中的清单。
-Shell 默认总时限 180 秒，运行中用 process wait 续等，原生命令客户端最多等 300 秒。外部 tools call 默认 60000 毫秒，可用 --timeout MS 调整。`;
+export { NEEDS_USAGE } from '@app/schemas/linnya-command-usage';
 
 export function parseNeedsCommand(argv: readonly string[]): BatchSelection | null {
   const [command, ...args] = argv;

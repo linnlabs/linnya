@@ -1,6 +1,6 @@
-import type { CommandPermissionLevel } from '@app/schemas';
+import type { CommandPermissionLevel, DataEntryDelivery } from '@app/schemas';
 import type {
-  ScheduledTaskCreateRequest, ScheduledTaskRunReason, ScheduledTaskRunStatus, ScheduledTaskRunTrigger,
+  ScheduledCommand, ScheduledCommandResult, ScheduledTaskAgent, ScheduledTaskCreateRequest, ScheduledTaskRunReason, ScheduledTaskRunStatus, ScheduledTaskRunTrigger,
 } from '@app/schemas/scheduled-tasks';
 import type { CompiledSchedule } from '../functions/scheduleTime';
 
@@ -10,14 +10,24 @@ export type ScheduledRunStage = Exclude<ScheduledTaskRunStatus, 'running' | 'awa
 export interface TaskChangeActor {
   readonly conversationId: string;
   readonly rootRunId: string;
+  /** 它最高能给任务用到的档位。 */
   readonly permission: CommandPermissionLevel;
+  /** 从 Linnya 外面的终端发起，没有用户当场批准。 */
+  readonly external: boolean;
 }
 
-export interface ScheduledTaskRecord extends ScheduledTaskCreateRequest {
+export interface ScheduledTaskRecord extends Pick<ScheduledTaskCreateRequest,
+  'project_id' | 'name' | 'schedule' | 'missed_policy' | 'permission_level'> {
+  command?: ScheduledCommand;
+  prompt: string;
+  agent: ScheduledTaskAgent;
+  model_config_id: string | null;
   id: string;
   clock: CompiledSchedule;
   enabled: boolean;
   paused_reason: SchedulePause | null;
+  /** 外部调用方新建或改过，用户还没有启用。 */
+  awaiting_user_enable: boolean;
   consecutive_failures: number;
   last_viewed_at: number | null;
   unviewed_since_at: number;
@@ -49,6 +59,8 @@ export interface ScheduledRunRecord {
   conversation_id: string | null;
   run_id: string | null;
   permission_level: CommandPermissionLevel;
+  /** 用户批准后只在这一次放宽时的原档位。 */
+  permission_raised_from: CommandPermissionLevel | null;
   model_config_id: string | null;
   schedule_generation: number;
   started_at: number | null;
@@ -57,6 +69,8 @@ export interface ScheduledRunRecord {
   viewed_at: number | null;
   approval_notified_at: number | null;
   approval_pending: 0 | 1;
+  command_result?: ScheduledCommandResult;
+  deliveries?: DataEntryDelivery[];
 }
 
 export interface ScheduledTaskStore {

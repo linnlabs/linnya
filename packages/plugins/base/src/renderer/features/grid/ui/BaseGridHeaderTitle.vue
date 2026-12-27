@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { ArrowSortIcon, FilterIcon, PersonIcon } from '@linnya/renderer-ui/icons';
+import type { BaseColumnIngestSource } from '@plugin/base/shared';
+import { formatHeaderSourceLockTooltip } from '../functions/columnIngestSource';
+import { ArrowSortIcon, FilterIcon, LockIcon, PersonIcon } from '@linnya/renderer-ui/icons';
 import { formatGridMessage, type GridMessageKey, type GridTranslateFn } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 
@@ -15,6 +17,10 @@ const props = defineProps<{
 function tGrid(key: GridMessageKey): string {
   return formatGridMessage(props.translate, key);
 }
+
+function sourceLockTip(source: BaseColumnIngestSource): string {
+  return formatHeaderSourceLockTooltip(props.translate, source);
+}
 </script>
 
 <template>
@@ -29,6 +35,18 @@ function tGrid(key: GridMessageKey): string {
       :data-header-agent-lock="column.agentLock"
     >
       <PersonIcon aria-hidden="true" />
+    </span>
+    <span
+      v-if="column.ingestSource?.active"
+      class="base-grid__header-lock base-grid__header-lock--source"
+      role="img"
+      tabindex="0"
+      :aria-label="sourceLockTip(column.ingestSource)"
+      :data-linnya-tooltip="sourceLockTip(column.ingestSource)"
+      data-source-locked="true"
+      :data-source-id="column.ingestSource.sourceId"
+    >
+      <LockIcon aria-hidden="true" />
     </span>
     <span
       v-if="filtered"

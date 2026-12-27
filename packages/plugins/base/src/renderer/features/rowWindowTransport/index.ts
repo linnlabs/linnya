@@ -2,6 +2,7 @@ import type { RecordClaimRevocationTarget } from '@app/schemas';
 import { agentReviewTransport } from '../agentReview';
 import { z } from 'zod';
 import { generationOperations } from './generation';
+import { ingestOperations } from './ingest';
 import {
   tagsResult,
   columnMessage,
@@ -153,6 +154,7 @@ export function createBaseRendererRowSource(
   }
   return {
     generation: generationOperations,
+    ingest: ingestOperations,
     agentReview: agentReviewTransport,
     async readBacklinks(containerId, rowId) {
       return backlinksResult.parse(

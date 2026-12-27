@@ -22,7 +22,7 @@ export async function runBenchmarkCli(
       runs: { readCandidates: unused },
       approvals: { readControlPending: unused },
     },
-    { schemaExecution }
+    { environment: 'agent_shell', schemaExecution }
   );
   const prepared = port.prepare({ argv, invocationId: 'measurement', conversationRoot: tmpdir() });
   if (prepared.status === 'completed') return prepared.result;

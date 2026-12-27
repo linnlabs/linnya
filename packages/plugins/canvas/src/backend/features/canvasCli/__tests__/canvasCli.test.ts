@@ -3,8 +3,18 @@ import { CanvasCliBatchSchema } from '../../../../shared/cli/definitions/canvasC
 import { parseCanvasCli } from '../functions/parseCanvasCli';
 
 it('子命令help不要求文档路径或写参数，也不会进入写流程', () => {
-  for (const argv of [['arrange', '--help'], ['apply', '-h'], ['render', 'workspace:/讨论.canvas', '--help'], ['-h']]) expect(parseCanvasCli(argv)).toEqual({ kind: 'help' });
-  expect(() => parseCanvasCli(['unknown-command', '--help'])).toThrow('未知子命令');
+  const help = (...argv: string[]) => {
+    const command = parseCanvasCli(argv);
+    if (command.kind !== 'help') throw new Error(`${argv.join(' ')} 应给出帮助`);
+    return command.text;
+  };
+  for (const name of ['arrange', 'apply', 'render']) expect(help('-h')).toContain(`linnya canvas ${name} <画布>`);
+  // 单条命令的帮助只讲这一条。
+  expect(help('apply', '-h')).toMatch(/^linnya canvas apply <画布> --ops-file batch\.json/u);
+  expect(help('apply', '-h')).not.toContain('linnya canvas render');
+  expect(help('help', 'apply')).toBe(help('apply', '--help'));
+  expect(help('render', 'workspace:/讨论.canvas', '--help')).toContain('--theme light|dark');
+  expect(() => parseCanvasCli(['unknown-command', '--help'])).toThrow('没有 unknown-command 这条命令');
 });
 
 it('requires explicit stable mutation IDs and keeps Agent-only paths and options narrow', () => {

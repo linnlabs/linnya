@@ -57,7 +57,7 @@ const actor = z.strictObject({
   kind: z.literal('actor'),
   actor: z.union([
     z.strictObject({ kind: z.enum(['user', 'agent']), id }),
-    z.strictObject({ kind: z.literal('external') }),
+    z.strictObject({ kind: z.enum(['external', 'automation', 'plugin']) }),
   ]),
 });
 const LOCAL_USER_TEXT = '本机用户';
@@ -103,20 +103,19 @@ function recurrenceText({ schedule, nextAt }: z.infer<typeof recurrence>): strin
 /** 执行者的读法，人员列和修改人共用。 */
 export const actorRule: ColumnRule<z.infer<typeof actor>> = {
   schema: actor,
-  expected: '用户、Agent 或外部执行者',
+  expected: '用户、Agent、外部 Agent、插件或自动化',
 
   // 已从项目里移除的 Agent 查不到名字，写“未知 Agent”；内部 ID 不是名字，要按 ID 找的读原值。
-  text: ({ actor }, column) =>
-    actor.kind === 'external'
-      ? EXTERNAL_TEXT
-      : actor.kind === 'agent'
-        ? (column.agentName?.(actor.id) ?? '未知 Agent')
-        : actor.id === LOCAL_USER_ACTOR.id
-          ? LOCAL_USER_TEXT
-          : `用户 ${actor.id}`,
+  text: ({ actor }, column) => {
+    if (!('id' in actor)) {
+      return { automation: '自动化', plugin: '插件', external: EXTERNAL_TEXT }[actor.kind];
+    }
+    if (actor.kind === 'agent') return column.agentName?.(actor.id) ?? '未知 Agent';
+    return actor.id === LOCAL_USER_ACTOR.id ? LOCAL_USER_TEXT : `用户 ${actor.id}`;
+  },
   // 负责人列不能在视图里排序（见列查询能力表）；这条规则只给行读回的 presentation.sortKey，
   // 让命令行读者能把同一执行者的行排在一起。
-  sort: ({ actor }) => (actor.kind === 'external' ? 'external' : `${actor.kind}:${actor.id}`),
+  sort: ({ actor }) => (!('id' in actor) ? actor.kind : `${actor.kind}:${actor.id}`),
 };
 
 export const structuredColumns = {

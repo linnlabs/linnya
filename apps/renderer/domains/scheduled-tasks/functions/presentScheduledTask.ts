@@ -1,6 +1,10 @@
 import {
+  describeScheduledCommandResult,
   SCHEDULED_TASK_FAILURE_PAUSE_COUNT,
+  type ScheduledCommand,
+  type ScheduledCommandResult,
   type ScheduledTask,
+  type ScheduledTaskMutationErrorCode,
   type ScheduledTaskRun,
   type ScheduledTaskRunReason,
 } from '@app/schemas/scheduled-tasks';
@@ -35,6 +39,8 @@ export function presentTaskState(
       return { text: message('scheduledTasks.state.queued'), tone: 'muted' };
     case 'awaiting_approval':
       return { text: message('scheduledTasks.state.awaitingApproval'), tone: 'warning' };
+    case 'awaiting_enable':
+      return { text: message('scheduledTasks.state.awaitingEnable'), tone: 'warning' };
     case 'paused':
       return { text: message('scheduledTasks.state.paused'), tone: 'muted' };
     case 'paused_after_failures':
@@ -48,16 +54,7 @@ export function presentTaskState(
   }
 }
 
-/** 启用开关的状态：暂停（含自动暂停）为关，已结束的一次性任务不能再开。 */
-export function isTaskEnabled(task: Pick<ScheduledTask, 'state'>): boolean {
-  return task.state !== 'paused'
-    && task.state !== 'paused_after_failures'
-    && task.state !== 'paused_unviewed'
-    && task.state !== 'paused_agent_deleted'
-    && task.state !== 'finished';
-}
-
-export type ScheduledTaskBannerAction = 'open_approval' | 'resume' | 'edit';
+export type ScheduledTaskBannerAction = 'open_approval' | 'command_approval' | 'resume' | 'edit';
 
 export interface ScheduledTaskBanner {
   readonly text: string;
@@ -65,13 +62,27 @@ export interface ScheduledTaskBanner {
   readonly action: { readonly kind: ScheduledTaskBannerAction; readonly label: string };
 }
 
+export function isCommandTask(
+  task: Pick<ScheduledTask, 'command'>,
+): task is Pick<ScheduledTask, 'command'> & { readonly command: ScheduledCommand } {
+  return task.command !== undefined;
+}
+
 /** 详情顶部的提示：需要用户处理的情况才有，同一时间只给最要紧的一条。 */
 export function resolveTaskBanner(
-  task: Pick<ScheduledTask, 'state' | 'agent_unavailable' | 'model_unavailable' | 'model_config_id' | 'consecutive_failures'>,
+  task: Pick<ScheduledTask, 'state' | 'agent_unavailable' | 'model_unavailable' | 'model_config_id' | 'consecutive_failures'>
+    & Partial<Pick<ScheduledTask, 'command'>>,
   message: ScheduledTaskMessageResolver,
   options?: { readonly modelFromAgent?: boolean },
 ): ScheduledTaskBanner | null {
   if (task.state === 'awaiting_approval') {
+    if (task.command) {
+      return {
+        text: message('scheduledTasks.banner.commandAwaitingApproval'),
+        tone: 'warning',
+        action: { kind: 'command_approval', label: message('scheduledTasks.command.allowOnceStandard') },
+      };
+    }
     return {
       text: message('scheduledTasks.banner.awaitingApproval'),
       tone: 'warning',
@@ -83,6 +94,13 @@ export function resolveTaskBanner(
       text: message('scheduledTasks.banner.agentDeleted'),
       tone: 'warning',
       action: { kind: 'edit', label: message('scheduledTasks.banner.changeAgentAction') },
+    };
+  }
+  if (task.state === 'awaiting_enable') {
+    return {
+      text: message('scheduledTasks.banner.awaitingEnable'),
+      tone: 'warning',
+      action: { kind: 'resume', label: message('scheduledTasks.banner.enableAction') },
     };
   }
   if (task.state === 'paused_after_failures') {
@@ -150,8 +168,125 @@ export function runReasonText(reason: ScheduledTaskRunReason, message: Scheduled
   return message(RUN_REASON[reason]);
 }
 
+const COMMAND_RESULT_DESCRIPTION_KEYS = {
+  killed_by_signal: 'scheduledTasks.inspector.desc.killedBySignal',
+  directory_unavailable: 'scheduledTasks.inspector.desc.directoryUnavailable',
+  program_unavailable: 'scheduledTasks.inspector.desc.programUnavailable',
+  entry_unavailable: 'scheduledTasks.inspector.desc.entryUnavailable',
+  permission_denied: 'scheduledTasks.inspector.desc.permissionDenied',
+  approval_rejected: 'scheduledTasks.inspector.desc.approvalRejected',
+  timed_out: 'scheduledTasks.inspector.desc.timedOut',
+  output_limit_exceeded: 'scheduledTasks.inspector.desc.outputLimitExceeded',
+  launch_failed: 'scheduledTasks.inspector.desc.launchFailed',
+  interrupted: 'scheduledTasks.inspector.desc.interrupted',
+} as const satisfies Record<Exclude<ScheduledCommandResult['kind'], 'exited'>, ScheduledTaskMessageKey>;
+
+export function commandResultDescription(
+  result: ScheduledCommandResult,
+  message: ScheduledTaskMessageResolver,
+): string | null {
+  if (result.kind === 'exited') {
+    return result.exit_code === 0
+      ? null
+      : message('scheduledTasks.inspector.desc.exitedNonZero', { code: result.exit_code });
+  }
+  return message(COMMAND_RESULT_DESCRIPTION_KEYS[result.kind]);
+}
+
+/** 保存本地命令时没通过启动前的核对，用界面自己的话说明，并写出实际查找的位置；其余原因返回 null。 */
+export function commandSaveFailureText(
+  { code, path }: { readonly code: ScheduledTaskMutationErrorCode; readonly path?: string },
+  message: ScheduledTaskMessageResolver,
+): string | null {
+  if (code !== 'directory_unavailable' && code !== 'program_unavailable' && code !== 'entry_unavailable') return null;
+  if (path === undefined) return message(COMMAND_RESULT_DESCRIPTION_KEYS[code]);
+  return message(code === 'entry_unavailable'
+    ? 'scheduledTasks.editor.commandEntryNotFound'
+    : 'scheduledTasks.editor.commandCwdNotFound', { path });
+}
+
+export function commandResultTone(result: ScheduledCommandResult): ScheduledTaskTone {
+  if (result.kind === 'exited') return result.exit_code === 0 ? 'success' : 'error';
+  return result.kind === 'interrupted' ? 'warning' : 'error';
+}
+
+export function isCommandConfigError(result: ScheduledCommandResult | undefined): boolean {
+  return result?.kind === 'directory_unavailable'
+    || result?.kind === 'program_unavailable'
+    || result?.kind === 'entry_unavailable';
+}
+
+export function formatCommandDuration(
+  durationMs: number,
+  message: ScheduledTaskMessageResolver,
+): string {
+  const safeMs = Math.max(0, durationMs);
+  if (safeMs < 1_000) return message('scheduledTasks.runs.durationUnderSecond');
+  if (safeMs < MINUTE_MS) {
+    const seconds = safeMs < 10_000 ? Math.round(safeMs / 100) / 10 : Math.round(safeMs / 1_000);
+    return message('scheduledTasks.runs.durationSeconds', { seconds });
+  }
+  const totalSeconds = Math.round(safeMs / 1_000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return seconds === 0
+    ? message('scheduledTasks.runs.duration', { minutes })
+    : message('scheduledTasks.runs.durationMinutesSeconds', { minutes, seconds });
+}
+
+/** 找到当前处于待批准或运行中的命令运行，即使后续计划被跳过也能定位真实活动运行。 */
+export function findActiveCommandRun(
+  runs: readonly ScheduledTaskRun[],
+  lastRun: ScheduledTaskRun | null,
+): ScheduledTaskRun | null {
+  const fromRuns = runs.find(run => run.status === 'awaiting_approval' || run.status === 'running');
+  if (fromRuns) return fromRuns;
+  if (lastRun && (lastRun.status === 'awaiting_approval' || lastRun.status === 'running')) return lastRun;
+  return null;
+}
+
+/** 本地命令详情默认选中当前选中的记录；否则优先选中待批准/运行中的记录，再退回最新记录。 */
+export function pickDefaultSelectedCommandRunId(
+  runs: readonly ScheduledTaskRun[],
+  currentSelectedId: string | null,
+  previousHead?: string,
+): string | null {
+  if (runs.length === 0) return null;
+  // “立即运行”产生的新记录应直接展示。自动刷新时，正在回看旧记录的用户保留原选择。
+  if (previousHead && previousHead !== runs[0].id && runs[0].trigger === 'manual') return runs[0].id;
+  if (currentSelectedId !== null && currentSelectedId !== previousHead && runs.some(run => run.id === currentSelectedId)) {
+    return currentSelectedId;
+  }
+  const active = runs.find(run => run.status === 'awaiting_approval' || run.status === 'running');
+  return (active ?? runs[0])?.id ?? null;
+}
+
+export function presentCommandRunBadge(
+  run: ScheduledTaskRun,
+  message: ScheduledTaskMessageResolver,
+  locale: string,
+): string {
+  if (run.status === 'completed' && run.started_at !== null && run.ended_at !== null) {
+    return formatCommandDuration(run.ended_at - run.started_at, message);
+  }
+  if (run.command_result?.kind === 'exited' && run.command_result.exit_code !== 0) {
+    return describeScheduledCommandResult(run.command_result, locale);
+  }
+  if (run.status === 'awaiting_approval') return message('scheduledTasks.runStatus.awaitingApproval');
+  if (run.status === 'running') return message('scheduledTasks.runStatus.running');
+  return '';
+}
+
+export function runStatusText(
+  status: ScheduledTaskRun['status'],
+  message: ScheduledTaskMessageResolver,
+): { readonly text: string; readonly tone: ScheduledTaskTone } {
+  const item = RUN_STATUS[status];
+  return { text: message(item.key), tone: item.tone };
+}
+
 export interface ScheduledTaskRunPresentation {
-  /** 这次的结果：完成写用时，其余写状态和原因。 */
+  /** 这次的结果：完成写用时或进程退出结果，其余写状态和原因。 */
   readonly resultText: string;
   readonly tone: ScheduledTaskTone;
   /** 手动 / 补跑的小标记。 */
@@ -163,7 +298,7 @@ export interface ScheduledTaskRunPresentation {
 const MINUTE_MS = 60_000;
 
 /** 运行记录一行的结果。计划时刻与开始时刻由视图按时间格式另行显示。 */
-export function presentRun(run: ScheduledTaskRun, message: ScheduledTaskMessageResolver): ScheduledTaskRunPresentation {
+export function presentRun(run: ScheduledTaskRun, message: ScheduledTaskMessageResolver, locale: string): ScheduledTaskRunPresentation {
   const status = RUN_STATUS[run.status];
   const triggerText = run.trigger === 'manual'
     ? message('scheduledTasks.runs.manual')
@@ -171,7 +306,18 @@ export function presentRun(run: ScheduledTaskRun, message: ScheduledTaskMessageR
   const waited = run.started_at === null ? 0 : run.started_at - run.planned_at;
   let lateStartAt = waited >= MINUTE_MS ? run.started_at : null;
   let detail = '';
-  if (run.reason) {
+  if (run.command_result) {
+    const result = describeScheduledCommandResult(run.command_result, locale);
+    if (run.status === 'completed' && run.command_result.kind === 'exited' && run.command_result.exit_code === 0) {
+      detail = result;
+    } else if (run.status === 'failed') {
+      detail = result;
+    } else if (run.status === 'interrupted') {
+      detail = run.reason ? runReasonText(run.reason, message) : result;
+    } else if (run.reason) {
+      detail = runReasonText(run.reason, message);
+    }
+  } else if (run.reason) {
     const reason = runReasonText(run.reason, message);
     detail = run.skipped_count > 1
       ? message('scheduledTasks.runs.skippedTimes', { reason, count: run.skipped_count })
@@ -223,4 +369,36 @@ export function groupTasksByProject(
       if (b.projectName === null) return -1;
       return collator.compare(a.projectName, b.projectName);
     });
+}
+
+/** 进程状态与各次写入独立。例如进程中断前已提交的批次仍然有效。 */
+export function presentDeliveries(run: ScheduledTaskRun, message: ScheduledTaskMessageResolver) {
+  return (run.deliveries ?? []).map(({ targetId, ruleId, batchId, result }) => {
+    const batch = message('scheduledTasks.delivery.batch', { batch: batchId });
+    const destination = message('scheduledTasks.delivery.destination', {
+      table: 'targetName' in result && result.targetName ? result.targetName : targetId,
+      rule: 'ruleName' in result ? result.ruleName : ruleId,
+    });
+    const base = { batch, destination };
+    if (result.status === 'unconfirmed') return {
+      ...base, tone: 'warning', label: message('scheduledTasks.delivery.unconfirmed'),
+      detail: message('scheduledTasks.delivery.unknownNote'),
+    };
+    if (result.status === 'rejected') return {
+      ...base, tone: 'error', label: message('scheduledTasks.delivery.rejected'), detail: result.message,
+    };
+    const detail = message('scheduledTasks.delivery.counts', {
+      added: result.createdCount, changed: result.changedCount, same: result.unchangedCount,
+    });
+    if (result.status === 'preview') return {
+      ...base, tone: 'neutral', label: message('scheduledTasks.delivery.preview'), detail: result.message ?? detail,
+    };
+    if (result.replayed) return {
+      ...base, tone: 'neutral', label: message('scheduledTasks.delivery.replayed'),
+      detail: message('scheduledTasks.delivery.replayNote'),
+    };
+    const status = result.createdCount || result.changedCount ? 'committed'
+      : result.unchangedCount ? 'unchanged' : 'empty';
+    return { ...base, tone: 'success', label: message(`scheduledTasks.delivery.${status}`), detail };
+  });
 }

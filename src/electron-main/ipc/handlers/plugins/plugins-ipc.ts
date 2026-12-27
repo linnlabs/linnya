@@ -1,4 +1,4 @@
-import { LOCAL_FILE_LINKS_ADMISSION } from '@app/schemas';
+import { LINNYA_COMMAND_TOOL_NAME, LOCAL_FILE_LINKS_ADMISSION, LinnyaCommandToolDisplayArgsSchema } from '@app/schemas';
 import { createLocalFileLinksAdmission } from '../../../../app-hosts/linnya/plugin-registry/localFileLinksAdmission';
 import { mapTrustedRendererApplicationSurfaces, type ApplicationSurfaceTrustInput } from '../../../../app-hosts/linnya/plugin-registry/rendererApplicationSurfaceTrust';
 import { getRegisteredBackendPluginDirectory } from '../../../../app-hosts/linnya/plugin-registry/builtin';
@@ -143,8 +143,9 @@ export async function registerPluginsHandlers(input: {
         const call = descriptor?.options?.host_tool_call;
         // 旧后端仍服务且当前调用只剩交付。停用、卸载、暂停后的重试仍走各自的准入规则。
         if (options.registration === 'pending-restart' && status === 'running'
-          && runCompletesWithoutModel(descriptor?.options) && call?.tool_name === 'plugin_cli'
-          && call.args.plugin_id === pluginId && new SqliteToolResultReceipts(getDb()).hasReturnedHostCall(runId, call.tool_name))
+          && runCompletesWithoutModel(descriptor?.options) && call?.tool_name === LINNYA_COMMAND_TOOL_NAME
+          && LinnyaCommandToolDisplayArgsSchema.parse(call.args).argv[0] === pluginId
+          && new SqliteToolResultReceipts(getDb()).hasReturnedHostCall(runId, call.tool_name))
           return true;
         if (!descriptor?.compatibility.scope) return options.preserveUnscoped;
         if (options.registration === 'unavailable') return false;

@@ -1,3 +1,4 @@
+/// <reference lib="es2022.intl" />
 import * as z from 'zod';
 
 export const CUSTOM_AGENT_NAME_MAX_LENGTH = 40;

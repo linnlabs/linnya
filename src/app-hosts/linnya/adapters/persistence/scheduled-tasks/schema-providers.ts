@@ -6,6 +6,7 @@ import type Database from 'better-sqlite3';
 export function completeScheduledTaskSchema(db: Database.Database): void {
   createWorkspaceWriteTransaction(db, () => {
     const tasks = new Set(db.prepare<[], { name: string }>('PRAGMA table_info(scheduled_tasks)').all().map(column => column.name));
+    if (!tasks.has('command_json')) db.exec('ALTER TABLE scheduled_tasks ADD COLUMN command_json TEXT');
     if (!tasks.has('checked_timezone')) {
       db.exec('ALTER TABLE scheduled_tasks ADD COLUMN checked_timezone TEXT; ALTER TABLE scheduled_tasks ADD COLUMN checked_timezone_offset INTEGER');
     }
@@ -16,7 +17,12 @@ export function completeScheduledTaskSchema(db: Database.Database): void {
     if (!tasks.has('custom_agent_id')) {
       db.exec('ALTER TABLE scheduled_tasks ADD COLUMN custom_agent_id TEXT');
     }
+    if (!tasks.has('awaiting_user_enable')) {
+      db.exec('ALTER TABLE scheduled_tasks ADD COLUMN awaiting_user_enable INTEGER NOT NULL DEFAULT 0 CHECK(awaiting_user_enable IN (0, 1))');
+    }
     const runs = new Set(db.prepare<[], { name: string }>('PRAGMA table_info(scheduled_task_runs)').all().map(column => column.name));
+    if (!runs.has('deliveries_json')) db.exec('ALTER TABLE scheduled_task_runs ADD COLUMN deliveries_json TEXT');
+    if (!runs.has('command_result_json')) db.exec('ALTER TABLE scheduled_task_runs ADD COLUMN command_result_json TEXT');
     if (!runs.has('planned_local')) {
       db.exec('ALTER TABLE scheduled_task_runs ADD COLUMN planned_local TEXT; ALTER TABLE scheduled_task_runs ADD COLUMN time_zone TEXT');
     }
@@ -28,6 +34,7 @@ export function completeScheduledTaskSchema(db: Database.Database): void {
       db.exec(`ALTER TABLE scheduled_task_runs ADD COLUMN approval_pending INTEGER NOT NULL DEFAULT 0;
         UPDATE scheduled_task_runs SET approval_pending = 1 WHERE status = 'admitted' AND approval_notified_at IS NOT NULL`);
     }
+    if (!runs.has('permission_raised_from')) db.exec('ALTER TABLE scheduled_task_runs ADD COLUMN permission_raised_from TEXT');
   })();
 }
 
@@ -38,6 +45,7 @@ export function getScheduledTaskSchemaProviders(): ISchemaProvider[] {
       project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
       name TEXT NOT NULL,
       prompt TEXT NOT NULL,
+      command_json TEXT,
       agent TEXT NOT NULL CHECK(agent IN ('default', 'research')),
       custom_agent_id TEXT,
       model_config_id TEXT,
@@ -49,6 +57,7 @@ export function getScheduledTaskSchemaProviders(): ISchemaProvider[] {
       permission_level TEXT NOT NULL CHECK(permission_level IN ('read_only', 'standard', 'full_access')),
       enabled INTEGER NOT NULL CHECK(enabled IN (0, 1)),
       paused_reason TEXT CHECK(paused_reason IN ('user', 'failures', 'unviewed', 'one_shot_done')),
+      awaiting_user_enable INTEGER NOT NULL DEFAULT 0 CHECK(awaiting_user_enable IN (0, 1)),
       consecutive_failures INTEGER NOT NULL DEFAULT 0,
       last_viewed_at INTEGER,
       unviewed_since_at INTEGER NOT NULL,
@@ -77,10 +86,13 @@ export function getScheduledTaskSchemaProviders(): ISchemaProvider[] {
       trigger TEXT NOT NULL CHECK(trigger IN ('schedule', 'catch_up', 'manual')),
       status TEXT NOT NULL CHECK(status IN ('queued', 'admitted', 'completed', 'failed', 'skipped', 'interrupted', 'superseded')),
       reason TEXT,
+      command_result_json TEXT,
+      deliveries_json TEXT,
       skipped_count INTEGER NOT NULL DEFAULT 1,
       conversation_id TEXT REFERENCES conversations(conversation_id) ON DELETE SET NULL,
       run_id TEXT,
       permission_level TEXT NOT NULL CHECK(permission_level IN ('read_only', 'standard', 'full_access')),
+      permission_raised_from TEXT,
       model_config_id TEXT,
       schedule_generation INTEGER NOT NULL,
       started_at INTEGER,

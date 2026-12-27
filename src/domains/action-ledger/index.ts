@@ -1,3 +1,4 @@
+export { actionActorRun } from './functions/actionActorRun';
 export type {
   ActionLedgerRecordEntry, ObjectActionEntry, RecordLedgerAction,
   ActionActor,

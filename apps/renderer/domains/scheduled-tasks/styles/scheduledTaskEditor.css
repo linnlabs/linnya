@@ -1,0 +1,279 @@
+/* ---------- 表单 ---------- */
+
+.scheduled-task-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 244px;
+  gap: var(--space-3) var(--space-6);
+  padding-top: var(--space-2);
+  font-size: var(--font-size-body);
+}
+
+.scheduled-task-editor__left {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.scheduled-task-editor__mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+/* 与对话输入框同一种形态：上面写要做的事，下面一排选项目、Agent、模型和权限。 */
+.scheduled-task-editor__brief {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-field);
+  box-shadow: inset 0 0 0 1px transparent;
+  transition: box-shadow var(--duration-micro) var(--ease-standard);
+}
+
+.scheduled-task-editor__command-fields {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+}
+
+.scheduled-task-editor__command-grid {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: var(--space-2-5);
+}
+
+.scheduled-task-editor__command-meta-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px;
+  gap: var(--space-2-5);
+}
+
+.scheduled-task-editor__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.scheduled-task-editor__field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.scheduled-task-editor__field-label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-footnote);
+}
+
+.scheduled-task-editor__field-hint {
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.scheduled-task-editor__disclosure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: var(--border-width-hairline) solid var(--color-border-light);
+}
+
+.scheduled-task-editor__disclosure-trigger {
+  justify-content: flex-start;
+  align-self: flex-start;
+  max-width: 100%;
+  padding-inline: 0;
+}
+
+.scheduled-task-editor__disclosure-chevron {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--duration-medium) var(--ease-standard);
+}
+
+.scheduled-task-editor__disclosure-chevron.is-open {
+  transform: rotate(90deg);
+}
+
+.scheduled-task-editor__disclosure-preview {
+  overflow: hidden;
+  max-width: 280px;
+  margin-left: var(--space-2);
+  color: var(--color-text-tertiary);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-footnote);
+  font-weight: var(--font-weight-regular);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scheduled-task-editor__disclosure-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-left: var(--space-4);
+}
+
+.scheduled-task-editor__arg-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.scheduled-task-editor__arg-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.scheduled-task-editor__arg-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.scheduled-task-editor__brief:has(.scheduled-task-editor__name:focus, .scheduled-task-editor__prompt:focus) {
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+.scheduled-task-editor .scheduled-task-editor__brief input.scheduled-task-editor__name {
+  height: 40px;
+  padding: var(--space-1-5) var(--space-3) 0;
+  font-size: var(--font-size-subtitle);
+  font-weight: var(--font-weight-semibold);
+}
+
+.scheduled-task-editor__brief .scheduled-task-editor__prompt-field {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.scheduled-task-editor .scheduled-task-editor__brief textarea.scheduled-task-editor__prompt {
+  height: 100%;
+  padding: var(--space-1) var(--space-3);
+  overflow-y: auto;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+/* 整块任务框就是输入区，里面两个输入不再各自显示底色和描边。 */
+.scheduled-task-editor .scheduled-task-editor__brief input.scheduled-task-editor__name:not(:disabled),
+.scheduled-task-editor .scheduled-task-editor__brief textarea.scheduled-task-editor__prompt:not(:disabled) {
+  border-color: transparent;
+  background: transparent;
+}
+
+.scheduled-task-editor__bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-0-5);
+  padding: var(--space-1) var(--space-1) var(--space-2);
+}
+
+.scheduled-task-editor__bar .custom-select {
+  width: auto;
+  min-width: 0;
+}
+
+.scheduled-task-editor__bar .scheduled-task-editor__bar-trigger.select-trigger {
+  min-width: 0;
+  max-width: 168px;
+  height: 26px;
+  /* 这一排用小一号的箭头（占右侧 18px），比默认箭头少让出一段。 */
+  padding-right: var(--space-5);
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+}
+
+/* 编辑时项目不能换，只是一行淡字，不显示禁用底色。 */
+.scheduled-task-editor__bar .scheduled-task-editor__bar-trigger.select-trigger:disabled {
+  background: transparent;
+}
+
+.scheduled-task-editor__bar .custom-select .scheduled-task-editor__bar-arrow {
+  right: var(--space-1-5);
+  width: 12px;
+  height: 12px;
+}
+
+.scheduled-task-editor__bar .is-full-access .scheduled-task-editor__bar-trigger.select-trigger {
+  color: var(--color-warning-text);
+}
+
+/* 换重复方式时多出或少掉一行，整列高度不变，弹窗不跳动。 */
+.scheduled-task-editor__when {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 396px;
+}
+
+.scheduled-task-editor__next,
+.scheduled-task-editor__error {
+  margin: 0;
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.scheduled-task-editor__next {
+  min-height: var(--line-height-footnote);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.scheduled-task-editor__error {
+  color: var(--color-error-text);
+}
+
+.scheduled-task-editor__error.is-inset {
+  padding: 0 var(--space-3);
+}
+
+.scheduled-task-editor__save-error {
+  grid-column: 1 / -1;
+  /* 会写出脚本该放的完整路径，要能换行，也要能选中复制。 */
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.scheduled-task-editor__missed {
+  display: grid;
+  grid-template-columns: auto 148px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+  color: var(--color-text-secondary);
+}
+
+/* ---------- 弹窗底部与删除确认 ---------- */
+
+.scheduled-task-dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.scheduled-task-delete {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.scheduled-task-delete__message {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-prose);
+}

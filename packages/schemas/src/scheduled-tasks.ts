@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DataEntryDeliverySchema } from './data-entry';
 import { NonEmptyStringSchema, NonNegativeIntegerSchema, TrimmedStringSchema } from './scalar-schemas';
 import { CommandPermissionLevelSchema } from './commands/commandPermission';
 import { CustomAgentRuntimeIdSchema } from './conversation/mentioned-agents';
@@ -19,6 +20,7 @@ export const SCHEDULED_TASKS_CREATE_CHANNEL = 'scheduled-tasks:create' as const;
 export const SCHEDULED_TASKS_UPDATE_CHANNEL = 'scheduled-tasks:update' as const;
 export const SCHEDULED_TASKS_SET_ENABLED_CHANNEL = 'scheduled-tasks:set-enabled' as const;
 export const SCHEDULED_TASKS_RUN_NOW_CHANNEL = 'scheduled-tasks:run-now' as const;
+export const SCHEDULED_TASKS_COMMAND_CONTROL_CHANNEL = 'scheduled-tasks:command-control' as const;
 export const SCHEDULED_TASKS_DELETE_CHANNEL = 'scheduled-tasks:delete' as const;
 export const SCHEDULED_TASKS_MARK_VIEWED_CHANNEL = 'scheduled-tasks:mark-viewed' as const;
 export const SCHEDULED_TASKS_PREVIEW_SCHEDULE_CHANNEL = 'scheduled-tasks:preview-schedule' as const;
@@ -39,6 +41,7 @@ export const SCHEDULED_TASKS_NOTIFY_CHANNEL = 'scheduled-tasks:notify' as const;
 // ---- 产品限制 ----
 /** 任意相邻两次运行的最短间隔；界面、CLI 与自定义 cron 共用。 */
 export const SCHEDULED_TASK_MIN_INTERVAL_MS = 60 * 60 * 1000;
+export const SCHEDULED_COMMAND_MIN_INTERVAL_MS = 5 * 60 * 1000;
 /** 错过的运行只补最近一次，且计划时刻在这个窗口内。 */
 export const SCHEDULED_TASK_CATCH_UP_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 /** 定时器检查延迟在此范围内不算错过。 */
@@ -111,6 +114,8 @@ export const ScheduledTaskStateSchema = z.enum([
   'queued',
   /** 有一次运行在等命令审批；后续到点会跳过。 */
   'awaiting_approval',
+  /** 外部调用方新建了任务、改了运行内容，或给跑完的一次性任务换了时间，等用户启用。 */
+  'awaiting_enable',
   /** 用户暂停。 */
   'paused',
   /** 连续失败自动暂停。 */
@@ -170,6 +175,34 @@ export const ScheduledTaskRunReasonSchema = z.enum([
 
 export const ScheduledTaskRunTriggerSchema = z.enum(['schedule', 'catch_up', 'manual']);
 
+const ProcessArgument = z.string().refine(value => !value.includes('\0'), 'Invalid process argument');
+const ProcessPath = TrimmedStringSchema.pipe(ProcessArgument);
+
+/** 本机程序和参数分别传递。入口及相对路径以创建时选定的物理目录为准。 */
+export const ScheduledCommandSchema = z.object({
+  program: ProcessPath,
+  entry: ProcessPath.optional(),
+  cwd: ProcessPath,
+  args: z.array(ProcessArgument),
+  timeout_seconds: z.number().int().min(1).max(600),
+}).strict();
+export type ScheduledCommand = z.infer<typeof ScheduledCommandSchema>;
+
+export const ScheduledCommandResultSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('exited'), exit_code: z.number().int(), stderr: z.string().max(2048).optional() }).strict(),
+  /** 脚本自己崩溃，或被系统、别的程序结束。由 Linnya 停下的记 interrupted、timed_out 或 output_limit_exceeded。 */
+  z.object({ kind: z.literal('killed_by_signal'), signal: NonEmptyStringSchema.max(32), stderr: z.string().max(2048).optional() }).strict(),
+  z.object({ kind: z.enum([
+    'directory_unavailable', 'program_unavailable', 'entry_unavailable',
+    /** 命令权限策略直接不允许，没有问过用户。 */
+    'permission_denied',
+    /** 用户拒绝了这次审批，脚本没有启动。 */
+    'approval_rejected',
+    'timed_out', 'output_limit_exceeded', 'launch_failed', 'interrupted',
+  ]) }).strict(),
+]);
+export type ScheduledCommandResult = z.infer<typeof ScheduledCommandResultSchema>;
+
 export const ScheduledTaskRunSchema = z.object({
   id: Id,
   task_id: Id,
@@ -183,6 +216,7 @@ export const ScheduledTaskRunSchema = z.object({
   reason: ScheduledTaskRunReasonSchema.nullable(),
   /** 多次错过合并成一行时的次数；普通记录为 1。 */
   skipped_count: z.number().int().min(1),
+  /** 本地命令等待批准时为 null，批准后从启动脚本时算起；等待中被拒绝或停止的一直为 null。 */
   started_at: EpochMs.nullable(),
   ended_at: EpochMs.nullable(),
   /** 对话已删除或这次没有开跑时为 null。 */
@@ -190,18 +224,24 @@ export const ScheduledTaskRunSchema = z.object({
   run_id: Id.nullable(),
   /** 这次实际使用的档位与模型（运行历史要标明）。 */
   permission_level: CommandPermissionLevelSchema,
+  /** 用户批准后只在这一次放宽了权限时，写明原来的档位；任务自己的权限不变。 */
+  permission_raised_from: CommandPermissionLevelSchema.optional(),
   model_config_id: Id.nullable(),
   /** 这次运行（含子运行）用掉的 token；没开跑或账本没有记录时为 null。 */
   total_tokens: NonNegativeIntegerSchema.nullable(),
   /** 完成后还没打开过这次的对话。 */
   unread: z.boolean(),
+  command_result: ScheduledCommandResultSchema.optional(),
+  deliveries: z.array(DataEntryDeliverySchema).optional(),
+  pending_command: ScheduledCommandSchema.optional(),
 }).strict();
 
 export const ScheduledTaskSchema = z.object({
   id: Id,
   project_id: Id,
   name: NonEmptyStringSchema.max(SCHEDULED_TASK_NAME_MAX_CHARS),
-  prompt: NonEmptyStringSchema.max(SCHEDULED_TASK_PROMPT_MAX_CHARS),
+  prompt: z.string().max(SCHEDULED_TASK_PROMPT_MAX_CHARS),
+  command: ScheduledCommandSchema.optional(),
   agent: ScheduledTaskAgentSchema,
   /** null：每次运行时取设置里的默认模型。 */
   model_config_id: Id.nullable(),
@@ -212,6 +252,8 @@ export const ScheduledTaskSchema = z.object({
   schedule: ScheduledTaskScheduleSchema,
   missed_policy: ScheduledTaskMissedPolicySchema,
   permission_level: CommandPermissionLevelSchema,
+  /** 是否按计划自动运行。手动运行期间 `state` 写的是运行进度，暂停的任务这里仍是 false。 */
+  enabled: z.boolean(),
   state: ScheduledTaskStateSchema,
   /** 暂停、已结束时为 null。 */
   next_run_at: EpochMs.nullable(),
@@ -227,7 +269,9 @@ export const ScheduledTaskSchema = z.object({
   updated_at: EpochMs,
   /** 乐观并发：修改时带上读到的值。 */
   revision: NonNegativeIntegerSchema,
-}).strict();
+}).strict().refine(task => task.command
+  ? task.model_config_id === null && task.prompt === ''
+  : task.prompt.length > 0, 'Expected either a local command or an Agent prompt');
 
 export const ScheduledTaskSettingsSchema = z.object({
   max_concurrent_runs: z.number().int().min(SCHEDULED_TASK_CONCURRENCY_MIN).max(SCHEDULED_TASK_CONCURRENCY_MAX),
@@ -274,10 +318,11 @@ const ScheduledTaskEditableFields = {
   permission_level: CommandPermissionLevelSchema,
 };
 
-export const ScheduledTaskCreateRequestSchema = z.object({
-  project_id: Id,
-  ...ScheduledTaskEditableFields,
-}).strict();
+export const ScheduledAgentTaskInputSchema = z.object({ project_id: Id, ...ScheduledTaskEditableFields }).strict();
+export const ScheduledCommandTaskInputSchema = ScheduledAgentTaskInputSchema.pick({
+  project_id: true, name: true, schedule: true, missed_policy: true, permission_level: true,
+}).extend({ command: ScheduledCommandSchema }).strict();
+export const ScheduledTaskCreateRequestSchema = z.union([ScheduledAgentTaskInputSchema, ScheduledCommandTaskInputSchema]);
 
 /** 修改从下一次运行生效；正在运行的这次按原设置跑完。 */
 export const ScheduledTaskUpdateRequestSchema = z.object({
@@ -285,6 +330,7 @@ export const ScheduledTaskUpdateRequestSchema = z.object({
   expected_revision: NonNegativeIntegerSchema,
   name: ScheduledTaskEditableFields.name.optional(),
   prompt: ScheduledTaskEditableFields.prompt.optional(),
+  command: ScheduledCommandSchema.optional(),
   agent: ScheduledTaskEditableFields.agent.optional(),
   model_config_id: ScheduledTaskEditableFields.model_config_id.optional(),
   schedule: ScheduledTaskEditableFields.schedule.optional(),
@@ -300,6 +346,14 @@ export const ScheduledTaskSetEnabledRequestSchema = z.object({
 
 /** 立即运行一次：占名额，名额满时排到队首。 */
 export const ScheduledTaskRunNowRequestSchema = z.object({ task_id: Id }).strict();
+
+/** 只操作这一条运行，审批不授予下一次执行。 */
+export const ScheduledCommandControlSchema = z.object({
+  task_id: Id,
+  run_id: Id,
+  action: z.enum(['allow_once', 'reject', 'stop']),
+}).strict();
+export type ScheduledCommandControl = z.infer<typeof ScheduledCommandControlSchema>;
 
 /** 删除只能由用户在界面上做；对话保留。 */
 export const ScheduledTaskDeleteRequestSchema = z.object({
@@ -330,6 +384,7 @@ export const ScheduledTaskRunDaysRangeSchema = z.object({ from: LocalDateSchema,
   }, `range must cover 1 to ${SCHEDULED_TASK_RUN_DAYS_MAX_RANGE} days`);
 
 export const ScheduledTaskPreviewScheduleRequestSchema = z.object({
+  execution: z.enum(['agent', 'command']).optional(),
   schedule: ScheduledTaskScheduleSchema,
   /** 另外要这段日期里会运行的日子，供月历标注；不传就不算。 */
   run_days_in: ScheduledTaskRunDaysRangeSchema.optional(),
@@ -354,6 +409,11 @@ export const ScheduledTaskMutationErrorCodeSchema = z.enum([
   'task_not_found',
   'project_not_found',
   'revision_conflict',
+  'invalid_execution',
+  // 保存本地命令时按启动前的检查核对，没通过的原因与运行结果用同一组名字。
+  'directory_unavailable',
+  'program_unavailable',
+  'entry_unavailable',
   'invalid_schedule',
   'model_unavailable',
   'agent_unavailable',
@@ -365,6 +425,8 @@ export const ScheduledTaskMutationResultSchema = z.discriminatedUnion('ok', [
     ok: z.literal(false),
     code: ScheduledTaskMutationErrorCodeSchema,
     message: NonEmptyStringSchema,
+    /** 工作目录或脚本不可用时，实际查找的位置。项目没绑定文件夹时，用户只能从这里知道脚本该放哪。 */
+    path: NonEmptyStringSchema.optional(),
   }).strict(),
 ]);
 
@@ -411,8 +473,10 @@ export { ScheduledConversationFoldSchema, type ScheduledConversationFold } from 
  */
 export const ScheduledTaskNotificationSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('completed'), task_id: Id, task_name: NonEmptyStringSchema, conversation_id: Id }).strict(),
-  z.object({ kind: z.literal('awaiting_approval'), task_id: Id, task_name: NonEmptyStringSchema, conversation_id: Id,
-    /** 重启后原审批已失效；点击仍打开原对话。 */
+  z.object({ kind: z.literal('awaiting_approval'), task_id: Id, task_name: NonEmptyStringSchema,
+    /** 命令任务没有对话，点击打开任务详情处理。 */
+    conversation_id: Id.nullable(),
+    /** 重启后原审批已失效；点击仍打开原对话或任务。 */
     interrupted: z.literal(true).optional(),
   }).strict(),
   z.object({
@@ -421,6 +485,8 @@ export const ScheduledTaskNotificationSchema = z.discriminatedUnion('kind', [
     task_name: NonEmptyStringSchema,
     conversation_id: Id.nullable(),
     reason: ScheduledTaskRunReasonSchema,
+    /** 本地命令的结果，提示直接写出原因；Agent 任务没有。 */
+    command_result: ScheduledCommandResultSchema.optional(),
   }).strict(),
   z.object({
     kind: z.literal('auto_paused'),
@@ -428,8 +494,58 @@ export const ScheduledTaskNotificationSchema = z.discriminatedUnion('kind', [
     task_name: NonEmptyStringSchema,
     cause: z.enum(['failures', 'unviewed']),
   }).strict(),
+  /** 外部 Agent 新建了任务，或改了它运行的内容，要等用户启用。用户启用前再改不重复通知。 */
+  z.object({ kind: z.literal('awaiting_enable'), task_id: Id, task_name: NonEmptyStringSchema }).strict(),
   z.object({ kind: z.literal('catch_up'), task_count: z.number().int().min(2) }).strict(),
 ]);
+
+// ---- 本地命令结果的一句话说法 ----
+
+type CommandResultWords = Readonly<Record<Exclude<ScheduledCommandResult['kind'], 'exited' | 'killed_by_signal'>, string>> & {
+  readonly succeeded: string;
+  readonly exited: (code: number) => string;
+  readonly killedBySignal: (signal: string) => string;
+};
+
+const COMMAND_RESULT_ZH: CommandResultWords = {
+  succeeded: '进程已正常退出（退出码 0）',
+  exited: code => `进程退出码 ${code}`,
+  killedBySignal: signal => `进程异常终止（${signal}）`,
+  directory_unavailable: '工作目录不可用',
+  program_unavailable: '程序不可用',
+  entry_unavailable: '入口脚本不可用',
+  permission_denied: '权限被拒绝',
+  approval_rejected: '你已拒绝此次运行',
+  timed_out: '执行超时',
+  output_limit_exceeded: '输出超出上限',
+  launch_failed: '启动失败',
+  interrupted: '进程已中断',
+};
+
+const COMMAND_RESULT_EN: CommandResultWords = {
+  succeeded: 'Process exited cleanly (code 0)',
+  exited: code => `Process exited with code ${code}`,
+  killedBySignal: signal => `Process ended abnormally (${signal})`,
+  directory_unavailable: 'Working directory unavailable',
+  program_unavailable: 'Program unavailable',
+  entry_unavailable: 'Entry script unavailable',
+  permission_denied: 'Permission denied',
+  approval_rejected: 'You rejected this run',
+  timed_out: 'Timed out',
+  output_limit_exceeded: 'Output limit exceeded',
+  launch_failed: 'Failed to start',
+  interrupted: 'Process interrupted',
+};
+
+/** 本地命令的结果写成一句话，运行记录、应用内提示和系统通知共用。语言规则与 `describeSchedule` 相同。 */
+export function describeScheduledCommandResult(result: ScheduledCommandResult, locale: string): string {
+  const words = locale.toLowerCase().startsWith('zh') ? COMMAND_RESULT_ZH : COMMAND_RESULT_EN;
+  switch (result.kind) {
+    case 'exited': return result.exit_code === 0 ? words.succeeded : words.exited(result.exit_code);
+    case 'killed_by_signal': return words.killedBySignal(result.signal);
+    default: return words[result.kind];
+  }
+}
 
 // ---- 时间表的一句话说法 ----
 
@@ -501,8 +617,17 @@ export function presetFromCron(expression: string): PresetSchedule | null {
   return preset && ScheduledTaskScheduleSchema.safeParse(preset).success ? preset : null;
 }
 
+// 只有整除 60 的 `*/N` 才真是每 N 分钟：`*/45` 实际在 0 分和 45 分运行，仍显示原写法。
+function readEveryMinutes(expression: string): number | null {
+  const [minute, ...rest] = expression.trim().split(/\s+/u);
+  if (rest.length !== 4 || rest.some(field => field !== '*') || !minute.startsWith('*/')) return null;
+  const minutes = readCronNumber(minute.slice(2), 59);
+  return minutes && 60 % minutes === 0 ? minutes : null;
+}
+
 interface ScheduleWords {
   readonly once: (date: string, time: string) => string;
+  readonly everyMinutes: (minutes: number) => string;
   readonly hourlyOnTheHour: string;
   readonly hourly: (minute: number) => string;
   readonly everyHoursOnTheHour: (hours: number) => string;
@@ -520,6 +645,7 @@ interface ScheduleWords {
 
 const SCHEDULE_ZH: ScheduleWords = {
   once: (date, time) => `${date} ${time}，仅一次`,
+  everyMinutes: minutes => `每 ${minutes} 分钟`,
   hourlyOnTheHour: '每小时',
   hourly: minute => `每小时第 ${minute} 分钟`,
   everyHoursOnTheHour: hours => `每 ${hours} 小时`,
@@ -536,6 +662,7 @@ const SCHEDULE_ZH: ScheduleWords = {
 
 const SCHEDULE_EN: ScheduleWords = {
   once: (date, time) => `${date} at ${time}, once`,
+  everyMinutes: minutes => `Every ${minutes} minutes`,
   hourlyOnTheHour: 'Every hour',
   hourly: minute => `Every hour at minute ${minute}`,
   everyHoursOnTheHour: hours => `Every ${hours} hours`,
@@ -554,7 +681,7 @@ const SCHEDULE_EN: ScheduleWords = {
  * 一句话说清时间表，用在定时任务的列表、详情、回答末尾卡片，以及插件里的周期列。
  * 与历史时间同一套语言规则：`locale` 以 zh 开头写中文，其余写英文；钟点是合同里的本地 `HH:MM`，原样显示；
  * 一次性任务的日期按 {@link formatScheduledDate} 写（今年不带年份，所以要 `now`）。
- * 与预设等价的 cron 按预设说（见 {@link presetFromCron}）。
+ * 与预设等价的 cron 按预设说（见 {@link presetFromCron}），每 N 分钟的也直接说频率，其余原样写出。
  */
 export function describeSchedule(schedule: ScheduledTaskSchedule, options: HistoryTimeOptions): string {
   const words = options.locale.toLowerCase().startsWith('zh') ? SCHEDULE_ZH : SCHEDULE_EN;
@@ -586,6 +713,8 @@ export function describeSchedule(schedule: ScheduledTaskSchedule, options: Histo
     case 'monthly':
       return schedule.day === 'last' ? words.monthlyLast(schedule.time) : words.monthly(schedule.day, schedule.time);
     case 'cron': {
+      const minutes = readEveryMinutes(schedule.expression);
+      if (minutes !== null) return words.everyMinutes(minutes);
       const preset = presetFromCron(schedule.expression);
       return preset ? describeSchedule(preset, options) : words.cron(schedule.expression);
     }

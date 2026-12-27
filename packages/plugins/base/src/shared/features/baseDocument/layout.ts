@@ -1,4 +1,5 @@
 import { generationDefinition } from '../generation/messages';
+import { columnIngestSourceSchema } from '../ingest/messages';
 import { fieldOption, columnFormat, acceptsColumnFormat, taskRoleSchema } from '../columnManagement/messages';
 import { sortSchema } from '../rowWindow/messages';
 import { filterSchema, filterFields } from '../rowWindow/conditions';
@@ -76,6 +77,8 @@ export const columnSchema = z
     agentEditable: z.literal(false).optional(),
     // 仅活动布局投影这个只读标志，约束由宿主记录层持有。
     unique: z.literal(true).optional(),
+    // 仅活动布局投影这个只读来源锁定，规则由插件自有表持有。
+    ingestSource: columnIngestSourceSchema.optional(),
     ...taskColumnSettings.shape,
   })
   .refine(
@@ -145,7 +148,10 @@ function validateLayout(stored: boolean) {
     const check = (valid: boolean, message: string) => {
       if (!valid) ctx.addIssue({ code: 'custom', message });
     };
-    if (stored) check(layout.columns.every(c => c.unique === undefined), '唯一约束不可写入文档布局。');
+    if (stored) {
+      check(layout.columns.every(c => c.unique === undefined), '唯一约束不可写入文档布局。');
+      check(layout.columns.every(c => c.ingestSource === undefined), '录入来源锁定不可写入文档布局。');
+    }
     const roles = layout.columns.flatMap(c => c.taskRole ?? []);
     check(new Set(roles).size === roles.length, '每种任务列仅可添加一次。');
     for (const col of layout.columns) {

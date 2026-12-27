@@ -18,8 +18,8 @@ src/app-hosts/linnya/adapters/commands/
 ├── artifacts/           # 通用 artifact ingress
 ├── command-card-control-host/ # 卡片控制、终态持久化与受保护输入 owner
 ├── output/              # raw/text/card 输出适配
+├── linnya-shell-command/ # 把 linnya 命令装进对话 Shell 的受管目录
 ├── permission-settings-authority/ # App 生命周期内唯一权限文档 authority
-├── plugin-cli-launcher/ # 安装不启动 Electron 的同名薄 client facade
 ├── process-owner/       # execution ownership 和控制
 ├── runner-runtime/      # Electron Utility / disposable host 生命周期
 ├── renderer-rpc/        # App Server owner 与 Main Renderer IPC 的 typed gateway
@@ -27,9 +27,9 @@ src/app-hosts/linnya/adapters/commands/
 └── README.md
 ```
 
-插件 CLI 的 app-level bridge 位于 `src/app-hosts/linnya/application/plugin-cli-shell-bridge/`。launcher 安装的
-facade 是极小原生 client；它进入正常 Shell runtime 和唯一 execution owner，再以父 execution 的一次性 token
-调用当前 App 内的 `pluginCli` contribution。bridge 不创建第二套容量、停止屏障或输出链。standalone command
+`linnya` 命令的 app-level bridge 位于 `src/app-hosts/linnya/application/plugin-cli-shell-bridge/`。装进 Shell 的
+是极小原生 client；它进入正常 Shell runtime 和唯一 execution owner，再以父 execution 的一次性 token
+调用当前 App 内的内建命令或 `pluginCli` contribution。bridge 不创建第二套容量、停止屏障或输出链。standalone command
 mode 装配仍属于 `src/electron-main/plugins/loader/`，只服务人、开发脚本和 CI。
 
 构建产物也必须遵守单一 owner：command runner 的 watcher 以 `clean=true` 独占 `dist/main/commands/`，Plugin CLI

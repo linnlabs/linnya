@@ -11,7 +11,9 @@ import type { BaseRowsFor } from '../rowWindow/runtime';
 import { baseColumnTypes } from '../columnTypes';
 import { columnContext } from '../baseDocument/columns';
 import type { BaseLayout } from '../baseDocument/layout';
-import type { BaseUniqueConflict } from '../../../shared/definitions/view';
+import { InputFailure } from './inputFailure';
+export { InputFailure } from './inputFailure';
+import { assertNoSourceColumnLocks } from '../ingest/locks';
 
 const id = z.string().min(1),
   revision = z.int().nonnegative(),
@@ -58,16 +60,6 @@ export function appendPositions(records: SemanticRecordPort, containerId: string
     tail = nextAppendKey(tail);
     return tail;
   };
-}
-export class InputFailure extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-    readonly fieldId?: string,
-    readonly conflict?: BaseUniqueConflict
-  ) {
-    super(message);
-  }
 }
 /**
  * 按格子键找本表的列：先认字段 ID，再认本表唯一的列名。
@@ -159,14 +151,17 @@ export function createChangePreparation(
         onClaimEnd(row, problem.fieldId);
       }
     }
-    return item.op === 'add'
-      ? {
-          kind: 'create',
-          containerId: table,
-          expectedRevision: 0,
-          positionKey: position(item.positionKey),
-          cells: writes,
-        }
-      : { kind: 'set', id: item.rowId, expectedRevision: item.revision, cells: writes };
+    const change: SemanticRecordChange =
+      item.op === 'add'
+        ? {
+            kind: 'create',
+            containerId: table,
+            expectedRevision: 0,
+            positionKey: position(item.positionKey),
+            cells: writes,
+          }
+        : { kind: 'set', id: item.rowId, expectedRevision: item.revision, cells: writes };
+    assertNoSourceColumnLocks(runtime.db, table, layout, change);
+    return change;
   };
 }

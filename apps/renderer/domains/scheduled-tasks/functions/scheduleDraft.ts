@@ -7,6 +7,33 @@ import {
 
 export type HourlyInterval = (typeof SCHEDULED_TASK_HOURLY_INTERVALS)[number];
 
+/** 本地命令快捷分钟间隔；其余间隔通过完整周期或自定义 cron 表达。 */
+export const COMMAND_MINUTE_PRESETS = [5, 10, 15, 30] as const;
+export type CommandMinuteInterval = (typeof COMMAND_MINUTE_PRESETS)[number];
+export type CommandMinutePreset = `every_${CommandMinuteInterval}m`;
+export type CommandScheduleMode = CommandMinutePreset | 'recurrence';
+
+export function cronExpressionForMinutePreset(preset: CommandMinutePreset): string {
+  switch (preset) {
+    case 'every_5m': return '*/5 * * * *';
+    case 'every_10m': return '*/10 * * * *';
+    case 'every_15m': return '*/15 * * * *';
+    case 'every_30m': return '*/30 * * * *';
+  }
+}
+
+export function commandScheduleModeFromSchedule(schedule: ScheduledTaskSchedule | null): CommandScheduleMode {
+  if (schedule?.kind !== 'cron') return 'recurrence';
+  const expression = schedule.expression.trim().replace(/\s+/gu, ' ');
+  const minutes = COMMAND_MINUTE_PRESETS.find(value => cronExpressionForMinutePreset(`every_${value}m`) === expression);
+  return minutes === undefined ? 'recurrence' : `every_${minutes}m`;
+}
+
+export function applyCommandScheduleMode(draft: ScheduleDraft, mode: CommandScheduleMode): ScheduleDraft {
+  if (mode === 'recurrence') return draft;
+  return { ...draft, kind: 'cron', expression: cronExpressionForMinutePreset(mode) };
+}
+
 /**
  * 编辑表单里的时间表草稿，就是周期编辑行（`RecurrenceFields`）的取值：每种重复方式各自的字段都保留，
  * 切换方式时不丢用户填过的值，保存时只取当前方式需要的字段。

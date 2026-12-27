@@ -78,7 +78,8 @@ function changesOf(
 function actorOf(who: SemanticRecordHistoryActor, agentName: BaseRecordAccess['agentName']): BaseRowHistoryActor {
   switch (who.kind) {
     case 'user':
-      return { kind: 'user', name: null, conversationId: null };
+    case 'automation':
+      return { kind: who.kind, name: null, conversationId: null };
     case 'run':
     case 'subrun':
       return {

@@ -10,6 +10,7 @@ const id = z.string().min(1),
 // 回执里带改型后的列，要用布局的列校验；布局又引用 messages 里的字段格式，所以单独成一个文件，不与它互相引用。
 const changed = z.strictObject({
   unique: z.boolean().optional(),
+  locked: z.boolean().optional(),
   columnId: id,
   revision,
   changeId: id.nullable(),

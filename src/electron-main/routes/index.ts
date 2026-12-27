@@ -28,7 +28,7 @@ import { createProviderModelDiscoveryUseCase } from 'src/app-hosts/linnya/applic
  * 副作用：将所有路由挂载到Express应用上
  */
 
-import type { Application, RequestHandler } from 'express';
+import { json, type Application, type RequestHandler } from 'express';
 import {
   findStartupCapabilityFailure,
   type StartupCapabilityFailure,
@@ -1081,6 +1081,7 @@ export async function configureRoutes(
           return { fixedModelId: model.kind === 'fixed' ? model.modelConfigId : null };
         },
         execution: taskExecution,
+        command: commandScope.scheduledCommand,
         settings,
         usage: run => run.run_id ? usage.tokens(run.run_id) : null,
         storage: usage.storage,
@@ -1088,7 +1089,8 @@ export async function configureRoutes(
           await storageMeasurer.measure({ project_id, conversation_ids: [conversationId] });
         },
         publish: () => dependencies.rendererIntegration.publishScheduledTasksChanged(),
-        notify: dependencies.notifyScheduledTask ?? (async () => { throw new Error('Scheduled task notifications are unavailable'); }),
+        // 只有 Desktop 有通知端口；CLI Runtime 没有可弹提示的界面，状态仍可用 linnya schedules 查看。
+        notify: dependencies.notifyScheduledTask ?? (async () => undefined),
         logError: (message, error) => logger.error(message, error),
       });
       scheduledTasks = tasks;
@@ -1124,6 +1126,7 @@ export async function configureRoutes(
       telemetry: telemetryPort,
       events: createEventStoreExecutionAuditEventPort(conversationEventStore),
       tools: dependencies.agentToolEnvironment?.toolRuntime ?? defaultToolRuntimePort,
+      commands: commandScope.linnyaCommandRuntime,
       conversationDirectories: conversationLifecycle.workDirectoryAdmission,
       auditControl: agentRuntime.audit,
       decisions: conversationDecisions,
@@ -1301,8 +1304,19 @@ export async function configureRoutes(
         dependencies.sandboxOwnerLifecycleRegistration.register(lifecycle),
       installSandboxRunner: installDefaultSandboxRunner,
     });
+    const { submitDataEntry } = commandProductionScope;
     commandProductionScope = null;
     sandboxProductionScope = null;
+
+    // 沿用本机控制连接的鉴权，命令提交不需要启动对话。项目由 URL 指定，接收方核对目标归属。
+    app.post(CONVERSATION_CONTROL_BRIDGE_PATH + '/data-entry/:projectId', json({ limit: '10mb' }), (request, response) => {
+      const result = submitDataEntry(request.body, {
+        projectId: request.params.projectId,
+        signal: new AbortController().signal,
+      });
+      response.setHeader('cache-control', 'no-store');
+      response.json(result);
+    });
 
     app.use('/api/v1/conversation', preparedRoutes.attachments);
     app.use('/api/v1/conversation', preparedRoutes.conversationImagePreview);

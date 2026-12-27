@@ -161,6 +161,8 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
     @select-column-action="columnMenu.triggerColumnAction"
     @select-generation-action="handleColumnGenerationAction"
     @select-setting="columnMenu.triggerSettingCommand"
+    @manage-column-source="columnMenu.triggerManageColumnSource"
+    @toggle-source-lock="() => void columnMenu.triggerToggleSourceLock()"
   />
 
   <BaseGridRowMenu
@@ -230,6 +232,24 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
     @update:return-draft="tasks.updateReturnDraft"
     @submit-return="() => void tasks.submitPendingReturn()"
     @cancel="tasks.cancelPendingDialog"
+  />
+
+  <AlertDialog
+    v-if="columnMenu.pendingUnlockColumn.value"
+    :visible="true"
+    :is-confirmation="true"
+    :title="
+      tGrid('base.grid.column.source.unlockTitle', {
+        column: columnMenu.pendingUnlockColumn.value.label,
+      })
+    "
+    :message="tGrid('base.grid.column.source.unlockMessage')"
+    :confirm-text="tGrid('base.grid.column.source.unlockConfirm')"
+    :cancel-text="tGrid('base.grid.column.source.unlockCancel')"
+    data-source-unlock-dialog="true"
+    @confirm="() => void columnMenu.confirmUnlockColumn()"
+    @cancel="columnMenu.cancelUnlockColumn"
+    @close="columnMenu.cancelUnlockColumn"
   />
 
   <AlertDialog

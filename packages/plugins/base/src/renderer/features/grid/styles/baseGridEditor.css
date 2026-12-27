@@ -35,11 +35,16 @@
   pointer-events: auto;
 }
 
-/* 冲突说明浮在格子旁边：外壳、外沿、标题和按钮行来自 renderer-ui，这里只管排布与宽度。 */
+/*
+ * 冲突说明浮在格子旁边：外壳、外沿、标题和按钮行来自 renderer-ui，这里只管排布与宽度。
+ * 外壳默认绝对定位，会让外层定位容器没有尺寸，量不出宽高就无法收进窗口；面板要留在文档流里撑开它。
+ */
 .base-grid__conflict-panel {
+  position: static;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  width: max-content;
   min-width: 240px;
   max-width: 340px;
   font-size: var(--font-size-body);

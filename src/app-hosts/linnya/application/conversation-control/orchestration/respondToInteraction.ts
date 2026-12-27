@@ -8,14 +8,10 @@ import { projectInteractionResponse } from '../functions/projectInteractionRespo
 import { readPendingInteraction } from '../functions/readPendingInteraction';
 import { selectStatusRun } from '../functions/selectForegroundRun';
 
-export async function resolveConversationProjectId(
+export async function resolveExistingConversationProjectId(
   ports: { history: Pick<ConversationControlHistoryPort, 'readConversationProjectId'> },
-  request: Pick<ConversationControlSendRequest, 'conversation_id' | 'project_id'>
+  request: Pick<ConversationControlSendRequest, 'project_id'> & { readonly conversation_id: string }
 ): Promise<string | undefined> {
-  if (!request.conversation_id) {
-    return request.project_id;
-  }
-
   const persistedProjectId = await ports.history.readConversationProjectId(request.conversation_id);
   if (persistedProjectId === undefined) {
     throw new ConversationControlError(
@@ -67,7 +63,7 @@ export function createInteractionResponder(ports: {
         `Expected interaction ${request.expected_interaction_id} is no longer pending`
       );
     }
-    const projectId = await resolveConversationProjectId(ports, request);
+    const projectId = await resolveExistingConversationProjectId(ports, request);
     const acceptance = await ports.flow.respond(
       projectInteractionResponse(
         { ...request, project_id: projectId },

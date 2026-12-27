@@ -32,7 +32,6 @@ const APP_SERVER_ENVIRONMENT_KEYS = Object.freeze([
   // Linnya Backend 的显式运行配置；不允许把整个 Electron Main 环境袋透传给 sidecar。
   'LINNYA_DEV_MODE',
   'LINNYA_WORKSPACE_DIR',
-  'LINNYA_CONVERSATION_ROOT',
   'LINNYA_PLUGIN_ROOT',
   'LINNYA_RUNTIME_ROOT',
   'LINNYA_PLUGIN_DIRECT_DIRS',

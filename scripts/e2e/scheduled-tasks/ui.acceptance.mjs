@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { acceptance } from '../../development/features/desktop-probe/acceptance/probeAcceptance.mjs';
 import { createEvidence } from '../../test-runner/features/acceptance-evidence/createEvidence.mjs';
 import { startChatFixture } from './chatFixture.mjs';
+import { scheduledTasksProbe } from './scheduledTasksProbe.mjs';
 
 /**
  * 定时任务界面验收：隔离探针 + 本机回环模型，像真人一样在界面上新建、立即运行、暂停恢复、删除，
@@ -11,6 +11,7 @@ import { startChatFixture } from './chatFixture.mjs';
 const evidence = createEvidence('scheduled-tasks-ui', { files: [
   'scripts/e2e/scheduled-tasks/ui.acceptance.mjs',
   'scripts/e2e/scheduled-tasks/chatFixture.mjs',
+  'scripts/e2e/scheduled-tasks/scheduledTasksProbe.mjs',
 ] });
 const fixture = await startChatFixture();
 const json = JSON.stringify;
@@ -20,38 +21,9 @@ let failed;
 const instances = [];
 
 function probeFor(name) {
-  const test = acceptance(`${name}-${process.pid}`, { evidence });
-  instances.push(test);
-  const { run } = test;
-  const evaluate = async code => (await run('eval', `(async()=>{${code}})()`)).value;
-  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-  async function clickNamed(role, name, within, timeoutMs = 10_000) {
-    const deadline = Date.now() + timeoutMs;
-    for (;;) {
-      const { entries } = await run('snapshot', '--json', '--role', role, '--max-lines', '200', ...(within ? ['--within', within] : []));
-      const targets = entries.filter(entry => (name instanceof RegExp ? name.test(entry.name) : entry.name === name));
-      if (targets.length === 1) return run('click', targets[0].ref);
-      if (Date.now() > deadline) {
-        evidence.json(`missing-${name}-${role}`, (await run('snapshot', '--json', '--max-lines', '200')).entries);
-        assert.equal(targets.length, 1, `${role}: ${name} (${targets.length})`);
-      }
-      await sleep(250);
-    }
-  }
-  async function until(read, ready, label, timeoutMs = 30_000) {
-    const deadline = Date.now() + timeoutMs;
-    for (;;) {
-      const value = await read();
-      if (ready(value)) return value;
-      assert.ok(Date.now() < deadline, `timed out: ${label} (${json(value).slice(0, 400)})`);
-      await sleep(250);
-    }
-  }
-  const api = (method, request) => evaluate(`return window.electronAPI.scheduledTasks[${json(method)}](${request === undefined ? '' : json(request)});`);
-  const listTasks = async () => {
-    const result = await api('list', {});
-    return result.data ?? result;
-  };
+  const probe = scheduledTasksProbe(name, evidence);
+  instances.push(probe);
+  const { run, evaluate, clickNamed, until, listTasks } = probe;
   async function registerFixtureModel() {
     return evaluate(`const session=await window.electronAPI.invoke('api:get-port');
       const response=await fetch('http://127.0.0.1:'+session.port+'/api/v1/custom-api-onboarding/models',{method:'POST',
@@ -59,15 +31,6 @@ function probeFor(name) {
         body:${json(json({ provider_name: 'Scheduled fixture', api_format: 'openai_compatible', base_url: fixture.url, api_key: fixture.apiKey,
           endpoint_model_id: 'scheduled-fixture', display_name: MODEL_NAME, context_window_tokens: 64000, max_output_tokens: 4096, supports_image_input: false }))}});
       const body=await response.json();if(!response.ok)throw new Error(JSON.stringify(body));return body.model_id;`);
-  }
-  /** 打开任务列表；已经停在某个任务的详情时，点侧栏同样回到列表。 */
-  async function openScheduledTasks() {
-    const { entries } = await run('snapshot', '--json', '--role', 'button', '--max-lines', '80', '--within', 'aside');
-    const back = entries.find(entry => entry.name === '返回');
-    if (back) await run('click', back.ref);
-    // 有未看的结果时，按钮名里带数字。
-    await clickNamed('button', /^定时任务/u, 'aside');
-    await run('wait', '--text', '新建任务', '--timeout', '30000');
   }
   async function createTaskThroughForm(name) {
     await clickNamed('button', '新建任务', 'main');
@@ -84,7 +47,7 @@ function probeFor(name) {
     await run('wait', '--selector', '[data-testid="scheduled-task-detail"]', '--timeout', '15000');
     return result;
   }
-  return { run, evaluate, clickNamed, until, api, listTasks, registerFixtureModel, openScheduledTasks, createTaskThroughForm, sleep };
+  return { ...probe, registerFixtureModel, createTaskThroughForm };
 }
 
 try {

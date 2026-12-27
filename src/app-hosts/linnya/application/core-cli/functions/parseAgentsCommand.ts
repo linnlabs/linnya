@@ -14,23 +14,7 @@ import {
   type AgentColorBackground,
 } from './agentColors';
 
-export const AGENTS_USAGE = [
-  'linnya agents list [--all] [--json]',
-  'linnya agents show <id> [--prompt] [--json]',
-  'linnya agents create --name NAME --description TEXT --prompt-file FILE [options]',
-  'linnya agents update <id> [--version N] [--name NAME] [--description TEXT] [--prompt-file FILE] [options]',
-  'Options:',
-  '  --icon builtin:<id>|text:<one or two characters>',
-  '  --color gray|teal|blue|violet|rose|orange|amber|olive (add -solid for a dark background)',
-  '  --icon-color gray|teal|blue|violet|rose|orange|amber|olive|follow',
-  '  --skills all|none|name,name',
-  '  --model follow|<model id>',
-  '  --permission follow|standard|read_only',
-  '  --projects this|all|<id>,<id>',
-  '  --callable on|off',
-  '  --can-delegate on|off',
-  '--prompt-file is a file in this conversation work directory. update with --prompt-file requires --version.',
-].join('\n');
+export { AGENTS_USAGE } from '@app/schemas/linnya-command-usage';
 
 export type AgentsProjectsOption =
   | { readonly kind: 'this' }

@@ -80,6 +80,22 @@
   height: 12px;
 }
 
+.base-grid__header-lock--source {
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+}
+
+.base-grid__header-lock--source svg {
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+.base-grid__header-lock--source:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: var(--border-width-hairline);
+}
+
 .base-grid__header-sort-icon {
   flex: 0 0 auto;
   width: 12px;

@@ -1,7 +1,6 @@
 import { parseArgs } from 'node:util';
 import { ACTION_LEDGER_MAX_QUERY_LIMIT, type ActionLedgerChangeQuery } from 'src/domains/action-ledger';
 
-export const CHANGES_USAGE = 'linnya changes [--day today|yesterday|YYYY-MM-DD | --since YYYY-MM-DD --until YYYY-MM-DD] [--run ROOT_RUN_ID] [--limit 1..200]';
 type ChangeFilters = Omit<ActionLedgerChangeQuery, 'projectId'>;
 
 /** 以宿主当地日历解释日期。次日零点必须用日历加一天，夏令时当日未必有 24 小时。 */

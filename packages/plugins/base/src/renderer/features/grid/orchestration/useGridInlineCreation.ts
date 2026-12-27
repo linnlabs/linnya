@@ -120,6 +120,7 @@ export function useGridInlineCreation(deps: {
     const snapshotColId = session.columnId;
     const snapshotColType = session.columnType;
     const snapshotVersion = session.expectedVersion;
+    const snapshotValue = session.initialValue;
     const snapshotMultiIds = Array.isArray(session.draftValue)
       ? session.draftValue.filter((id): id is string => typeof id === 'string')
       : [];
@@ -198,6 +199,7 @@ export function useGridInlineCreation(deps: {
           columnId: snapshotColId,
           expectedVersion: liveRow?.version ?? snapshotVersion,
           value: nextIds,
+          expectedValue: snapshotValue,
         });
         if (receipt.ok) {
           deps.applyConfirmedWriteUnified(
@@ -218,6 +220,7 @@ export function useGridInlineCreation(deps: {
         columnId: snapshotColId,
         expectedVersion: liveRow?.version ?? snapshotVersion,
         value: createdId,
+        expectedValue: snapshotValue,
       });
       if (receipt.ok) {
         deps.applyConfirmedWriteUnified(

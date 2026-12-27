@@ -2,26 +2,12 @@ import { CanvasCardIdSchema } from '../../../../shared/model/definitions/canvasE
 import { parseArgs, type ParseArgsConfig } from 'node:util';
 import { CanvasArrangeOptionsSchema } from '../../../../shared/cli/definitions/canvasCli';
 import { CanvasCliFailure, type CanvasCliCommand } from '../definitions/canvasCliCommand';
+import {
+  formatCanvasCliHelp,
+  isCanvasCommandName,
+  type CanvasCommandName,
+} from './formatCanvasCliHelp';
 
-export const CANVAS_CLI_HELP = {
-  version: 1,
-  command: 'linnya-canvas',
-  usage: [
-    'read <workspace:path>',
-    'show <workspace:path> <cN>',
-    'find <workspace:path> [text] [--tag 标签名] [--status 标签名]',
-    'neighbors <workspace:path> <cN> [--depth 1]',
-    'region <workspace:path> <方位>',
-    'check <workspace:path>',
-    'groups <workspace:path>',
-    'changes <workspace:path> --after <提交序号> | --since "2026-11-11 19:20"',
-    'receipt <workspace:path> <request-id>',
-    'apply <workspace:path> --ops-file batch.json --request-id stable-id [--dry-run]',
-    'arrange <workspace:path> --request-id stable-id [--algorithm tree|grid|layered] [--scope c1,c2] [--direction right|down] [--columns 3] [--sections-per-line 4] [--follow-section-links] [--dry-run]',
-    'render <workspace:path> [--format png|jpeg] [--width 1440] [--height 900] [--theme light|dark] [--scope c1,c2 | --region 方位]',
-  ],
-  note: '不是 JSON Canvas。先读取 Skill canvas；修改命令需要 requires_write_access。',
-};
 type Flags = ReturnType<typeof parseArgs>['values'];
 interface CliArguments {
   readonly path: string;
@@ -39,7 +25,7 @@ const writeFlags = {
   'request-id': { type: 'string' },
   'dry-run': { type: 'boolean' },
 } satisfies NonNullable<ParseArgsConfig['options']>;
-const commands: Readonly<Record<string, CommandParser>> = {
+const commands: Readonly<Record<CanvasCommandName, CommandParser>> = {
   read: { arity: 1, options: {}, parse: ({ path }) => ({ kind: 'read', path }) },
   check: { arity: 1, options: {}, parse: ({ path }) => ({ kind: 'check', path }) },
   groups: { arity: 1, options: {}, parse: ({ path }) => ({ kind: 'groups', path }) },
@@ -108,19 +94,24 @@ const commands: Readonly<Record<string, CommandParser>> = {
   },
 };
 export function parseCanvasCli(argv: readonly string[]): CanvasCliCommand {
-  if (!argv.length || argv[0] === '--help' || argv[0] === '-h' || argv[0] === 'help')
-    return { kind: 'help' };
-  const kind = argv[0],
-    definition = commands[kind];
-  if (!Object.prototype.hasOwnProperty.call(commands, kind))
-    throw new CanvasCliFailure('unknown_command', `未知子命令 ${kind}；运行 linnya-canvas help。`);
+  const [kind, topic] = argv;
+  if (kind === undefined || kind === '--help' || kind === '-h' || kind === 'help')
+    return {
+      kind: 'help',
+      text: formatCanvasCliHelp(
+        topic !== undefined && isCanvasCommandName(topic) ? topic : undefined
+      ),
+    };
+  if (!isCanvasCommandName(kind))
+    throw new CanvasCliFailure('unknown_command', `没有 ${kind} 这条命令。`);
+  const definition = commands[kind];
   const parsed = parseArgs({
     args: [...argv.slice(1)],
     options: { ...definition.options, help: { type: 'boolean', short: 'h' } },
     allowPositionals: true,
     strict: true,
   });
-  if (parsed.values.help === true) return { kind: 'help' };
+  if (parsed.values.help === true) return { kind: 'help', text: formatCanvasCliHelp(kind) };
   const path = parsed.positionals[0];
   if (!path?.startsWith('workspace:'))
     throw new CanvasCliFailure(
@@ -132,10 +123,7 @@ export function parseCanvasCli(argv: readonly string[]): CanvasCliCommand {
     positionals !== definition.arity &&
     !(definition.optionalValue && positionals === definition.arity - 1)
   )
-    throw new CanvasCliFailure(
-      'invalid_arguments',
-      `参数数量不正确；请运行 linnya-canvas help 查看 ${kind} 用法。`
-    );
+    throw new CanvasCliFailure('invalid_arguments', '参数个数不对。');
   return definition.parse({ path, value: parsed.positionals[1], flags: parsed.values });
 }
 function stringFlag(flags: Flags, key: string, fallback: string): string {

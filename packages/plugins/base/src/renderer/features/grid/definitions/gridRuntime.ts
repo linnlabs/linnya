@@ -59,6 +59,7 @@ export interface GridRuntimeOptions {
   readonly onUpdateFrozenColumnCount?: (count: number) => void;
   readonly onFilterByColumn?: (columnId: string) => void;
   readonly onUpdateFilter?: (filter: BaseFilter) => void;
+  readonly onManageIngestSource?: (sourceId: string) => void;
   readonly onInsertColumn?: (request: {
     readonly column: BaseGridColumn;
     readonly side: 'left' | 'right';

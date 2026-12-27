@@ -7,7 +7,8 @@ import {
   KnowledgeCliPermissionError,
   KnowledgeCliUsageError,
 } from '../definitions/knowledgeCliErrors';
-import { parseKnowledgeCli, KNOWLEDGE_CLI_HELP } from '../functions/parseKnowledgeCli';
+import { KNOWLEDGE_CLI_HELP } from '../definitions/knowledgeCliCommand';
+import { parseKnowledgeCli } from '../functions/parseKnowledgeCli';
 import { executeKnowledgeCli } from './executeKnowledgeCli';
 
 function failure(error: unknown, cancelled: boolean): BackendPluginCliResult {

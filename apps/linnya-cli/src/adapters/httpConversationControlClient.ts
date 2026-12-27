@@ -160,7 +160,8 @@ export async function createHttpConversationControlClient(
         || request.command === 'resume'
         || request.command === 'stop'
         || (request.command === 'command_approvals' && request.action === 'reply')
-        || (request.command === 'tools' && request.action === 'call');
+        || (request.command === 'tools' && request.action === 'call')
+        || request.command === 'commands';
       const defaultTimeoutMs = options.requestTimeoutMs ?? (isMutation ? 60_000 : 5000);
       const timeoutMs = requestOptions && 'remainingMs' in requestOptions
         ? Math.min(defaultTimeoutMs, requestOptions.remainingMs)

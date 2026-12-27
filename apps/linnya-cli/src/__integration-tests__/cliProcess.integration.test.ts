@@ -150,10 +150,10 @@ describe('linnya CLI real process -> scripted bridge', { timeout: 30_000 }, () =
       });
     }));
     const result = await runCliProcess([
-      'tools', 'call', 'core_cli', '--project', 'project-1', '--args-json', '{"argv":["needs","confirm"]}', '--timeout', '300',
+      'needs', 'confirm', '--project', 'project-1', '--timeout', '300',
     ], bridge.connectionFile);
     expect(JSON.parse(result.stderr)).toMatchObject({ error: { code: 'transport_failure' } });
-    expect(bridge.receivedCommands).toMatchObject([{ command: 'tools', action: 'call', tool_name: 'core_cli' }]);
+    expect(bridge.receivedCommands).toMatchObject([{ command: 'commands', argv: ['needs', 'confirm'] }]);
     expect(disconnected).toBe(true);
   });
 

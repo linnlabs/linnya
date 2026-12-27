@@ -120,7 +120,8 @@ function dropIndicatorSide(
   return drag.placement;
 }
 
-function hasColumnMenu(isTitleColumn: boolean): boolean {
+function hasColumnMenu(column: BaseGridColumn, isTitleColumn: boolean): boolean {
+  if (column.ingestSource) return true;
   return isTitleColumn
     ? props.hasColumnOperations || props.hasGenerationPort || props.hasColumnQueryActions
     : props.hasColumnOperations ||
@@ -181,8 +182,10 @@ function onHeaderContextMenu(event: MouseEvent): void {
   const headerCell = target.closest<HTMLElement>('.base-grid__header-cell[data-column-id]');
   const columnId = headerCell?.dataset.columnId;
   if (!headerCell || !columnId) return;
+  const column = props.resolvedColumns.find(col => col.id === columnId);
+  if (!column) return;
   const isTitle = columnId === props.resolvedColumns[0]?.id;
-  if (!hasColumnMenu(isTitle)) return;
+  if (!hasColumnMenu(column, isTitle)) return;
   event.preventDefault();
   emit('openColumnMenu', columnId, headerCell);
 }
@@ -211,7 +214,8 @@ function onHeaderMouseDown(event: MouseEvent): void {
   );
   if (headerCell && headerCell.dataset.columnId) {
     const colId = headerCell.dataset.columnId;
-    const canOpen = hasColumnMenu(false);
+    const column = props.resolvedColumns.find(col => col.id === colId);
+    const canOpen = column ? hasColumnMenu(column, false) : false;
     pointerHandledHeaderCell = headerCell;
     emit('reorderStart', colId, event, {
       onClick: canOpen
@@ -236,8 +240,10 @@ function onHeaderClick(event: MouseEvent): void {
   pointerHandledHeaderCell = null;
   const columnId = headerCell.dataset.columnId;
   if (!columnId) return;
+  const column = props.resolvedColumns.find(col => col.id === columnId);
+  if (!column) return;
   const isTitle = columnId === props.resolvedColumns[0]?.id;
-  if (!hasColumnMenu(isTitle)) return;
+  if (!hasColumnMenu(column, isTitle)) return;
   emit('openColumnMenu', columnId, headerCell);
 }
 
@@ -318,7 +324,7 @@ function onHeaderDoubleClick(event: MouseEvent): void {
           class="base-grid__header-cell base-grid__header-cell--frozen-left"
           :class="{
             'base-grid__header-cell--frozen-last': entry.isLastFrozen,
-            'base-grid__header-cell--interactive': hasColumnMenu(entry.isTitleColumn),
+            'base-grid__header-cell--interactive': hasColumnMenu(entry.column, entry.isTitleColumn),
             'base-grid__header-cell--menu-open': activeMenuColumnId === entry.column.id,
             'base-grid__header-cell--draggable': canReorderColumns && !entry.isTitleColumn,
             'base-grid__header-cell--dragging': columnDrag?.draggedColumnId === entry.column.id,
@@ -449,7 +455,7 @@ function onHeaderDoubleClick(event: MouseEvent): void {
             </span>
           </span>
           <button
-            v-if="hasColumnMenu(entry.isTitleColumn)"
+            v-if="hasColumnMenu(entry.column, entry.isTitleColumn)"
             type="button"
             class="base-grid__header-menu-trigger"
             :aria-label="tGrid('base.grid.column.menuAria', { column: entry.column.label })"
@@ -498,7 +504,10 @@ function onHeaderDoubleClick(event: MouseEvent): void {
           :key="entry.column.id"
           class="base-grid__header-cell base-grid__header-cell--virtual"
           :class="{
-            'base-grid__header-cell--interactive': hasColumnMenu(entry.columnIndex === 0),
+            'base-grid__header-cell--interactive': hasColumnMenu(
+              entry.column,
+              entry.columnIndex === 0
+            ),
             'base-grid__header-cell--menu-open': activeMenuColumnId === entry.column.id,
             'base-grid__header-cell--draggable': canReorderColumns && entry.columnIndex !== 0,
             'base-grid__header-cell--dragging': columnDrag?.draggedColumnId === entry.column.id,
@@ -627,7 +636,7 @@ function onHeaderDoubleClick(event: MouseEvent): void {
             </span>
           </span>
           <button
-            v-if="hasColumnMenu(entry.columnIndex === 0)"
+            v-if="hasColumnMenu(entry.column, entry.columnIndex === 0)"
             type="button"
             class="base-grid__header-menu-trigger"
             :aria-label="tGrid('base.grid.column.menuAria', { column: entry.column.label })"

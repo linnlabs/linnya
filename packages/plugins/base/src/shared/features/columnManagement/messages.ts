@@ -147,6 +147,7 @@ export const mutation = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('undo'), containerId: id, changeId: id, ...version }),
   target.extend({ kind: z.literal('unique'), unique: z.boolean(), ...version }),
   target.extend({ kind: z.literal('agentAccess'), agentEditable: z.boolean(), ...version }),
+  target.extend({ kind: z.literal('ingestLock'), locked: z.boolean(), ...version }),
 ]) satisfies z.ZodType<BaseColumnMutation>;
 export const columnMessage = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('columnTags'), request: z.strictObject({ containerId: id }) }),

@@ -12,7 +12,7 @@ async function main(): Promise<void> {
         command: 'canvas standalone',
         usage:
           '--database <sqlite> --project <id> read|show|find|neighbors|region|check <workspace:path>; --conversation <id> receipt <workspace:path> <request-id>',
-        note: '只读。回执查询还需显式conversation；编辑和render使用当前App的linnya-canvas facade，本入口不装配mutation runtime。',
+        note: '只读。回执查询还需显式conversation；编辑和 render 用 linnya canvas，由正在运行的 App 执行。',
       }) + '\n'
     );
     return;

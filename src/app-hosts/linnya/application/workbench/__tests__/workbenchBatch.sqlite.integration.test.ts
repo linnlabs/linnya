@@ -9,7 +9,7 @@ import { createConversationActivityPorts } from '../../../adapters/persistence/r
 import { createWorkbenchPorts } from '../../../adapters/workbench';
 import { createDecisionFixture } from '../../conversation-decisions/__tests__/decisionFixture';
 import { createCoreCli } from '../../core-cli';
-import { createCoreCliToolRuntime } from '../../core-cli-tool';
+import { createLinnyaCommandRuntime } from '../../linnya-command';
 import { invokePluginCliContribution } from '../../plugin-cli-shell-bridge';
 import { createWorkbenchBatches } from '..';
 import { startWorkbenchHttp } from './workbenchHttp';
@@ -28,8 +28,8 @@ async function setup() {
   }), workItems: () => [] };
   const batches = createWorkbenchBatches({ ports, decisions, onChanged: changed, notify });
   const http = await startWorkbenchHttp(ports, batches);
-  const coreCli = createCoreCli(db, 30000, app.fileReader, createVisionForegroundMask(), activity, { readBatches: () => batches });
-  const dependencies = { coreCli, internalDataContext: {}, resolveCli: () => undefined, createInvocationId: () => 'needs',
+  const createFor = (environment: 'terminal' | 'agent_shell') => createCoreCli(db, 30000, app.fileReader, createVisionForegroundMask(), activity, { environment, readBatches: () => batches });
+  const dependencies = { coreCli: createFor('agent_shell'), internalDataContext: {}, resolveCli: () => undefined, createInvocationId: () => 'needs',
     readConversationProjectId: async (id: string) => (await app.eventStore.getConversationMetadata(id))?.project_id };
   await app.startRun('current', 'root');
   const otherProject = createProjectLifecycle(db).create({ name: '另一个项目' });
@@ -40,7 +40,7 @@ async function setup() {
       permission: { internalDataAccess: 'allowed', effectiveLevel: level }, permissionSubject: 'shell',
       hostInference: { status: 'unavailable', reason: 'test' }, signals: [signal] },
   });
-  const external = createCoreCliToolRuntime({ dependencies, conversationAdmission: app.workDirectoryAdmission,
+  const external = createLinnyaCommandRuntime({ dependencies: { ...dependencies, coreCli: createFor('terminal') }, conversationAdmission: app.workDirectoryAdmission,
     readExternalSender: () => null, diagnostics: { recordUnexpectedFailure: vi.fn() } });
   async function card(title: string, options: { other?: boolean; noRecommendation?: boolean; file?: boolean } = {}) {
     const result = await app.cli(options.other ? 'elsewhere' : 'current', options.other ? 'other' : 'root', [
@@ -161,10 +161,10 @@ it('同步子运行和在前台运行的定时任务都不能借用对话身份�
   expect((await t.app.decisions.readCard(id))?.status).toBe('open');
 });
 
-it('外部 core_cli 无需借用 Agent 根身份，核对同一对话材料不阻塞，确认前不写入', async () => {
+it('外部 linnya_command 无需借用 Agent 根身份，核对同一对话材料不阻塞，确认前不写入', async () => {
   await t.app.writeFile('current', 'chart.html', '初版');
   const id = await t.card('图表', { file: true });
-  const result = t.external.invoke({ conversationId: 'current', agentRunId: 'cli', toolCallId: 'call', argv: ['needs', 'confirm'],
+  const result = t.external.invoke({ conversationId: 'current', agentRunId: 'cli', toolCallId: 'call', inputFiles: [], argv: ['needs', 'confirm'],
     permission: createCommandRunPermissionSnapshot({ rootAgentRunId: CommandAgentRunIdSchema.parse('cli'), capturedAtMs: 1,
       settings: { schema_version: 1, kind: 'command_permission_settings', revision: 1, permission_level: 'standard',
         internal_data_access: 'allowed', external_command_approval: 'user_only', gui_control: 'denied', local_ipc_control: 'denied',
@@ -174,7 +174,7 @@ it('外部 core_cli 无需借用 Agent 根身份，核对同一对话材料不�
   expect(batch.requester).toEqual({ kind: 'external', name: null });
   expect(t.app.deliveries.list()).toHaveLength(0);
   await t.reply(batch.id, [id]);
-  expect(await result).toMatchObject({ status: 'completed', exitCode: 0 });
+  expect(await result).toMatchObject({ exitCode: 0 });
 });
 
 it('等待时主控恢复可用，重新归主控的卡不再按旧清单答复', async () => {

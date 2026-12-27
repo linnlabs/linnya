@@ -24,7 +24,7 @@ import type { ConversationDeliveryPort } from '../../conversation-delivery/defin
 import type { ConversationDelegationReader } from '../../conversation-delegation/definitions/conversationDelegation';
 import { createConversationLifecycleApplicationScope } from '../../conversation-lifecycle';
 import { createCoreCli } from '../../core-cli';
-import { createCoreCliToolRuntime } from '../../core-cli-tool';
+import { createLinnyaCommandRuntime } from '../../linnya-command';
 import { invokePluginCliContribution, PluginCliBridgeFailure } from '../../plugin-cli-shell-bridge';
 import { RunDescriptorSchema } from '../../run-resumption';
 import { createConversationDecisions } from '..';
@@ -89,17 +89,17 @@ export async function createDecisionFixture() {
       materials,
       delegations: delegationReader, deliveries: deliveries.port, onChanged,
     });
-    const coreCli = createCoreCli(db, 30_000, fileReader, createVisionForegroundMask(), {
+    const createFor = (environment: 'terminal' | 'agent_shell') => createCoreCli(db, 30_000, fileReader, createVisionForegroundMask(), {
       runs: { readCandidates: async () => new Map() }, approvals: { readControlPending: () => [] },
-    }, { readDecisions: () => decisions });
+    }, { environment, readDecisions: () => decisions });
 
     const dependencies = {
-      coreCli, resolveCli: () => undefined, internalDataContext: {},
+      coreCli: createFor('agent_shell'), resolveCli: () => undefined, internalDataContext: {},
       readConversationProjectId: async (id: string) => (await eventStore.getConversationMetadata(id))?.project_id,
     };
     // 与正式装配一样共用同一套目录准入，才验得出核对本对话文件时会不会等自己。
-    const externalTool = createCoreCliToolRuntime({
-      dependencies, conversationAdmission: workDirectoryAdmission, readExternalSender: createRunExternalSenderReader(db),
+    const externalTool = createLinnyaCommandRuntime({
+      dependencies: { ...dependencies, coreCli: createFor('terminal') }, conversationAdmission: workDirectoryAdmission, readExternalSender: createRunExternalSenderReader(db),
       diagnostics: { recordUnexpectedFailure: ({ error }) => { throw error; } },
     });
 
@@ -123,18 +123,17 @@ export async function createDecisionFixture() {
           throw error;
         }
       },
-      /** 外部 Agent 的一次 core_cli 调用：先登记一次带发件人的工具运行，再走外部入口。 */
+      /** 外部 Agent 的一次 linnya_command 调用：先登记一次带发件人的工具运行，再走外部入口。 */
       async externalCli(conversationId: string, name: string, argv: readonly string[], sender = 'Claude Code') {
         if (!db.prepare('SELECT 1 FROM runs WHERE id = ?').get(name)) await this.startRun(conversationId, name);
         db.prepare("UPDATE runs SET metadata_json = json_set(metadata_json, '$.externalSender', json(?)) WHERE id = ?")
           .run(JSON.stringify({ entry: 'linnya_cli', name: sender }), name);
         const permission = (await descriptors.load(name))?.commandPermission;
         if (permission?.status !== 'available') throw new Error('missing run permission');
-        const result = await externalTool.invoke({
-          argv: ['decisions', ...argv], conversationId, agentRunId: name, toolCallId: `call-${name}`,
+        return externalTool.invoke({
+          argv: ['decisions', ...argv], conversationId, agentRunId: name, inputFiles: [], toolCallId: `call-${name}`,
           permission: permission.snapshot,
         });
-        return result.status === 'completed' ? result : { exitCode: result.exitCode, stdout: '', stderr: result.message };
       },
       /** 一轮真实运行：运行登记、用户消息和 Host 接纳时写下的运行说明。 */
       async startRun(conversationId: string, name: string, role: 'default' | 'specialist' = 'default', runProject = projectId) {

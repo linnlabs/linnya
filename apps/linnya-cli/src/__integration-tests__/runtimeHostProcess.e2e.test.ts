@@ -435,6 +435,54 @@ runtimeSuite('built CLI Runtime -> fixed Node App Server', () => {
     removeLiveRuntime(runtime.child);
   }, 90_000);
 
+  it('外部终端不用模型就能设好定时脚本；用户启用前不能自己开、也不能先跑，启用后真的运行', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'linnya-cli-runtime-e2e-'));
+    temporaryRoots.push(root);
+    const workspace = path.join(root, 'workspace');
+    const modelCatalog = path.join(root, 'default-models.json');
+    await fs.mkdir(workspace, { recursive: true });
+    await fs.writeFile(modelCatalog, JSON.stringify({ models: [] }));
+    const environment = await createRuntimeEnvironment({ connectionFile: path.join(root, 'connection.json'), modelCatalog });
+    const runtime = await startRuntime({ workspace, environment });
+    const creation = ConversationControlProjectsResponseSchema.parse(
+      parseJson((await runCli(['projects', 'create', '库存'], environment)).stdout));
+    if (creation.action !== 'create') throw new Error('Expected project creation');
+    const schedules = (...args: string[]) => runCli(
+      ['schedules', ...args, '--project', creation.project.project_id, '--timeout', '30000'], environment);
+    const succeeded = async (...args: string[]) => {
+      const result = await schedules(...args);
+      expect(result.code, result.stderr).toBe(0);
+      return parseObject(result.stdout);
+    };
+
+    const { path: folder } = z.object({ path: z.string() }).parse(await succeeded('folder'));
+    const create = ['create', '--name', '库存同步', '--cron', '*/30 * * * *', '--entry', '同步.mjs', '--arg=华东 仓'];
+    const missing = await schedules(...create);
+    expect(missing).toMatchObject({ code: 6, stdout: '', stderr: expect.stringContaining('同步.mjs') });
+    await fs.writeFile(path.join(folder, '同步.mjs'), "import { writeFileSync } from 'node:fs';\nwriteFileSync('结果.txt', process.argv[2]);\n");
+    const { id } = z.object({ id: z.string(), state: z.literal('awaiting_enable'), enabled: z.literal(false) })
+      .parse(await succeeded(...create));
+    for (const command of ['run-now', 'resume', 'delete']) {
+      const refused = await schedules(command, id);
+      expect(refused, command).toMatchObject({ code: 9, stdout: '', stderr: expect.stringContaining('Scheduled tasks') });
+    }
+
+    // 这个运行时没有界面，直接在库里写成用户已经启用。
+    const database = new Database(path.join(workspace, 'workspace', 'workspace.sqlite'), { fileMustExist: true });
+    try {
+      database.prepare('UPDATE scheduled_tasks SET enabled = 1, awaiting_user_enable = 0, paused_reason = NULL WHERE id = ?').run(id);
+    } finally { database.close(); }
+    await succeeded('run-now', id);
+    await expect.poll(async () => (await succeeded('runs', id)).runs, { timeout: 20_000, interval: 250 })
+      .toMatchObject([{ status: 'completed', trigger: 'manual', command_result: { kind: 'exited', exit_code: 0 } }]);
+    expect(await fs.readFile(path.join(folder, '结果.txt'), 'utf8')).toBe('华东 仓');
+    expect(await succeeded('update', id, '--arg=华南 仓')).toMatchObject({ state: 'awaiting_enable' });
+
+    runtime.child.kill('SIGTERM');
+    expect(await waitForClose(runtime.child), runtime.stderr).toBe(0);
+    removeLiveRuntime(runtime.child);
+  }, 90_000);
+
   it('模型续轮仍在等待时退出，重启可继续同一 run，已结算的 Shell 只执行一次', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'linnya-cli-active-exit-'));
     temporaryRoots.push(root);

@@ -57,6 +57,7 @@ export const extended = [
   desktop('custom-models', 'custom-models/desktop', []),
   desktop('editor-block-history', 'editor/block-history', []),
   desktop('scheduled-tasks', 'scheduled-tasks/ui', []),
+  desktop('scheduled-command', 'scheduled-tasks/command', []),
   desktop('base-grid', 'base-plugin/grid-flicker', ['base']),
   desktop('canvas-lifecycle', 'canvas-plugin/bundled-lifecycle', ['canvas'], { bundled: true }),
   desktop('canvas-document-fade', 'canvas-plugin/document-fade', ['canvas']),

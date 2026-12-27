@@ -27,4 +27,7 @@ it('lets callers go from a short command list to the exact usage returned for in
   expect(next).toContain('blocked');
   expect(next).not.toContain('task list TABLE');
   expect(await p.command(['task', 'return', '--help'])).toContain('退回意见');
+  // 问用法时写在前面、写在参数后面、只写一半都行。
+  expect(await p.command(['write', 'upsert', p.tableId, '--file', 'rows.json', '--help'])).toBe(help);
+  expect(await p.command(['read', 'rows', '-h', '--help'])).toContain('--group-key');
 });

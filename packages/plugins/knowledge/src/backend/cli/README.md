@@ -21,7 +21,7 @@ Host 另校验父 Shell 的内部数据访问和写权限，业务角色不能�
 ## 执行与结果
 
 完整语法见 [`KNOWLEDGE_CLI_HELP`](./definitions/knowledgeCliCommand.ts) 与产品 Skill。
-成功 stdout 为单行 JSON `{ok:true,command,data}`，失败 stderr 为 `{ok:false,error:{code,message}}`。
+成功 stdout 为单行 JSON `{ok:true,command,data}`，失败 stderr 为 `{ok:false,error:{code,message}}`；参数写错时 `message` 附全部写法。
 
 | command | data |
 | --- | --- |

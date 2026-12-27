@@ -891,7 +891,10 @@ export function createAllTypesDevPreset(options: {
         return { ok: false, code: 'not_found', message: '找不到目标单元格。' };
       }
       const snap = rowSnapshotById(req.rowId);
-      if (req.expectedVersion !== snap.version) {
+      if (
+        req.expectedVersion !== snap.version &&
+        JSON.stringify(snap.cells[req.columnId] ?? null) !== JSON.stringify(req.expectedValue)
+      ) {
         return { ok: false, code: 'version_conflict', message: '行版本已变化，请重新读取。' };
       }
       const nextVer = snap.version + 1;

@@ -104,7 +104,7 @@ export function listProjectOverviewLocations(rows: readonly ProjectOverviewRow[]
   return [...seen.values()].sort((left, right) => left.join('/').localeCompare(right.join('/'), 'zh-CN'));
 }
 
-const ACTOR_ORDER: Record<ProjectOverviewActor, number> = { run: 0, subrun: 1, external: 2, plugin: 3, user: 4 };
+const ACTOR_ORDER: Record<ProjectOverviewActor, number> = { run: 0, subrun: 1, external: 2, automation: 3, plugin: 4, user: 5 };
 
 export interface ProjectOverviewSortLabels {
   readonly typeLabel: (nodeType: string) => string;

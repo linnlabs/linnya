@@ -20,6 +20,7 @@ import {
 } from './taskColumns';
 import { columnReceipt } from './receipt';
 import { applyColumnRule } from './columnRules';
+import { applyIngestLockChange } from '../ingest/locks';
 import { tableTag } from './tableTag';
 import { placeColumn } from './placeColumn';
 import { saveDisplaySnapshot } from './displaySnapshot';
@@ -271,6 +272,7 @@ function mutate(
     };
   }
   if (request.kind === 'agentAccess') return applyColumnRule(db, layout, request);
+  if (request.kind === 'ingestLock') return applyIngestLockChange(db, layout, request);
   if (request.kind === 'create') {
     const viewId = request.viewId ?? layout.views[0]?.id;
     const tagId = tableTag(db, layout, request.tagId, 'new-column');

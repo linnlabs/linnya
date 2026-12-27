@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { acceptance } from '../../development/features/desktop-probe/acceptance/probeAcceptance.mjs';
 import { observeTree } from '../../development/features/desktop-probe/infrastructure/processTree.mjs';
 import { createEvidence } from '../../test-runner/features/acceptance-evidence/createEvidence.mjs';
-import { cli, createToolCheckpoint } from '../bundled-plugins/toolCheckpoint.fixture.mjs';
+import { cli, createToolCheckpoint, runLinnya } from '../bundled-plugins/toolCheckpoint.fixture.mjs';
 import { startDevPluginCatalog } from './devPluginCatalog.fixture.mjs';
 import { publishDevPluginVersion } from './publishNewerDevPluginVersion.mjs';
 
@@ -46,9 +46,7 @@ function publish(mode) {
 }
 function success(reply) {
   assert.equal(reply.code, 0, JSON.stringify(reply));
-  const data = reply.value.tool.payload.data;
-  assert.equal(data.exit_code, 0, JSON.stringify(reply));
-  return JSON.parse(data.stdout);
+  return JSON.parse(reply.stdout);
 }
 
 async function scenario(mode, original, sharedRelease) {
@@ -67,13 +65,15 @@ async function scenario(mode, original, sharedRelease) {
     assert.equal(created.code, 0, JSON.stringify(created));
     const conversation = created.value.conversation_id;
     const { id } = fixture.database(db => db.prepare('SELECT id FROM workspace_nodes WHERE project_id=? AND name=?').get(projectId, 'transition.canvas'));
-    const invoke = (argv, input_files) => cli(up.connectionFile, ['tools', 'call', 'plugin_cli', '--conversation', conversation, '--args-json',
-      JSON.stringify({ plugin_id: 'canvas', argv, input_files })]);
-    const apply = id => invoke(['apply', canvas, '--ops-file', 'conversation:/inputs/ops.json', '--request-id', id],
-      [{ name: 'ops.json', text: JSON.stringify([{ op: 'add', text: 'migration ' + id }]) }]);
+    const invoke = argv => runLinnya(up.connectionFile, ['canvas', ...argv, '--conversation', conversation]);
+    function apply(id) {
+      const operations = join(barrier, id + '.json');
+      writeFileSync(operations, JSON.stringify([{ op: 'add', text: 'migration ' + id }]));
+      return invoke(['apply', canvas, '--ops-file', operations, '--request-id', id]);
+    }
     const receipt = id => invoke(['receipt', canvas, id]);
     async function marker() {
-      const state = success(await cli(up.connectionFile, fixture.toolCall('plugin_cli', { plugin_id: 'canvas', argv: ['upgrade-state'] })));
+      const state = success(await runLinnya(up.connectionFile, fixture.pluginCommand(['canvas', 'upgrade-state'])));
       assert.match(observeTree(up.electron).get(state.pid)?.command ?? '', /app-server-entry\.cjs/);
       return { ...state, desktop: up.electron.pid };
     }
@@ -159,11 +159,10 @@ async function scenario(mode, original, sharedRelease) {
         const schema = fixture.database(db => db.prepare("SELECT version,schema_version FROM installed_plugins WHERE plugin_id='canvas'").get());
         assert.equal(schema.schema_version, 1, '旧运行未结算时不能执行改名迁移');
         assert.deepEqual(effects(facts(original)), effects(committed));
-        const denied = await cli(up.connectionFile, fixture.toolCall('plugin_cli', { plugin_id: 'canvas', argv: ['receipt', canvas, 'seed'] }));
+        const denied = await runLinnya(up.connectionFile, fixture.pluginCommand(['canvas', 'receipt', canvas, 'seed']));
         assert.notEqual(denied.code, 0);
-        assert.match(JSON.stringify(denied.value), /plugin_unavailable|not accepting|等待重启/);
-        const slides = await cli(up.connectionFile, fixture.toolCall('plugin_cli', { plugin_id: 'slides', argv: ['fonts', 'list', '--script', 'latin', '--target', 'local', '--limit', '2', '--format', 'json'] }));
-        assert.equal(slides.code, 0, JSON.stringify(slides.value));
+        assert.match(denied.stderr, /waiting for Linnya to restart after an update/);
+        const slides = await runLinnya(up.connectionFile, fixture.pluginCommand(['slides', 'fonts', 'list', '--script', 'latin', '--target', 'local', '--limit', '2', '--format', 'json']));
         assert.equal(success(slides).target, 'local');
         assert.equal((await fixture.status(up.connectionFile, run)).status, 'running');
         writeFileSync(releaseFile, '');

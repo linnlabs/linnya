@@ -310,11 +310,6 @@ export const ConversationControlToolsResponseSchema = z.discriminatedUnion('acti
       receipt: ConversationControlAcceptedReceiptSchema,
       /** 只给项目时，本次是否续用了该项目最近一段 CLI 会话。 */
       conversation_reused: z.boolean(),
-      /**
-       * plugin_cli / core_cli 专用：本会话工作目录的本机绝对路径，输出里的 conversation:/x 对应其中的 x。
-       * 只回给同一系统用户的命令行调用方，不写入事件、数据库或前端。
-       */
-      conversation_directory: NonEmptyStringSchema.optional(),
     })
     .strict(),
   z
@@ -324,6 +319,48 @@ export const ConversationControlToolsResponseSchema = z.discriminatedUnion('acti
       attachment: ConversationAttachmentRefSchema,
       /** 已按受管图片账本复核的原始字节。 */
       content_base64: NonEmptyStringSchema,
+    })
+    .strict(),
+]);
+
+const CommandsResponseBaseFields = {
+  ...SuccessBaseFields,
+  command: z.literal('commands'),
+} as const;
+
+/** 一条 `linnya` 命令的三种回答；终端照着做，不自己判断命令。 */
+export const ConversationControlCommandsResponseSchema = z.discriminatedUnion('status', [
+  /** 不用进对话就有结果：帮助、写错的参数、不能从 Linnya 外运行的命令。什么都没有执行。 */
+  z
+    .object({
+      ...CommandsResponseBaseFields,
+      status: z.literal('finished'),
+      exit_code: NonNegativeIntegerSchema.max(255),
+      stdout: z.string(),
+      stderr: z.string(),
+    })
+    .strict(),
+  /** 命令要读这些本机文件；终端读出内容，带上 `input_files` 再发一次。 */
+  z
+    .object({
+      ...CommandsResponseBaseFields,
+      status: z.literal('input_files_required'),
+      paths: z.array(NonEmptyStringSchema).min(1),
+    })
+    .strict(),
+  /** 已在一段对话里开始运行；结果是那次运行里 `linnya_command` 工具卡的数据。 */
+  z
+    .object({
+      ...CommandsResponseBaseFields,
+      status: z.literal('accepted'),
+      receipt: ConversationControlAcceptedReceiptSchema,
+      /** 只给项目时，本次是否续用了该项目最近一段 CLI 会话。 */
+      conversation_reused: z.boolean(),
+      /**
+       * 本会话工作目录的本机绝对路径，输出里的 conversation:/x 对应其中的 x。
+       * 只回给同一系统用户的命令行调用方，不写入事件、数据库或前端。
+       */
+      conversation_directory: NonEmptyStringSchema,
     })
     .strict(),
 ]);
@@ -651,7 +688,7 @@ export const ConversationControlErrorCodeSchema = z.enum([
   'result_unavailable',
   'unsupported_runtime_state',
   // CLI 等待的运行以取消结束（用户停止、stop 命令、插件安装或升级取消在途运行），不是内部错误。
-  // 目前只由 CLI 在 tools call 等到 cancelled 终态时给出，Host 不返回。
+  // 只由 CLI 在等到 cancelled 终态时给出，Host 不返回。
   'run_cancelled',
   'transport_failure',
   'internal_error',
@@ -680,6 +717,7 @@ export const ConversationControlErrorResponseSchema = z
         'audit',
         'audit_level',
         'tools',
+        'commands',
         'command_approvals',
         'decisions',
       ])
@@ -709,6 +747,7 @@ export const ConversationControlCommandResponseSchema = z.union([
   ConversationControlAuditResponseSchema,
   ConversationControlAuditLevelResponseSchema,
   ConversationControlToolsResponseSchema,
+  ConversationControlCommandsResponseSchema,
   ConversationControlCommandApprovalsResponseSchema,
   ConversationControlDecisionsResponseSchema,
   ConversationControlErrorResponseSchema,
@@ -750,6 +789,9 @@ export type ConversationControlToolSummary = z.infer<
 >;
 export type ConversationControlToolsResponse = z.infer<
   typeof ConversationControlToolsResponseSchema
+>;
+export type ConversationControlCommandsResponse = z.infer<
+  typeof ConversationControlCommandsResponseSchema
 >;
 export type ConversationControlErrorResponse = z.infer<
   typeof ConversationControlErrorResponseSchema

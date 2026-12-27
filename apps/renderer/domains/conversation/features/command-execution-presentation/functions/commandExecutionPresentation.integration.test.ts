@@ -346,7 +346,7 @@ describe('command execution presentation', () => {
       const turnId = 'turn-command-failure';
       const toolCallId = 'call-command-failure';
       const args = {
-        command: 'linnya-slides render --presentation deck-1',
+        command: 'linnya slides render --presentation deck-1',
         interactive: false,
       };
       const error = 'Tool call was cancelled during execution because the run was aborted.';

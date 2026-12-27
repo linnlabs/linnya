@@ -32,6 +32,7 @@ import { createChangePreparation, InputFailure } from '../recordWrites/prepareCh
 import { taskBindings } from '../tasks/functions/resolveTaskBindings';
 import { TaskFailure } from '../tasks/functions/resolveTaskBindings';
 import { guardAgentChange } from '../recordWrites/agentGuard';
+import { findSourceLockedColumns, sourceColumnLockFailure } from '../ingest/locks';
 import { clipSampleRows, summarizeCreated, type CreatedRow } from './agentReceipt';
 
 type Runtime = ReturnType<BaseRowsFor>;
@@ -137,8 +138,38 @@ function* csvAgentRuleIssues(
     }
   }
 }
+function* csvSourceLockIssues(
+  runtime: Runtime,
+  table: string,
+  planned: ReturnType<typeof planCsvColumns>,
+  names: readonly string[],
+  rows: string[][],
+  decode: ReturnType<typeof csvDecoder>,
+  percentPlain: BaseCsvMapping['percentPlain'],
+  skip: ReadonlySet<number>
+) {
+  const sourceLocks = findSourceLockedColumns(runtime.db, table);
+  if (!sourceLocks.size) return;
+  for (const [i, row] of rows.entries()) {
+    if (skip.has(i + 2)) continue;
+    for (const [j, { match, column }] of planned.entries()) {
+      if (!match || !column) continue;
+      const lock = sourceLocks.get(column.columnId);
+      if (!lock) continue;
+      if (decode(column, row[j], percentPlain?.[names[j]]) === null) continue;
+      const failure = sourceColumnLockFailure(column, lock);
+      yield {
+        row: i + 2,
+        column: names[j],
+        value: row[j],
+        reason: failure.message,
+        code: failure.code,
+      };
+    }
+  }
+}
 type AgentCaller = { db: PluginSqliteDatabasePort; project: string; conversationId?: string };
-/** 文件里会让导入失败的格子：先是解不出来的格子，Agent 导入时再加上违反任务规则的行。 */
+/** 文件里会让导入失败的格子：先是解不出来的格子，再检查自动录入列锁与 Agent 任务规则。 */
 function* csvRowIssues(
   runtime: Runtime,
   table: string,
@@ -169,6 +200,17 @@ function* csvRowIssues(
       agent,
       badRows,
       summary
+    );
+  else
+    yield* csvSourceLockIssues(
+      runtime,
+      table,
+      planned,
+      names,
+      rows,
+      decode,
+      percentPlain,
+      badRows
     );
 }
 /** 匹配导入或写到唯一字段时，批内冲突要跨整份文件统计。新建的列在建好后才有正式 ID。 */

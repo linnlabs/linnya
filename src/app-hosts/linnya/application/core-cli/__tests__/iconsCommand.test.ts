@@ -21,7 +21,7 @@ function createCli(): { db: Database.Database; cli: ReturnType<typeof createCore
   const customizations = createUserCustomizations(db, { publishCustomAgentsChanged() {} });
   const cli = createCoreCli(
     db, 4000, createNodePhysicalFileReader(), createVisionForegroundMask(), activity,
-    { readUserCustomizations: () => customizations },
+    { environment: 'agent_shell', readUserCustomizations: () => customizations },
   );
   return { db, cli };
 }
@@ -31,6 +31,7 @@ async function run(
   argv: readonly string[],
 ): Promise<BackendPluginCliResult & { access?: unknown }> {
   const preparation = await cli.prepare({ argv: ['icons', ...argv], invocationId: 'test', conversationRoot: '/tmp' });
+  if (preparation.status === 'requires_file') throw new Error('Unexpected file request');
   if (preparation.status === 'completed') return preparation.result;
   const result = await preparation.plan.execute({ hostContext: null, signal: new AbortController().signal });
   return { ...result, access: preparation.plan.access };
@@ -76,7 +77,7 @@ describe('linnya icons list', () => {
       expect(help).toMatchObject({ exitCode: 0, stderr: '' });
       expect(help.stdout).toContain('linnya icons list [--json]');
       const fullHelp = await cli.prepare({ argv: ['--help'], invocationId: 'test', conversationRoot: '/tmp' });
-      expect(fullHelp.status === 'completed' && fullHelp.result.stdout).toContain('linnya icons list [--json]');
+      expect(fullHelp.status === 'completed' && fullHelp.result.stdout).toContain('icons');
     } finally {
       db.close();
     }

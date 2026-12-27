@@ -4,7 +4,7 @@ import { DecisionActionPlanSchema, DecisionActionResolutionSchema, DecisionActio
 export function parseDecisionActionCli(rest: readonly string[]) {
   const [operation, id, ...tail] = rest;
   if (operation !== 'plan' && operation !== 'resolve' && operation !== 'withdraw' && operation !== 'progress' && operation !== 'review') {
-    throw new Error('Use action plan, progress, review, resolve or withdraw. See linnya-decision --help.');
+    throw new Error('Use action plan, progress, review, resolve or withdraw. See linnya decision --help.');
   }
   const flags = operation === 'plan' ? tail : tail.slice(1);
   if (flags.length !== 4 || flags[0] !== '--expected-revision' || (flags[2] !== '--json' && flags[2] !== '--input')) {

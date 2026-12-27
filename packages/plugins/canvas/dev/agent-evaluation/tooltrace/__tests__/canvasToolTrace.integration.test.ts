@@ -132,7 +132,7 @@ describe('trusted Canvas tool trace', () => {
     const facts = parse([
       shellOutputs(
         1,
-        'linnya-canvas check workspace:/T1.canvas\nlinnya-canvas check workspace:/Other.canvas\nlinnya-canvas render workspace:/T1.canvas\nlinnya-canvas render workspace:/Other.canvas',
+        'linnya canvas check workspace:/T1.canvas\nlinnya canvas check workspace:/Other.canvas\nlinnya canvas render workspace:/T1.canvas\nlinnya canvas render workspace:/Other.canvas',
         [
           { ...check, sequence: 1 },
           check,
@@ -182,7 +182,7 @@ describe('trusted Canvas tool trace', () => {
       format: 'png',
     };
     const command =
-      'linnya-canvas check workspace:/T1.canvas\nlinnya-canvas render workspace:/T1.canvas';
+      'linnya canvas check workspace:/T1.canvas\nlinnya canvas render workspace:/T1.canvas';
     const facts = parse([
       shellOutputs(1, command, [check, render]),
       message(
@@ -202,7 +202,7 @@ describe('trusted Canvas tool trace', () => {
     expect(facts.renders).toHaveLength(1);
     expect(facts.imageReads).toHaveLength(1);
     const repeated = parse([
-      shellOutputs(1, 'linnya-canvas render workspace:/T1.canvas', [
+      shellOutputs(1, 'linnya canvas render workspace:/T1.canvas', [
         render,
         { ...render, locator: 'conversation:/extra.png' },
       ]),
@@ -212,7 +212,7 @@ describe('trusted Canvas tool trace', () => {
     const missing = parse([
       shellOutputs(
         1,
-        'linnya-canvas render workspace:/T1.canvas\nlinnya-canvas render workspace:/T1.canvas',
+        'linnya canvas render workspace:/T1.canvas\nlinnya canvas render workspace:/T1.canvas',
         [render]
       ),
     ]);
@@ -223,22 +223,22 @@ describe('trusted Canvas tool trace', () => {
     const facts = parse([
       shell(
         1,
-        literal('bad', 'linnya-canvas apply workspace:/T1.canvas --ops-file ops.json --dry-run'),
+        literal('bad', 'linnya canvas apply workspace:/T1.canvas --ops-file ops.json --dry-run'),
         { error: { code: 'invalid_operations', message: 'invalid' } }
       ),
       shell(
         2,
-        literal('[]', 'linnya-canvas apply workspace:/T1.canvas --ops-file ops.json --dry-run'),
+        literal('[]', 'linnya canvas apply workspace:/T1.canvas --ops-file ops.json --dry-run'),
         { status: 'dry-run', tentative: true, results: [] }
       ),
       shell(
         3,
-        'linnya-canvas apply workspace:/T1.canvas --ops-file ops.json --request-id write-1',
+        'linnya canvas apply workspace:/T1.canvas --ops-file ops.json --request-id write-1',
         committed
       ),
       shell(
         4,
-        'linnya-canvas apply workspace:/T1.canvas --ops-file ops.json --request-id write-1',
+        'linnya canvas apply workspace:/T1.canvas --ops-file ops.json --request-id write-1',
         committed
       ),
     ]);
@@ -256,7 +256,7 @@ describe('trusted Canvas tool trace', () => {
   });
 
   it('records pending as validation accepted without claiming execution, then admits the eventual receipt once', () => {
-    const command = 'linnya-canvas arrange workspace:/T1.canvas --request-id write-1';
+    const command = 'linnya canvas arrange workspace:/T1.canvas --request-id write-1';
     const pending = parse([
       shell(1, command, {
         status: 'pending',
@@ -291,7 +291,7 @@ describe('trusted Canvas tool trace', () => {
       };
       const facts = parse([
         message(1, 'read_file', { locator: image.locator }, image),
-        shell(2, 'linnya-canvas render workspace:/T1.canvas', {
+        shell(2, 'linnya canvas render workspace:/T1.canvas', {
           sequence: 1,
           locator: image.locator,
           width: 100,
@@ -335,17 +335,17 @@ describe('trusted Canvas tool trace', () => {
     const facts = parse([
       shell(
         1,
-        literal('linnya-canvas apply workspace:/T1.canvas --request-id fake', 'echo ignored'),
+        literal('linnya canvas apply workspace:/T1.canvas --request-id fake', 'echo ignored'),
         committed
       ),
       shell(
         2,
-        'for x in 1; do\nlinnya-canvas apply workspace:/T1.canvas --request-id loop\ndone',
+        'for x in 1; do\nlinnya canvas apply workspace:/T1.canvas --request-id loop\ndone',
         committed
       ),
       shell(
         3,
-        'linnya-canvas apply workspace:/T1.canvas --ops-file ops.json --request-id unknown',
+        'linnya canvas apply workspace:/T1.canvas --ops-file ops.json --request-id unknown',
         { error: { code: 'operation_failed', message: 'unknown boundary' } }
       ),
     ]);

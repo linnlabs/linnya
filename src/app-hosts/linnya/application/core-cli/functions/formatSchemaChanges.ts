@@ -42,6 +42,7 @@ function actorText(actor: SemanticSchemaActor, visibleConversationIds: ReadonlyS
   switch (actor.kind) {
     case 'user': return '用户';
     case 'plugin': return '插件';
+    case 'automation': return '自动化';
     case 'external': return `命令行${conversation}`;
     case 'run':
     case 'subrun': return `${actor.agent_id ?? 'Agent'}${conversation}`;
@@ -116,7 +117,8 @@ export function formatSchemaPreview(
   return `${lines.join('\n')}\n`;
 }
 
-export function formatSchemaApplied(change: SemanticSchemaChangeItem): string {
+/** `project` 是撤回命令要带的项目选项，见 `projectOption`。 */
+export function formatSchemaApplied(change: SemanticSchemaChangeItem, project: string): string {
   const filters = change.saved_filter_count ? `，改写了 ${change.saved_filter_count} 个保存的筛选` : '';
-  return `已执行：${schemaChangeText(change.summary)}${filters}。改动编号 ${change.id}；要撤回：linnya schema undo ${change.id} --yes\n`;
+  return `已执行：${schemaChangeText(change.summary)}${filters}。改动编号 ${change.id}；要撤回：linnya schema undo ${change.id} --yes${project}\n`;
 }

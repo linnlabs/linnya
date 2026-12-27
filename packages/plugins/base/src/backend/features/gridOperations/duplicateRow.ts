@@ -6,6 +6,7 @@ import type { BaseRowsFor } from '../rowWindow/runtime';
 import { taskBindings } from '../tasks/functions/resolveTaskBindings';
 import { claimableTodoOption, registrationOption } from '../tasks/functions/taskRules';
 import { agentLockedColumns } from '../../../shared/features/agentAccess/columnAccess';
+import { findSourceLockedColumns } from '../ingest/locks';
 import { TaskFailure } from '../tasks/functions/resolveTaskBindings';
 import { InputFailure } from '../recordWrites/prepareChange';
 import { positionForDuplicate } from './rowPlacement';
@@ -33,8 +34,11 @@ export function duplicateRow(
       const tag = records.readOwnedTagId(containerId);
       const fields = tag ? createSemanticFieldPort(db, projectId, tag).list() : [];
       const generated = new Set(fields.filter(field => field.generated).map(field => field.id));
-      // 复制等于替这些列写值；不允许 Agent 编辑的列在副本里留空，由人再填。
-      const locked = new Set(agent ? agentLockedColumns(layout).map(l => l.column.columnId) : []);
+      // 复制等于替这些列写值；不允许 Agent 编辑的列与自动录入锁定的列在副本里留空。
+      const locked = new Set([
+        ...(agent ? agentLockedColumns(layout).map(l => l.column.columnId) : []),
+        ...findSourceLockedColumns(db, containerId).keys(),
+      ]);
       const cells: Record<string, SemanticRecordCellWrite> = {};
       for (const col of layout.columns) {
         const id = col.columnId;

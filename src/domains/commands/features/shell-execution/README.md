@@ -4,8 +4,8 @@
 
 该 feature 把 Agent 的 `shell` 参数变成不可变的 Shell command proposal 和 launch 输入。它是 Agent 输入的第一道业务边界，不是平台 spawn adapter，也不是权限规则库。
 
-插件不扩展本 feature 的 schema。Agent 按 Skill 使用普通 Shell 文本调用 `linnya-<plugin>`；Host 在冻结的
-environment PATH 前加入受管 launcher 目录，并通过 execution-scoped bridge 将薄 client 绑定到父 Shell。
+插件不扩展本 feature 的 schema。Agent 按 Skill 使用普通 Shell 文本运行 `linnya <插件> …`；Host 在冻结的
+environment PATH 前加入受管目录，并通过 execution-scoped bridge 将薄 client 绑定到父 Shell。
 本 feature 仍只理解 command/cwd/PTY/写权限等通用字段，不解析 plugin ID 或插件 argv。
 
 实现入口：

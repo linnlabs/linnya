@@ -1,27 +1,7 @@
 import { parseArgs } from 'node:util';
 import type { DecisionProposal } from '@app/schemas/conversation-decisions';
 
-const PROPOSAL_USAGE = `linnya decisions create --title TEXT (--body TEXT | --body-file PATH.md) --option ID=TEXT --option ID=TEXT [--option-detail ID=TEXT] [--recommend ID] [--meanwhile TEXT] [--replaces CARD_ID]
-Markdown 说明可写文字、表格、图片、链接（网页、workspace:/ 文档、对话文件、file:/// 本机文件）和代码块。
-同一段并排两张图显示前后对比。html 和 svg 代码块可在卡片里直接运行，运行时不联网。
-建议简短说明要改什么、为什么，再放要看的内容。说明文件、图片和相对路径从对话工作目录读取。
-2–6 个选项，ID 用小写字母、数字、- 或 _。--option-detail 写选它会怎样，--meanwhile 写答复前先怎么做。
-linnya decisions list [--all] | show CARD_ID | withdraw CARD_ID`;
-
-export const DECISIONS_USAGE = `${PROPOSAL_USAGE}
-linnya decisions answer CARD_ID --option ID [--note TEXT] [--accept-changed MATERIALS_REVISION]
-linnya decisions answer CARD_ID --none --note TEXT [--accept-changed MATERIALS_REVISION]
-linnya decisions forward CARD_ID --recommendation TEXT
-只有主控的根前台运行可查看、答复或转交直接派出的对话中仍归主控处理的卡。材料有变化时，先用 show 核对，确认后将 materials_revision 的值传给 --accept-changed。
-答复不批准命令，也不代表任务通过验收。`;
-
-/** 外部终端没有主控命令，答复也要自己来读，单独给一份用法。 */
-export const EXTERNAL_DECISIONS_USAGE = `${PROPOSAL_USAGE}
-在终端后台运行 linnya decisions wait CARD_ID，用户答复时它输出答复并结束，卡片撤回或被替换时以退出码 6 结束。
-Claude Code 用后台命令运行它，命令结束后会自动继续。Codex 把它当普通命令运行并留在后台终端，不加 & 或 nohup，后面接 && codex queue --thread "$CODEX_THREAD_ID" --message "决策卡已答复，请读取后继续"。
-也可以在用户决定后用 show CARD_ID 读取。list 列出当前项目里外部 Agent 提出的、等用户决定或答复还没读取的卡。
-要放图片或说明文件时，先运行一次 list，把文件复制到回执里的 conversation_directory，再用 --conversation 指定同一个 conversation_id 提卡。
-只有用户能决定，不能替用户作答。答复不批准命令，也不代表任务通过验收。`;
+export { DECISIONS_USAGE, EXTERNAL_DECISIONS_USAGE } from '@app/schemas/linnya-command-usage';
 
 export type DecisionsCommand =
   | { readonly kind: 'create'; readonly proposal: Omit<DecisionProposal, 'body' | 'materials'>;

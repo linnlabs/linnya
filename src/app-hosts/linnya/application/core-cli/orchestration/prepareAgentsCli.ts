@@ -145,6 +145,9 @@ export function prepareAgentsCli(input: {
   return {
     status: 'ready',
     plan: {
+      ...(isWrite && parsed.fields.promptFile !== undefined && {
+        inputFiles: [{ option: '--prompt-file', path: parsed.fields.promptFile }],
+      }),
       access: {
         ...NO_OUTSIDE_ACCESS,
         internalDataAccess: isWrite ? 'write' : 'required',

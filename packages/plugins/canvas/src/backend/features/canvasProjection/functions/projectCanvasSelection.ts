@@ -56,7 +56,7 @@ export function projectCanvasSelection(input: CanvasSelectionProjectionInput): s
   }
   if (omitted)
     parts.push(
-      `\n还有 ${omitted} 项超过引用预算。使用 linnya-canvas read ${path} 和 show ${path} <卡片ID> 继续读取。`
+      `\n还有 ${omitted} 项超过引用预算。使用 linnya canvas read ${path} 和 show ${path} <卡片ID> 继续读取。`
     );
   return parts.join('');
 }

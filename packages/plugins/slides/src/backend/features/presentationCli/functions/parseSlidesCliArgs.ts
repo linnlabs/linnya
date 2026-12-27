@@ -1,110 +1,63 @@
 import { parseArgs } from 'node:util';
 import type { ConversationFileLocator } from '@app/schemas/file-locator';
+import { asksForLinnyaCommandHelp } from '@app/schemas/linnya-commands';
 import { isSlideRasterSquareEnvelopeWithinBudget } from '@plugin/slides/shared/slideRasterization';
 import {
-  SLIDES_CLI_REPORT_VERSION,
   SlidesCliError,
   SlidesCliExitCode,
   type SlidesCliCommand,
   type SlidesCliInvocation,
 } from '../definitions/slidesCli';
+import { formatSlidesCliHelp, slidesCliUsageHint } from './formatSlidesCliHelp';
 
 export const STANDALONE_EXPORT_ERROR =
-  'The standalone Slides CLI cannot export. Use linnya tools call plugin_cli with a running Linnya instance.';
+  'The standalone Slides CLI only reads. Run linnya slides export with Linnya open.';
 
-const HELP = `Linnya Slides CLI
+type ResolveManagedOutput = (presentationId: string) => {
+  readonly root: string;
+  readonly directoryReference: ConversationFileLocator;
+};
 
-Usage:
-  slides render --presentation <id> --output <directory> [options]
-  slides inspect --presentation <id> [options]
-  slides export --presentation <id>        (plugin_cli or Linnya managed shell)
-  slides fonts list --script <latin|eastAsian|complex> [--target <office|local>] [--limit <number>] [--offset <number>]
-  slides fonts check --family <name>
+/** Linnya App 内的调用由 Host 定输出位置：截图和导出各在会话目录的一个文件夹里。 */
+export interface ManagedSlidesOutput {
+  readonly render: ResolveManagedOutput;
+  readonly export: ResolveManagedOutput;
+}
 
-Font options:
-  --target office         List fonts PowerPoint opens on both Windows and Mac (default)
-  --target local          List fonts installed on this computer (supports --limit/--offset)
-
-Common options:
-  --database <path>       <data directory>/workspace/workspace.sqlite to read; images come from
-                          that data directory (defaults to the active workspace)
-  --slide <number>        Select one slide (1-based)
-  --from <number>         Select range start (requires --to)
-  --to <number>           Select range end (requires --from)
-  --format <json|pretty>  JSON formatting for all commands (default: json)
-  --help                  Show this help
-
-Render options:
-  --output <directory>    Standalone output root for JPEG review images
-  --width <pixels>        CSS viewport width (default: 1600)
-  --pixel-ratio <number>  Raster pixel ratio (default: 1)
-  --sheet                  Include a contact sheet of the selected pages
-  --columns <1-12>        Sheet columns (default: 3); implies --sheet
-  --grid                  Add inch rulers and grid lines to the sheet; implies --sheet
-  --overwrite             Replace selected files in a standalone output directory
-
-Export:
-  External agents: use linnya tools call plugin_cli with plugin_id "slides" and
-  argv ["export", "--presentation", "<id>"] to deliver a requested editable .pptx.
-  Writes the current version to slides-exports/ in the conversation directory.
-  Use conversation_files[].path from the receipt. An unresolved draft blocks export.
-  Linnya's built-in agents should direct users to the More menu for export.
-  The standalone Slides CLI is read-only and cannot export.
-
-Inspect options:
-  --max-slides <number>   Limit returned pages and mark the report truncated
-  --heuristics            Include Tier-2 low-confidence hints
-  --source-range <a:b>    Focus on an inclusive deck.js line range (repeat up to 4 times)
-
-Font options:
-  --family <name>         Exact font family name to check
-  --script <script>       Candidate script: latin, eastAsian, or complex
-  --limit <number>        Candidate page size (default: 30, maximum: 100)
-  --offset <number>       Candidate page offset (default: 0)
-
-Automation contract:
-  render: stdout is one compact JSON report containing the presentation version and JPEG locators.
-  exit status: a non-zero exit code means the command failed; do not pipe render through
-  tail/|| true when checking whether rendering succeeded.
-  inspect: stdout is one compact JSON report (schema v${SLIDES_CLI_REPORT_VERSION}). Operational logs go to stderr.
-  Each finding describes the evidence in message and gives the recommended next step in action.
-  export: stdout is one compact JSON report with the version number and the .pptx locator.
-  Linux execution requires DISPLAY or WAYLAND_DISPLAY (for CI, run under Xvfb).
-`;
-
+/**
+ * 不给 `managed` 就是独立 CLI：输出目录由调用方写 `--output`，不能导出。
+ * 参数不对时，说明后面跟这条命令的写法，调用方对着改即可。
+ */
 export function parseSlidesCliArgs(
   argv: readonly string[],
-  options: {
-    readonly resolveManagedRenderOutput?: (presentationId: string) => {
-      readonly root: string;
-      readonly directoryReference: ConversationFileLocator;
-    };
-    /** 只有 Linnya App 内的调用提供；缺省时 export 不可用。 */
-    readonly resolveManagedExportOutput?: (presentationId: string) => {
-      readonly root: string;
-      readonly directoryReference: ConversationFileLocator;
-    };
-  } = {},
+  managed?: ManagedSlidesOutput,
 ): SlidesCliInvocation {
-  const commandName = argv[0];
-  if (commandName === undefined || commandName === '--help' || commandName === '-h') {
-    return { kind: 'help', text: HELP };
+  const host = managed ? 'app' : 'standalone';
+  if (argv.length === 0 || asksForLinnyaCommandHelp(argv)) {
+    return { kind: 'help', text: formatSlidesCliHelp(host, argv) };
   }
+  try {
+    return { kind: 'command', command: parseCommand(argv, managed) };
+  } catch (error) {
+    if (!(error instanceof SlidesCliError)) throw error;
+    throw usageError(`${error.message}\n${slidesCliUsageHint(host, argv)}`);
+  }
+}
+
+function parseCommand(argv: readonly string[], managed: ManagedSlidesOutput | undefined): SlidesCliCommand {
+  const commandName = argv[0];
   if (commandName === 'fonts') {
     return parseFontCommand(argv.slice(1));
   }
   if (commandName === 'export') {
-    return parseExportCommand(argv.slice(1), options.resolveManagedExportOutput);
+    return parseExportCommand(argv.slice(1), managed?.export);
   }
   if (commandName !== 'render' && commandName !== 'inspect') {
-    throw usageError('Expected one of: render, inspect, export, fonts');
+    throw usageError(`There is no command ${commandName}.`);
   }
 
   const parsed = parseCommandOptionsOrUsageError(argv.slice(1), 'Invalid command options');
 
-  if (parsed.values.help === true) {
-    return { kind: 'help', text: HELP };
-  }
   if (
     parsed.values.family !== undefined
     || parsed.values.script !== undefined
@@ -127,12 +80,12 @@ export function parseSlidesCliArgs(
       throw usageError('--max-slides, --heuristics and --source-range are not render options');
     }
     if (
-      options.resolveManagedRenderOutput
+      managed
       && (parsed.values.output !== undefined || parsed.values.overwrite === true)
     ) {
-      throw usageError('--output and --overwrite are managed by the Linnya Slides host');
+      throw usageError('Linnya chooses the output directory; --output and --overwrite work only in the standalone Slides CLI');
     }
-    const managedOutput = options.resolveManagedRenderOutput?.(presentationId);
+    const managedOutput = managed?.render(presentationId);
     const outputRoot = managedOutput?.root
       ?? requireNonEmpty(parsed.values.output, '--output');
     const viewportWidthPx = readPositiveNumber(parsed.values.width, '--width', 1600);
@@ -168,7 +121,7 @@ export function parseSlidesCliArgs(
             },
       },
     };
-    return { kind: 'command', command };
+    return command;
   }
 
   if (
@@ -193,63 +146,43 @@ export function parseSlidesCliArgs(
       ...(focus.length > 0 ? { focus } : {}),
     },
   };
-  return { kind: 'command', command };
+  return command;
 }
 
 function parseExportCommand(
   args: readonly string[],
-  resolveManagedExportOutput: ((presentationId: string) => {
-    readonly root: string;
-    readonly directoryReference: ConversationFileLocator;
-  }) | undefined,
-): SlidesCliInvocation {
+  resolveOutput: ResolveManagedOutput | undefined,
+): SlidesCliCommand {
   const parsed = parseCommandOptionsOrUsageError(args, 'Invalid export options');
-  if (parsed.values.help === true) {
-    return { kind: 'help', text: HELP };
-  }
   const { presentation, format, ...others } = parsed.values;
-  // help 已在上面处理；其余选项都属于 render、inspect 或 fonts。
-  if (Object.entries(others).some(([name, value]) => name !== 'help' && value !== undefined)) {
+  if (Object.values(others).some(value => value !== undefined)) {
     throw usageError('export accepts only --presentation and --format');
   }
-  if (!resolveManagedExportOutput) {
+  if (!resolveOutput) {
     throw usageError(STANDALONE_EXPORT_ERROR);
   }
   const presentationId = requireNonEmpty(presentation, '--presentation');
   return {
-    kind: 'command',
-    command: {
-      kind: 'export',
-      format: readOutputFormat(format),
-      presentationId,
-      output: resolveManagedExportOutput(presentationId),
-    },
+    kind: 'export',
+    format: readOutputFormat(format),
+    presentationId,
+    output: resolveOutput(presentationId),
   };
 }
 
-function parseFontCommand(args: readonly string[]): SlidesCliInvocation {
+function parseFontCommand(args: readonly string[]): SlidesCliCommand {
   const action = args[0];
-  if (action === undefined || action === '--help' || action === '-h') {
-    return { kind: 'help', text: HELP };
-  }
   if (action !== 'check' && action !== 'list') {
-    throw usageError('Expected one of: fonts check, fonts list');
+    throw usageError('fonts needs one of: list, check');
   }
 
   const parsed = parseCommandOptionsOrUsageError(args.slice(1), 'Invalid font command options');
-  if (parsed.values.help === true) {
-    return { kind: 'help', text: HELP };
-  }
-
   assertOnlyFontOptions(parsed.values, action);
   if (action === 'check') {
     return {
-      kind: 'command',
-      command: {
-        kind: 'fonts-check',
+      kind: 'fonts-check',
       format: readOutputFormat(parsed.values.format),
-        family: requireNonEmpty(parsed.values.family, '--family'),
-      },
+      family: requireNonEmpty(parsed.values.family, '--family'),
     };
   }
 
@@ -266,26 +199,20 @@ function parseFontCommand(args: readonly string[]): SlidesCliInvocation {
       throw usageError('--limit and --offset require --target local');
     }
     return {
-      kind: 'command',
-      command: {
-        kind: 'fonts-list',
-        format: readOutputFormat(parsed.values.format),
-        target,
-        script,
-      },
-    };
-  }
-  return {
-    kind: 'command',
-    command: {
       kind: 'fonts-list',
       format: readOutputFormat(parsed.values.format),
       target,
-      request: {
-        script,
-        limit: readBoundedPositiveInteger(parsed.values.limit, '--limit', 30, 100),
-        offset: readNonNegativeInteger(parsed.values.offset, '--offset', 0),
-      },
+      script,
+    };
+  }
+  return {
+    kind: 'fonts-list',
+    format: readOutputFormat(parsed.values.format),
+    target,
+    request: {
+      script,
+      limit: readBoundedPositiveInteger(parsed.values.limit, '--limit', 30, 100),
+      offset: readNonNegativeInteger(parsed.values.offset, '--offset', 0),
     },
   };
 }
@@ -296,7 +223,6 @@ function parseCommandOptions(args: readonly string[]) {
     allowPositionals: false,
     strict: true,
     options: {
-      help: { type: 'boolean', short: 'h' },
       format: { type: 'string' },
       database: { type: 'string' },
       presentation: { type: 'string' },

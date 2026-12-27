@@ -81,6 +81,7 @@ export { default as LinnyaIcon } from './ui/LinnyaIcon.vue';
 export { default as LinnyaLoadingIcon } from './ui/LinnyaLoadingIcon.vue';
 export { default as LoadingIcon } from './ui/LoadingIcon.vue';
 export { default as LocateIcon } from './ui/LocateIcon.vue';
+export { default as LockIcon } from './ui/LockIcon.vue';
 export { default as MergeCellsIcon } from './ui/MergeCellsIcon.vue';
 export { default as MicrophoneIcon } from './ui/MicrophoneIcon.vue';
 export { default as MicroscopeIcon } from './ui/MicroscopeIcon.vue';

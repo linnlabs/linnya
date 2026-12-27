@@ -1,4 +1,5 @@
 import { taskColumnsMigration } from './features/baseDocument/taskColumnsMigration';
+import { ingestMigration } from './features/ingest';
 import { upsertMigration } from './features/recordWrites/upsert';
 import { creatorMigration } from './features/projectManagement/creator';
 import { csvIpc } from './adapters/csvIpc';
@@ -94,6 +95,7 @@ export function createBaseBackendPlugin(
       taskColumnsMigration,
       reviewAuthorMigration,
       columnFormatUndoMigration,
+      ingestMigration,
     ],
     documentTypeHooks: [createBaseDocumentHook(open)],
     pluginCli: createBaseCli(rowsFor),

@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { DatabaseSync, backup } from 'node:sqlite';
-import { CLI, cli, createToolCheckpoint } from './toolCheckpoint.fixture.mjs';
+import { CLI, cli, createToolCheckpoint, runLinnya } from './toolCheckpoint.fixture.mjs';
 import { acceptance } from '../../development/features/desktop-probe/acceptance/probeAcceptance.mjs';
 import { createEvidence } from '../../test-runner/features/acceptance-evidence/createEvidence.mjs';
 
@@ -28,8 +28,14 @@ let headless;
 let failed;
 
 let checkpoint;
-const pluginArgs = { plugin_id: pluginId, argv: ['--help'] };
-const pluginCommand = () => checkpoint.toolCall('plugin_cli', pluginArgs);
+const pluginHelp = () => runLinnya(up.connectionFile, [pluginId, '--help']);
+// 帮助不开始运行。留断点要一条进入插件并且做成的命令：没做成的不写工具结果，夹具拦不到。
+const board = 'workspace:/checkpoint.canvas';
+const enteringCommand = {
+  canvas: ['canvas', 'check', board],
+  slides: ['slides', 'fonts', 'list', '--script', 'latin', '--target', 'local', '--limit', '1'],
+}[pluginId];
+assert.ok(enteringCommand, 'Choose canvas or slides');
 
 function installedArtifact() {
   const root = join(up.root, 'plugins', pluginId);
@@ -45,10 +51,10 @@ async function toggle(enabled) {
   assert.equal(checkpoint.database(db => Boolean(db.prepare(
     'SELECT 1 FROM enabled_plugins WHERE plugin_id=?'
   ).get(pluginId))), enabled);
-  const contribution = await cli(up.connectionFile, pluginCommand());
-  assert.equal(contribution.code === 0, enabled, JSON.stringify(contribution.value));
-  if (!enabled) assert.match(JSON.stringify(contribution.value), /plugin_unavailable|未启用/);
-  return { enabled, contribution: contribution.value };
+  const contribution = await pluginHelp();
+  assert.equal(contribution.code === 0, enabled, JSON.stringify(contribution));
+  if (!enabled) assert.match(contribution.stderr, /not installed, not turned on/);
+  return { enabled, contribution };
 }
 
 async function clickStoreRemoval(id) {
@@ -130,11 +136,15 @@ try {
   up = await test.run('up', '--mode', 'bundled');
   ({ projectId } = await test.run('fixture', 'project-overview'));
   checkpoint = createToolCheckpoint(up, projectId);
-  const { database, toolCall, status, startAtInterruptedResult, resume } = checkpoint;
+  const { database, toolCall, pluginCommand, status, startAtInterruptedResult, resume } = checkpoint;
   const written = await cli(up.connectionFile, toolCall('write_file', {
     locator: `workspace:/${note}`, content: body,
   }));
   assert.equal(written.code, 0, JSON.stringify(written.value));
+  if (pluginId === 'canvas') {
+    const created = await cli(up.connectionFile, toolCall('write_file', { locator: board, content: '' }));
+    assert.equal(created.code, 0, JSON.stringify(created.value));
+  }
   const node = database(db => db.prepare("SELECT id FROM workspace_nodes WHERE name=? AND project_id=? AND type='document'")
     .get(note, projectId));
   inode = `workspace:${node.id}`;
@@ -143,12 +153,12 @@ try {
 
   if (!coldOnly && !uninstall) {
     await toggle(false);
-    const paused = await startAtInterruptedResult('read_file', readArgs);
+    const paused = await startAtInterruptedResult(toolCall('read_file', readArgs));
     await evidence.check(`桌面切换 ${pluginId} 时原 Markdown 只读运行保持可继续`, async () => {
       const enabled = await toggle(true);
       const after = await status(up.connectionFile, paused);
       assert.deepEqual(after, paused, '切换无关插件后原断点仍属于原执行');
-      const dependent = await startAtInterruptedResult('plugin_cli', pluginArgs);
+      const dependent = await startAtInterruptedResult(pluginCommand(enteringCommand));
       const disabled = await toggle(false);
       const cancelled = await status(up.connectionFile, dependent);
       assert.equal(cancelled.status, 'cancelled');
@@ -165,16 +175,16 @@ try {
     });
   }
 
-  const paused = await startAtInterruptedResult('read_file', readArgs);
-  const broad = await startAtInterruptedResult('read_file', { locator: `workspace:/${note}` });
+  const paused = await startAtInterruptedResult(toolCall('read_file', readArgs));
+  const broad = await startAtInterruptedResult(toolCall('read_file', { locator: `workspace:/${note}` }));
   if (uninstall) {
     await evidence.check(`卸载 ${pluginId} 保留无关原读取并撤回相关调用`, async () => {
-      const dependent = await startAtInterruptedResult('plugin_cli', pluginArgs);
+      const dependent = await startAtInterruptedResult(pluginCommand(enteringCommand));
       await clickStoreRemoval(pluginId);
       assert.deepEqual(await status(up.connectionFile, paused), paused);
       assert.equal((await status(up.connectionFile, dependent)).status, 'cancelled');
-      const late = await cli(up.connectionFile, pluginCommand());
-      assert.notEqual(late.code, 0, JSON.stringify(late.value));
+      const late = await pluginHelp();
+      assert.notEqual(late.code, 0, JSON.stringify(late));
       assert.equal(existsSync(join(up.root, 'plugins', pluginId, 'active.json')), false);
       await test.run('shot');
       evidence.json('removed', { pluginId, artifact, paused, dependent, late });
@@ -222,13 +232,13 @@ try {
   });
   if (uninstall) await evidence.check(`重装同版 ${pluginId} 后新命令可用且无关原读取可继续`, async () => {
     up = await test.run('up', '--mode', 'bundled', '--no-build');
-    const pending = await startAtInterruptedResult('read_file', readArgs);
+    const pending = await startAtInterruptedResult(toolCall('read_file', readArgs));
     const result = (await test.run('eval', `window.electronAPI.plugins.installBundled(${JSON.stringify(pluginId)})`)).value;
     assert.equal(result.success, true, JSON.stringify(result));
     assert.equal(result.data.restartRequired, false);
     assert.deepEqual(installedArtifact(), artifact);
-    const command = await cli(up.connectionFile, pluginCommand());
-    assert.equal(command.code, 0, JSON.stringify(command.value));
+    const command = await pluginHelp();
+    assert.equal(command.code, 0, JSON.stringify(command));
     assert.deepEqual(await status(up.connectionFile, pending), pending);
     await resume(up.connectionFile, pending, body);
   });

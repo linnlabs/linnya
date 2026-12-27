@@ -8,7 +8,19 @@ App Server 按本机时区解释时间表。预览与写入共用 Croner 11 的�
 
 任务的 `agent` 除 `default`、`research` 外还接受用户 Agent 的运行时身份 `custom:<编号>`。历史表的 `agent` 列只允许两种内置值，所以 SQLite 适配器把用户 Agent 存成 `agent='default'` 加 `custom_agent_id=<编号>`，读出时还原；应用层始终只有一个 `agent` 字段。用户 Agent 是否可用按当前定义每次读取时判断，不写进任务：已启用但 Agent 不可用时，投影为 `paused_agent_deleted` 与 `agent_unavailable`，`next_run_at` 为空；调度检查跳过它且不推进检查时刻，30 天内恢复后自动继续，停用期间错过的按任务自己的补跑设置处理。已排队的运行轮到执行时才发现 Agent 不可用，记 `agent_unavailable` 失败。创建、修改（改了 Agent 时）、启用和立即运行也拒绝不可用的 Agent。用户 Agent 设了固定模型时优先用它，不看任务模型；没有固定模型才按任务模型、设置默认模型依次取，投影与运行共用同一条纯函数。
 
-## 执行
+## 执行方式
+
+任务只选一种执行方式。Agent 任务沿用模型、提示词和独立对话。命令任务保存程序、入口、参数、工作目录与时限，按计划运行编号执行，不创建对话、不取默认模型。时间表、补跑、同一任务互斥、名额和连续失败暂停由同一个调度器判断。命令计划允许最短五分钟，Agent 和周期字段保持一小时。手动执行与自动执行遵守相同的运行约束。
+
+脚本放在哪里由命令端口的 `scriptFolder` 决定：项目登记了本地文件夹就用它，没有就用 Linnya 为该项目保留的目录。对话 Shell 的可写范围、保存时的核对和到点运行都从同一处取，否则会出现“能写进去却跑不起来”。登记的文件夹打不开时直接报错，不换到保留目录。
+
+保存命令任务前，用和运行时相同的检查核对程序、工作目录和入口脚本，找不到就不保存，失败回执的 `path` 给出找的是哪个位置。没登记本地文件夹的项目，用户只能从这里知道脚本该放哪里。命令没变的修改不重新核对，脚本暂时不在时仍可以改名称和时间。脚本文件的内容不在任务里：换了内容不需要重新保存，也不需要重新确认。
+
+命令的启动与停止交给宿主提供的命令端口。未提供命令能力的宿主不能创建命令计划。单次执行拥有自己的取消信号，停止任务、删除项目或退出时等待运行收尾。只有带对话的成功结果才计未读。命令结果仅说明进程有无正常退出，不能替代任何接收方的业务回执。只有宿主停下的进程记中断（用户停止、应用退出、删除任务或项目）。脚本自己崩溃，或被系统、别的程序结束，结果是带信号名的 `killed_by_signal`，和非零退出一样记失败、计入连续失败并通知。运行历史只为这两种情况保留最多 2048 字符的标准错误摘要，不存完整输出、命令参数或环境变量。
+
+只读任务，以及标准档里命中固定风险规则的命令，要等用户批准才启动脚本。批准只对这一次有效，按标准权限运行，任务自己的权限不变。运行记录的 `permission_level` 写这次实际使用的档位，由只读放宽的另用 `permission_raised_from` 写明原档位。等待期间 `started_at` 为 null，批准并等到名额、脚本启动时才写入，因此耗时不含等待；等待中被拒绝、停止或因重启失效的运行没有启动脚本，也就没有耗时。用户拒绝记 `approval_rejected`，命令权限策略直接不允许记 `permission_denied`。两种都记失败并计入连续失败，用户自己拒绝的不再发失败通知。
+
+## Agent 执行
 
 Desktop App Server 就绪后开始分钟检查，停机先停止接纳。重启时把失去 Flow 的运行记为中断，并重新评估自动队列。已收口的暂停原因只在 `user_pause` 时记为用户停止；其余暂停（包括引擎错误码和未知异常回退的 `execution_interrupted`）都表示运行自己出错停下，记为失败、计入连续失败并发出失败通知。应用退出和安装更新会先暂停正在执行的运行，原因同样是 `user_pause`；Backend owner 在发起暂停前调用 `expectAppExitPause`，这几次记 `app_quit`，运行仍保留断点，可以在对话里继续。进程直接结束时，由 Supervisor 在重启后恢复出的暂停也记 `app_quit`。两者都不计入连续失败。SQLite 先写入唯一计划记录，再条件更新抢占队列，成功的 owner 才发起 Flow。等待审批和等待用户回答不占名额。新运行总是生成自己的对话，初始化任务档位、保存原 Agent，再从 Conversation Control 所用的 detached Flow 入口接纳。运行描述符冻结无人值守变体、任务运行身份和计划时刻；模型校验失败时记失败，执行中也固定已选择的模型。
 
@@ -16,11 +28,26 @@ Desktop App Server 就绪后开始分钟检查，停机先停止接纳。重启�
 
 开发态默认只开放手动运行。Desktop 由发行身份和 `LINNYA_SCHEDULED_TASKS=1` 确定定时器是否启用。App Server 从 bootstrap facts 获取这个值。设置随 App Server profile 保存，Renderer 应用启动后通过模型目录生命周期用 `settings-set` 同步 `default_model_config_id`，任务的模型为空时读取该设置。运行完成、失败、自动暂停与补跑汇总经 Desktop 通知端口发出；实时等待批准统一由 [`conversation-attention`](../conversation-attention/README.md) 按 `scheduled` 来源通知并去重，避免重复提醒，重启导致原审批失效时仍由本模块发出 `interrupted: true` 通知。
 
+## 外部调用方
+
+Linnya 之外的 Agent 和脚本在终端里用 [`linnya schedules`](../linnya-command/README.md) 管理任务。这个入口没有审批卡，而任务会在用户不在场时反复运行，所以由用户启用来把关。`TaskChangeActor.external` 由入口写死，服务据此判断：
+
+- 新建的任务是关的，`awaiting_user_enable` 为真，状态是 `awaiting_enable`。改了运行内容的任务也回到这个状态，并撤掉已排队的运行。运行内容指命令的任一部分、提示词、Agent、模型，以及更高的权限（`functions/taskChangeActor.ts` 的 `changesTaskWork`）。只改名称、时间、补跑方式或降低权限不影响启用。例外是跑完的一次性任务：换了时间等于再安排一次，也回到这个状态。它本来就是关的，外部又启用不了，不交给用户就再也不会运行。
+- 启用只能由用户在界面做，外部对关着的任务 `resume` 会被拒绝。启用前外部不能立即运行，用户自己可以。用户启用后标记清除，外部可以立即运行。
+- 权限最高到标准，不能删除。暂停不受限。
+- 需要用户时发一次 `awaiting_enable` 通知。已经在等的任务再改不重复发；已结束的一次性任务要等换了时间、能启用时才发。
+- 列表把等启用的任务排在本项目最前：它们没有下次运行时间，否则会沉到最后。
+
 ## 接入
 
-- Preload 公开 `electronAPI.scheduledTasks`。`onChanged` 是无 payload 的失效通知，时区、UTC 偏移或时钟异常状态变更时也发出。`onNotify` 接收 `ScheduledTaskNotification`。原审批因重启失效时，`awaiting_approval` 通知带 `interrupted: true`。系统通知点击还会传入 `open=true`，App 导航用现有 workspace navigation 打开对应对话并标记已读。没有对话的点击由任务界面接收。系统通知的标题是任务名、正文只写结果（补跑汇总除外）；主进程要留住通知对象直到被点开或关掉，否则点击会丢，Windows 收进通知中心的也算还能点。手动打开定时对话后调用 `markViewed`。
+- 任务的 `enabled` 说明是否按计划自动运行，`state` 说明当前进度。手动运行已暂停的任务时，`state` 是排队、运行或等待批准，`enabled` 仍为 false；开关只看 `enabled`。
+- Preload 公开 `electronAPI.scheduledTasks`。`onChanged` 是无 payload 的失效通知，时区、UTC 偏移或时钟异常状态变更时也发出。`onNotify` 接收 `ScheduledTaskNotification`。原审批因重启失效时，`awaiting_approval` 通知带 `interrupted: true`。命令任务的审批通知里 `conversation_id` 为 null，点击打开任务详情处理。系统通知点击还会传入 `open=true`，App 导航用现有 workspace navigation 打开对应对话并标记已读。没有对话的点击由任务界面接收。命令任务的失败通知带 `command_result`，应用内提示和系统通知用 `describeScheduledCommandResult` 直接写出原因。系统通知的标题是任务名、正文只写结果（补跑汇总除外）；主进程要留住通知对象直到被点开或关掉，否则点击会丢，Windows 收进通知中心的也算还能点。手动打开定时对话后调用 `markViewed`。
 - `/api/v1/conversation/list` 在 SQL 分页前折叠定时对话；任务详情通过 `runs` 翻历史。删除任务后，对话作为普通对话继续保留。
 - 全局档位收紧预览提供 `scheduled_task_count`，明确选择 `include_scheduled_tasks` 才一起调整。模型删除确认可读 `/api/v1/models/:id/removal-impact` 的 `scheduled_task_count`。
-- [Agent Shell CLI](../core-cli/README.md) 只按来源对话所归项目操作。修改权限高于调用方时，CLI 拒绝，并指向任务界面。
+- [`linnya schedules`](../core-cli/README.md#定时任务) 只按来源对话所归项目操作。修改权限高于调用方时，CLI 拒绝，并指向任务界面。标准权限的对话 Agent 每次创建、修改、恢复和立即运行都要用户批准；外部终端的规则见上一节。
 
 命令审批继续由 Commands owner 接纳。用户允许后，App Server 在已有运行等到名额时才交付该回复；已批准的运行先于新入队任务恢复。拒绝直接交付。状态查询按正式运行 ID 读取，用户随后在同一对话继续提问也不改变该次定时结果。
+
+## 命令运行与数据回执
+
+命令可选用[独立批次入口](../plugin-cli-shell-bridge/README.md#独立批次入口)。调度器只消费进程结果。每次提交前，宿主用本次运行编号留下待确认的批次标识。接收方的同步写入和运行历史里的结果摘要在同一写事务提交，异常回滚时保留未确认标识。重放、拒绝及多次提交按次展示。预览和查询不计入实际写入。运行结束或用户停止命令不会清空已经提交的结果。没有提交的命令不产生回执。

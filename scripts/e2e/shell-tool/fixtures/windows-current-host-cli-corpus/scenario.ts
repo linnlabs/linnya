@@ -50,7 +50,7 @@ const ENVIRONMENT_REVISION = 'windows-current-host-cli-corpus-v1';
 const MISSING_COMMAND = 'linnya_missing_cli_7b972af6';
 
 const CORPUS: readonly CorpusCase[] = Object.freeze([
-  { id: 'plugin-bridge', command: 'linnya-platform inspect "中文参数 空格"; exit $LASTEXITCODE', expectedExitCode: 0, stdoutIncludes: ['PLUGIN_BRIDGE_OK'], stderrIncludes: [] },
+  { id: 'plugin-bridge', command: 'linnya platform inspect "中文参数 空格"; exit $LASTEXITCODE', expectedExitCode: 0, stdoutIncludes: ['PLUGIN_BRIDGE_OK'], stderrIncludes: [] },
   {
     id: 'conversations-filter', permissionLevel: 'read_only',
     command: 'linnya conversations list --query "定价" --agent research_v1 --activity today --documents unchanged --sort title; exit $LASTEXITCODE',
@@ -282,7 +282,7 @@ export async function runWindowsCurrentHostCliCorpusScenario(input: {
   activateDesiredBackendPluginClis([registration]);
   const commandScope = await createElectronCommandProductionScope({
       credentialFilePath: path.resolve('credential-path-fixture/config/credentials.json'),
-    resolvePluginCli: pluginId => pluginId === registration.pluginId ? registration : undefined,
+    listPluginClis: () => [registration],
     db,
     conversationAdmission: lifecycle.workDirectoryAdmission,
     approvalHost,

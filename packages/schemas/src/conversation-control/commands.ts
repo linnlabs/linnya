@@ -2,7 +2,12 @@ import { ConversationControlDecisionsRequestSchema } from './decisions';
 import { ConversationControlSkillsRequestSchema } from './skills';
 import { ConversationControlProjectsRequestSchema } from './projects';
 import { z } from 'zod';
-import { NonNegativeIntegerSchema, PositiveIntegerSchema, TrimmedStringSchema } from '../scalar-schemas';
+import {
+  NonEmptyStringSchema,
+  NonNegativeIntegerSchema,
+  PositiveIntegerSchema,
+  TrimmedStringSchema,
+} from '../scalar-schemas';
 import { ConversationControlAuditLevelRequestSchema } from './auditControl';
 import { ConversationControlCommandApprovalsRequestSchema } from './commandApprovals';
 import { JsonValueSchema } from '../json-value';
@@ -172,23 +177,36 @@ export const CONVERSATION_CONTROL_WORKSPACE_TOOL_NAMES = [
   'edit_file',
 ] as const;
 
-/** 调用已启用插件自己的命令（与 Linnya Shell 里的 linnya-<plugin> 同一合同），默认开放。 */
-export const CONVERSATION_CONTROL_PLUGIN_CLI_TOOL_NAME = 'plugin_cli' as const;
-
-/** 外部命令行调用安全无模型的 Linnya Core CLI 子集（默认开放白名单子命令）。 */
-export const CONVERSATION_CONTROL_CORE_CLI_TOOL_NAME = 'core_cli' as const;
-
+/** `linnya tools` 能调用的工具。`linnya` 命令不走这里，见 {@link ConversationControlCommandsRequestSchema}。 */
 export const ConversationControlToolNameSchema = z.enum(
   [
     ...CONVERSATION_CONTROL_WORKSPACE_TOOL_NAMES,
-    CONVERSATION_CONTROL_PLUGIN_CLI_TOOL_NAME,
-    CONVERSATION_CONTROL_CORE_CLI_TOOL_NAME,
     'web_search',
     'web_read',
     'image_search',
     'tool_output_read',
   ],
 );
+
+/** 在哪段对话里执行：指定一段对话，或只给项目，由 Host 续用或新建这个调用方的会话。 */
+const SessionFields = {
+  conversation_id: OpaqueIdSchema.optional(),
+  project_id: OpaqueIdSchema.optional(),
+  /** 只给项目时默认续用该项目最近一段 CLI 会话；为 true 时总是新建。 */
+  new_session: z.boolean().optional(),
+} as const;
+
+function rejectNewSessionInConversation(
+  request: { readonly conversation_id?: string; readonly new_session?: boolean },
+  ctx: z.RefinementCtx,
+): void {
+  if (!request.new_session || !request.conversation_id) return;
+  ctx.addIssue({
+    code: z.ZodIssueCode.custom,
+    path: ['new_session'],
+    message: 'new_session cannot be combined with conversation_id',
+  });
+}
 
 const ToolsRequestBaseFields = {
   ...CommandBaseFields,
@@ -211,10 +229,7 @@ export const ConversationControlToolsCallRequestSchema = z.object({
   action: z.literal('call'),
   tool_name: ConversationControlToolNameSchema,
   args: z.record(z.string(), JsonValueSchema),
-  conversation_id: OpaqueIdSchema.optional(),
-  project_id: OpaqueIdSchema.optional(),
-  /** 只给项目时默认续用该项目最近一段 CLI 会话；为 true 时总是新建。 */
-  new_session: z.boolean().optional(),
+  ...SessionFields,
   ...ExecutorFields,
 }).strict().superRefine((request, ctx) => {
   if (!request.conversation_id && !request.project_id) {
@@ -224,13 +239,7 @@ export const ConversationControlToolsCallRequestSchema = z.object({
       message: 'tool call requires conversation_id or project_id',
     });
   }
-  if (request.new_session && request.conversation_id) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ['new_session'],
-      message: 'new_session cannot be combined with conversation_id',
-    });
-  }
+  rejectNewSessionInConversation(request, ctx);
 });
 
 /**
@@ -260,6 +269,23 @@ export const ConversationControlToolsRequestSchema = z.union([
   ConversationControlWebToolAccessRequestSchema,
 ]);
 
+/**
+ * 运行一条 `linnya` 命令，写法与对话里的 Shell 相同。`argv` 是 `linnya` 后面的词，
+ * 终端自己的选项（`--project` 等）已经取走。
+ *
+ * 哪些命令能从外面运行、要读哪些文件、参数对不对，都由 Host 回答；终端不认识具体命令。
+ * 帮助和写错的参数不需要项目，所以这里不要求 conversation_id 或 project_id。
+ */
+export const ConversationControlCommandsRequestSchema = z.object({
+  ...CommandBaseFields,
+  command: z.literal('commands'),
+  argv: z.array(z.string()).min(1),
+  /** Host 回答 `input_files_required` 后带上：`path` 与 argv 里写的一致，内容由终端从本机读出。 */
+  input_files: z.array(z.object({ path: NonEmptyStringSchema, text: z.string() }).strict()).optional(),
+  ...SessionFields,
+  ...ExecutorFields,
+}).strict().superRefine(rejectNewSessionInConversation);
+
 // messages 自身按 window 判别，因此顶层使用 union；每个分支仍是 strict schema。
 export const ConversationControlCommandRequestSchema = z.union([
   ConversationControlSkillsRequestSchema,
@@ -276,6 +302,7 @@ export const ConversationControlCommandRequestSchema = z.union([
   ConversationControlAuditRequestSchema,
   ConversationControlAuditLevelRequestSchema,
   ConversationControlToolsRequestSchema,
+  ConversationControlCommandsRequestSchema,
   ConversationControlCommandApprovalsRequestSchema,
   ConversationControlDecisionsRequestSchema,
 ]);
@@ -315,6 +342,9 @@ export type ConversationControlToolName = z.infer<
 >;
 export type ConversationControlToolsRequest = z.infer<
   typeof ConversationControlToolsRequestSchema
+>;
+export type ConversationControlCommandsRequest = z.infer<
+  typeof ConversationControlCommandsRequestSchema
 >;
 export type ConversationControlCommandRequest = z.infer<
   typeof ConversationControlCommandRequestSchema

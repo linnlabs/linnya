@@ -22,7 +22,7 @@ export const ProjectOverviewRequestSchema = z.object({
  * 调用方自报了名称时同级的 `external_executor` 给出它，只用于显示，Linnya 核实不了；
  * `plugin` 是插件的后台自动化。只有账本能说明的才给，说不清时为 null。
  */
-export const ProjectOverviewActorSchema = z.enum(['run', 'subrun', 'user', 'external', 'plugin']);
+export const ProjectOverviewActorSchema = z.enum(['run', 'subrun', 'user', 'external', 'plugin', 'automation']);
 
 /** 执行的 Agent（注册表 ID），按 `toReadModelAgentId` 的约定：默认 Agent 为 null；`actor` 不是运行时也为 null。 */
 const ProjectOverviewAgentIdSchema = NonEmptyStringSchema.nullable();

@@ -95,8 +95,8 @@ and is outside Linnya's conversation cleanup; prefer the current directory unles
 another permitted location.
 
 On macOS, commands at the standard permission level can write only inside this conversation's
-work directory and the project's local folder. Anywhere else, including /tmp, fails with "Operation
-not permitted". Even in these two directories, files that other programs run on their own cannot be
+work directory and the project's local folder (for a project without one, the folder that linnya
+schedules folder prints). Anywhere else, including /tmp, fails with "Operation not permitted". Even in these two directories, files that other programs run on their own cannot be
 written, such as git hooks and editor or shell settings; git init and git clone therefore need full
 access, while committing in an existing repository works. The permission level causes this, so
 rewording the command or retrying does not help: write inside an allowed directory, or tell the

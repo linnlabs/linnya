@@ -1,15 +1,16 @@
 <!-- 列表里的一行：点整行打开详情；指到或聚焦时，右边的下次运行换成开关和更多。 -->
 <template>
-  <div class="scheduled-task-row" :class="{ 'is-off': !enabled }">
+  <div class="scheduled-task-row" :class="{ 'is-off': !task.enabled && task.state !== 'awaiting_enable' }">
     <button type="button" class="scheduled-task-row__open" data-testid="scheduled-task-row" @click="emit('open')">
       <span class="scheduled-task-row__main">
         <span class="scheduled-task-row__name">
           <span class="scheduled-task-row__title">{{ task.name }}</span>
+          <StatusBadge v-if="task.command" :label="scheduledTaskMessage('scheduledTasks.mode.command')" />
           <span v-if="effectivePermission === 'full_access'" class="scheduled-task-tag">
             {{ scheduledTaskMessage('scheduledTasks.tag.fullAccess') }}
           </span>
         </span>
-        <span class="scheduled-task-row__meta">{{ scheduleText }}</span>
+        <span class="scheduled-task-row__meta">{{ metaText }}</span>
       </span>
       <span v-if="task.unread_count > 0" class="scheduled-task-row__unread">
         {{ scheduledTaskMessage('scheduledTasks.list.unread', { count: task.unread_count }) }}
@@ -18,7 +19,7 @@
     </button>
     <span class="scheduled-task-row__actions">
       <Switch
-        :model-value="enabled"
+        :model-value="task.enabled"
         :ariaLabel="scheduledTaskMessage('scheduledTasks.list.enable', { name: task.name })"
         :disabled="task.state === 'finished' || busy"
         @update:model-value="setEnabled"
@@ -39,9 +40,13 @@
 import { computed, ref } from 'vue';
 import { useHistoryTime } from '@app/localization';
 import { describeSchedule, type ScheduledTask } from '@app/schemas/scheduled-tasks';
-import { Switch } from '@linnya/renderer-ui';
+import { StatusBadge, Switch } from '@linnya/renderer-ui';
+import { formatCommandTarget } from '../functions/commandDraft';
+import {
+  presentTaskState,
+  type ScheduledTaskPresentation,
+} from '../functions/presentScheduledTask';
 import { findUserAgentDirectoryPort } from '@/domains/conversation/features/user-agents';
-import { isTaskEnabled, presentTaskState, type ScheduledTaskPresentation } from '../functions/presentScheduledTask';
 import { resolveScheduledTaskEffectivePermission } from '../functions/scheduledTaskAgentForm';
 import DeleteScheduledTaskDialog from './DeleteScheduledTaskDialog.vue';
 import ScheduledTaskMoreMenu, { type ScheduledTaskMenuAction } from './ScheduledTaskMoreMenu.vue';
@@ -62,8 +67,13 @@ const effectivePermission = computed(() => resolveScheduledTaskEffectivePermissi
   props.task.permission_level,
   userAgents.value.find(entry => entry.agentId === props.task.agent)?.permissionCap,
 ));
-const enabled = computed(() => isTaskEnabled(props.task));
-const scheduleText = computed(() => describeSchedule(props.task.schedule, { locale: currentLocale.value, now: now.value }));
+const scheduleText = computed(() =>
+  describeSchedule(props.task.schedule, { locale: currentLocale.value, now: now.value }));
+const metaText = computed(() => (
+  props.task.command
+    ? `${scheduleText.value} · ${formatCommandTarget(props.task.command)}`
+    : scheduleText.value
+));
 /** 列头已经写了“下次运行”，排好时间的任务这里只写时刻；模型不可用时写明，到点会失败。 */
 const state = computed<ScheduledTaskPresentation>(() => {
   if (props.task.state !== 'scheduled') return presentTaskState(props.task, scheduledTaskMessage, null);

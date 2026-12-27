@@ -164,6 +164,8 @@ export function actOnTask(
       saveHandoff(db, table, agent.conversationId, request, saved);
       return handoffReply(saved, agent.conversationId);
     }
+    const locked = scope.statusLockProblem(table, fields);
+    if (locked) throw locked;
     const status = transition(
       action,
       fields,

@@ -187,9 +187,12 @@ export type BaseColumnMutation = { readonly expectedLayoutRevision: number } & (
   | (BaseColumnTarget & { readonly kind: 'unique'; readonly unique: boolean })
   /** 列权限。只有界面上的人能改，否则 Agent 能自己给自己放权。 */
   | (BaseColumnTarget & { readonly kind: 'agentAccess'; readonly agentEditable: boolean })
+  /** 自动录入列锁定。仅限用户在界面中开关，避免普通 Agent 自行解锁。 */
+  | (BaseColumnTarget & { readonly kind: 'ingestLock'; readonly locked: boolean })
 );
 export interface BaseColumnChangeResult {
   readonly unique?: boolean;
+  readonly locked?: boolean;
   readonly columnId: string;
   readonly revision: number;
   /** 新建字段与已撤回的操作没有可撤回批次。 */

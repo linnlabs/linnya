@@ -1,25 +1,42 @@
 import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
-import type { CommandPermissionLevel } from '@app/schemas';
-import { ScheduledTaskScheduleSchema, type ScheduledTaskSchedule } from '@app/schemas/scheduled-tasks';
+import { DataEntryDeliverySchema, type CommandPermissionLevel } from '@app/schemas';
+import { ScheduledCommandSchema, ScheduledCommandResultSchema, ScheduledTaskScheduleSchema, type ScheduledTaskSchedule } from '@app/schemas/scheduled-tasks';
 import { customAgentDefinitionId, parseCustomAgentDefinitionId } from 'src/app-hosts/linnya/agent-registry/userAgentIdentity';
 import type { ScheduledTaskRecord, ScheduledRunRecord, ScheduledTaskStore, TaskChangeActor } from 'src/app-hosts/linnya/application/scheduled-tasks/definitions/scheduledTaskStore';
 
-interface TaskRow extends Omit<ScheduledTaskRecord, 'schedule' | 'enabled' | 'clock' | 'agent'> {
+interface TaskRow extends Omit<ScheduledTaskRecord, 'schedule' | 'enabled' | 'awaiting_user_enable' | 'clock' | 'command' | 'agent'> {
+  command_json: string | null;
   schedule_json: string;
   cron_expr: string | null;
   one_shot_at: string | null;
   enabled: 0 | 1;
-  agent: string;
+  agent: 'default' | 'research';
   custom_agent_id: string | null;
+  awaiting_user_enable: 0 | 1;
 }
 
-function toTaskRecord({ schedule_json, cron_expr, one_shot_at, enabled, custom_agent_id, ...row }: TaskRow): ScheduledTaskRecord {
+interface RunRow extends Omit<ScheduledRunRecord, 'command_result' | 'deliveries'> {
+  deliveries_json: string | null;
+  command_result_json: string | null;
+}
+
+function toRunRecord({ command_result_json, deliveries_json, ...row }: RunRow): ScheduledRunRecord {
+  return {
+    ...row,
+    ...(deliveries_json !== null && { deliveries: DataEntryDeliverySchema.array().parse(JSON.parse(deliveries_json)) }),
+    ...(command_result_json !== null && { command_result: ScheduledCommandResultSchema.parse(JSON.parse(command_result_json)) }),
+  };
+}
+
+function toTaskRecord({ schedule_json, cron_expr, one_shot_at, enabled, awaiting_user_enable, command_json, custom_agent_id, ...fields }: TaskRow): ScheduledTaskRecord {
   const schedule: ScheduledTaskSchedule = ScheduledTaskScheduleSchema.parse(JSON.parse(schedule_json));
-  const agent = custom_agent_id === null ? row.agent : customAgentDefinitionId(custom_agent_id);
-  if (cron_expr !== null) return { ...row, agent, schedule, enabled: enabled === 1, clock: { cron: cron_expr, localDateTime: null } };
+  const agent = custom_agent_id === null ? fields.agent : customAgentDefinitionId(custom_agent_id);
+  const row = { ...fields, agent, schedule, enabled: enabled === 1, awaiting_user_enable: awaiting_user_enable === 1,
+    ...(command_json !== null && { command: ScheduledCommandSchema.parse(JSON.parse(command_json)) }) };
+  if (cron_expr !== null) return { ...row, clock: { cron: cron_expr, localDateTime: null } };
   if (one_shot_at === null) throw new Error(`Missing schedule for task ${row.id}`);
-  return { ...row, agent, schedule, enabled: enabled === 1, clock: { cron: null, localDateTime: one_shot_at } };
+  return { ...row, clock: { cron: null, localDateTime: one_shot_at } };
 }
 
 /** 任务的写入、补跑高水位和运行快照由同一个 SQLite owner 提交。 */
@@ -43,33 +60,34 @@ export function createSqliteScheduledTasks(db: Database.Database): ScheduledTask
       const customAgentId = parseCustomAgentDefinitionId(task.agent) ?? null;
       const storedAgent = customAgentId === null ? task.agent : 'default';
       db.prepare(`INSERT INTO scheduled_tasks (
-          id, project_id, name, prompt, agent, custom_agent_id, model_config_id, schedule_kind, cron_expr, one_shot_at,
-          schedule_json, missed_policy, permission_level, enabled, paused_reason, consecutive_failures,
+          id, project_id, name, prompt, command_json, agent, custom_agent_id, model_config_id, schedule_kind, cron_expr, one_shot_at,
+          schedule_json, missed_policy, permission_level, enabled, paused_reason, awaiting_user_enable, consecutive_failures,
           last_viewed_at, unviewed_since_at, checked_through_at, checked_timezone, checked_timezone_offset, latest_checked_at,
           schedule_generation, created_by_kind, created_conversation_id,
           created_run_id, updated_run_id, created_at, updated_at, revision, deleted_at
         ) VALUES (
-          @id, @project_id, @name, @prompt, @agent, @custom_agent_id, @model_config_id, @schedule_kind, @cron_expr, @one_shot_at,
-          @schedule_json, @missed_policy, @permission_level, @enabled, @paused_reason, @consecutive_failures,
+          @id, @project_id, @name, @prompt, @command_json, @agent, @custom_agent_id, @model_config_id, @schedule_kind, @cron_expr, @one_shot_at,
+          @schedule_json, @missed_policy, @permission_level, @enabled, @paused_reason, @awaiting_user_enable, @consecutive_failures,
           @last_viewed_at, @unviewed_since_at, @checked_through_at, @checked_timezone, @checked_timezone_offset, @latest_checked_at,
           @schedule_generation, @created_by_kind, @created_conversation_id,
           @created_run_id, @updated_run_id, @created_at, @updated_at, @revision, @deleted_at
         ) ON CONFLICT(id) DO UPDATE SET
-          name = excluded.name, prompt = excluded.prompt, agent = excluded.agent,
+          name = excluded.name, prompt = excluded.prompt, command_json = excluded.command_json, agent = excluded.agent,
           custom_agent_id = excluded.custom_agent_id,
           model_config_id = excluded.model_config_id, schedule_kind = excluded.schedule_kind,
           cron_expr = excluded.cron_expr, one_shot_at = excluded.one_shot_at, schedule_json = excluded.schedule_json,
           missed_policy = excluded.missed_policy, permission_level = excluded.permission_level,
-          enabled = excluded.enabled, paused_reason = excluded.paused_reason, consecutive_failures = excluded.consecutive_failures,
+          enabled = excluded.enabled, paused_reason = excluded.paused_reason, awaiting_user_enable = excluded.awaiting_user_enable,
+          consecutive_failures = excluded.consecutive_failures,
           last_viewed_at = excluded.last_viewed_at, unviewed_since_at = excluded.unviewed_since_at,
           checked_through_at = excluded.checked_through_at,
           checked_timezone = excluded.checked_timezone, checked_timezone_offset = excluded.checked_timezone_offset,
           latest_checked_at = MAX(scheduled_tasks.latest_checked_at, excluded.latest_checked_at),
           schedule_generation = excluded.schedule_generation, updated_run_id = excluded.updated_run_id,
           updated_at = excluded.updated_at, revision = excluded.revision, deleted_at = excluded.deleted_at`)
-        .run({ ...task, agent: storedAgent, custom_agent_id: customAgentId,
-          schedule_kind: task.schedule.kind, cron_expr: task.clock.cron, one_shot_at: task.clock.localDateTime,
-          schedule_json: JSON.stringify(task.schedule), enabled: Number(task.enabled) });
+        .run({ ...task, agent: storedAgent, custom_agent_id: customAgentId, schedule_kind: task.schedule.kind, cron_expr: task.clock.cron, one_shot_at: task.clock.localDateTime,
+          command_json: task.command ? JSON.stringify(task.command) : null,
+          schedule_json: JSON.stringify(task.schedule), enabled: Number(task.enabled), awaiting_user_enable: Number(task.awaiting_user_enable) });
     },
     writeCheck(taskId, through, timezone, offset): void {
       db.prepare(`UPDATE scheduled_tasks SET checked_through_at = ?, checked_timezone = ?, checked_timezone_offset = ?,
@@ -110,19 +128,22 @@ export function createSqliteScheduledTasks(db: Database.Database): ScheduledTask
     writeRun(run: ScheduledRunRecord): boolean {
       return db.prepare(`INSERT INTO scheduled_task_runs (
           id, task_id, planned_at, planned_local, time_zone, trigger, status, reason, skipped_count, conversation_id, run_id,
-          permission_level, model_config_id, schedule_generation, started_at, ended_at, unread_since_at, viewed_at, approval_notified_at, approval_pending
+          permission_level, permission_raised_from, model_config_id, schedule_generation, started_at, ended_at, unread_since_at, viewed_at, approval_notified_at, approval_pending, command_result_json
         ) VALUES (
           @id, @task_id, @planned_at, @planned_local, @time_zone, @trigger, @status, @reason, @skipped_count, @conversation_id, @run_id,
-          @permission_level, @model_config_id, @schedule_generation, @started_at, @ended_at, @unread_since_at, @viewed_at, @approval_notified_at, @approval_pending
+          @permission_level, @permission_raised_from, @model_config_id, @schedule_generation, @started_at, @ended_at, @unread_since_at, @viewed_at, @approval_notified_at, @approval_pending, @command_result_json
         ) ON CONFLICT(task_id, planned_at) DO UPDATE SET
           trigger = excluded.trigger, status = excluded.status, reason = excluded.reason,
           skipped_count = excluded.skipped_count, conversation_id = excluded.conversation_id, run_id = excluded.run_id,
-          permission_level = excluded.permission_level, model_config_id = excluded.model_config_id,
+          permission_level = excluded.permission_level, permission_raised_from = excluded.permission_raised_from,
+          model_config_id = excluded.model_config_id,
           schedule_generation = excluded.schedule_generation, started_at = excluded.started_at,
           ended_at = excluded.ended_at, unread_since_at = excluded.unread_since_at,
-          viewed_at = excluded.viewed_at, approval_notified_at = excluded.approval_notified_at, approval_pending = excluded.approval_pending
+          viewed_at = excluded.viewed_at, approval_notified_at = excluded.approval_notified_at, approval_pending = excluded.approval_pending,
+          command_result_json = excluded.command_result_json
         WHERE scheduled_task_runs.id = excluded.id
-        ON CONFLICT DO NOTHING`).run(run).changes > 0;
+        ON CONFLICT DO NOTHING`).run({ ...run,
+          command_result_json: run.command_result ? JSON.stringify(run.command_result) : null }).changes > 0;
     },
     claimRun(run): boolean {
       return db.prepare(`UPDATE scheduled_task_runs SET status = 'admitted', started_at = @started_at,
@@ -132,17 +153,18 @@ export function createSqliteScheduledTasks(db: Database.Database): ScheduledTask
         )`).run(run).changes === 1;
     },
     readRuns(taskId: string, limit: number, before?: number): ScheduledRunRecord[] {
-      return db.prepare<[string, number, number], ScheduledRunRecord>(`SELECT * FROM scheduled_task_runs
-        WHERE task_id = ? AND planned_at < ? ORDER BY planned_at DESC LIMIT ?`).all(taskId, before ?? Number.MAX_SAFE_INTEGER, limit);
+      return db.prepare<[string, number, number], RunRow>(`SELECT * FROM scheduled_task_runs
+        WHERE task_id = ? AND planned_at < ? ORDER BY planned_at DESC LIMIT ?`).all(taskId, before ?? Number.MAX_SAFE_INTEGER, limit).map(toRunRecord);
     },
     pendingRuns(): ScheduledRunRecord[] {
-      return db.prepare<[], ScheduledRunRecord>(`SELECT * FROM scheduled_task_runs WHERE status IN ('queued', 'admitted')
+      return db.prepare<[], RunRow>(`SELECT * FROM scheduled_task_runs WHERE status IN ('queued', 'admitted')
         ORDER BY CASE WHEN trigger = 'manual' THEN 0 ELSE 1 END,
-          CASE WHEN trigger = 'manual' THEN -planned_at ELSE planned_at END, id`).all();
+          CASE WHEN trigger = 'manual' THEN -planned_at ELSE planned_at END, id`).all().map(toRunRecord);
     },
     readRunAt(taskId: string, plannedAt: number): ScheduledRunRecord | undefined {
-      return db.prepare<[string, number], ScheduledRunRecord>('SELECT * FROM scheduled_task_runs WHERE task_id = ? AND planned_at = ?')
+      const row = db.prepare<[string, number], RunRow>('SELECT * FROM scheduled_task_runs WHERE task_id = ? AND planned_at = ?')
         .get(taskId, plannedAt);
+      return row && toRunRecord(row);
     },
     hasLocalOccurrence(taskId, plannedLocal): boolean {
       return db.prepare('SELECT 1 FROM scheduled_task_runs WHERE task_id = ? AND planned_local = ?').get(taskId, plannedLocal) !== undefined;
@@ -153,7 +175,8 @@ export function createSqliteScheduledTasks(db: Database.Database): ScheduledTask
         .get(taskId, generation) !== undefined;
     },
     readRunForConversation(conversationId: string): ScheduledRunRecord | undefined {
-      return db.prepare<[string], ScheduledRunRecord>('SELECT * FROM scheduled_task_runs WHERE conversation_id = ?').get(conversationId);
+      const row = db.prepare<[string], RunRow>('SELECT * FROM scheduled_task_runs WHERE conversation_id = ?').get(conversationId);
+      return row && toRunRecord(row);
     },
     runFacts(taskId: string): { run_count: number; unread_count: number } {
       const facts = db.prepare<[{ taskId: string }], { run_count: number; unread_count: number }>(`

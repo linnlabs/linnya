@@ -43,10 +43,9 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | --- | --- | --- |
 | Agent 运行宿主命令：权限、审批、进程、输出 | Commands domain | [Commands](../../src/domains/commands/README.md) |
 | 改 `shell` / `process` 工具的模型可见合同 | Shell tool、Process tool | [Shell](../../src/tools/commands/shell/README.md)、[Process](../../src/tools/commands/process/README.md) |
-| Agent 通过 Shell 调插件命令 | Plugin CLI bridge、`linnya-<plugin>` 薄 client、`entry.command` | [Plugin CLI bridge](../../src/app-hosts/linnya/application/plugin-cli-shell-bridge/README.md)、[插件 CLI 接入](../plugins/guides/21-plugin-cli.md) |
-| 可靠送达选择、主控派活和结果提醒 | `ConversationDeliveryPort`、`ConversationDelegationReader`、`linnya delegations` | [后台送达](../../src/app-hosts/linnya/application/conversation-delivery/README.md)、[主控派活](../../src/app-hosts/linnya/application/conversation-delegation/README.md) |
+| Agent 通过 Shell 调插件命令 | Plugin CLI bridge、`linnya <插件> …`、`entry.command` | [Plugin CLI bridge](../../src/app-hosts/linnya/application/plugin-cli-shell-bridge/README.md)、[插件 CLI 接入](../plugins/guides/21-plugin-cli.md) |
 | 从命令行发消息、观察运行、处理等待用户 | `linnya` CLI | [Linnya CLI](../../apps/linnya-cli/README.md) |
-| 运行 HTML、SVG 代码并就地看结果 | `CodePreview`、`canRunCodePreview` | [代码运行预览](../../packages/renderer-ui/README.md#代码运行预览) |
+| 给 `linnya` 新增命令，或把 Shell 内建命令开放给外部终端 | `@app/schemas/linnya-commands`、`linnya-command-usage`、`createCoreCli` | [Agent Shell 内建 CLI](../../src/app-hosts/linnya/application/core-cli/README.md)、[外部终端运行 linnya 命令](../../src/app-hosts/linnya/application/linnya-command/README.md) |
 | 让 Agent 提交带预览和推荐的方案，等人选择 | 决策卡、`linnya decisions`、`ConversationDecisions` | [决策卡](../../src/app-hosts/linnya/application/conversation-decisions/README.md) |
 | 跨文档类型查询、比较与恢复保留版本 | `linnya history` / `linnya diff` / `linnya restore`、`DocumentVersionDiffCapability`、`DocumentHistoryCapability`、`@linnya/text-diff-core` | [外部 CLI 合同](../../apps/linnya-cli/README.md#查询比较和恢复文档版本)、 [文档历史](../../src/domains/document-history/README.md)、[Text Diff Core](../../packages/text-diff-core/README.md) |
 

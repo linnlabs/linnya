@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApp, h, nextTick } from 'vue';
 import { CustomCheckbox, CustomRadio, CustomSelect, Switch, TagChip } from '@linnya/renderer-ui';
@@ -85,6 +88,35 @@ describe('Switch', () => {
 
     expect(mounted.input.disabled).toBe(true);
     expect(mounted.emitted).toEqual([]);
+  });
+});
+
+describe('隐藏输入框的定位', () => {
+  // 隐藏输入框若以外层页面定位，会撑出滚动区；点开关或 Tab 到开关时，浏览器会滚动整页去找它。
+  it.each([
+    ['Switch', 'Switch.css', () => h(Switch, { modelValue: false, ariaLabel: '启用' })],
+    ['CustomRadio', 'CustomRadio.css', () => h(CustomRadio, { modelValue: '', value: 'a', name: 'position-test' })],
+    ['CustomCheckbox', 'CustomCheckbox.css', () => h(CustomCheckbox, { modelValue: false })],
+  ])('%s 的输入框以控件自身为定位参照', (_name, file, render) => {
+    const stylesheet = document.createElement('style');
+    stylesheet.textContent = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '../src/features/selection/styles', file),
+      'utf8',
+    );
+    const host = document.createElement('div');
+    document.head.appendChild(stylesheet);
+    document.body.appendChild(host);
+    const app = createApp({ render });
+    app.mount(host);
+
+    const input = host.querySelector('input');
+    const control = input?.closest('label');
+    expect(input && getComputedStyle(input).position).toBe('absolute');
+    expect(control && getComputedStyle(control).position).toBe('relative');
+
+    app.unmount();
+    host.remove();
+    stylesheet.remove();
   });
 });
 
