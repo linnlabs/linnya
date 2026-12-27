@@ -84,6 +84,23 @@ try {
   assert.equal((await cli(receive, first)).results[0].status, 'duplicate');
   assert.equal((await inbox('list')).pending_count, 1);
   assert.equal((await inbox('list', { status: 'handled' })).items[0].id, id);
+  // 真实推送可能比写入响应更早到达。连续点击恢复和处理，检查两次状态写入都能完成。
+  const click = selector => run('click', '--selector', selector);
+  const count = pending => until(() => inbox('list'), page => page.pending_count === pending, 'pending count');
+  await click('aside button[aria-label="打开项目"]');
+  await click('[data-testid="sidebar-project-inbox"]');
+  await run('click', 'text=已处理');
+  await click('.project-inbox-row:first-child');
+  await click('[data-testid="inbox-action-reopen"]');
+  await count(2);
+  await run('click', 'text=待处理');
+  await click('.project-inbox-row:first-child');
+  await click('[data-testid="inbox-action-handle"]');
+  await count(1);
+  for (const muted of [true, false]) {
+    await click('[data-testid="inbox-settings-mute"]');
+    await until(() => inbox('list'), page => page.settings.muted === muted, 'mute');
+  }
   assert.deepEqual(fixture.errors, []);
   evidence.json('receipt', { results, delivery: await delivery(), modelRequests: inputs.length });
 } catch (error) {

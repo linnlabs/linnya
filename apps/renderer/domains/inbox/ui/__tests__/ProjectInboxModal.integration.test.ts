@@ -180,7 +180,13 @@ describe('项目收件箱弹层交互', () => {
     expect(document.body.querySelectorAll('[data-testid="inbox-list-row"]')).toHaveLength(3);
 
     // 标为已处理后移出待处理列表并更新计数。
-    mocks.update.mockResolvedValueOnce({ ...item2, handled_at: NOW });
+    // 真实 IPC 顺序允许失效通知先到。旧列表刷新不能让该条目的按钮永久禁用。
+    mocks.list.mockResolvedValueOnce(makePage({ items: [item1, item3], pending_count: 2, unread_count: 0 }));
+    mocks.update.mockImplementationOnce(async () => {
+      useInboxStore().noteProjectChanged('p1');
+      await nextTick();
+      return { ...item2, handled_at: NOW };
+    });
     document.body.querySelector<HTMLButtonElement>('[data-testid="inbox-action-handle"]')!.click();
     await flush();
     expect(mocks.update).toHaveBeenCalledWith({ project_id: 'p1', item_id: 'item-2', action: 'handle' });

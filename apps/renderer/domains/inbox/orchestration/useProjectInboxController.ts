@@ -56,6 +56,8 @@ export function useProjectInboxController(options: ProjectInboxControllerOptions
   const savingSettings = ref(false);
   const mutatingItemId = ref<string | null>(null);
 
+  // 写入可能先触发 onChanged 再返回结果。翻页或刷新只使旧列表失效，不能废弃写入的收尾。
+  let session = 0;
   let requestGeneration = 0;
   const readInFlightIds = new Set<string>();
 
@@ -85,6 +87,7 @@ export function useProjectInboxController(options: ProjectInboxControllerOptions
   }
 
   function resetSession(): void {
+    session += 1;
     requestGeneration += 1;
     readInFlightIds.clear();
     items.value = [];
@@ -111,6 +114,7 @@ export function useProjectInboxController(options: ProjectInboxControllerOptions
     generation: number,
     preserveLoadedLimit: boolean,
   ): Promise<void> {
+    loadingMore.value = false;
     if (!preserveLoadedLimit) {
       loadState.value = 'loading';
       loadError.value = '';
@@ -120,20 +124,27 @@ export function useProjectInboxController(options: ProjectInboxControllerOptions
       ? Math.max(INBOX_DEFAULT_PAGE_LIMIT, items.value.length)
       : INBOX_DEFAULT_PAGE_LIMIT;
     try {
-      const page = await inboxClient.list({
-        project_id: projectId,
-        status: filter,
-        limit,
-      });
-      if (!isCurrent(generation, projectId)) return;
+      // 已加载的页可能超过单次请求上限，按相同页大小顺着游标刷新。
+      const loaded: InboxItem[] = [];
+      let cursor: string | null = null;
+      let page: InboxPage;
+      do {
+        page = await inboxClient.list({
+          project_id: projectId, status: filter,
+          ...(cursor && { cursor }), limit: Math.min(limit - loaded.length, 100),
+        });
+        if (!isCurrent(generation, projectId)) return;
+        loaded.push(...page.items);
+        cursor = page.next_cursor;
+      } while (preserveLoadedLimit && cursor && loaded.length < limit);
       applyPageMeta(projectId, page);
-      items.value = page.items;
-      nextCursor.value = page.next_cursor;
-      if (pinnedItem.value && page.items.some((item: InboxItem) => item.id === pinnedItem.value?.id)) {
+      items.value = loaded;
+      nextCursor.value = cursor;
+      if (pinnedItem.value && loaded.some((item: InboxItem) => item.id === pinnedItem.value?.id)) {
         pinnedItem.value = null;
       }
       selectedItemId.value = pickSelectedInboxItemId(
-        page.items,
+        loaded,
         selectedItemId.value,
         pinnedItem.value?.id ?? null,
       );
@@ -149,17 +160,8 @@ export function useProjectInboxController(options: ProjectInboxControllerOptions
   }
 
   async function loadInitialForProject(projectId: string, targetItemId: string | null): Promise<void> {
-    const generation = ++requestGeneration;
-    readInFlightIds.clear();
-    items.value = [];
-    pinnedItem.value = null;
-    selectedItemId.value = null;
-    nextCursor.value = null;
-    loadError.value = '';
-    loadMoreError.value = '';
-    actionError.value = '';
-    settingsError.value = '';
-    targetMissing.value = false;
+    resetSession();
+    const generation = requestGeneration;
     loadState.value = 'loading';
 
     if (targetItemId) {
@@ -313,6 +315,7 @@ export function useProjectInboxController(options: ProjectInboxControllerOptions
     const projectId = options.projectId.value;
     if (!projectId || mutatingItemId.value !== null) return { ok: false };
     const existing = findItemById(itemId);
+    const currentSession = session;
     const generation = requestGeneration;
     mutatingItemId.value = itemId;
     actionError.value = '';
@@ -322,8 +325,8 @@ export function useProjectInboxController(options: ProjectInboxControllerOptions
         item_id: itemId,
         action,
       });
-      if (!isCurrent(generation, projectId)) return { ok: false };
-      commitUpdatedItem(projectId, existing, updated);
+      if (currentSession !== session) return { ok: false };
+      if (isCurrent(generation, projectId)) commitUpdatedItem(projectId, existing, updated);
       return { ok: true };
     } catch (error: unknown) {
       if (!isCurrent(generation, projectId)) return { ok: false };
@@ -332,7 +335,7 @@ export function useProjectInboxController(options: ProjectInboxControllerOptions
       actionError.value = options.message('inbox.action.failed', { reason });
       return { ok: false, error: reason };
     } finally {
-      if (generation === requestGeneration) {
+      if (currentSession === session) {
         mutatingItemId.value = null;
       }
     }
@@ -343,6 +346,7 @@ export function useProjectInboxController(options: ProjectInboxControllerOptions
     const trimmedConversationId = conversationId.trim();
     if (!projectId || !trimmedConversationId || mutatingItemId.value !== null) return { ok: false };
     const existing = findItemById(itemId);
+    const currentSession = session;
     const generation = requestGeneration;
     mutatingItemId.value = itemId;
     actionError.value = '';
@@ -353,8 +357,8 @@ export function useProjectInboxController(options: ProjectInboxControllerOptions
         action: 'deliver',
         conversation_id: trimmedConversationId,
       });
-      if (!isCurrent(generation, projectId)) return { ok: false };
-      commitUpdatedItem(projectId, existing, updated);
+      if (currentSession !== session) return { ok: false };
+      if (isCurrent(generation, projectId)) commitUpdatedItem(projectId, existing, updated);
       return { ok: true };
     } catch (error: unknown) {
       if (!isCurrent(generation, projectId)) return { ok: false };
@@ -362,7 +366,7 @@ export function useProjectInboxController(options: ProjectInboxControllerOptions
       console.warn('[inbox] 手工交接收件箱来件失败', { projectId, itemId, conversationId: trimmedConversationId, error });
       return { ok: false, error: options.message('inbox.deliver.failed', { reason }) };
     } finally {
-      if (generation === requestGeneration) {
+      if (currentSession === session) {
         mutatingItemId.value = null;
       }
     }
@@ -374,6 +378,7 @@ export function useProjectInboxController(options: ProjectInboxControllerOptions
   }): Promise<InboxMutationOutcome> {
     const projectId = options.projectId.value;
     if (!projectId || savingSettings.value) return { ok: false };
+    const currentSession = session;
     const generation = requestGeneration;
     savingSettings.value = true;
     settingsError.value = '';
@@ -382,8 +387,8 @@ export function useProjectInboxController(options: ProjectInboxControllerOptions
         project_id: projectId,
         ...patch,
       });
-      if (!isCurrent(generation, projectId)) return { ok: false };
-      settings.value = updated;
+      if (currentSession !== session) return { ok: false };
+      if (isCurrent(generation, projectId)) settings.value = updated;
       return { ok: true };
     } catch (error: unknown) {
       if (!isCurrent(generation, projectId)) return { ok: false };
@@ -392,7 +397,7 @@ export function useProjectInboxController(options: ProjectInboxControllerOptions
       settingsError.value = options.message('inbox.settings.saveFailed', { reason });
       return { ok: false, error: reason };
     } finally {
-      if (generation === requestGeneration) {
+      if (currentSession === session) {
         savingSettings.value = false;
       }
     }
@@ -420,6 +425,7 @@ export function useProjectInboxController(options: ProjectInboxControllerOptions
   );
 
   onScopeDispose(() => {
+    session += 1;
     requestGeneration += 1;
     readInFlightIds.clear();
   });
