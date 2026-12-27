@@ -1,5 +1,5 @@
 import { describeScheduledCommandResult, type ScheduledTaskNotification } from '@app/schemas/scheduled-tasks';
-import type { ScheduledTaskMessageResolver } from '../definitions/scheduledTaskMessages';
+import type { ScheduledTaskRuntimeMessageResolver } from '../definitions/scheduledTaskMessages';
 import { runReasonText } from './presentScheduledTask';
 
 export interface ScheduledTaskNotificationPresentation {
@@ -10,7 +10,7 @@ export interface ScheduledTaskNotificationPresentation {
 /** 窗口在前台时 Main 转来的通知，变成应用内提示的一句话。 */
 export function formatScheduledTaskNotification(
   notification: ScheduledTaskNotification,
-  message: ScheduledTaskMessageResolver,
+  message: ScheduledTaskRuntimeMessageResolver,
   locale: string,
 ): ScheduledTaskNotificationPresentation {
   switch (notification.kind) {

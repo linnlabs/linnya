@@ -53,6 +53,16 @@
 
     <div v-if="blockActivation.isUiActive.value" class="code-block-controls" contenteditable="false">
       <IconButton
+        v-if="runnable"
+        :label="running ? editorMessage('editor.codeBlock.action.showSource') : editorMessage('editor.codeBlock.action.run')"
+        :active="running"
+        class="run-button"
+        @click="running = !running"
+      >
+        <CodeIcon v-if="running" />
+        <PlayPauseIcon v-else :playing="false" />
+      </IconButton>
+      <IconButton
         :label="isWrapped ? editorMessage('editor.codeBlock.action.unwrap') : editorMessage('editor.codeBlock.action.wrap')"
         :active="isWrapped"
         class="wrap-button"
@@ -94,6 +104,8 @@
       >
         {{ editorMessage('editor.codeBlock.collapsedLines', { count: lineCount }) }}
       </button>
+      <!-- 结果接在代码下方：代码仍可编辑，改完结果跟着更新。运行状态只属于这次查看，不写进文档。 -->
+      <CodePreview v-if="running && runnable" contenteditable="false" class="code-block-preview" :code="previewCode" />
     </div>
   </node-view-wrapper>
 </template>
@@ -102,14 +114,17 @@
 import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3';
 import { computed, ref, watch, onMounted, onBeforeUnmount, inject } from 'vue';
 import {
+  canRunCodePreview,
+  CodePreview,
   CustomSelect,
   DropdownTransition,
   IconButton,
   rendererUiOverlayLayer,
   useAnchoredPosition,
   useCopyFeedback,
+  useTimer,
 } from '@linnya/renderer-ui';
-import { ChevronIcon, CopyIcon, TextWrapIcon } from '@linnya/renderer-ui/icons';
+import { ChevronIcon, CodeIcon, CopyIcon, PlayPauseIcon, TextWrapIcon } from '@linnya/renderer-ui/icons';
 import { useCurrentBlockActivation } from '../../../ui/composables/useCurrentBlockActivation';
 import {
   dispatchNodeViewRenderVirtualizationKeepAlive,
@@ -144,6 +159,14 @@ const menuStyle = computed(() => ({ ...menuAnchored.style.value, zIndex: rendere
 const { feedback: isCopied, show: showCopied } = useCopyFeedback(false);
 const isWrapped = ref(false);
 const isCollapsed = ref(false);
+const running = ref(false);
+const runnable = computed(() => canRunCodePreview(props.node.attrs.language));
+const previewCode = ref(props.node.textContent);
+// 每次按键都重跑会让页面不停闪，等停手再更新。
+const previewTimer = useTimer();
+watch(() => props.node.textContent, code => {
+  previewTimer.start(() => { previewCode.value = code; }, 500);
+});
 
 // 定义语言选项数组，供 CustomSelect 使用
 const languageOptions = computed(() => readCodeBlockLanguageOptions(editorMessage));

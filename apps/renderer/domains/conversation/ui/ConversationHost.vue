@@ -43,6 +43,7 @@
           :has-more-after="messageWindowHasMoreAfter"
           :leading-turn="messageWindowLeadingTurn"
           :foldable-turn-ids="messageWindowFoldableTurnIds"
+          :turn-agents="messageWindowTurnAgents"
           :message-window-status="messageWindowStatus"
           :message-window-loading-mode="messageWindowLoadingMode"
           :is-window-navigating="isWindowNavigating"
@@ -146,6 +147,7 @@ import { useConversationLocalization } from './useConversationLocalization';
 import { useConversationInputExecution } from '../features/input-extensions';
 import { createCommandCardControlPageOwner } from '../features/command-execution-presentation/orchestration/useCommandCardControl';
 import type { ConversationVirtualizerCommands } from './conversationView/composables/useConversationScrollController';
+import { useDecisionCardJump } from '../features/decision-cards/navigation';
 import {
   SUBRUN_DETAIL_NAVIGATION_PORT_KEY,
   SubrunDetailFooterPanel,
@@ -188,6 +190,7 @@ const conversationViewRef = ref<Pick<ConversationVirtualizerCommands, 'scrollToV
   scrollToBottomManual: () => void;
   navigateToBottom: (signal: AbortSignal) => Promise<boolean>;
   scrollToMessage: (messageId: ConversationMessageId) => Promise<boolean>;
+  locateDecisionCard: (decisionCardId: string, signal: AbortSignal) => Promise<boolean>;
 } | null>(null);
 const showScrollToBottomButton = ref(false);
 useConversationComposerHeightReporting(footerRef);
@@ -302,6 +305,9 @@ const messageWindowLeadingTurn = computed(() => (
 const messageWindowFoldableTurnIds = computed(() => (
   messageWindowStore.conversationId === assistantStore.activeConversationId ? messageWindowStore.foldableTurnIds : []
 ));
+const messageWindowTurnAgents = computed(() => (
+  messageWindowStore.conversationId === assistantStore.activeConversationId ? messageWindowStore.turnAgents : []
+));
 const messageWindowHasMoreAfter = computed(() => (
   messageWindowStore.conversationId === assistantStore.activeConversationId && messageWindowStore.hasMoreAfter
 ));
@@ -390,6 +396,18 @@ const handleScrollToBottomClick = async () => {
 const handleUserMessageCommitted = (): void => {
   conversationViewRef.value?.scrollToBottomManual();
 };
+
+useDecisionCardJump({
+  isActive: () => props.isActive,
+  conversationId: () => conversationRenderScopeId.value ?? null,
+  contentPhase: () => (loadFailed.value ? 'history-unavailable' : contentPhase.value),
+  hasSubrunDetail: () => subrunDetailScope.value !== null,
+  closeSubrunDetail: () => subrunDetailNavigation.reset(),
+  getLocator: () => conversationViewRef.value?.locateDecisionCard ?? null,
+  runNavigation: navigate => windowNavigation.run(navigate),
+  cancelNavigation: signal => windowNavigation.cancel(signal),
+  containerElement: () => panelContentRef.value,
+});
 
 const handleLoadBeforeRequested = async (request: LoadBeforeRequest) => {
   const conversationId = assistantStore.activeConversationId;

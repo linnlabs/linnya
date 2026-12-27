@@ -1,8 +1,11 @@
 import { prepareInboxCli } from './prepareInboxCli';
 import type { ProjectInbox } from '../../inbox';
+import type { DelegationCommandPort } from '../../conversation-delegation';
+import { prepareDelegationsCli } from './prepareDelegationsCli';
 import type { SchemaCliExecution } from './executeSchemaCliWork';
 import type Database from 'better-sqlite3';
-import type { BackendPluginCliContribution, BackendPluginCliPreparation } from '@linnya/plugin-host-contract/backend';
+import type { CoreCliContribution } from '../../plugin-cli-shell-bridge';
+import type { BackendPluginCliPreparation } from '@linnya/plugin-host-contract/backend';
 import { asksForLinnyaCommandHelp, describeLinnyaCommandElsewhere, findLinnyaCommand, formatLinnyaCommandOverview, type LinnyaCommandEnvironment } from '@app/schemas/linnya-commands';
 import { CHANGES_USAGE } from '@app/schemas/linnya-command-usage';
 import { createSqliteActionLedger } from 'src/domains/action-ledger';
@@ -19,8 +22,18 @@ import { parseChangesCommand } from '../functions/parseChangesCommand';
 import { CONVERSATIONS_USAGE, parseConversationsCommand, type ConversationsCommand } from '../functions/parseConversationsCommand';
 import type { PhysicalFileReaderPort } from '../../file-read';
 import type { ScheduledTasks } from '../../scheduled-tasks';
+import type { ConversationDecisions } from '../../conversation-decisions';
+import { createDecisionMaterialPinner } from '../../../adapters/conversation-decisions';
+import { prepareDecisionsCli } from './prepareDecisionsCli';
+import { readDecisionCaller } from './readOriginRun';
+import type { UserCustomizations } from '../../user-customizations';
+import { prepareAgentsCli } from './prepareAgentsCli';
 import { prepareSchedulesCli } from './prepareSchedulesCli';
+import type { WorkbenchBatches } from '../../workbench';
+import { prepareNeedsCli } from './prepareNeedsCli';
+import { prepareProgressCli } from './prepareProgressCli';
 import { prepareImageCli } from './prepareImageCli';
+import { prepareIconsCli } from './prepareIconsCli';
 import { preparePaletteCli } from './preparePaletteCli';
 import { prepareSemanticCli } from './prepareSemanticCli';
 import { prepareDiffCli, prepareHistoryCli, prepareRestoreCli } from './prepareDocumentHistoryDiffCli';
@@ -41,23 +54,33 @@ function describeUnknownCommand(command: string, plugins: readonly string[]): st
     + `If it is a plugin, it is not installed, not turned on, or waiting for Linnya to restart after an update. Plugins ready now: ${plugins.join(', ') || 'none'}.`;
 }
 
-/** 复用现有 prepare/execute 合同。prepare 只解析参数；通过父 Shell 权限校验后才读项目与数据库。 */
+/** 比命令入口晚创建的 owner：执行到那条命令时再取，这个进程没有它时为 undefined。 */
+export interface CoreCliLateOwners {
+  readonly inbox?: ProjectInbox;
+  readonly environment: LinnyaCommandEnvironment;
+  readonly listPluginCommands?: () => readonly string[];
+  readonly schemaExecution?: SchemaCliExecution;
+  readonly readScheduledTasks?: () => ScheduledTasks | undefined;
+  readonly readBatches?: () => WorkbenchBatches | undefined;
+  readonly readDecisions?: () => ConversationDecisions | undefined;
+  readonly readDelegations?: () => DelegationCommandPort | undefined;
+  readonly readUserCustomizations?: () => UserCustomizations;
+}
+
+/** 复用现有 prepare/execute 合同。prepare 解析参数和对话内的说明文件；通过父 Shell 权限校验后才读项目与数据库。 */
 export function createCoreCli(
   db: Database.Database,
   maxOutputCharacters: number,
   fileReader: PhysicalFileReaderPort,
   foregroundMask: ForegroundMaskPort,
   activity: ConversationActivityPorts,
-  { environment, listPluginCommands = () => [], inbox, readScheduledTasks, schemaExecution }: {
-    /** 命令从哪个入口进来，由装配固定。外部调用方能做的比对话里的 Agent 少，不能靠运行参数推断。 */
-    readonly environment: LinnyaCommandEnvironment;
-    /** 已启用插件的命令名，只用来写进总帮助和未知命令的提示；插件命令不经过这里执行。 */
-    readonly listPluginCommands?: () => readonly string[];
-    readonly inbox?: ProjectInbox;
-    readonly readScheduledTasks?: () => ScheduledTasks | undefined;
-    readonly schemaExecution?: SchemaCliExecution;
-  },
-): BackendPluginCliContribution {
+  { environment, listPluginCommands = () => [], schemaExecution, inbox, readScheduledTasks, readDecisions, readDelegations, readBatches, readUserCustomizations }: CoreCliLateOwners,
+): CoreCliContribution {
+  // 必须用路由配置处的同一份服务；悄悄另建一份会让界面收不到变化。
+  const requireCustomizations = (): UserCustomizations => {
+    if (!readUserCustomizations) throw new Error('linnya agents 需要传入用户自定义内容服务');
+    return readUserCustomizations();
+  };
   return {
     prepare({ argv, conversationRoot }) {
       const [command = '--help', ...rest] = argv;
@@ -73,8 +96,25 @@ export function createCoreCli(
       switch (command) {
         case 'inbox':
           return prepareInboxCli(inbox, args, environment, maxOutputCharacters);
+        case 'delegations':
+          return prepareDelegationsCli(args, conversationRoot, fileReader, readDelegations);
+        case 'needs':
+          return prepareNeedsCli(db, args, environment === 'terminal', readBatches);
+        case 'progress':
+          return prepareProgressCli(db, args);
+        case 'decisions':
+          return prepareDecisionsCli(args, conversationRoot, environment === 'terminal', {
+            decisions: () => readDecisions?.(),
+            pin: createDecisionMaterialPinner({ db, fileReader }),
+            readOrigin: (agentRunId, conversationId, externalSender) => readDecisionCaller(db, agentRunId, conversationId, externalSender),
+            fileReader,
+          });
+        case 'icons':
+          return prepareIconsCli({ argv: args });
+        case 'agents':
+          return prepareAgentsCli({ db, argv: args, conversationRoot, customizations: requireCustomizations() });
         case 'schedules':
-          return prepareSchedulesCli({ db, argv: args, environment, readTasks: readScheduledTasks });
+          return prepareSchedulesCli({ db, argv: args, environment, readTasks: readScheduledTasks, readCustomAgents: () => readUserCustomizations?.().customAgents });
         case 'history':
           return prepareHistoryCli(db, args);
         case 'restore':

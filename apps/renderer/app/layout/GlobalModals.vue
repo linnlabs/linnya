@@ -73,6 +73,8 @@
       @saved="handleCitationSaved"
     />
 
+    <WorkbenchBatchConfirmation />
+
     <!-- 全局确认对话框（替代 window.confirm，避免 Windows 下焦点丢失问题） -->
     <AlertDialog
       :visible="confirmDialogState.visible"
@@ -122,6 +124,7 @@ import { SettingsModal } from '@/domains/settings';
 import { ExportSettingsModal } from '@/domains/workspace/features/import-export';
 import { useProjectKnowledgeBaseModalStore } from '@/domains/workspace/features/project-overview/store/projectKnowledgeBaseModalStore';
 import ProjectKnowledgeBaseModal from '@/domains/workspace/features/project-overview/ui/ProjectKnowledgeBaseModal.vue';
+import WorkbenchBatchConfirmation from '@/app/workflows/workbench/ui/WorkbenchBatchConfirmation.vue';
 import { useInboxModalStore } from '@/domains/inbox';
 const ProjectInboxModalHost = defineAsyncComponent(
   () => import('@/app/workflows/inbox/ui/ProjectInboxModalHost.vue'),

@@ -20,7 +20,7 @@
 
 - `research/`：主研究 Agent 的单次委派与交付用例，跨文档、引用和统一 child run 完成交接；旧固定调度仅服务已接纳运行恢复；不承载通用工作流产品或第二套运行状态机。
 - `document-properties/`：`read_file` 正文前的只读属性段，合成语义层的标签与字段值和文档引用的被引用数；文件工具写入时识别原样带回的属性段，拒绝改动它。
-- `external-run-attention/`：外部入口（Linnya CLI）发起的运行停下来等用户批准或回答时，叫用户一声；等待状态读 `conversation-activity`，不另存。
+- `conversation-attention/`：任意对话停下来等用户批准命令、等回答提问，或停下后仍有归用户处理的待答决策卡时，在用户未查看该对话的前提下叫用户一声；区分本人、外部入口、被派、定时四种来源，重启先采基线不重播旧等待，见相邻 README。
 - `document-backlinks/`：“被引用”弹窗按每一处列出（正式、待接受、可能提及）与“设为引用”；合成引用索引、Workspace 身份与 Markdown 正文，Host 内部通道，不进插件门面。
 - `markdown-block-extraction/`：块菜单“抽成新笔记”的预览与一次事务完成的抽出，合成 Markdown 拆分规则、Workspace 建文档与引用索引；Host 内部通道，不进插件门面。
 - `document-version-authors/`：文档历史每一版是谁改的；按版本身份读操作记录（操作明细优先），带上运行所在对话的标题，供 `document-history:list` 合成。

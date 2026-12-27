@@ -67,13 +67,15 @@
   white-space: nowrap;
 }
 
-.base-grid__header-lock {
+.base-grid__header-lock,
+.base-grid__header-filter {
   display: inline-flex;
   flex: 0 0 auto;
   color: var(--color-text-secondary);
 }
 
-.base-grid__header-lock svg {
+.base-grid__header-lock svg,
+.base-grid__header-filter svg {
   width: 12px;
   height: 12px;
 }

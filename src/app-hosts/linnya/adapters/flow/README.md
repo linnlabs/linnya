@@ -76,6 +76,8 @@ Flow 不负责：
 
 Foreground cancel command 有额外完成屏障：`RunSupervisor.cancel()` 只表示 abort 已触发且 cancelled 控制态已写入，不表示正在执行的 ToolNode、execution settlement 与 Host persistence 已收口。`FlowOrchestrator` 按精确 runId 读取持久身份并等待原 Flow execution 完成 drain 与 Host finalize 后，取消 HTTP 才能返回成功；Renderer 只可在成功响应后读取 durable window / subrun trace。自然完成可能先于取消，成功响应因此明确区分 `cancelled` 与 `already_terminal`，并携带真实 `terminal_status`。纯 `awaiting_user` 没有在途 execution，可以直接取消；但 resume 从 claim 前就必须登记新的 completion，即使 RunRecord 在 incoming fact 持久化期间仍显示 `awaiting_user`，cancel 也必须等待该 resume transport 完整收尾。RunRecord 状态不能替代 Host execution registry，active-run 列表也不能作为 cancel admission。
 
+主控和用户同时停止被派运行时，取消回执无法单独证明谁先改变了状态。[派活规则](../../application/conversation-delegation/README.md)读取运行记录的取消原因。进程内主控操作传入专用身份，HTTP 和外部 CLI 的自由文本即使同名也保留为外部来源。
+
 incoming facts 与 generated facts 的写入入口不同是有意设计：incoming facts 在执行前已经存在并需要先提交；generated facts 必须从 RuntimeEventPublisher 进入 EventBus。自动 compaction 的 `history_summary` 仍是 generated fact，但为保证 durable-before-fanout，会先由 `RuntimeEventCommitPort` 在同一队列完成提交，再由唯一 publisher fan-out；EventBus persistence consumer 按 fact ID 去重。两者不能互相 fallback，也不能写出第二份摘要事实。
 
 应用装配层必须通过 `FlowRuntimePersistencePort` 把同一个 Linnkit EventStore 与同一游标生成器显式交给 Flow。FlowOrchestrator 不读取进程全局 EventStore，也不自行创建 MemoryEventStore。RunSupervisor registration 与 EventBus persistence 必须消费这一个注入实例；incoming facts 虽经 ConversationPersistencePort 写入，但它与 Linnkit adapter 必须连接同一个底层事实库。
@@ -140,6 +142,7 @@ RunEventPersistence 的首个写入错误会阻止后续写入；drain 将错误
 - response command 的 `runId / interactionId / toolCallId / checkpointRevision / resumeToken` 只交给 RunSupervisor claim；Host 通过 `interactive-run/functions/buildInteractionResponseIncomingEvent.ts` 创建 terminal `tool_output`，其中 interaction 只含 `status / submittedAt / response`；
 - `approved` 不得只把裸 `{ "action": "approve" }` 当作模型 observation。Host 在上述 committed fact 边界明确投影“用户已经批准、等待条件已经满足、不得重复请求同一确认”；结构化 `data` 和 `metadata.interaction` 仍保存原始事实。`submitted / modified / skipped` 继续保留工具 owner 组织的领域 observation，避免 Host 覆盖问卷答案或修改内容；
 - 对话内的辅助运行使用独立 runId、`lane=auxiliary`、`visibility=none`，不能进入正文。无需工具和历史的文字生成走[一次性调用](../../application/one-shot-generation/README.md)。
+- `user_input.metadata` 的 `user_quote` 与 `mentioned_agents` 由 HistoryBuilder 从当前用户消息带进 Agent 请求，也写进用户消息 payload 供历史读取。编辑重发和重新生成以新消息的 metadata 为准，不沿用旧消息的。
 
 ### 5.1 运行中插话
 
@@ -149,6 +152,10 @@ RunEventPersistence 的首个写入错误会阻止后续写入；drain 将错误
 - run 停下时没送达的由 Renderer 调 drain 一次取回，Host 不自行转成下一次 run。
 - `persistence/claim-revocation-notices` 为原对话保存领取结束通知。前台根运行在回复起点用 `request.fences`、工具批次结算后用 `pendingNotificationPort` 送达，同一个事件 ID 随断点提交并结清队列。只有用户插话进入 `pendingUserInputPort` 及草稿撤回、取回流程。详见[领取结束通知](../../../../../docs/conversation-platform/08-lifecycle.md#381-领取结束通知)。
 - 用户可见语义（送达时机、等待用户、暂停与结束后的去向）见 [08 §3.8](../../../../../docs/conversation-platform/08-lifecycle.md#38-运行中插话)。
+
+### 5.2 Host 持久输入
+
+[后台送达](../../application/conversation-delivery/README.md)复用 `PendingNotificationPort`。Host 在空闲时通过 `nextDetached` 的进程内参数指明批次，入口为模型节点，空查询不复制上一条用户消息。起点围栏与断点一起提交。普通用户发送仍从用户节点开始，可一并接纳积压消息。后台接纳只可取代送达请求明确指定的中断断点。提交前按运行编号、暂停状态和停下时间核对原运行，随后由同一事务条件更新。用户已停止或继续时保留投递，不能转为普通新建。后台接纳不得重新创建已删身份。HTTP 请求不能设置批次、名额回调或权限上限。
 
 ## 6. 身份与并发
 

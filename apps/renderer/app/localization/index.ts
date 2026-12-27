@@ -39,3 +39,5 @@ export { initializeLocalization } from './orchestration/initializeLocalization';
 export { useLocalization } from './vue/useLocalization';
 export { useHistoryTime, type UseHistoryTimeResult } from './vue/useHistoryTime';
 export { formatStorageBytes } from './functions/formatStorageBytes';
+export { formatCalendarDay } from './functions/formatCalendarDay';
+export { formatCalendarLabel } from './functions/formatCalendarLabel';

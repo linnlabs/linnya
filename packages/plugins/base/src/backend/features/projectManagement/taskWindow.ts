@@ -99,7 +99,7 @@ function tableTasks(
         actor = assignedTo(fieldValue(row, fields.roles.assignee)),
         due = fieldValue(row, fields.roles.due),
         review = reviews.get(row.id);
-      const waiting = waitingForUser(category, actor, review?.action, !!row.claimedByConversationId);
+      const waiting = waitingForUser(category, actor, review?.action);
       return {
         tableId: id,
         table: name,
@@ -136,13 +136,13 @@ function tableTasks(
         ? []
         : filter === 'waiting'
           ? checkReturns
-            ? ['todo', 'review', 'doing']
-            : ['review', 'doing']
+            ? ['todo', 'review']
+            : ['review']
           : [filter]
     );
     if (!query) return { total: 0, rows };
-    // 进行中的行要看有没有对话领取，记录查询筛不出领取者，所以待处理窗口逐页核对。
-    if (filter === 'waiting') {
+    // 待审核的行都算待处理，记录查询就能筛准；混进待办时要核对是不是退回给人的，才逐页看。
+    if (checkReturns) {
       const eligibilityFields = [
         fields.status.columnId,
         ...(fields.roles.assignee ? [fields.roles.assignee.columnId] : []),
@@ -166,8 +166,7 @@ function tableTasks(
           waitingForUser(
             categoryOf(fields, row),
             assignedTo(fieldValue(row, fields.roles.assignee)),
-            reviews.get(row.id)?.action,
-            !!row.claimedByConversationId
+            reviews.get(row.id)?.action
           )
         );
         const offset = Math.max(0, start - total);

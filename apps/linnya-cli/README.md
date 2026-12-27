@@ -505,6 +505,24 @@ linnya base write batch workspace:/选题.base --file rows.json --project <proje
 
 画布的无模型流程：先 `skills read canvas` 读操作合同，`tools call write_file` 新建 `.canvas`（只在新建时可用，已有画布不能整份覆盖），`linnya canvas read / show / find` 看结构，把操作数组写成本机文件后用 `linnya canvas apply workspace:/x.canvas --ops-file batch.json --request-id <稳定编号>` 提交，`arrange` 排布，`render` 取截图。同一执行者在同一会话里的改动累计成一个改动组，画布里显示执行者、可整组或逐卡撤回；同一会话里换了执行者另开一组。删除 20 张以上用户的卡或大范围移动返回 `pending`，用户在画布里点“允许”之前不生效，CLI 没有批准入口；之后用 `groups` 或 `receipt` 查结果。子命令与合同见 [Canvas README](../../packages/plugins/canvas/README.md#cli-与自动布局)。
 
+### 请求用户一并确认
+
+用 --project 指定项目，直接运行 linnya `needs list` 或 `needs confirm`。前者只列本项目，后者仅在用户于当前对话明确要求一并同意时使用。用户在 Linnya 窗口里核对、勾选和确认，终端不能直接提交答复。范围、排除和指定选项见[内建命令](../../src/app-hosts/linnya/application/core-cli/README.md#等用户处理的事)。
+
+确认调用默认等待 60 秒，可用 `--timeout` 指定毫秒数。它会保持连接，停止、断开或超时都撤回未确认清单，已经由用户确认的操作继续执行。普通工具的等待超时只结束观察。
+
+### 提交决策卡并读取答复
+
+有几个方案需要用户选时，用 linnya `decisions create`，参数与[内建命令](../../src/app-hosts/linnya/application/core-cli/README.md#决策卡)相同。卡片进入该项目总览的“等你处理”，只有用户能在 Linnya 里作答。
+
+- 想在用户答复后自动继续，把 `linnya decisions wait <卡片编号>` 放到后台运行。它不使用模型，没有时间上限。用户答复时输出所选方案和补充说明，以退出码 0 结束。卡片撤回或被替换时以退出码 6 结束。
+- 开始等待时须能连上 App 且编号正确，否则当场报错。之后 App 退出或重启时它继续等，重新打开后自动接上。
+- Claude Code 用后台命令运行它，命令结束后会话自动继续。Codex 不会因命令结束而继续，须在后面接 `&& codex queue --thread "$CODEX_THREAD_ID" --message "…"`，把消息送回当前会话。Codex 里按普通命令运行并留在后台终端，不加 `&` 或 `nohup`，否则进程会随命令一起结束。关闭 Claude Code 或 Codex 后等待随之结束，下次开工用 `decisions list` 补读。
+- 没有在后台等待时，用 `decisions show <卡片编号>` 读取。`decisions list` 会列出当前项目里等用户决定的卡，以及答复还没读取的卡。不要循环查询。
+- 卡片按项目查找，换一段工具对话也能读到先前提的卡。
+- 说明较长时，把正文写进文件，用 `--body-file` 传入。正文引用图片时，先运行一次 `decisions list`，把图片复制到回执的 `conversation_directory`，再用 `--conversation` 指定同一个 `conversation_id` 提卡。
+- `decisions answer` 和 `decisions forward` 只供 Linnya 里的主控使用，在终端调用会被拒绝（退出码 77）。
+
 ### 查询、比较和恢复文档版本
 
 路径用 `workspace:/` 地址，也可用同一项目下的 Workspace inode。

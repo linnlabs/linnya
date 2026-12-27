@@ -14,7 +14,7 @@
           >
             {{ watchTag.text }}
           </span>
-          <span v-if="task.permission_level === 'full_access'" class="scheduled-task-tag">
+          <span v-if="effectivePermission === 'full_access'" class="scheduled-task-tag">
             {{ scheduledTaskMessage('scheduledTasks.tag.fullAccess') }}
           </span>
         </span>
@@ -55,6 +55,8 @@ import {
   presentTaskState,
   type ScheduledTaskPresentation,
 } from '../functions/presentScheduledTask';
+import { findUserAgentDirectoryPort } from '@/domains/conversation/features/user-agents';
+import { resolveScheduledTaskEffectivePermission } from '../functions/scheduledTaskAgentForm';
 import DeleteScheduledTaskDialog from './DeleteScheduledTaskDialog.vue';
 import ScheduledTaskMoreMenu, { type ScheduledTaskMenuAction } from './ScheduledTaskMoreMenu.vue';
 import { useScheduledTaskActions } from './useScheduledTaskActions';
@@ -68,6 +70,12 @@ const { now, scheduledTime } = useHistoryTime();
 const { busy, setEnabled, runNow, deleteTask } = useScheduledTaskActions(() => props.task);
 
 const deleteOpen = ref(false);
+const userAgents = findUserAgentDirectoryPort().agents;
+/** 与详情一致：标签只提醒实际会生效的权限，Agent 上限更低时不再标“完全访问”。 */
+const effectivePermission = computed(() => resolveScheduledTaskEffectivePermission(
+  props.task.permission_level,
+  userAgents.value.find(entry => entry.agentId === props.task.agent)?.permissionCap,
+));
 const scheduleText = computed(() =>
   describeSchedule(props.task.schedule, { locale: currentLocale.value, now: now.value }));
 const metaText = computed(() => (

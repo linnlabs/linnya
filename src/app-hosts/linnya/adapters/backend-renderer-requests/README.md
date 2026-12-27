@@ -40,3 +40,6 @@ Main为每次主文档加载分配opaque会话UUID，主框架的非原地导航
 Electron Main 对同一个 WebContents 只注册一组导航、进程丢失和销毁监听。各请求完成时从当前会话注销取消控制器；导航取消在途请求，主文档换代、进程丢失或销毁时同时卸下监听并释放会话。
 
 定时任务 handler 使用 `@app/schemas/scheduled-tasks` 校验请求与结果。对话末尾的定时任务变更卡片从同一请求注册表读取，按会话和根运行身份关联。
+
+
+自定义 Agent 的界面请求由 `registerCustomAgentRequests` 注册到同一 registry，请求与结果使用 `@app/schemas/custom-agent-requests`。写入的修改人固定由后端记为 `{ kind: 'user' }`，业务失败原样返回 domain 失败联合。它与 `linnya agents` 共用[同一份服务](../../application/user-customizations/README.md)，任何一边改了都会通知界面。

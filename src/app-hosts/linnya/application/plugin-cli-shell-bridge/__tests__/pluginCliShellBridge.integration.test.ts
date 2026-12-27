@@ -536,16 +536,22 @@ describe('Plugin CLI Shell bridge', () => {
     await runtime.terminal;
   });
 
-  it('在插件接触 DB/worker 前拒绝超出父 Shell 权限的 access plan', async () => {
+  it.each([
+    { name: '超出父 Shell 权限', launchPermission: { permissionLevel: 'read_only', internalDataAccess: 'denied' },
+      access: { internalDataAccess: 'required', conversationFiles: 'write' } },
+    { name: '插件申报只给内建命令的外部文件读取', launchPermission: { permissionLevel: 'standard', internalDataAccess: 'allowed' },
+      access: { internalDataAccess: 'none', conversationFiles: 'none', externalFiles: 'read' } },
+    { name: '插件申报只给内建命令的决策卡写入', launchPermission: { permissionLevel: 'standard', internalDataAccess: 'allowed' },
+      access: { internalDataAccess: 'none', conversationFiles: 'none', conversationDecisions: 'write' } },
+  ] as const)('在插件接触 DB/worker 前拒绝 access plan：$name', async ({ launchPermission, access }) => {
     const execute = vi.fn(async () => ({ exitCode: 0, stdout: '', stderr: '' }));
     const registration = registerCli({
       prepare: () => ({
         status: 'ready',
         plan: {
           access: {
-            internalDataAccess: 'required',
-            conversationFiles: 'write',
             externalFiles: 'denied',
+            ...access,
             network: 'denied',
             guiControl: 'denied',
             localIpcControl: 'denied',
@@ -555,7 +561,7 @@ describe('Plugin CLI Shell bridge', () => {
       }),
     });
     const bridge = await startBridge({ registration });
-    const launch = createLaunch({ permissionLevel: 'read_only', internalDataAccess: 'denied' });
+    const launch = createLaunch(launchPermission);
     const prepared = createPreparedRuntime(launch);
     const scope = bridge.prepareExecution(launch);
     const runtime = scope.decorate(prepared.runtime);

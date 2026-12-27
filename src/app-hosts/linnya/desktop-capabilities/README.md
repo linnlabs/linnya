@@ -12,7 +12,7 @@
 凭据文件由 App Server 自己拥有，不属于 Desktop capability，不提供凭据加解密或插件凭据的 reverse RPC。
 文件合同见[文件凭据存储](../../../infra/adapters/credential-storage/file/README.md)。
 
-Backend renderer integration 只发布 Model Catalog、转录进度、Workspace mutation、Todo 与已校验的插件 push 事实，并拥有 Model Catalog 订阅的释放函数。Backend 不读取 BrowserWindow；App Server reverse RPC 经严格 DTO 到 Desktop adapter，再投影到既有 Renderer channel。Audio 的 `transcription:progress` 维持单主窗口行为，Workspace 和 `plugin:push` 保持多窗口广播。
+Backend renderer integration 只发布 Model Catalog、转录进度、Workspace mutation、Todo、自定义 Agent 的失效通知（不带内容）以及已校验的插件 push 事实，并拥有 Model Catalog 订阅的释放函数。Backend 不读取 BrowserWindow；App Server reverse RPC 经严格 DTO 到 Desktop adapter，再投影到既有 Renderer channel。Audio 的 `transcription:progress` 维持单主窗口行为，Workspace 和 `plugin:push` 保持多窗口广播。
 
 插件是否启用与 channel 声明仍由 Backend 校验。知识库的任务与图谱进度由插件正式 schema 生成后走同一 `plugin:push` envelope，Host 不再拥有知识库专属 RPC、任务字段映射或通知 channel。这些事实都通过单向 publish RPC 投影，Backend 不能提交任意 Renderer channel 名。
 
@@ -26,6 +26,10 @@ Desktop 投影到既有 `models-updated` channel。Renderer 先订阅再初次�
 对话运行状态同理：runs 表写入后 `publishConversationActivityChanged()` 发出无 payload 的失效通知（50 ms 内合并），
 Desktop 投影到 `conversation-activity-changed` 并发给所有窗口；侧栏先订阅再读 `GET /api/v1/conversation/activity`。
 信号来源与合并见 [conversation-activity](../application/conversation-activity/README.md)。
+[决策卡](../application/conversation-decisions/README.md)提出、答复、撤回或送达后，`publishConversationDecisionsChanged()` 按同样方式投影到 `conversation-decisions-changed`。
+
+跨项目总览由 `publishWorkbenchChanged(stepOnly)` 发出 `workbench-changed`，只说明是否仅工具步骤变了；
+合并时间与重读条件见 [workbench](../application/workbench/README.md#变化通知)。
 
 定时任务通过只返回 IANA 时区名的反向 RPC 读取 Desktop 时区。macOS 读取系统时区链接，Windows 使用 Chromium 的时区视图。App Server 用该事实更新固定 Node 进程的时区并重新计算日历计划。
 
@@ -68,3 +72,9 @@ Web Read 的 Chromium fallback 同样由 Desktop Host 拥有隐藏页面与隔�
 最终 DOM 允许达到既有 5 MiB 上限，因此请求与结果统一走私有 mailbox，不进入 1 MiB JSON frame；远程错误会还原为
 原 `WebPageRenderError` kind 与可选主响应、数值 net 错误码及子资源失败计数。脚本/样式表与 XHR/fetch 的失败分别传递，
 只含计数与合法 net 错误名，不传请求地址或响应内容；网页读取的 policy、timeout 与失败映射不因进程迁移改变。
+
+## 用户确认与打开材料
+
+[文件 RPC](./features/file-reveal-rpc.ts) 在 Backend 完成准入后把绝对路径和原文件名交给 Desktop 检查并打开，界面只得到打开或定位的结果。插件仍只拿原有定位能力。
+
+[提醒 RPC](./features/conversation-attention-notification-rpc.ts) 支持只含类型和件数的清单提示。它没有单一对话导航目标，点击系统通知只唤起窗口，不占用对话跳转事件。

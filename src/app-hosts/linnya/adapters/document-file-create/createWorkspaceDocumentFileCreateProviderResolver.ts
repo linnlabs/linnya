@@ -169,7 +169,7 @@ function createMarkdownFileCreateProvider(params: {
             createdFolders: parent.createdFolders,
             textMetrics: countMarkdownTextCharacters(currentProjection.viewBlocks),
             buildObservation: identity =>
-              `已创建 Markdown 文件：${identity.path}。inode: ${identity.inode}。${citationSourceCount > 0 ? `当前全文可解析引用来源：${citationSourceCount}。` : ''}`,
+              `已创建 Markdown 文件：${identity.path}。已直接写入正文。inode: ${identity.inode}。${citationSourceCount > 0 ? `当前全文可解析引用来源：${citationSourceCount}。` : ''}`,
           };
           params.resultCommit?.commit(result);
           return result;

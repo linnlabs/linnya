@@ -23,7 +23,8 @@ Layer: `host-adapter`
 - `wait_user` checkpoint 缺少已发布的 interaction RuntimeEvent 时必须在 metrics / drain 前失败，不能留下不可 resume 的暂停态
 - Graph 执行期间仍按事件增量串行写入，不为每条事件阻塞下一步；终态屏障只负责禁止“运行完成但 durable 事实不完整”
 - 每次成功 LLM Prompt 的 `context_usage_snapshot` 经同一 execution-scoped RuntimeEventSink 发布；Host 只绑定最近正式
-  `user_message_id`，其中 wait-user resume 沿用历史中的触发消息，不建立 token 专用发布通道
+  `user_message_id`，其中 wait-user resume 沿用历史中的触发消息，不建立 token 专用发布通道。由系统提醒叫醒的运行没有用户消息，
+  `RunLifecycleCoordinator` 把第一条提醒的编号作为 `opening_notification_id` 写进提醒、用量快照和结算的 metadata
 - Graph 返回的最近一次成功 `ContextUsageSnapshot` 由 execution settlement 写进同一份 `run_execution_metrics`；Flow 不重新读取模型目录、不重算窗口，也不为失败 attempt 补造成功快照
 - `childRunInvokerFactory.ts` 已迁到 `src/app-hosts/linnya/adapters/child-runs/`
 - 旧 `src/features/conversation/flow/services/agent-runner/*` 路径已迁出，不要再回写

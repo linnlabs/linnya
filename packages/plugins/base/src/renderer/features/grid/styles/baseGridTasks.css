@@ -39,95 +39,86 @@
 }
 
 .base-grid-task__row-cell {
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: var(--space-2);
   min-width: 0;
-  padding: 0 var(--space-1);
 }
 
 .base-grid-task__meta {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-2);
   min-width: 0;
   flex: 1 1 auto;
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-caption);
 }
 
 .base-grid-task__claimant {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
   min-width: 0;
-  color: var(--color-text-primary);
-}
-
-.base-grid-task__claimant--empty {
-  color: var(--base-grid-selected-secondary, var(--color-text-muted));
-}
-
-.base-grid-task__claimant--other {
-  color: var(--color-warning-text);
-}
-
-.base-grid-task__claimant-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--base-grid-selected-secondary, var(--color-text-secondary));
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+/* 英文提醒比剩下的宽度长，让标签自己省略，不伸到按钮底下。 */
+.base-grid-task__output-changed,
+.base-grid-task__output-changed-label {
+  min-width: 0;
 }
 
 .base-grid-task__activity {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-0-5);
   flex: 0 0 auto;
   color: var(--base-grid-selected-secondary, var(--color-text-tertiary));
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.base-grid-task__icon {
-  flex: 0 0 auto;
-  width: var(--space-3);
-  height: var(--space-3);
-  /* Linnya 标识默认是品牌绿；这里跟着旁边的文字走，未领取的行才不会比进行中的更显眼。 */
-  color: inherit;
+/* 按钮出现的行把时间让出来，名称才不会被压得只剩一两个字；时间仍在悬停提示里。 */
+.base-grid-task__row-cell--review .base-grid-task__activity,
+.base-grid-task__row-cell--actions-visible .base-grid-task__activity {
+  display: none;
 }
 
-/* 领取者与最近活动常显；操作按钮仅在行悬停、选中、聚焦或提交中显现，避免满屏按钮墙。 */
 /*
- * 协作列较宽，排在表尾时常伸出视口右沿，按钮组原本在列的最右端会被截掉。
- * 让按钮组贴着视口右沿停住（sticky，与左侧冻结列同一机制）：列只露出一部分时按钮也完整可见，
- * 不用加宽或固定整列。停住后会盖住左边的领取者文字，所以铺上与行相同的实底、悬停层和选中层。
+ * 进行中的动作平时脱离排布：不占宽度，执行者和时间可以用满整列；
+ * 只变透明不隐藏，键盘仍能移到按钮上，聚焦后随下面的规则回到排布里。
+ *
+ * 出现后按钮组贴着视口右沿停住（sticky，与左侧冻结列同一机制）：列只露出一部分时按钮也完整可见，
+ * 不用固定整列。停住后会盖住左边的文字，所以铺上与行相同的实底、悬停层和选中层。
  */
 .base-grid-task__actions {
-  position: sticky;
-  right: var(--space-2);
+  position: absolute;
+  right: 0;
   z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
   flex: 0 0 auto;
-  padding-left: var(--space-2);
   background-color: var(--color-bg-default);
   background-image: var(--base-grid-hover-layer), var(--base-grid-selection-layer);
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--duration-micro) var(--ease-standard);
 }
 
-.base-grid__row:hover .base-grid-task__actions,
-.base-grid__row:focus-within .base-grid-task__actions,
-.base-grid-task__row-cell--actions-visible .base-grid-task__actions {
+.base-grid-task__row-cell--review .base-grid-task__actions,
+.base-grid-task__row-cell--actions-visible .base-grid-task__actions,
+.base-grid-task__actions:focus-within {
+  position: sticky;
+  right: var(--space-2);
   opacity: 1;
   pointer-events: auto;
 }
 
-/* 详情面板任务协作区块 */
+/* 详情面板“执行与审核”分区 */
 .base-detail-task {
   display: flex;
   flex-direction: column;

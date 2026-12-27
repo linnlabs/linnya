@@ -7,6 +7,7 @@ import type {
 } from '@plugin/backend/semanticRecords';
 import type { BaseClaimEndOptions } from '../../../shared/definitions/tasks';
 import { claimEndSummary } from '../../../shared/features/tasks/claimEndNotice';
+import { statusEditNote } from './functions/reviewNotes';
 import { saveReview } from './reviews';
 import type { BaseLayout } from '../baseDocument/layout';
 import { taskBindings } from './functions/resolveTaskBindings';
@@ -80,7 +81,7 @@ export function endClaimByStatusEdit(
       edit.rowId,
       revoked.receipt.revision,
       'reclaim',
-      edit.label ? `用户将状态改为「${edit.label}」，领取结束。` : '用户清空状态，领取结束。',
+      statusEditNote(edit.label),
       crypto.randomUUID(),
       { authorLabel: null, authorConversationId: null }
     );

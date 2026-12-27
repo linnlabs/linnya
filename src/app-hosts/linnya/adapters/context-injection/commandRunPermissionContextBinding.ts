@@ -1,6 +1,11 @@
 import type { CommandPermissionSettingsPort } from 'src/domains/commands/ports';
-import type { CommandAgentRunId, ConversationCommandPermissionSelection } from '@app/schemas/commands';
+import type {
+  CommandAgentRunId,
+  CommandPermissionLevel,
+  ConversationCommandPermissionSelection,
+} from '@app/schemas/commands';
 import {
+  applyCommandRunPermissionCap,
   snapshotCommandPermissionSettingsForRun,
   type CommandRunPermissionContext,
 } from 'src/domains/commands/features/permission-settings';
@@ -24,6 +29,8 @@ export function resolveCommandRunPermissionContext(input: {
   readonly rootAgentRunId: CommandAgentRunId;
   readonly settingsPort: CommandPermissionSettingsPort;
   readonly readConversation?: () => ConversationCommandPermissionSelection;
+  /** 当前 Agent 的权限上限；在首次绑定快照前应用，绑定与执行看到同一个值。 */
+  readonly permissionCap?: CommandPermissionLevel;
   readonly now?: () => number;
 }): CommandRunPermissionContext {
   const existing = runPermissionBindings.get(input.runOwner);
@@ -42,12 +49,15 @@ export function resolveCommandRunPermissionContext(input: {
   }
 
   const context = freezeContext(
-    snapshotCommandPermissionSettingsForRun({
-      port: input.settingsPort,
-      readConversation: input.readConversation,
-      rootAgentRunId: input.rootAgentRunId,
-      now: input.now,
-    })
+    applyCommandRunPermissionCap(
+      snapshotCommandPermissionSettingsForRun({
+        port: input.settingsPort,
+        readConversation: input.readConversation,
+        rootAgentRunId: input.rootAgentRunId,
+        now: input.now,
+      }),
+      input.permissionCap,
+    )
   );
   runPermissionBindings.set(input.runOwner, context);
   return context;

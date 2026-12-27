@@ -71,10 +71,9 @@ function buildMockDataset(totalTasks: number): {
             : category === 'done'
               ? '已完成'
               : '已取消';
-    // 第 4 行是没有对话领取的进行中任务：后端把它标成“无人领取”并列入待处理。
+    // 第 4 行是没有对话领取的进行中任务：后端把它标成“无人执行”，不列入待处理。
     const stranded = i === 3 ? ('unclaimed' as const) : null;
-    const isWaiting =
-      category === 'review' || (category === 'todo' && i % 20 === 1) || stranded !== null;
+    const isWaiting = category === 'review' || (category === 'todo' && i % 20 === 1);
     if (category === 'done') done += 1;
     if (category === 'doing') doing += 1;
     if (isWaiting) waiting += 1;
@@ -444,8 +443,13 @@ describe('ProjectManagement windowed rendering', () => {
     liveHarness.unmount();
   });
 
-  it('marks unclaimed in-progress tasks next to the title in the waiting list', async () => {
+  it('marks in-progress tasks nobody is working on next to the title, outside the waiting list', async () => {
     const harness = createHarness({ totalTasks: 30 });
+    await flushUi();
+    expect(harness.container.querySelector('[data-management-stranded]')).toBeNull();
+    const doingTab = Array.from(harness.container.querySelectorAll<HTMLElement>('[role="tab"]'))
+      .find(tab => (tab.textContent ?? '').includes('进行中'));
+    doingTab?.click();
     await flushUi();
     const rows = Array.from(
       harness.container.querySelectorAll<HTMLElement>(
@@ -456,7 +460,7 @@ describe('ProjectManagement windowed rendering', () => {
     expect(marked).toHaveLength(1);
     expect(marked[0].textContent).toContain('任务 #4');
     const badge = marked[0].querySelector<HTMLElement>('[data-management-stranded="unclaimed"]');
-    expect(badge?.textContent?.trim()).toBe('无人领取');
+    expect(badge?.textContent?.trim()).toBe('无人执行');
     // 标记与任务名同在一格，状态格保持纯文字，窄宽时由任务名截断让位。
     expect(badge?.closest('.base-management__cell--name')).not.toBeNull();
     harness.unmount();

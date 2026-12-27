@@ -46,7 +46,11 @@ export function useScheduledTaskActions(readTask: () => ScheduledTask) {
       store.applyTask(result.task);
       return result.task;
     }
-    showFailure(result.message);
+    showFailure(
+      result.code === 'agent_unavailable'
+        ? scheduledTaskMessage('scheduledTasks.actionError.agentUnavailable')
+        : result.message,
+    );
     return null;
   }
 

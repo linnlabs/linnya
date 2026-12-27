@@ -18,11 +18,13 @@ import {
   ConversationToolPreamblePayloadSchema,
   ConversationToolMessagePayloadSchema,
   ConversationHistorySummaryPayloadSchema,
+  ConversationHostNotificationPayloadSchema,
   ConversationUserMessagePayloadSchema,
   ConversationUiPresentationSchema,
   conversationMessageIdFromToolIdentity,
   projectConversationContextUsage,
   projectHostNotificationPayload,
+  readOpeningNotificationId,
   type ConversationAgentWorkOutcome,
   type ConversationUiPresentation,
 } from '@app/schemas';
@@ -106,6 +108,7 @@ function projectUserInput(event: Extract<RuntimeEvent, { type: 'user_input' }>):
 
   const payload = ConversationUserMessagePayloadSchema.parse(compactRecord({
     user_quote: event.metadata?.user_quote,
+    mentioned_agents: event.metadata?.mentioned_agents,
     activity: readActivityBinding(event.metadata),
     extension: event.metadata?.extension,
     sender: event.metadata?.sender,
@@ -324,33 +327,32 @@ function projectRunExecutionMetrics(
     return [skip(event, 'run-execution-metrics-without-valid-duration')];
   }
 
-  const userMessageId = readNonEmptyString(event.user_message_id);
-  if (!userMessageId) {
-    return [skip(event, 'run-execution-metrics-without-user-message-id')];
+  // 结算写在开启这一轮的消息上：用户消息，或叫醒运行的系统提醒。绑定由 Host 在执行开始时定下。
+  const rootMessageId = readNonEmptyString(event.user_message_id) ?? readOpeningNotificationId(event);
+  if (!rootMessageId) {
+    return [skip(event, 'run-execution-metrics-without-turn-root')];
   }
 
-  const row = access.getRowByMessageId(event.conversation_id, userMessageId);
-  if (!row || row.messageType !== 'user_input') {
-    return [skip(event, `run-execution-metrics-user-message-not-found:${userMessageId}`)];
-  }
-
-  return [{
-    op: 'replace',
-    row: {
-      ...row,
-      payload: ConversationUserMessagePayloadSchema.parse({
-        ...(row.payload ?? {}),
-        agent_work: {
-          duration_ms: durationMs,
-          ended_at: event.timestamp,
-          outcome: mapRunExecutionOutcome(event.outcome),
-        },
-        ...(event.context_usage
-          ? { context_usage: projectConversationContextUsage(event.context_usage) }
-          : {}),
-      }),
+  const row = access.getRowByMessageId(event.conversation_id, rootMessageId);
+  const settlement = {
+    agent_work: {
+      duration_ms: durationMs,
+      ended_at: event.timestamp,
+      outcome: mapRunExecutionOutcome(event.outcome),
     },
-  }];
+    ...(event.context_usage
+      ? { context_usage: projectConversationContextUsage(event.context_usage) }
+      : {}),
+  };
+  if (row?.messageType === 'user_input') {
+    const payload = ConversationUserMessagePayloadSchema.parse({ ...(row.payload ?? {}), ...settlement });
+    return [{ op: 'replace', row: { ...row, payload } }];
+  }
+  if (row?.messageType === 'context_injection') {
+    const payload = ConversationHostNotificationPayloadSchema.parse({ ...row.payload, ...settlement });
+    return [{ op: 'replace', row: { ...row, payload } }];
+  }
+  return [skip(event, `run-execution-metrics-turn-root-not-found:${rootMessageId}`)];
 }
 
 function projectHistorySummary(event: HistorySummaryEvent): UiRowOp[] {

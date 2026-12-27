@@ -57,7 +57,7 @@ async function fixture() {
     },
   });
   const tasks = createScheduledTasks({
-    store, schedulerEnabled: true, now: () => now, timezone: () => 'Asia/Taipei',
+    store, customAgent: () => null, schedulerEnabled: true, now: () => now, timezone: () => 'Asia/Taipei',
     projectExists: id => id === 'project', defaultModel: () => 'model', modelAvailable: id => id === 'model',
     command: { ...port, async execute({ command }) { started.push(command.args); return { kind: 'exited', exit_code: 0 }; } },
     execution: { start: async () => { throw new Error('No Agent run expected'); }, read: async () => new Map(), stop: async () => undefined },

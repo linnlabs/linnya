@@ -128,6 +128,7 @@ async function createWatchFixture(options: {
       now: () => wallClock,
       timezone: () => 'UTC',
       projectExists: id => id === 'project',
+      customAgent: () => null,
       defaultModel: () => 'model',
       modelAvailable: () => true,
       execution: {

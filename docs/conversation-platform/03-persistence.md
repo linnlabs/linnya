@@ -37,6 +37,7 @@ adapter 的 `citation-ref-claims/schema-provider.ts` 独立拥有：
 | `conversation_citation_ref_claims` | 生产控制状态 | Conversation 内稳定来源身份 ↔ 6 位 ref 的持久原子声明；不是 event/read model |
 | `conversation_ui_projection_state` | read model 元数据 | `status('pending'|'ready') + revision + last_event_rowid + rebuilt_at` |
 | `conversation_ui_projection_failures` | read model 元数据 | 启动维护重建失败的会话：`failed_at + reason`；重建成功即删除，随会话级联删除 |
+| `conversation_decisions` | 产品事实 | [决策卡](../../src/app-hosts/linnya/application/conversation-decisions/README.md)的提案、关闭、转交与答复；不是 RuntimeEvent，随提出它的运行一起截断，随会话级联删除 |
 | `conversation_event_asset_links` | 事实关联 | immutable event ↔ workspace asset 的有序引用；`UNIQUE(event_id, ordinal)` |
 
 `runs` 是按父级查询 child 生命周期的**唯一 owner**（[INV-27](./00-invariants.md#inv-27--subrun-lifecycle-汇总只属于-runsupervisor)）。EventStore 保存 child facts，parent `subrun_trace` 形成可重建 UI read model，Telemetry / CostCollector / LLM Audit 只做观测。
@@ -121,6 +122,16 @@ publisher.route() → admission transaction 内写 events → commit
 `src/app-hosts/linnya/adapters/persistence/event-store/functions/runtimeEventStorageCodec.ts` 是存储事实的编解码边界。`events` 窄列与 `runs` 关系拥有公共身份，`payload` 只拥有事件 body；读取时先组合两者，再执行完整 routed schema。非法 row 或 payload 中重复出现身份字段都必须显式失败，不得 catch 后补默认值（[INV-17](./00-invariants.md#inv-17--strict-schema-必须在真实边界执行)）。
 
 ---
+
+### 3.4 后台输入与派活关系
+
+[对话送达表](../../src/app-hosts/linnya/adapters/persistence/conversation-delivery/schema.ts)保存请求、来源、内容、摘要、时机与送达状态。登记和调用方业务写入共用事务。运行接纳只绑定身份，随后 `SqliteExecutionCommit` 在同一事务中写入通知事实、UI 投影、送达运行和断点。失败回滚保留原事件编号。
+
+[派活关系表](../../src/app-hosts/linnya/adapters/persistence/conversation-delegation/schema.ts)分别记录直接关系、派单请求、Host 启动的运行以及等待和终态提醒。跨对话派活不写 `parent_run_id`。派单上限按持久送达序号确定先后。其他由 Agent 代发的消息把上限存进 `conversation_delivery_ceilings`，用户本人的消息没有这一行。取消来源复用运行元数据中实际写入的原因。
+
+用户自行发话的运行不属于派单。`conversation_delegation_user_runs` 在派单消息送达事务中按用户运行编号去重，记录终态提醒的投递编号。该表不授予读取派单结果或停止运行的权限。主控删除后关系中的主控编号置空，被派对话或项目删除时清理所属记录，失效提醒同步撤销。单独删除被派对话时，删除事务先在主控名下登记一条提醒，它不引用被派对话。
+
+`conversation_model_choices` 每段对话一行，在运行接纳事务中写入前台根运行实际使用的模型、思考档位和各用途模型，供 Host 自己起轮时沿用。运行描述符在终态后清理，不能承担这份事实。
 
 ## 4. 分层隔离（[INV-44](./00-invariants.md#inv-44--durable-ui-与-foreground-context-按-routing-identity-隔离)）
 

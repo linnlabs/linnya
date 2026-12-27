@@ -48,7 +48,8 @@ function setup(environment: 'agent_shell' | 'terminal' = 'agent_shell') {
     argv: string[],
     context: { agentRunId?: string; readOnly?: boolean; projectId?: string; conversationId?: string } = {},
   ) => {
-    const preparation = cli.prepare({ argv, invocationId: 'i', conversationRoot: '/tmp/none' });
+    const preparation = await cli.prepare({ argv, invocationId: 'i', conversationRoot: '/tmp/none' });
+    if (preparation.status === 'requires_file') throw new Error('Unexpected file request');
     if (preparation.status === 'completed') return { ...preparation.result, access: null };
     const result = await preparation.plan.execute({
       projectId: context.projectId ?? 'p1', conversationId: context.conversationId ?? 'conv', hostContext: {},

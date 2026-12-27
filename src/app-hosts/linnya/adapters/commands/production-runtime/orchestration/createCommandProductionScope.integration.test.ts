@@ -193,6 +193,7 @@ function openScope(input: {
   return createCommandProductionScope({
     credentialFilePath: path.join(input.root, '.credential-fixture', 'config', 'credentials.json'),
     db: input.db,
+    readUserCustomizations: () => { throw new Error('unused'); },
     conversationAdmission: createAdmission(input),
     approvalHost: createCommandApprovalHost(),
     commandExecutionAudit: { async record() {} },

@@ -9,7 +9,7 @@ export function appendCurrentTextMetrics(
   metrics: TextCharacterMetrics | undefined
 ): string {
   return metrics
-    ? `${observation}\n当前全文（含待确认修订）：${describeCharacters(metrics)}。`
+    ? `${observation}\n当前全文：${describeCharacters(metrics)}。`
     : observation;
 }
 

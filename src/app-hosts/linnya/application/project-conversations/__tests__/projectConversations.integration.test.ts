@@ -103,7 +103,8 @@ describe('项目对话页', () => {
     const activity = createConversationActivityPorts(db(), { readControlPending: () => [] });
     const cli = createCoreCli(db(), 30000, { readFile: async () => { throw new Error('query must not read files'); } }, createVisionForegroundMask(), activity, { environment: 'agent_shell' });
     async function command(args: string[], project: string | undefined = projectId) {
-      const prepared = cli.prepare({ argv: ['conversations', ...args], invocationId: 'query', conversationRoot: '/unused' });
+      const prepared = await cli.prepare({ argv: ['conversations', ...args], invocationId: 'query', conversationRoot: '/unused' });
+      if (prepared.status === 'requires_file') throw new Error('Unexpected file request');
       if (prepared.status === 'completed') return prepared.result;
       expect(prepared.plan.access).toMatchObject({ internalDataAccess: 'required', conversationFiles: 'none' });
       return prepared.plan.execute({ projectId: project, conversationId: 'a', hostContext: {}, signal: new AbortController().signal });
@@ -133,7 +134,7 @@ describe('项目对话页', () => {
     expect((await command(['read', 'other'])).exitCode).toBe(1);
     expect((await command(['read', 'missing'])).stderr).toBe((await command(['read', 'other'])).stderr);
     expect((await command(['list', '--project', otherProjectId])).exitCode).toBe(2);
-    const prepared = cli.prepare({ argv: ['conversations', 'list'], invocationId: 'no-project', conversationRoot: '/unused' });
+    const prepared = await cli.prepare({ argv: ['conversations', 'list'], invocationId: 'no-project', conversationRoot: '/unused' });
     if (prepared.status !== 'ready') throw new Error('list was not prepared');
     expect((await prepared.plan.execute({ hostContext: {}, signal: new AbortController().signal })).exitCode).toBe(2);
   });
@@ -166,7 +167,7 @@ describe('项目对话页', () => {
 
     const cli = createCoreCli(db(), 30000, { readFile: async () => { throw new Error('unused'); } }, createVisionForegroundMask(), activity, { environment: 'agent_shell' });
     async function shellList(args: string[]) {
-      const prepared = cli.prepare({ argv: ['conversations', 'list', ...args], invocationId: 'origin', conversationRoot: '/unused' });
+      const prepared = await cli.prepare({ argv: ['conversations', 'list', ...args], invocationId: 'origin', conversationRoot: '/unused' });
       if (prepared.status !== 'ready') throw new Error('list not prepared');
       const output = await prepared.plan.execute({ projectId, hostContext: {}, signal: new AbortController().signal });
       expect(output.exitCode).toBe(0);
@@ -198,7 +199,7 @@ describe('项目对话页', () => {
       }, activity);
       expect(result.conversations.map(row => row.conversation_id)).toEqual(['older-match']);
       expect(result.truncated).toBe(false);
-      const prepared = cli.prepare({ argv: ['conversations', 'list', '--query', query, '--agent', 'research_v1'], invocationId: 'cap', conversationRoot: '/unused' });
+      const prepared = await cli.prepare({ argv: ['conversations', 'list', '--query', query, '--agent', 'research_v1'], invocationId: 'cap', conversationRoot: '/unused' });
       if (prepared.status !== 'ready') throw new Error('list not prepared');
       const output = await prepared.plan.execute({ projectId, hostContext: {}, signal: new AbortController().signal });
       expect(output.exitCode).toBe(0);

@@ -55,17 +55,18 @@ function annotationsEqual(left: MarkdownAnnotation, right: MarkdownAnnotation): 
 
 /** 错误直接给 Agent 读，要说清这条批注原来在哪、下一步怎么改，不能让它把已有批注当成新批注重建。 */
 function describeMisplacedAnnotation(
-  target: FlattenedMarkdownBlock,
+  target: Pick<FlattenedMarkdownBlock, 'ref'>,
   annotationId: string,
-  owner: FlattenedMarkdownBlock | undefined,
-  ownerDeleted: boolean,
+  owner: Pick<FlattenedMarkdownBlock, 'ref'> | undefined,
+  ownerRemoval: 'pending' | 'immediate' | null,
 ): string {
   if (!owner) {
     return `${target.ref} 包含未知 canonical 批注 ${annotationId}；新增批注请使用普通 HTML comment。`;
   }
-  if (ownerDeleted) {
+  if (ownerRemoval) {
     return `批注 ${annotationId} 所在的段落 ${owner.ref} 已经不在正文里，它的批注注释却还留着。` +
-      '删除或合并段落时，请连同该段的批注注释一起删除后重试；批注会随段落的删除提议等待用户确认。';
+      '删除或合并段落时，请连同该段的批注注释一起删除后重试；' +
+      (ownerRemoval === 'pending' ? '批注会随段落的删除提议等待用户确认。' : '批注会随段落一起删除。');
   }
   return `批注 ${annotationId} 属于段落 ${owner.ref}，不能移到段落 ${target.ref}。` +
     `请把这条批注注释放回 ${owner.ref} 的正文之后再重试。`;
@@ -82,11 +83,11 @@ function describeMisplacedAnnotation(
  */
 export function planMarkdownFileAnnotationChanges(params: {
   readonly currentDocument: unknown;
-  readonly currentBlocks: readonly FlattenedMarkdownBlock[];
+  readonly currentBlocks: readonly Pick<FlattenedMarkdownBlock, 'blockId' | 'ref'>[];
   readonly annotationComments: readonly PlannedMarkdownAnnotationComment[];
   /** 写入前或写入后处于待确认删除的块，其批注随段落一起等待用户决定。 */
   readonly pendingDeletionBlockIds: ReadonlySet<string>;
-  /** 本次撤掉的未接受新增块。占位块当场移除，其上的批注没有段落可留。 */
+  /** 本次当场移除的块：撤掉的未接受新增块，以及直接写入时删除的段落。其上的批注没有段落可留。 */
   readonly withdrawnBlockIds: ReadonlySet<string>;
 }): MarkdownFileAnnotationChangePlan {
   const currentByBlockId = readAnnotationsByBlockId(params.currentDocument);
@@ -126,7 +127,10 @@ export function planMarkdownFileAnnotationChanges(params: {
       if (!existing) {
         const owner = ownerByAnnotationId.get(annotation.id);
         throw new Error(`[MarkdownAnnotation] ${describeMisplacedAnnotation(
-          block, annotation.id, owner, owner !== undefined && params.pendingDeletionBlockIds.has(owner.blockId),
+          block, annotation.id, owner,
+          owner === undefined ? null
+            : params.withdrawnBlockIds.has(owner.blockId) ? 'immediate'
+              : params.pendingDeletionBlockIds.has(owner.blockId) ? 'pending' : null,
         )}`);
       }
       const admitted = isUserAnnotation(existing) ? admitUserAnnotationChanges(existing, annotation) : annotation;

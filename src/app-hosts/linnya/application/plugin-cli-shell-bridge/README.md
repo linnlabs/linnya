@@ -43,7 +43,8 @@ invocation 并等待 lease 释放。Host 不把 token 写入 Agent 环境快照�
 - internal data 声明 `none|required|write`，读取和写入都必须继承父 Shell 的 internal-data permission；
 - `internalDataAccess: write` 另需父 Shell 的写入权限，拒绝发生在项目查询、DB/worker 访问之前；
 - conversation files 声明 `none|read|write`，只读父 Shell 不得执行写入；只有显式读取或写入的命令获得 `stageConversationFile`。它收 `conversation:/…` 或相对会话目录的路径，不收绝对路径和越出会话目录的写法；在当前会话 admission 内流式复制到现有上传暂存区，上限 50 MiB；插件接纳前由 Host 清理，接纳后归任务清理，源文件不转交；
-- external files、network、GUI 和 local IPC 固定为 denied。
+- `conversationDecisions: write` 只给内建命令，用来在自己对话的界面上提交、撤回或转交[决策卡](../conversation-decisions/README.md)。它不改用户的内容，也不让别的对话行动，所以只读父 Shell 也放行。转交还会读取被派对话的卡，另须 `internalDataAccess: required`。插件申报会被拒绝。
+- 插件外部文件、网络、GUI 和本地 IPC 固定拒绝。仅内建提卡可为正文中的本机文件链接申报 `externalFiles` 读取。三档均沿用物理读取权限和操作系统边界。内建命令可异步读取已准入的对话目录内说明文件，按同一份正文申报和执行。准备阶段不会打开引用目标、读取项目或调用插件。
 
 模型操作使用可选 `hostInference` 固定名单，并同时要求 internal-data/write 权限。只有 Host 已授信
 的官方 CLI 可以走现有 contribution 准入；插件自报身份不能获得授权。bridge 在权限检查后创建

@@ -1,5 +1,4 @@
 import { InboxReceiveSchema } from '@app/schemas/inbox';
-import type { BackendPluginCliContribution } from '@linnya/plugin-host-contract/backend';
 import type { PluginInferenceOperation, PluginInferencePort } from '@linnya/plugin-host-contract/backend/inferenceRuntime';
 import { ModelPurposeSnapshotSchema, type ModelPurposeSnapshot } from '@app/schemas';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -185,7 +184,7 @@ function closeServer(server: Server): Promise<void> {
  * reservation、审批、输出 writer 或终态；真实 stdout/stderr 仍由 thin client 写回 Shell。
  */
 export async function startPluginCliShellBridgeRuntime(input: {
-  readonly coreCli?: BackendPluginCliContribution;
+  readonly coreCli?: PluginCliInvocationDependencies['coreCli'];
   readonly resolveCli: (
     pluginId: string,
   ) => BackendPluginCliRegistration | undefined;

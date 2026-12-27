@@ -7,6 +7,8 @@ import type { PluginMigrationDefinition } from './pluginMigration';
 import type { HiddenWorkerDefinition } from './hiddenWorkerRuntime';
 import type { BackendPluginCliContribution } from './pluginCli';
 import type { SandboxJsonValue, SandboxProfile } from './sandboxRuntime';
+import type { ProjectWorkItemContribution } from './projectWorkItems';
+export type * from './projectWorkItems';
 
 export type BackendPluginMeta = PluginMeta;
 
@@ -100,6 +102,11 @@ export interface BackendPluginSchemaProvider {
 export interface ProjectTemplateContribution extends ProjectTemplateMetadata {
   /** 项目已提交。初始化失败可抛出含具体步骤的原因，Host 会连同项目 ID 交回。 */
   initialize(projectId: string, templateId: string): void | Promise<void>;
+}
+
+export interface BackendPluginProjectWorkItemContribution {
+  /** 项目里的工作项统计与待办，供宿主的跨项目汇总使用。 */
+  readonly projectWorkItems?: ProjectWorkItemContribution;
 }
 
 export interface BackendPluginIdentityContribution {
@@ -200,6 +207,7 @@ export type PluginBackendContributionBase<
   BackendPluginCliContributionPoint &
   BackendPluginAgentContribution &
   { readonly projectTemplates?: readonly ProjectTemplateContribution[] } &
+  BackendPluginProjectWorkItemContribution &
   BackendPluginSkillContribution &
   BackendPluginDocumentContribution<THook> &
   BackendPluginIpcGatewayContribution &

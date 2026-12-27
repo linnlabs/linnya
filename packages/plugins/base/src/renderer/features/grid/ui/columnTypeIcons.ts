@@ -18,10 +18,10 @@ import {
   PersonIcon,
   ProgressCircleIcon,
   RefreshIcon,
+  SequenceIcon,
   ShieldCheckmarkIcon,
   TagIcon,
   TextIcon,
-  TimelineIcon,
 } from '@linnya/renderer-ui/icons';
 import { defineComponent, h, type Component } from 'vue';
 import CurrencyIcon from '../../../icon/CurrencyIcon.vue';
@@ -77,6 +77,6 @@ export const TASK_COLUMN_ICONS: Readonly<Record<BaseTaskColumnType, Component>> 
   task_brief: DocumentTextIcon,
   task_inputs: BookIcon,
   task_outputs: DocumentArrowIcon,
-  task_prerequisites: TimelineIcon,
+  task_prerequisites: SequenceIcon,
   task_acceptance: ShieldCheckmarkIcon,
 };

@@ -55,6 +55,8 @@ import { createConversationMarkdown } from './createConversationMarkdown'
 import { parseMarkdownWithBlockFallback } from './parseMarkdownWithBlockFallback'
 import ConversationResourceLinkNode from '../../../../features/resource-link/ui/ConversationResourceLinkNode.vue'
 import { isMarkdownFileLocatorCandidate } from '../../../../features/resource-link/functions/normalizeMarkdownFileLocatorHref'
+import { openExternalUrl } from '@/shared/utils/openExternalUrl'
+import type { ConversationMarkdownImage } from '../../../../definitions/conversationMarkdownResources'
 import ConversationFileImageNode from '../../../../features/resource-link/ui/ConversationFileImageNode.vue'
 import {
   findStandaloneLineImages,
@@ -112,6 +114,35 @@ function readPlainText(nodes: ParsedNode[]): string {
     }
     return readPlainText(getChildren((node as RecordLike).children))
   }).join('')
+}
+
+function readImage(node: ParsedNode): ConversationMarkdownImage {
+  return {
+    src: hasStringProp(node, 'src') ? String((node as RecordLike).src) : '',
+    alt: hasStringProp(node, 'alt') ? String((node as RecordLike).alt) : '',
+  }
+}
+
+/** 整段只有图片时返回它们；夹着文字就返回 null，图片留在文字中间。 */
+function readImagesOnly(nodes: ParsedNode[]): ConversationMarkdownImage[] | null {
+  const content = nodes.filter(node => node.type !== 'hardbreak' && !(node.type === 'text' && readPlainText([node]).trim() === ''))
+  return content.length > 0 && content.every(node => node.type === 'image') ? content.map(readImage) : null
+}
+
+/** 正文里的网页链接；图片换成的链接也用它，点开方式才一致。 */
+function webLinkProps(href: string) {
+  return {
+    href,
+    target: '_blank',
+    rel: 'noreferrer noopener',
+    class: 'md-link',
+    // 主窗口不放行新窗口，网页交给系统浏览器；页内锚点等其他地址保持默认行为。
+    onClick: (event: MouseEvent) => {
+      if (!/^https?:/i.test(href)) return
+      event.preventDefault()
+      void openExternalUrl(href)
+    },
+  }
 }
 
 function hasStringProp(node: ParsedNode, key: string): boolean {
@@ -291,6 +322,9 @@ function renderNode(
     }
     case 'paragraph': {
       const children = getChildren((node as RecordLike).children)
+      const { resources } = ctx
+      const images = resources ? readImagesOnly(children) : null
+      if (resources && images?.every(image => resources.ownsImage(image.src))) return h(resources.images, { images })
       const paragraphContext = { ...ctx, standaloneImages: findStandaloneLineImages(children) }
       return h('p', { class: 'md-paragraph' }, children.map(child => renderNode(child, paragraphContext)))
     }
@@ -363,6 +397,9 @@ function renderNode(
       if (isUnsafeHtmlUrl(href, { tagName: 'a', attrName: 'href' })) {
         return h('span', { class: 'md-link-blocked' }, children.map(child => renderNode(child, linkContext)))
       }
+      if (ctx.resources?.ownsLink(href)) {
+        return h(ctx.resources.link, { key: href, href, title: readPlainText(children) })
+      }
       if (isMarkdownFileLocatorCandidate(href)) {
         return h(ConversationResourceLinkNode, {
           key: href,
@@ -373,16 +410,16 @@ function renderNode(
       return h(
         'a',
         {
-          href,
+          ...webLinkProps(href),
           title: typeof title === 'string' ? title : undefined,
-          target: '_blank',
-          rel: 'noreferrer noopener',
-          class: 'md-link',
         },
         children.map(child => renderNode(child, linkContext)),
       )
     }
     case 'image': {
+      // 决策卡显示提卡时的内容，图片由它自己取；对话消息按当前文件显示。
+      const ownedImage = readImage(node)
+      if (ctx.resources?.ownsImage(ownedImage.src)) return h(ctx.resources.images, { images: [ownedImage] })
       const image = projectMarkdownImage({ ...readMarkdownImageNode(node), insideLink: ctx.insideLink === true })
       if (image.kind === 'pending') return null
       if (image.kind === 'text') return image.text
@@ -403,12 +440,7 @@ function renderNode(
           authoredTitle: image.title,
         })
       }
-      return h('a', {
-        href: image.href,
-        target: '_blank',
-        rel: 'noreferrer noopener',
-        class: 'md-link',
-      }, image.text)
+      return h('a', webLinkProps(image.href), image.text)
     }
     case 'thematic_break':
       return h('hr', { class: 'md-hr' })

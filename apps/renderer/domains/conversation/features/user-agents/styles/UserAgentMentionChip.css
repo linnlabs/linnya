@@ -1,0 +1,46 @@
+/* 行内 @ Agent 标签：用 display: inline 确保跨芯片拖选复制不插入换行，只得到“@名字”；与正文同一基线、不撑高输入框。 */
+.user-agent-mention-chip {
+  display: inline;
+  padding: 1px var(--space-1-5) 1px var(--space-0-5);
+  margin: 0 var(--space-0-5);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-default);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-medium);
+  line-height: inherit;
+  cursor: default;
+  white-space: nowrap;
+}
+
+/* 头像脱离行内 flex 文本流（用 inline-block 占位 + 内部绝对定位），避免 Chromium 跨芯片复制时把 inline-flex 断开成换行。 */
+.user-agent-mention-chip__avatar {
+  position: relative;
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: var(--space-1);
+  vertical-align: -3px;
+  user-select: none;
+  pointer-events: none;
+}
+
+.user-agent-mention-chip__avatar > * {
+  position: absolute;
+  inset: 0;
+}
+
+.user-agent-mention-chip__name {
+  display: inline;
+}
+
+/* 输入框本身是白色/默认表面，标签用浅底区分边界；气泡里已是浅底，标签用默认表面凸出。 */
+.ai-assistant-tiptap-editor .user-agent-mention-chip {
+  background-color: var(--color-bg-subtle);
+}
+
+.agent-mention-node-view {
+  display: inline;
+  white-space: nowrap;
+}

@@ -57,6 +57,24 @@
       "require": "./dist/color-palette.js",
       "default": "./dist/esm/color-palette.js"
     },
+    "./agent-icons": {
+      "types": "./dist/agent-icons.d.ts",
+      "import": "./dist/esm/agent-icons.js",
+      "require": "./dist/agent-icons.js",
+      "default": "./dist/esm/agent-icons.js"
+    },
+    "./custom-agents": {
+      "types": "./dist/custom-agents.d.ts",
+      "import": "./dist/esm/custom-agents.js",
+      "require": "./dist/custom-agents.js",
+      "default": "./dist/esm/custom-agents.js"
+    },
+    "./custom-agent-requests": {
+      "types": "./dist/custom-agent-requests.d.ts",
+      "import": "./dist/esm/custom-agent-requests.js",
+      "require": "./dist/custom-agent-requests.js",
+      "default": "./dist/esm/custom-agent-requests.js"
+    },
     "./scheduled-task-clock": {
       "types": "./dist/scheduled-task-clock.d.ts",
       "import": "./dist/esm/scheduled-task-clock.js",
@@ -74,6 +92,30 @@
       "import": "./dist/esm/scheduled-tasks.js",
       "require": "./dist/scheduled-tasks.js",
       "default": "./dist/esm/scheduled-tasks.js"
+    },
+    "./conversation-decisions": {
+      "types": "./dist/conversation-decisions.d.ts",
+      "import": "./dist/esm/conversation-decisions.js",
+      "require": "./dist/conversation-decisions.js",
+      "default": "./dist/esm/conversation-decisions.js"
+    },
+    "./conversation-delegations": {
+      "types": "./dist/conversation-delegations.d.ts",
+      "import": "./dist/esm/conversation-delegations.js",
+      "require": "./dist/conversation-delegations.js",
+      "default": "./dist/esm/conversation-delegations.js"
+    },
+    "./workbench": {
+      "types": "./dist/workbench.d.ts",
+      "import": "./dist/esm/workbench.js",
+      "require": "./dist/workbench.js",
+      "default": "./dist/esm/workbench.js"
+    },
+    "./workbench-batch": {
+      "types": "./dist/workbench-batch.d.ts",
+      "import": "./dist/esm/workbench-batch.js",
+      "require": "./dist/workbench-batch.js",
+      "default": "./dist/esm/workbench-batch.js"
     },
     "./conversation-attention": {
       "types": "./dist/conversation-attention.d.ts",

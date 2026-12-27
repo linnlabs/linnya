@@ -420,6 +420,13 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 行尾没有数字可给时的一句说明，例如“未读取”；不用角标的底色，免得看成有事要办。 */
+.workspace-sidebar .nav-note {
+  flex: none;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-caption);
+}
+
 .workspace-sidebar .projects-section {
   padding: 0 var(--space-2-5);
 }

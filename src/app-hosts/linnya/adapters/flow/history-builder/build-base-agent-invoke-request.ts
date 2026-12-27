@@ -1,4 +1,4 @@
-import type { ModelPurposeSnapshot } from '@app/schemas';
+import type { MentionedAgent, ModelPurposeSnapshot } from '@app/schemas';
 import * as contextManager from '@linnlabs/linnkit/context-manager';
 import { PromptKeys } from 'src/app-hosts/linnya/agent-registry/prompt.types';
 import type {
@@ -35,6 +35,8 @@ export interface BuildBaseAgentInvokeRequestInput {
   researchScope?: AgentInvokeRequest['researchScope'];
   documentMetadata?: AgentInvokeRequest['document_metadata'];
   userQuote?: AgentUserQuote;
+  mentionedAgents?: readonly MentionedAgent[];
+  rawUserContent?: string;
   reasoningEffort?: ReasoningEffort | null;
 }
 
@@ -72,6 +74,8 @@ export function buildBaseAgentInvokeRequest(
     document_metadata: input.documentMetadata,
     document_list: input.documentList,
     user_quote: input.userQuote,
+    mentionedAgents: input.mentionedAgents,
+    rawUserContent: input.rawUserContent,
     reasoning_effort: input.reasoningEffort,
   };
 }

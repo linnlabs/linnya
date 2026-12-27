@@ -6,6 +6,8 @@ App Server 按本机时区解释时间表。预览与写入共用 Croner 11 的�
 
 共享请求与 DTO 使用 `@app/schemas/scheduled-tasks` 子路径。时间表编译与预览由 `@app/schemas/scheduled-task-clock` 提供，语义层的周期字段沿用同一份校验和下次时刻计算。
 
+任务的 `agent` 除 `default`、`research` 外还接受用户 Agent 的运行时身份 `custom:<编号>`。历史表的 `agent` 列只允许两种内置值，所以 SQLite 适配器把用户 Agent 存成 `agent='default'` 加 `custom_agent_id=<编号>`，读出时还原；应用层始终只有一个 `agent` 字段。用户 Agent 是否可用按当前定义每次读取时判断，不写进任务：已启用但 Agent 不可用时，投影为 `paused_agent_deleted` 与 `agent_unavailable`，`next_run_at` 为空；调度检查跳过它且不推进检查时刻，30 天内恢复后自动继续，停用期间错过的按任务自己的补跑设置处理。已排队的运行轮到执行时才发现 Agent 不可用，记 `agent_unavailable` 失败。创建、修改（改了 Agent 时）、启用和立即运行也拒绝不可用的 Agent。用户 Agent 设了固定模型时优先用它，不看任务模型；没有固定模型才按任务模型、设置默认模型依次取，投影与运行共用同一条纯函数。
+
 ## 执行方式
 
 任务只选一种执行方式。Agent 任务沿用模型、提示词和独立对话。命令任务保存程序、入口、参数、工作目录与时限，按计划运行编号执行，不创建对话、不取默认模型。时间表、补跑、同一任务互斥、名额和连续失败暂停由同一个调度器判断。命令计划允许最短五分钟，Agent 和周期字段保持一小时。手动执行与自动执行遵守相同的运行约束。
@@ -24,7 +26,7 @@ Desktop App Server 就绪后开始分钟检查，停机先停止接纳。重启�
 
 下次运行时间按当前本地时间和已消耗的计划时刻推算。一次性计划到点时若被手动试跑占用，调度器在同一事务中记录跳过原因并结束计划。试跑仍显示实际运行状态；到点前就失败或中断的试跑保留自动执行机会。时区变更或时钟回拨时重新建立检查基准。超过两分钟的正向间隔按唤醒处理。时钟早于 Desktop 构建时刻时，列表返回 `clock_anomaly`，自动触发和未读计时暂停。只有拿不到构建时刻的宿主（直接导入源码的测试）才退回“比定时任务库最近时刻早 24 小时以上”判定：库里的时间戳可能写于一段跑快了的时钟，Desktop 若拿它当下限，改回正确时间后会一直判成异常。时钟曾跑到未来时写下的未读起点和查看时刻，下一次检查压回当前时刻，14 天未看计时从现在算。手动运行仍可用，异常期间完成的未读结果以时钟恢复时刻开始计时。
 
-开发态默认只开放手动运行。Desktop 由发行身份和 `LINNYA_SCHEDULED_TASKS=1` 确定定时器是否启用。App Server 从 bootstrap facts 获取这个值。设置随 App Server profile 保存，Renderer 应用启动后通过模型目录生命周期用 `settings-set` 同步 `default_model_config_id`，任务的模型为空时读取该设置。运行完成、首次等待审批、失败、自动暂停和等用户启用经 Desktop 通知端口发出，补跑多项时发一条合并提示。源码 Runtime 没有桌面，不发通知。
+开发态默认只开放手动运行。Desktop 由发行身份和 `LINNYA_SCHEDULED_TASKS=1` 确定定时器是否启用。App Server 从 bootstrap facts 获取这个值。设置随 App Server profile 保存，Renderer 应用启动后通过模型目录生命周期用 `settings-set` 同步 `default_model_config_id`，任务的模型为空时读取该设置。运行完成、失败、自动暂停与补跑汇总经 Desktop 通知端口发出；实时等待批准统一由 [`conversation-attention`](../conversation-attention/README.md) 按 `scheduled` 来源通知并去重，避免重复提醒，重启导致原审批失效时仍由本模块发出 `interrupted: true` 通知。
 
 ## 外部调用方
 

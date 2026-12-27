@@ -60,6 +60,8 @@ export interface ScheduledTaskPorts {
   readonly projectExists: (projectId: string) => boolean;
   readonly defaultModel: () => string | null;
   readonly modelAvailable: (id: string) => boolean;
+  /** 用户 Agent 的当前定义；已删除或找不到时为 null。 */
+  readonly customAgent: (agentId: string) => { readonly fixedModelId: string | null } | null;
   readonly execution: ScheduledTaskExecutionPort;
   readonly command?: ScheduledCommandPort;
   readonly folderWatch?: FolderWatchPort;

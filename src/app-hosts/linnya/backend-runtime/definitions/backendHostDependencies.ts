@@ -12,7 +12,7 @@ import type {
   DesktopHiddenWorkerHostPort,
   DesktopRasterPdfDocumentPort,
 } from '../../desktop-capabilities';
-import type { ConversationAttentionNotification } from '@app/schemas/conversation-attention';
+import type { DesktopAttention } from 'src/app-hosts/linnya/desktop-capabilities/features/conversation-attention-notification-rpc';
 import type { ScheduledTaskNotification } from '@app/schemas/scheduled-tasks';
 import type { BackendBootstrapFacts } from './backendBootstrapFacts';
 import type { WebPageRenderer } from '../../../../tools/web/webread/definitions/webPageRenderer';
@@ -41,8 +41,8 @@ export interface BackendHostDependencies {
   readonly hiddenWorkerHost: DesktopHiddenWorkerHostPort | null;
   readonly textMeasurement: BackendTextMeasurementRuntimeDependencies;
   readonly notifyScheduledTask?: (event: ScheduledTaskNotification) => Promise<void>;
-  /** 只有 Desktop 提供：外部入口发起的运行等用户处理时提醒用户。 */
-  readonly notifyConversationAttention?: (event: ConversationAttentionNotification) => Promise<void>;
+  /** 只有 Desktop 提供：对话停下等批准、等回答或有归用户处理的待答决策卡时提醒用户。 */
+  readonly notifyConversationAttention?: (event: DesktopAttention) => Promise<void>;
   readonly readScheduledTaskTimezone?: () => Promise<string>;
   readonly rendererIntegration: BackendRendererIntegrationPort;
   readonly rasterPdfDocument: DesktopRasterPdfDocumentPort;

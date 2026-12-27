@@ -78,7 +78,7 @@ Agent 写文档只经过 Host 分发口：`write_file`、`edit_file` 的写入�
 新建由 [`createWorkspaceDocumentFileCreateProviderResolver`](../../app-hosts/linnya/adapters/document-file-create/createWorkspaceDocumentFileCreateProviderResolver.ts) 分派。
 Host 在这里给每次成功写入记一条**操作摘要**（文档、运行、时间），不依赖各文档类型接入：
 
-- 内建 Markdown：与正文、pending、批注同事务登记；规范化后没有变化的写入不记。
+- 内建 Markdown 与正文、pending、批注同事务登记。自动接受与文件写入合记一条，关联提交前后的正式版本 ID，执行者沿用工具上下文。正文、批注和修订都没有变化的写入不记。
 - 插件文档：插件的写入是异步边界，操作摘要在插件提交成功后另行写入；进程恰在两者之间退出时会少记一条。
   插件返回版本号时记为改后版本引用。插件明确报告 `changed=false` 时不记操作摘要；Host 不猜测插件内容是否相同。
 
@@ -91,6 +91,8 @@ Host 不再记操作摘要，查询结果不会重复列出。只有操作摘要
 编译失败只存草稿等没有产生版本的写入不登记，仍由操作摘要记下这次调用。Slides 已接入。
 
 ## 查询
+
+总览用 `readRecentProjectOutputs` 查看各项目的最近产出。仅当回看范围内同一项目、同一文档有创建记录时标为新建。移入的文档在新项目里只发生过更新时，原项目的创建记录不参与判断。
 
 Agent 通过 [Shell 内建命令](../../app-hosts/linnya/application/core-cli/README.md) 查询；对话界面经
 [`run-document-changes`](../../app-hosts/linnya/application/run-document-changes/README.md) 按一轮回复的根运行查询。
@@ -108,6 +110,13 @@ Agent 通过 [Shell 内建命令](../../app-hosts/linnya/application/core-cli/RE
 
 `summarizeProjectDocuments(projectId, documentIds?)` 给项目概览用：每份有账的文档一项，最早一条若是新建则给出新建者，
 另给最近一条。插件、对话身份与按运行查询一样，只在改动发生在当前项目时可见。
+
+`readRecentProjectOutputs(db, projectIds, perProject)` 给跨项目总览用：一次读多个项目，各给最近改过的几份文档，
+只算非用户的新建和更新，已进回收站或已移走的不给。`countRecentProjectOutputs` 按同样的规则统计从指定时刻起改动过的不同文档，一次聚合多个项目，不受列表条数和每项目回看 200 条的限制。
+
+`readRunOutputEntries` 给[工作记录](../../app-hosts/linnya/application/workbench/README.md#工作记录)批量读取根运行及其子运行的产出。沿用最近产出的非用户新建与更新规则，只列仍在登记项目内且未删除的文档。每个根运行按登记时刻升序保留逐笔事实。同一运行可能跨过多次等待，过早按文档合并会丢失各段的归属与新建记录。逐段清单按完整工作段归入并去重。时间格汇总改用 `readWindowOutputEntries`，按项目和登记时刻查窗口内的逐笔产出，避免传全年运行编号。两者共用产出条件和排序，等用户时的改动由同一套工作段规则排除，账本不读运行状态或事件。
+
+`readRecordValueChanges` 通过记录索引批量取最后改值时间。传入字段 ID 时只匹配 `field_ids` 含该字段的账目，避免同一行其他字段的修改影响判断。同毫秒按追加顺序取最后一笔。传入 `lastActor` 时在定位最后一笔之后筛选执行者，保证后续由 Agent 同步的值不会被算成用户操作。可见性由[语义层](../semantic-layer/README.md)在查询前核对。
 
 `readVersionActors(documentId, versionRefs)` 给文档历史用：每个版本引用一项，同一版本有多条时先取操作明细、再取最后一条；
 没有记录的版本不在结果里。插件、对话身份的可见规则同上。

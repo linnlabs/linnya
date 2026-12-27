@@ -1,4 +1,7 @@
+import { once } from 'node:events';
+import { isNeedsConfirmationCall } from '@app/schemas/linnya-commands';
 import { createHash } from 'node:crypto';
+import { controlDecisions } from './controlDecisions';
 import { controlSkills } from './controlSkills';
 import { controlProjects, requireProject } from './controlProjects';
 import {
@@ -11,7 +14,6 @@ import {
   type ConversationControlListRequest,
   type ConversationControlModelsRequest,
   type ConversationControlMessagesRequest,
-  type ConversationControlRespondRequest,
   type ConversationControlResumeRequest,
   type ConversationControlResultRequest,
   type ConversationControlSendRequest,
@@ -41,7 +43,7 @@ import { externalSender } from '../functions/externalSender';
 import { formatCliToolCallMessage } from '../functions/formatCliToolCallMessage';
 import { readPendingInteraction } from '../functions/readPendingInteraction';
 import { projectRunStatus } from '../functions/projectRunStatus';
-import { projectInteractionResponse } from '../functions/projectInteractionResponse';
+import { createInteractionResponder, readInteractionWindow, resolveExistingConversationProjectId } from './respondToInteraction';
 import { projectExecutionAuditResponse } from '../functions/projectExecutionAudit';
 import { projectActiveExecutionProgress } from '../functions/projectActiveExecutionProgress';
 import { selectRunResumeTarget } from '../functions/selectRunResumeTarget';
@@ -114,32 +116,6 @@ function buildSendRequest(
       research_scope: request.research_scope,
     },
   };
-}
-
-async function resolveConversationProjectId(
-  ports: ConversationControlUseCasePorts,
-  request: Pick<ConversationControlSendRequest, 'conversation_id' | 'project_id'>
-): Promise<string | undefined> {
-  if (!request.conversation_id) {
-    if (request.project_id !== undefined) requireProject(ports.projects, request.project_id);
-    return request.project_id;
-  }
-
-  const persistedProjectId = await ports.history.readConversationProjectId(request.conversation_id);
-  if (persistedProjectId === undefined) {
-    throw new ConversationControlError(
-      'invalid_request',
-      `Conversation ${request.conversation_id} does not exist`
-    );
-  }
-  if (request.project_id && request.project_id !== persistedProjectId) {
-    throw new ConversationControlError(
-      'invalid_request',
-      `Conversation ${request.conversation_id} belongs to another Workspace project`
-    );
-  }
-  // 续跑和审批均继承持久化作用域；无项目聊天仍合法，但不能借续跑迁移项目。
-  return persistedProjectId ?? undefined;
 }
 
 /** CLI 刚完成的工具调用在最近窗口内；更早的消息改用 messages 定位后再读。 */
@@ -219,13 +195,6 @@ function projectMessages(
   };
 }
 
-async function readInteractionWindow(
-  ports: ConversationControlUseCasePorts,
-  conversationId: string
-): Promise<ConversationControlMessageWindow> {
-  return ports.history.readTail(conversationId, 200);
-}
-
 async function projectStatusResponse(
   ports: ConversationControlUseCasePorts,
   request: ConversationControlStatusRequest
@@ -300,6 +269,15 @@ async function findReusableCliToolSession(
     })),
   );
   return selectReusableCliToolSession(candidates, executorName);
+}
+
+async function resolveConversationProjectId(
+  ports: ConversationControlUseCasePorts,
+  request: Pick<ConversationControlSendRequest, 'conversation_id' | 'project_id'>,
+): Promise<string | undefined> {
+  if (request.conversation_id) return resolveExistingConversationProjectId(ports, { ...request, conversation_id: request.conversation_id });
+  if (request.project_id !== undefined) requireProject(ports.projects, request.project_id);
+  return request.project_id;
 }
 
 type CliToolSessionRequest = Pick<
@@ -434,9 +412,10 @@ export function createConversationControlUseCase(
 ): ConversationControlUseCase {
   const toolAccess = createConversationControlToolAccess();
   const useCase: ConversationControlUseCase = {
-    async execute(request: ConversationControlCommandRequest) {
+    async execute(request: ConversationControlCommandRequest, connection) {
       switch (request.command) {
         case 'skills': return controlSkills(ports.skills, request.request);
+        case 'decisions': return controlDecisions(ports.decisions, request);
         case 'command_approvals':
           return useCase.commandApprovals(request);
         case 'send':
@@ -471,7 +450,7 @@ export function createConversationControlUseCase(
         case 'tools':
           return useCase.tools(request);
         case 'commands':
-          return useCase.commands(request);
+          return useCase.commands(request, connection);
       }
     },
 
@@ -626,49 +605,7 @@ export function createConversationControlUseCase(
       };
     },
 
-    async respond(request: ConversationControlRespondRequest) {
-      const runs = await ports.runs.findByConversation(request.conversation_id);
-      const run = selectStatusRun(request.conversation_id, runs);
-      if (!run || run.status !== 'awaiting_user') {
-        throw new ConversationControlError(
-          'no_active_run',
-          `Conversation ${request.conversation_id} is not awaiting user input`
-        );
-      }
-      const interaction = readPendingInteraction(
-        run,
-        await readInteractionWindow(ports, request.conversation_id)
-      );
-      if (interaction.interactionId !== request.expected_interaction_id) {
-        throw new ConversationControlError(
-          'interaction_mismatch',
-          `Expected interaction ${request.expected_interaction_id} is no longer pending`
-        );
-      }
-      const projectId = await resolveConversationProjectId(ports, request);
-      const acceptance = await ports.flow.respond(
-        projectInteractionResponse(
-          { ...request, project_id: projectId },
-          run,
-          interaction,
-          ports.now()
-        )
-      );
-      return {
-        schema_version: CONVERSATION_CONTROL_SCHEMA_VERSION,
-        ok: true,
-        command: 'respond',
-        receipt: {
-          conversation_id: acceptance.conversationId,
-          interaction_id: interaction.interactionId,
-          turn_id: acceptance.turnId,
-          run_id: acceptance.runId,
-          execution_id: acceptance.executionId,
-          agent_id: acceptance.agentId,
-          accepted_at: acceptance.acceptedAt,
-        },
-      };
-    },
+    respond: createInteractionResponder(ports),
 
     async stop(request: ConversationControlStopRequest) {
       const before = await ports.runs.findByConversation(request.conversation_id);
@@ -830,7 +767,7 @@ export function createConversationControlUseCase(
       };
     },
 
-    async commands(request) {
+    async commands(request, connection) {
       const common = {
         schema_version: CONVERSATION_CONTROL_SCHEMA_VERSION,
         ok: true as const,
@@ -858,7 +795,16 @@ export function createConversationControlUseCase(
           : {}),
       };
       assertToolArguments(ports, LINNYA_COMMAND_TOOL_NAME, args);
+      const confirmation = isNeedsConfirmationCall(request.argv) ? connection : undefined;
+      confirmation?.throwIfAborted();
       const started = await startCliToolRun(ports, session, { toolName: LINNYA_COMMAND_TOOL_NAME, args });
+      // 只有确认清单与接纳连接同寿命，断开时按实际接纳的会话和运行撤回。
+      if (confirmation) {
+        const { run_id, conversation_id } = started.receipt;
+        const done = ports.flow.pendingExecution(run_id);
+        if (done && !confirmation.aborted) await Promise.race([done, once(confirmation, 'abort')]);
+        if (confirmation.aborted) await ports.flow.stop(run_id, conversation_id, 'CLI confirmation request disconnected');
+      }
       return {
         ...common,
         status: 'accepted',

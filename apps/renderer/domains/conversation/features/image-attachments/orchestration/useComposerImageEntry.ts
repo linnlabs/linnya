@@ -22,6 +22,7 @@ export function useComposerImageEntry(input: {
   readonly activeInputExtension: Readonly<Ref<Pick<HostConversationInputExtension, 'acceptsAttachments'> | null>>;
   /** 插话首版只发文字：运行中带图片或引用时不能发出，需要提示原因。 */
   readonly steerBlockedByAttachments: Readonly<Ref<boolean>>;
+  readonly hasReferences: Readonly<Ref<boolean>>;
   readonly activeModelAcceptsUserImages: Readonly<Ref<boolean>>;
   readonly conversationMessage: ConversationMessageResolver;
 }) {
@@ -45,6 +46,8 @@ export function useComposerImageEntry(input: {
   const imageSubmitPreflight = computed(() =>
     resolveConversationImageSubmitPreflight({
       text: assistantStore.inputText,
+      mentionedAgents: assistantStore.inputMentionedAgents,
+      hasReferences: input.hasReferences.value,
       items: imageDraftItems.value,
       activeModelAcceptsUserImages: input.activeModelAcceptsUserImages.value,
       extensionAcceptsAttachments: activeInputExtension.value?.acceptsAttachments ?? true,

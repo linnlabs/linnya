@@ -4,6 +4,7 @@
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
   color: var(--color-text-primary);
+  user-select: text;
 }
 
 .ask-questions-card .questions-container {
@@ -13,9 +14,8 @@
   margin-bottom: var(--space-4);
 }
 
+/* 答完后的操作由 isCompleted 拦住，这里不禁用指针，否则题目和答案选不中。 */
 .ask-questions-card .questions-disabled {
-  pointer-events: none;
-  user-select: none;
   opacity: 0.7;
 }
 

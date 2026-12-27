@@ -6,6 +6,7 @@ import { effectScope, nextTick } from 'vue';
 import { useFileStore } from '@/app/active-document';
 import { useNavigationScope } from '@/app/navigation';
 import { useNotificationStore } from '@/app/notification';
+import { useDecisionCardStore } from '@/domains/conversation/features/decision-cards/store/decisionCardStore';
 import {
   deactivateFileSession, getActiveFileSession, registerFileTypeHandler, requestSave,
   type FileSessionDescriptor,
@@ -192,6 +193,31 @@ it('整页里点开别的项目的对话，不带回原项目的文档', async (
   expect(layout()).toMatchObject({ layoutMode: 'chat-centric', activeDocument: null });
   expect(getActiveFileSession()).toBeNull();
   expect(useNavigationScope().currentProjectId).toBe('other');
+});
+
+it('打开对话带 decisionCardId 时仅在提交后转交定位请求，无卡号或新建草稿时清空旧请求', async () => {
+  const decisionStore = useDecisionCardStore();
+
+  mocks.loadConversation.mockResolvedValueOnce({ status: 'stale', conversationId: 'chat' });
+  await navigation.openConversation({ conversationId: 'chat', scope: project, decisionCardId: 'dec_stale' });
+  expect(decisionStore.pendingJump).toBeNull();
+
+  await navigation.openConversation({ conversationId: 'chat', scope: project, decisionCardId: 'dec_42' });
+  expect(decisionStore.pendingJump).toMatchObject({ conversationId: 'chat', decisionCardId: 'dec_42' });
+  const firstRequestId = decisionStore.pendingJump!.requestId;
+
+  // 同一对话同一张卡再次打开会生成新 requestId，保证已打开对话再点通知也能重新定位。
+  await navigation.openConversation({ conversationId: 'chat', scope: project, decisionCardId: 'dec_42' });
+  expect(decisionStore.pendingJump?.requestId).toBeGreaterThan(firstRequestId);
+
+  // 打开不带卡号的对话会清掉待定位请求。
+  await navigation.openConversation({ conversationId: 'chat', scope: project });
+  expect(decisionStore.pendingJump).toBeNull();
+
+  await navigation.openConversation({ conversationId: 'chat', scope: project, decisionCardId: 'dec_99' });
+  expect(decisionStore.pendingJump?.decisionCardId).toBe('dec_99');
+  await navigation.openDraftConversation(project);
+  expect(decisionStore.pendingJump).toBeNull();
 });
 
 it('对话栏收起时新建对话，工作区和整页里都会把它展开', async () => {

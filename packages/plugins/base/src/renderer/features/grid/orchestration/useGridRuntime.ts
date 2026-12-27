@@ -348,6 +348,8 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     onUpdateGroup: options.onUpdateGroup,
     onUpdateFrozenColumnCount: options.onUpdateFrozenColumnCount,
     onFilterByColumn: options.onFilterByColumn,
+    filter: computed(() => options.filter?.value ?? filterRef.value),
+    onUpdateFilter: options.onUpdateFilter,
     onManageIngestSource: options.onManageIngestSource,
     onInsertColumn: options.onInsertColumn,
     onColumnDuplicated: columnId => {
@@ -459,14 +461,15 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       pasteFilesIntoCell: fileDrop.onPasteFiles,
     });
 
-  watch([containerIdRef, viewIdRef], ([nextContainerId], [prevContainerId]) => {
+  watch([containerIdRef, viewIdRef], ([nextContainerId], [prevContainerId, prevViewId]) => {
     copyController.cancelCopy();
     pasteAndFill.clearIssues();
     structureOps.clearNotice();
     if (nextContainerId !== prevContainerId) {
       pendingRemovedColumnIds.clear();
       columnMenu.resetAll();
-    } else {
+    } else if (prevViewId !== null) {
+      // 新表第一次改设置才存下默认视图，视图 ID 从空变成有值不是切换视图，正在连续勾选的菜单不能关。
       columnMenu.closeMenu();
     }
     editController.cancelEdit();

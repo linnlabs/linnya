@@ -306,7 +306,9 @@ declare global {
       >;
       inbox: ReturnType<typeof import('../electron-main/preload/modules/inbox-preload').buildInboxPreloadApi>;
       scheduledTasks: ReturnType<typeof import('../electron-main/preload/modules/scheduled-tasks-preload').buildScheduledTasksPreloadApi>;
+      customAgents: ReturnType<typeof import('../electron-main/preload/modules/custom-agents-preload').buildCustomAgentsPreloadApi>;
       conversationAttention: ReturnType<typeof import('../electron-main/preload/modules/conversation-attention-preload').buildConversationAttentionPreloadApi>;
+      markdownRevisionSettings: ReturnType<typeof import('../electron-main/preload/modules/markdown-revision-settings-preload').buildMarkdownRevisionSettingsPreloadApi>;
       agentSkillSetup: ReturnType<typeof import('../electron-main/preload/modules/agent-skill-setup-preload').buildAgentSkillSetupPreloadApi>;
       listConversationRunDocumentChanges: (
         request: import('@app/schemas').ConversationRunDocumentChangesRequest
@@ -334,6 +336,9 @@ declare global {
           import('@app/schemas').ConversationFileLinkResolution
         >
       >;
+      openConversationFileLink: (
+        request: import('@app/schemas').ConversationFileLinkOpenRequest
+      ) => Promise<import('@app/schemas').OperationResult<import('@app/schemas').ConversationFileLinkOpenResult>>;
       revealConversationFileLink: (
         request: import('@app/schemas').ConversationFileLinkRevealRequest
       ) => Promise<import('@app/schemas').OperationResult<void>>;

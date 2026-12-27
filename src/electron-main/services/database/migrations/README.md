@@ -39,9 +39,14 @@ v80→v81 给操作记录加 `root_agent_id`、语义层改动批次加 `root_ag
 
 v81→v82 给操作记录加可空的 `external_executor`，存外部调用方自报的名称（见[操作记录](../../../../domains/action-ledger/README.md#执行者与作者)）。只加列，不回填：升级前的记录没有名称，界面照旧显示 Linnya CLI。
 
-UI read model 重建失败记录 `conversation_ui_projection_failures`（见 [UI projection](../../../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/README.md#重建失败)）由 conversation schema provider 在 v82 内创建，已有库启动时补建空表，不提升版本、没有迁移步骤。
+UI read model 重建失败记录 `conversation_ui_projection_failures`（见 [UI projection](../../../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/README.md#重建失败)）由 conversation schema provider 在 v82 内创建，已有库启动时补建空表，不提升版本、没有迁移步骤。[决策卡](../../../../app-hosts/linnya/adapters/persistence/conversation-decisions/README.md)的 `conversation_decisions` 表同样处理。
+
+[对话后台送达](../../../../app-hosts/linnya/application/conversation-delivery/README.md)的 `conversation_deliveries`、`conversation_delivery_ceilings`，[主控派活](../../../../app-hosts/linnya/application/conversation-delegation/README.md)的 `conversation_delegations`、`conversation_dispatches`、`conversation_delegated_runs`、`conversation_delegation_wakes`、`conversation_delegation_user_runs` 及其触发器，和 `conversation_model_choices` 也由 conversation schema provider 创建。已有库启动时补建空表，不提升版本、没有迁移步骤；旧对话没有派活关系和模型选择记录，不回填。
 
 配色的“最近用过”（`color_palette_suggestions`、`color_palette_uses`，见 [color-palette domain](../../../../domains/color-palette/README.md#最近用过)）由 schema provider 创建，已有库启动时补建空表，不提升版本、没有迁移步骤。
+
+自定义 Agent（`custom_agents`、`custom_agent_versions`、`custom_agent_projects`，见 [custom-agents domain](../../../../domains/custom-agents/README.md)）同样由 schema provider 建立，已有库启动时补建空表，不提升版本、没有迁移步骤。项目标签外键指向 `projects(id)` 并随项目删除级联清理。
+
 
 v82→v83 扩展语义对象的标签、当前值与快照，以支持记录。升级在一个事务中保留三张原表（后缀 `_v82`），逐行原样复制身份、标签、版本与 JSONB。运行时只使用新表。原表保留所属文档、对话与标签的级联外键。新库的三张归档表为空。升级前按三张表及其索引、WAL 和可复用空闲页估算磁盘需求，空间不足时拒绝迁移。旧行的两个归属外键均为空且同种类、同 ID 的所属对象确已不存在时，升级把原行按来源表及原主键存入 `semantic_v82_quarantine`。清单独立保存原始字段与 BLOB，后续清空标签也能核查。同 ID 的所属对象仍存在或归属有歧义时，升级报告表与对象身份，回滚当前步骤，走已有启动错误提示。
 
@@ -216,4 +221,12 @@ v88→v89 由语义层建立记录唯一约束与键表，旧字段默认无约�
 
 v89→v90 由语义层建立记录系统字段登记表（创建时间、修改时间、修改人各属于哪个容器），不扫描或改写旧记录；用户建这类字段时才给已有行补值。版本升级防止不认识这些字段的旧宿主改了行却不更新修改时间。
 
-v90→v91 为 `scheduled_tasks` 增加默认 0 的 `watch_folder` 开关，并原地重建 `scheduled_task_runs` 以放宽 `trigger` 约束接纳 `folder_change`。迁移保留全部既有行、`rowid`、运行历史、独立数据回执（`deliveries_json`）、命令结果与索引，不修改原定时计划。
+v90→v91 在原表内一次升级[决策卡](../../../../app-hosts/linnya/adapters/persistence/conversation-decisions/README.md)的提案 JSON。旧文字合并为 Markdown，材料改为按地址索引，原卡身份、原件版本和答复保持不变。事务失败整步回滚。新库直接使用现行格式，无需新表。
+
+v91→v92 给决策卡加可空的 `external_sender` 和 `answer_read_at`，记下外部 Agent 提的卡来自哪个入口、答复何时读到（见[决策卡存储](../../../../app-hosts/linnya/adapters/persistence/conversation-decisions/README.md)）。只加列，旧卡都由对话里的 Agent 提出，留空即可。
+
+两步都可重复执行：说明已是 Markdown 的卡不再改写，列已存在就不再添加。
+
+v92→v93 为 `scheduled_tasks` 增加默认 0 的 `watch_folder` 开关，并原地重建 `scheduled_task_runs` 以放宽 `trigger` 约束接纳 `folder_change`。迁移保留全部既有行、`rowid`、运行历史、独立数据回执（`deliveries_json`）、命令结果与索引，不修改原定时计划。
+
+两种旧开发库都可升级。仅含目录触发的 v91 库由当前表声明创建空决策表，已能记录目录变化的运行表无需重建。已有决策的 v91、v92 库保留原卡片，迁移只补缺少的目录触发能力。

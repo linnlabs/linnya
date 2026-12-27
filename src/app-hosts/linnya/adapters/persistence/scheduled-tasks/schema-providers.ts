@@ -9,6 +9,7 @@ export const SCHEDULED_TASKS_TABLE_DDL = `CREATE TABLE IF NOT EXISTS scheduled_t
       prompt TEXT NOT NULL,
       command_json TEXT,
       agent TEXT NOT NULL CHECK(agent IN ('default', 'research')),
+      custom_agent_id TEXT,
       model_config_id TEXT,
       schedule_kind TEXT NOT NULL,
       cron_expr TEXT,
@@ -89,6 +90,9 @@ export function completeScheduledTaskSchema(db: Database.Database): void {
     if (!tasks.has('latest_checked_at')) {
       db.exec(`ALTER TABLE scheduled_tasks ADD COLUMN latest_checked_at INTEGER NOT NULL DEFAULT 0;
         UPDATE scheduled_tasks SET latest_checked_at = checked_through_at`);
+    }
+    if (!tasks.has('custom_agent_id')) {
+      db.exec('ALTER TABLE scheduled_tasks ADD COLUMN custom_agent_id TEXT');
     }
     if (!tasks.has('awaiting_user_enable')) {
       db.exec('ALTER TABLE scheduled_tasks ADD COLUMN awaiting_user_enable INTEGER NOT NULL DEFAULT 0 CHECK(awaiting_user_enable IN (0, 1))');

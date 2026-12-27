@@ -57,6 +57,7 @@ export const AGENT_DEFINITION = {
   id: PromptKeys.DEFAULT,
   promptKey: PromptKeys.DEFAULT,
   defaultMode: 'agent',
+  conversationSelectable: true,
   displayName: 'Linnya Agent',
   description: '默认 Agent（通用执行 Agent）',
   config: {

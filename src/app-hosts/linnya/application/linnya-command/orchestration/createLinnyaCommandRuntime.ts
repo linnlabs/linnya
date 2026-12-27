@@ -97,6 +97,7 @@ export function createLinnyaCommandRuntime(input: {
     try {
       const inspection = inspectPluginCliContribution({ ...resolveTarget(argv), dependencies });
       if (inspection.status === 'completed') return { status: 'finished', result: inspection.result };
+      if (inspection.status === 'requires_file') return { status: 'runnable', inputFiles: inspection.inputFiles };
       return inspection.access.hostInference?.length
         ? { status: 'finished', result: failure(69, NEEDS_MODELS) }
         : { status: 'runnable', inputFiles: inspection.inputFiles };
@@ -110,41 +111,48 @@ export function createLinnyaCommandRuntime(input: {
 
   async function invoke(request: LinnyaCommandInvocationRequest): Promise<BackendPluginCliResult> {
     try {
-      return await input.conversationAdmission.withAdmission(
-        { conversationId: request.conversationId },
-        async directory => {
-          if (request.inputFiles.length) await writeRequestInputFiles(request, directory.absolutePath);
-          const externalSender = input.readExternalSender(request.agentRunId);
-          const { createConversationInput } = dependencies;
-          return invokePluginCliContribution({
-            ...resolveTarget(request.argv),
-            scope: {
-              conversationId: request.conversationId,
-              agentRunId: request.agentRunId,
-              conversationRoot: directory.absolutePath,
-              invocationIdPrefix: request.toolCallId,
-              permission: {
-                internalDataAccess: request.permission.internal_data_access,
-                effectiveLevel: request.permission.permission_level,
-              },
-              permissionSubject: 'this run',
-              ...(request.deliverCommittedResult ? { deliverCommittedResult: request.deliverCommittedResult } : {}),
-              // 外部命令行的运行承诺不调用 Linnya 的模型。check 已经拦下这类命令，这里是执行时的同一条规则。
-              hostInference: { status: 'unavailable', reason: NEEDS_MODELS },
-              signals: request.signal ? [request.signal] : [],
-              ...(externalSender ? { externalSender } : {}),
-              ...(request.actionActor ? { actionActor: request.actionActor } : {}),
+      const execute = async (root: string) => {
+        const externalSender = input.readExternalSender(request.agentRunId);
+        const { createConversationInput } = dependencies;
+        return invokePluginCliContribution({
+          ...resolveTarget(request.argv),
+          scope: {
+            conversationId: request.conversationId,
+            agentRunId: request.agentRunId,
+            conversationRoot: root,
+            invocationIdPrefix: request.toolCallId,
+            permission: {
+              internalDataAccess: request.permission.internal_data_access,
+              effectiveLevel: request.permission.permission_level,
             },
-            dependencies: createConversationInput
-              ? {
-                  ...dependencies,
-                  createConversationInput: options =>
-                    createConversationInput({ ...options, admittedRoot: directory.absolutePath }),
-                }
-              : dependencies,
-          });
-        },
-      );
+            permissionSubject: 'this run',
+            ...(request.deliverCommittedResult ? { deliverCommittedResult: request.deliverCommittedResult } : {}),
+            // 外部命令行的运行承诺不调用 Linnya 的模型。check 已经拦下这类命令，这里是执行时的同一条规则。
+            hostInference: { status: 'unavailable', reason: NEEDS_MODELS },
+            signals: request.signal ? [request.signal] : [],
+            ...(externalSender ? { externalSender } : {}),
+            ...(request.actionActor ? { actionActor: request.actionActor } : {}),
+          },
+          dependencies: createConversationInput
+            ? {
+                ...dependencies,
+                createConversationInput: options =>
+                  createConversationInput({ ...options, admittedRoot: root }),
+              }
+            : dependencies,
+        });
+      };
+      const { conversationId } = request;
+      const stage = async (root: string) => {
+        if (request.inputFiles.length) await writeRequestInputFiles(request, root);
+        return root;
+      };
+      // 这两种命令会按卡片所属会话再次准入。先放开调用会话，避免等待自己。
+      if (request.argv[0] === 'needs' || request.argv[0] === 'decisions') {
+        const root = await input.conversationAdmission.withAdmission({ conversationId }, directory => stage(directory.absolutePath));
+        return await execute(root);
+      }
+      return await input.conversationAdmission.withAdmission({ conversationId }, async directory => execute(await stage(directory.absolutePath)));
     } catch (error: unknown) {
       if (error instanceof PluginCliBridgeFailure) return rejection(error);
       const unexpected = error instanceof PluginCliInvocationUnexpectedError ? error : undefined;

@@ -83,9 +83,9 @@ const zh = {
   'base.management.canceled': '取消',
   'base.management.other': '其他',
   'base.management.noTasks': '无符合条件的任务',
-  'base.management.stranded.unclaimed': '无人领取',
+  'base.management.stranded.unclaimed': '无人执行',
   'base.management.stranded.undelivered': '无交付记录',
-  'base.management.stranded.unclaimedHint': '此任务处于进行中，但无对话领取。打开后可移回待办。',
+  'base.management.stranded.unclaimedHint': '此任务标为进行中，但未登记执行者。打开后可移回待办，由 Agent 重新领取。',
   'base.management.stranded.undeliveredHint': '此任务待审核，但无交付记录。打开后可退回。',
 
   ...GALLERY_MESSAGES_ZH,
@@ -160,7 +160,7 @@ const en: Record<keyof typeof zh, string> = {
   'base.management.canceled': 'Cancelled',
   'base.management.other': 'Other',
   'base.management.noTasks': 'No matching tasks',
-  'base.management.stranded.unclaimed': 'Unclaimed',
+  'base.management.stranded.unclaimed': 'No one on it',
   'base.management.stranded.undelivered': 'No delivery',
   'base.management.stranded.unclaimedHint':
     'This task is in progress, but no conversation has claimed it. Open it to move it back to To Do.',

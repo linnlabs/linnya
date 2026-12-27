@@ -50,7 +50,9 @@ export async function setupAnnotatedDocument(
   database.initialize();
   const db = database.getDb();
   const projectId = createProjectLifecycle(db).create({ name: 'Annotated document' });
+  let revisionMode: 'review' | 'auto_accept' = 'review';
   const context: ToolContext = {
+    readMarkdownRevisionSettings: () => ({ mode: revisionMode }),
     databaseService: database, workspaceService: new WorkspaceService(db),
     workspaceProjectId: projectId, conversationId: 'annotated-document',
   };
@@ -73,6 +75,8 @@ export async function setupAnnotatedDocument(
   });
   return {
     write,
+    /** 之后的写入直接进正文，不再等用户决定。 */
+    autoAccept: () => { revisionMode = 'auto_accept'; },
     /** 用同一工具新建另一份文档，返回落库的批注。 */
     createWithAnnotations: async (content: string) => {
       const result = WorkspaceWriteFileResultSchema.parse(JSON.parse(

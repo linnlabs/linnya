@@ -12,15 +12,21 @@ export interface BackendPluginCliResult {
   readonly stderr: string;
 }
 
-/** 当前 App bridge v1 不开放外部文件、任意网络、GUI 或通用本地 IPC。 */
+/** 当前 App bridge v1 不向插件开放外部文件、任意网络、GUI 或通用本地 IPC。 */
 export interface BackendPluginCliAccessPlan {
   /** required 为内部数据读取；write 同时需要父 Shell 的写入权限。 */
   readonly internalDataAccess: 'none' | 'required' | 'write';
   readonly conversationFiles: 'none' | 'read' | 'write';
-  readonly externalFiles: 'denied';
+  /** 仅内建决策卡可申报外部普通文件读取，插件申报仍拒绝。 */
+  readonly externalFiles: 'denied' | 'read';
   readonly network: 'denied';
   readonly guiControl: 'denied';
   readonly localIpcControl: 'denied';
+  /**
+   * 在对话里向人提交、撤回或转交一张决策卡。它只是把一件事摆到人面前，不改文档、文件或别的数据，
+   * 所以只读档也允许；附带的材料仍按上面两项申报读取。只有 Host 内建命令可以申报，插件申报会被拒绝。
+   */
+  readonly conversationDecisions?: 'write';
   /** 官方 CLI 显式声明 Host 代执行的固定模型操作；不授予任意网络能力。 */
   readonly hostInference?: readonly PluginInferenceOperation[];
 }

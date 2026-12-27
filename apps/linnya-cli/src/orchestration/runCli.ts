@@ -29,6 +29,7 @@ import { watchConversationStatus } from './watchConversationStatus';
 import { executeToolCall } from './executeToolCall';
 import { runHostCommand } from './runHostCommand';
 import { stopConversationRun } from './stopConversationRun';
+import { waitForDecision } from './waitForDecision';
 import { resumeConversationRun } from './resumeConversationRun';
 
 interface RunCliOptions {
@@ -119,7 +120,8 @@ export async function runCli(
       return LINNYA_CLI_EXIT.success;
     }
 
-    const client = await (options.connection ?? createConversationControlConnection({ sourceCheckout })).connect();
+    const connection = options.connection ?? createConversationControlConnection({ sourceCheckout });
+    const client = await connection.connect();
     connectionContext = { ...connectionContext, state: 'connected', instance: client.handshake.instance };
     if (invocation.kind === 'inbox-receive') {
       const receipt = await submitInboxEntries(client.descriptor, invocation.projectId, await readInboxInput());
@@ -158,6 +160,12 @@ export async function runCli(
         limits: client.handshake.limits,
       }, invocation.pretty));
       return LINNYA_CLI_EXIT.success;
+    }
+    if (invocation.kind === 'decision-wait') {
+      const outcome = await waitForDecision({ id: invocation.id, client, connection, sleep: options.sleep });
+      io.write(serialize(outcome.response, invocation.pretty));
+      // 撤回或被替换时没有答复可用，非零退出让 `wait && 后续命令` 停下。
+      return outcome.answered ? LINNYA_CLI_EXIT.success : LINNYA_CLI_EXIT.conflict;
     }
     if (invocation.kind === 'stop') {
       const response = await stopConversationRun({ client, request: invocation.request,

@@ -4,19 +4,31 @@ import {
   getAllRegisteredAgentDefinitionsForStaticCatalog,
   getRegisteredAgentDefinitions,
 } from 'src/app-hosts/linnya/plugin-registry/builtin';
+import {
+  isCustomAgentDefinitionId,
+  isCustomAgentPromptKey,
+} from './userAgentIdentity';
+import { getUserAgentDefinitionSource } from './userAgentDefinitionSource';
 
 export function listRegisteredAgentDefinitions(): AgentDefinition[] {
-  return getRegisteredAgentDefinitions();
+  const source = getUserAgentDefinitionSource();
+  return [...getRegisteredAgentDefinitions(), ...(source?.listCurrent() ?? [])];
 }
 
 export function findRegisteredAgentDefinitionByPromptKey(
   promptKey: string
 ): AgentDefinition | undefined {
-  return listRegisteredAgentDefinitions().find(definition => definition.promptKey === promptKey);
+  if (isCustomAgentPromptKey(promptKey)) {
+    return getUserAgentDefinitionSource()?.findByPromptKey(promptKey);
+  }
+  return getRegisteredAgentDefinitions().find(definition => definition.promptKey === promptKey);
 }
 
 export function findRegisteredAgentDefinitionById(agentId: string): AgentDefinition | undefined {
-  return listRegisteredAgentDefinitions().find(definition => definition.id === agentId);
+  if (isCustomAgentDefinitionId(agentId)) {
+    return getUserAgentDefinitionSource()?.findCurrentById(agentId);
+  }
+  return getRegisteredAgentDefinitions().find(definition => definition.id === agentId);
 }
 
 export function listRegisteredAgentPromptKeys(): string[] {

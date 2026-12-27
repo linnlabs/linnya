@@ -47,7 +47,7 @@ export const gridMessageSchema = z.discriminatedUnion('op', [
   }),
   z.strictObject({
     op: z.literal('relationCandidates'),
-    request: container.extend({ columnId: id, query: z.string() }),
+    request: container.extend({ columnId: id, query: z.string(), rowId: id.optional() }),
   }),
   z.strictObject({
     op: z.literal('addRow'),

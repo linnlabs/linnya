@@ -4,6 +4,7 @@ import { NonNegativeIntegerSchema, TrimmedStringSchema } from '../scalar-schemas
 import { JsonRecordSchema } from '../json-value';
 import { ConversationUiSpecSchema } from './presentation';
 import { UserQuoteSchema } from './user-quote';
+import { MentionedAgentsSchema } from './mentioned-agents';
 import { ConversationMessageIdSchema } from './message-identity';
 import { ConversationExternalSenderSchema } from './external-sender';
 
@@ -90,15 +91,29 @@ export const ConversationContextUsageSchema = z.object({
 export type ConversationContextUsage = z.infer<typeof ConversationContextUsageSchema>;
 
 /**
- * 窗口第一行之前最近的一轮：它的用户消息身份与运行结算。
- * 历史窗口常从一轮的中段开始（长运行只加载尾部），这一轮是否正常结束、用了多久写在窗口外的用户消息上；
- * 随窗口带回这两项，界面不必把那条用户消息加载进来就能按整轮呈现。还没结算时没有 agent_work。
+ * 窗口第一行之前最近的一轮：开启它的消息与运行结算。开启一轮的是用户消息，或叫醒运行的系统提醒。
+ * 历史窗口常从一轮的中段开始（长运行只加载尾部），这一轮是否正常结束、用了多久写在窗口外的那条消息上；
+ * 随窗口带回这两项，界面不必把它加载进来就能按整轮呈现。还没结算时没有 agent_work。
  */
 export const ConversationUiWindowLeadingTurnSchema = z.object({
-  user_message_id: ConversationMessageIdSchema,
+  root_message_id: ConversationMessageIdSchema,
   agent_work: ConversationAgentWorkSchema.optional(),
 }).strict();
 export type ConversationUiWindowLeadingTurn = z.infer<typeof ConversationUiWindowLeadingTurnSchema>;
+
+/** 一轮里真正派出去帮忙的用户 Agent；同一编号按出现顺序只留一次。 */
+export const ConversationUiWindowTurnAgentSchema = z.object({
+  agent_id: TrimmedStringSchema,
+  name: TrimmedStringSchema,
+}).strict();
+export type ConversationUiWindowTurnAgent = z.infer<typeof ConversationUiWindowTurnAgentSchema>;
+
+export const ConversationUiWindowTurnAgentsSchema = z.object({
+  root_message_id: ConversationMessageIdSchema,
+  agents: z.array(ConversationUiWindowTurnAgentSchema),
+}).strict();
+export type ConversationUiWindowTurnAgents = z.infer<typeof ConversationUiWindowTurnAgentsSchema>;
+
 
 /** 从通用运行事实显式挑选产品 read model 字段，避免把 LinnKit 内部字段持久化到 Conversation。 */
 export function projectConversationContextUsage(
@@ -120,6 +135,7 @@ export function projectConversationContextUsage(
 /** Renderer -> Host 与 commit ack 共用的 user_input metadata。 */
 export const ConversationUserInputMetadataSchema = z.object({
   user_quote: UserQuoteSchema.optional(),
+  mentioned_agents: MentionedAgentsSchema.optional(),
   ui: ConversationUiSpecSchema.optional(),
   activity: ConversationActivityBindingSchema.optional(),
   extension: ConversationMessageExtensionSchema.optional(),
@@ -134,6 +150,7 @@ export type ConversationUserInputMetadata = z.infer<typeof ConversationUserInput
 /** durable user_input row 的 payload；presentation 已提升到 DTO 顶层，不在 payload 重复。 */
 export const ConversationUserMessagePayloadSchema = z.object({
   user_quote: UserQuoteSchema.optional(),
+  mentioned_agents: MentionedAgentsSchema.optional(),
   activity: ConversationActivityBindingSchema.optional(),
   extension: ConversationMessageExtensionSchema.optional(),
   /** 经外部入口送达时的发件人；没有即用户本人输入。 */

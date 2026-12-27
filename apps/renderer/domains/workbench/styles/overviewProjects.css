@@ -1,0 +1,362 @@
+/* 同一个项目入口，列表把事实展开为列，卡片把它们收为一行。 */
+.workbench-project-grid {
+  display: grid;
+
+  /* 固定卡宽，侧栏收放时只改变列数；总览版心最多放下三列。 */
+  grid-template-columns: repeat(auto-fill, min(100%, 320px));
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-2-5) 0;
+}
+
+.workbench-project.workbench-list-row {
+  --workbench-due-width: 108px;
+  --workbench-count-width: 60px;
+  --workbench-column-gap: var(--space-3);
+
+  gap: var(--workbench-column-gap);
+}
+
+.workbench-project.workbench-list-row:lang(en) {
+  --workbench-due-width: 132px;
+}
+
+.workbench-project__head,
+.workbench-project__facts {
+  display: contents;
+}
+
+.workbench-project__folder {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--color-text-muted);
+}
+
+.workbench-project__name {
+  flex: 0 0 184px;
+  min-width: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-prose);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-prose);
+}
+
+.workbench-list-row .workbench-project__headline-text,
+.workbench-list-row .workbench-project__unread,
+.workbench-project__running span,
+.workbench-project__updated,
+.workbench-project__pending {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workbench-project__headline {
+  color: var(--color-text-secondary);
+}
+
+/* 天数属于现状。各行共用同一列宽，只有句子可以被截断。 */
+.workbench-list-row .workbench-project__headline {
+  display: flex;
+  flex: 1 1 140px;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 80px;
+}
+
+.workbench-project__headline.is-empty {
+  color: var(--color-text-tertiary);
+}
+
+.workbench-project__facts > span,
+.workbench-project__running,
+.workbench-project__age {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-height-footnote);
+}
+
+.workbench-project__status {
+  display: flex;
+  order: 6;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  min-width: 60px;
+}
+
+.workbench-project__status:lang(en) {
+  min-width: 72px;
+}
+
+.workbench-project__age {
+  flex: none;
+  white-space: nowrap;
+}
+
+.workbench-list-row:not(:has(.workbench-project__headline)) .workbench-project__name {
+  flex-grow: 1;
+}
+
+.workbench-list-row .workbench-project__pending {
+  order: 1;
+  flex-basis: 76px;
+}
+
+.workbench-list-row .workbench-project__running {
+  order: 2;
+  flex-basis: 132px;
+}
+
+.workbench-project__running {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  color: var(--color-text-secondary);
+}
+
+.workbench-project__running svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.workbench-list-row .workbench-project__due,
+.workbench-list-row .workbench-project__unread {
+  order: 3;
+  flex: 0 0 var(--workbench-due-width);
+}
+
+/* 任务来源部分缺失时，同一列表中可能既有数字又有未读取提示。提示占用原来开启的任务列。 */
+.workbench-list-row .workbench-project__unread:not(.has-due) {
+  flex-basis: var(--workbench-count-width);
+}
+
+.workbench-list-row .workbench-project__unread.has-due.has-count {
+  flex-basis: calc(var(--workbench-due-width) + var(--workbench-column-gap) + var(--workbench-count-width));
+}
+
+.workbench-project__facts .is-overdue {
+  color: var(--color-error-text);
+}
+
+.workbench-list-row .workbench-project__count {
+  order: 4;
+  flex: 0 0 var(--workbench-count-width);
+  color: var(--color-text-secondary);
+  text-align: right;
+}
+
+.workbench-list-row .workbench-project__updated {
+  order: 5;
+  flex-basis: 88px;
+  text-align: right;
+}
+
+.workbench-project--card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  padding: var(--space-2-5) var(--space-3);
+  border: var(--border-width-hairline) solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  background: var(--color-bg-surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--duration-micro) var(--ease-standard), box-shadow var(--duration-micro) var(--ease-standard);
+}
+
+.workbench-project--card:hover {
+  border-color: var(--color-border-hover);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.workbench-project--card .workbench-project__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.workbench-project--card .workbench-project__name {
+  flex: 1;
+}
+
+.workbench-project--card .workbench-project__status:empty {
+  display: none;
+}
+
+.workbench-project--card .workbench-project__headline {
+  display: -webkit-box;
+  flex: none;
+  min-height: calc(2 * var(--line-height-body));
+  margin: var(--space-1-5) 0 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.workbench-project--card .workbench-project__facts {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: auto;
+}
+
+.workbench-project--card .workbench-project__facts > span {
+  padding-top: var(--space-2-5);
+}
+
+.workbench-project--card .workbench-project__facts > span + span::before {
+  margin-inline: var(--space-1-5);
+  color: var(--color-text-tertiary);
+  content: '·';
+}
+
+.workbench-project--card .workbench-project__running {
+  min-height: var(--control-height-lg);
+  margin: var(--space-2-5) calc(-1 * var(--space-3)) calc(-1 * var(--space-2-5));
+  padding-inline: var(--space-3);
+  border-top: var(--border-width-hairline) solid var(--color-border-light);
+}
+
+/* ---------- 进度环与状态标签：卡片上仅有的两处颜色 ---------- */
+
+.workbench-ring {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--color-text-muted);
+}
+
+.workbench-ring__track,
+.workbench-ring__arc {
+  fill: none;
+  stroke-width: 2.25;
+}
+
+.workbench-ring__track {
+  stroke: color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.workbench-ring__arc {
+  stroke: currentColor;
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+
+.workbench-ring--on_track {
+  color: var(--color-success);
+}
+
+.workbench-ring--at_risk {
+  color: var(--color-warning);
+}
+
+.workbench-ring--off_track {
+  color: var(--color-error);
+}
+
+.workbench-status {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  box-sizing: border-box;
+  height: 20px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-caption);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.workbench-status--on_track {
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+.workbench-status--at_risk {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+
+.workbench-status--off_track {
+  background: var(--color-error-bg);
+  color: var(--color-error-text);
+}
+
+/* ---------- 安静项目合并行 ---------- */
+
+.workbench-quiet-line {
+  margin: var(--space-3) var(--space-2-5) 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.workbench-quiet-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  max-width: 100%;
+  font: inherit;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: color var(--duration-micro) var(--ease-standard);
+}
+
+.workbench-quiet-link svg {
+  width: 12px;
+  height: 12px;
+  margin-inline-start: var(--space-1);
+  vertical-align: -1px;
+}
+
+.workbench-quiet-link[aria-current='true'],
+.workbench-quiet-link:hover {
+  color: var(--color-text-primary);
+  text-decoration: underline;
+  text-decoration-color: var(--color-border-hover);
+  text-underline-offset: 2px;
+}
+
+@container workbench-overview (width < 940px) {
+  .workbench-project.workbench-list-row {
+    --workbench-column-gap: var(--space-2);
+  }
+
+  .workbench-list-row .workbench-project__name {
+    flex-basis: 110px;
+  }
+}
+
+@container workbench-overview (width < 580px) {
+  .workbench-list-row .workbench-project__updated,
+  .workbench-list-row .workbench-project__running,
+  .workbench-list-row .workbench-project__pending {
+    display: none;
+  }
+}
+
+@container workbench-overview (width < 480px) {
+  .workbench-list-row .workbench-project__headline,
+  .workbench-list-row .workbench-project__count,
+  .workbench-list-row .workbench-project__due,
+  .workbench-list-row .workbench-project__unread {
+    display: none;
+  }
+
+  .workbench-list-row .workbench-project__name {
+    flex: 1;
+  }
+}

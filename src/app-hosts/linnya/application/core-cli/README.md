@@ -1,6 +1,6 @@
 # Agent Shell 内建 CLI
 
-`linnya schedules` 管理当前项目的定时任务，`linnya changes` 查询当前对话所属项目里保留的文档改动，`linnya conversations` 读同一项目里别的对话，`linnya palette` 出配色，`linnya image` 处理素材图片，`linnya schema`、`props`、`query`、`links` 读写标签与字段并按它们查文档。它与插件命令 `linnya <插件> …` 共用原生客户端、权限、取消和输出通道。Core 命令由 Host 注册，无需启用插件。项目由 Host 查询已授权对话的归属。
+`linnya schedules` 管理当前项目的定时任务，`linnya changes` 查询当前对话所属项目里保留的文档改动，`linnya conversations` 读同一项目里别的对话，`linnya palette` 出配色，`linnya image` 处理素材图片，`linnya icons` 列出内置图标，`linnya agents` 查看、新建和修改用户自定义 Agent，`linnya schema`、`props`、`query`、`links` 读写标签与字段并按它们查文档。它与插件命令 `linnya <插件> …` 共用原生客户端、权限、取消和输出通道。Core 命令由 Host 注册，无需启用插件。项目由 Host 查询已授权对话的归属。
 
 - `linnya changes --day yesterday` 按宿主当地日历列出昨天的记录。也接受 `today` 或具体日期。
 - `linnya changes --since 2026-11-01 --until 2026-11-06` 包含起日，不含终日。
@@ -31,6 +31,15 @@
 范围由 Host 按已授权对话的项目给出，读不到其他项目的对话；不在当前项目的对话与不存在的对话同样报错。超过条数或输出预算时 `truncated` 与 `notice` 明确说明。
 
 list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、interrupted、idle；审批事实不可读时为 unavailable。事实源和优先级见[当前执行状态](../conversation-activity/README.md)。保留 run_id、run_status、reason 和 pause；取消/失败/暂停可区分，读取不消费未读状态、不审批或恢复。列表的 `agents` 是回复过的 Agent，`selectedAgent` 是当前选用的 Agent。argv 不接受项目或来源对话覆盖，作用域只来自已授权父 Shell。
+
+## 派活与续接
+
+`linnya delegations` 只在 Agent Shell 中可用。发起者和权限由 Host 核实。参数以[命令解析入口](./functions/parseDelegationsCommand.ts)为准，状态、名额和唤醒见[主控派活](../conversation-delegation/README.md)。
+
+- `start` 指定 `--agent`、`--title` 和 `--request-id`，新建同项目的独立对话。`continue` 以派活关系编号为位置参数，使用新请求编号。两者都在 `--prompt` 和 `--prompt-file` 中选一项。文件通过当前对话的受限读取端口解析。
+- `list` 列出本对话直接派出的工作。`list` 和 `show` 需要内部数据访问权，只读档可用。其他派活命令还需写权限。`show` 和 `stop` 按关系编号选择工作，可用 `--request-id` 定位具体派单。省略时优先定位该关系当前的被派运行，最近派单仍在等工具结算也能查看或停止当前运行。停止不会撤回仍待送达的续派。`show` 还可用提醒给出的 `--run-id` 定位一次后台运行。两者都区分中断与用户暂停，并写明该由主控续派还是等用户处理。
+- 主控用 `stop` 停止自己派出的运行后可重新续派。用户停止或暂停后，主控既不能停止也不能续派，直到用户在主控对话里表态。命令结果不明时须等用户到那段对话核对。模型报错或应用重启造成的中断可以续派，被拦时当场返回原因。续派由用户发起的运行接收时，`show` 的 `started_by_delegation` 为 `false`，`stop` 无权停止该运行。收口提醒只引导主控先读对话。
+- 接纳和执行完成分开。超时后使用同一请求编号和原输入重查。只有起轮失败的投递会按原编号重试，仍受名额与同因补救上限约束。满额返回 `project_limit` 和占用名额的工作。续接前用对话读取命令核对用户最新要求。
 
 ## 配色
 
@@ -72,6 +81,30 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 
 退出码：0 成功；1 业务失败，stderr 是 `错误码 一句原因`；2 用法错误，stderr 附该子命令的用法。
 
+## 图标
+
+`linnya icons` 列出 `@app/schemas/agent-icons` 里的内置图标，命令不需要对话有所属项目。
+
+- `linnya icons list [--json]`：按组列出内置图标编号和名称；`--json` 输出分组数组。
+
+权限：不读写内部数据（`internalDataAccess: none`、`conversationFiles: none`）。
+
+退出码：0 成功；2 用法错误，stderr 附用法。
+
+## 自定义 Agent
+
+`linnya agents` 让默认 Agent 在用户的对话里查看、新建和修改用户自定义 Agent；定义、版本、重名与项目范围规则归 [custom-agents domain](../../../../domains/custom-agents/README.md)，命令只解析参数、检查本次写出的值是否存在并输出。它和界面共用[同一份服务](../user-customizations/README.md)，改动会立即通知界面。名称首个可见字的默认图标和七种彩色里用得最少的默认浅色底由 `@app/schemas/custom-agents` 的纯函数提供，界面以后也复用。
+
+- `linnya agents list [--all] [--json]`：默认列本项目（含本项目标签）和不限项目的 Agent；没有项目的对话里只列不限项目的。`--all` 列全部，限定在其他项目的标出 `[other projects: …]`。每行是编号、名称和说明。
+- `linnya agents show <id> [--prompt] [--json]`：`<id>` 可写完整名字或至少 4 位编号前缀，唯一匹配才生效；多个匹配时列出候选。默认输出版本号、名称、说明、图标、颜色（如 `color: teal-solid`，下一行 `icon color: follow`）、技能、模型、权限、带项目名的项目范围和两个开关，提示词只显示字数；`--prompt` 只输出提示词正文，便于重定向；`--json` 输出对象。
+- `linnya agents create --name NAME --description TEXT --prompt-file FILE [选项]`：三项必填。默认图标取名称的第一个字（按用户看到的一个字，表情算一个）；默认背景颜色自动挑一个用得少的浅色底（七种彩色里现有 Agent 用得最少的，并列取合同靠前的，不自动用 `gray`），图标颜色默认 `follow`；默认技能 `all`、模型 `follow`、权限 `follow`、`--callable on`、`--can-delegate off`；有项目的对话默认项目是本项目，否则不限项目。
+- `linnya agents update <id> [--version N] [--name ...] [--description ...] [--prompt-file ...] [选项]`：只改给出的项，其余保持不变。带 `--prompt-file` 是整份替换，必须同时给 `--version`；其他修改不给版本时用当前版本。版本不符报 `version_conflict` 并写出当前版本；没有任何变化时说明没有变化并退出 0。成功后输出一行 JSON：`id`、`name`、`version` 与 `created`（新建）或 `changed`（改动的字段名）。
+- 选项：`--icon builtin:<编号>|text:<一两个字>`、`--color`（背景颜色：gray、teal、blue、violet、rose、orange、amber、olive；加 `-solid` 是深色底，如 `teal-solid`；默认自动挑一个用得少的浅色底）、`--icon-color`（图标颜色：同上八种，或 `follow` 跟随背景；默认 `follow`）、`--skills all|none|名称,名称`、`--model follow|<模型编号>`、`--permission follow|standard|read_only`、`--projects this|all|<项目编号>,<项目编号>`、`--callable on|off`、`--can-delegate on|off`。
+- `--prompt-file` 是当前对话工作目录里的文件，复用对话文件的位置检查（不越界、不是符号链接、普通文件）；严格按 UTF-8 解码并去掉开头 BOM。空文件、超过 40000 字、非法 UTF-8 或读不到都给清楚的错误。
+- 本次命令明确写出的值必须存在：内置图标编号、技能名、可用的 chat 模型编号和项目编号。技能与模型报错列出可用的；模型校验沿用定时任务/发送的可用性规则。未修改的旧值不重新检查（例如旧技能已卸载时仍可改名）。Agent 的权限只会把对话权限往下收，不会放宽，所以不比较新 Agent 的权限和对话权限。
+- 权限：`list` / `show` 只读内部数据（`internalDataAccess: required`，`conversationFiles: none`）；`create` / `update` 写内部数据（`internalDataAccess: write`），带 `--prompt-file` 时另需读对话文件（`conversationFiles: read`），只读档沿用现有写入批准。写操作只接受用户对话里默认 Agent 自己执行的根运行（记为 `{ kind: 'agent', agentId: null, conversationId, runId: 根运行编号 }`），或外部 Agent 经 `linnya tools call core_cli` 的入口（记为 `{ kind: 'external', name }`，名称取运行记录里已记下的发件人，没有为 `null`）。执行者只从 Host 冻结的运行记录取，不信命令参数；定时运行、被找来帮忙的子运行、选中自定义 Agent 或其他内置 Agent 的运行一律拒绝，退出码 77，各给一句英文原因。
+- 退出码：0 成功；1 业务失败，stderr 首行是 `错误码 一句原因`；2 用法错误并附用法；77 来源或权限拒绝。
+
 ## 标签、字段与查询
 
 标签与字段的定义、空值合同和查询语义归[语义层](../../../../domains/semantic-layer/README.md)，这里只做命令行翻译。路径一律是 `workspace:/` 开头的文档路径，只在当前项目内解析。
@@ -107,6 +140,7 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 
 `linnya schedules` 管理当前项目的定时任务。Linnya Agent 在对话 Shell 里用，外部 Agent 在终端里用同样的参数，另加 `--project ID`。每条命令只写一个 JSON 值，时刻一律带时差，因为调用方终端的时区不一定是这台电脑的。完整用法见 `linnya schedules --help`。
 
+- `--agent default|research|<用户 Agent 名字或编号>`，默认 `default`。找不到、对上多个或已删除时说明是哪一种，并列出能用的名字。`--model <模型 ID>|default`，缺省时使用设置里的默认模型；用户 Agent 设了固定模型时以它的固定模型为准。`list` / `show` 里用户 Agent 同时给出 `agent` 编号和 `agent_name` 名称。
 - `list`、`show <任务 ID>`：`enabled` 是任务是否按计划自动运行，`state` 是当前进度，手动运行已暂停的任务时 `enabled` 仍为 false。`show` 的 `schedule_preview` 按当前时间表列出接下来几次，任务关着时也有，用来核对时间写对了没有。
 - `runs <任务 ID> [--limit 1..100]`：运行记录，新的在前。含状态、原因、退出码、标准错误摘要和表格等接收方的回执。
 - `folder`：本项目放定时脚本的文件夹。`source` 是 `project`（用户登记的[本地文件夹](../../../../domains/projects/README.md#本地文件夹)）或 `linnya`（没登记时由 Linnya 保留的目录，这时才会新建）。
@@ -128,6 +162,32 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 外部入口没有审批卡，靠“用户启用”把关，规则见[定时任务](../scheduled-tasks/README.md#外部调用方)。完全访问的成功结果会提示 Agent 在最终回复中告知风险。
 
 退出码：0 成功；1 业务失败（stderr 是 `错误码: 一句原因`）；2 用法错误；69 本进程没有定时任务服务；77 只有用户能做，或来源运行不允许修改。
+
+## 决策卡
+
+`linnya decisions` 提交方案请人选择，规则见[决策卡](../conversation-decisions/README.md)。
+
+- `create` 用 `--title` 和可重复的 `--option` 提供标题和选项。简短的 Markdown 说明用 `--body`，已有对话内的说明文件用 `--body-file`，两者只选一项。选项影响、推荐项、等待期间的安排和要替换的卡分别用 `--option-detail`、`--recommend`、`--meanwhile`、`--replaces`。正文没有固定模板。
+- `list` 默认列本对话的开放卡，`--all` 包括自己的历史。`show` 给出原文、变过或缺失的引用及当前 `materials_revision`。同一对话的子运行也可读。主控的根前台运行还可读直接派出的对话中仍归它处理的开放卡。
+- `withdraw` 撤回本对话尚未答复的卡。主控对自己有权处理的卡可用 `forward` 附建议转交用户，也可用 `answer` 答复。选一项用 `--option`，都不合适用 `--none` 并在 `--note` 写明要求。材料有变化或缺失时需先重看，仍要回答时用 `--accept-changed` 原样提交刚看的版本。
+
+正文里的图片、文档和文件由 [decisionReferences](./functions/decisionReferences.ts) 按 Markdown 分词结果提取。内建命令在准备阶段只读取已准入的对话内说明文件，解析一次，冻结正文和引用，按实际地址申报权限。通过命令桥检查后才读取原件。某项失败会列出所有有问题的地址，整张卡都不提交，原卡也不会被替换。
+
+提卡、撤回和转交申报 `conversationDecisions` 写入，只读档也可用。文档、查看、列表和转交还需要内部数据读取。对话文件和本机文件分别申报目录读取和外部读取。主控答复会改变另一段对话的后续行动，需要内部数据写权限。
+
+外部 Agent 经 [core_cli](../core-cli-tool/README.md) 使用时，按[外部 Agent 提的卡](../conversation-decisions/README.md#外部-agent-提的卡)认卡和读取答复，`answer` 与 `forward` 不可用。
+
+## 等用户处理的事
+
+`linnya needs list` 只读当前项目，逐件给编号、种类、标题以及默认做法或留给用户的原因。用户在当前对话明确要求一并同意时，`needs confirm` 可以向 [工作台](../workbench/README.md#一并确认) 请求清单。默认当前项目，`--all-projects` 才扩展范围，命令输出只报告其他项目的总件数。当前项目有任务表、但提供任务的插件停用或卸载时，末尾说明任务待办未计入、需要哪个插件。`--except` 和 `--choose` 可重复，只接受本项目待办编号和卡上已有的选项。
+
+确认申报内部写入。只读对话、同步子运行、定时运行和被派出的对话不能发起。外部终端经 [core_cli](../core-cli-tool/README.md) 请求。两条入口都等用户在 Linnya 窗口里确认。Shell 默认总时限 180 秒，首次返回运行句柄时可用 process 续等，原生客户端的读取超时为 300 秒。停止、断连或超时会撤下仍在等待的清单。
+
+## 进展文档
+
+`linnya progress show` 返回当前项目的 `status` 和 `progressDocument`，没有填写或没有指定时对应项为 `null`。`set <workspace:/路径>` 指定一份 Markdown 文档，`clear` 只取消指定。`shownOnOverview` 是总览会显示的那一段，供 Agent 核对。文档改名或移动后无须重新指定，规则见 [workbench](../workbench/README.md#进展文档)。
+
+`status <on_track|at_risk|off_track> "一句话"` 记录当前判断与原因，`status clear` 仅清除判断。两者返回 `status`，不依赖进展文档。来源对话由 Host 提供。除查看外都要求 Shell 写权限。
 
 ## 文档历史、比较与恢复
 

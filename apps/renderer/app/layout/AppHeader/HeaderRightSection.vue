@@ -8,7 +8,7 @@
       <HeaderPane
         ref="mainHeaderPane"
         side="main"
-        :return-label="workspaceReturnLabel"
+        :return-label="headerReturnLabel"
         :document-project-id="isDocumentInMainPane ? activeDocumentProjectId : null"
         :breadcrumbs="isConversationInMainPane ? conversationBreadcrumbSegments : []"
         :can-return-to-parent="subrunDetailScope !== null"
@@ -20,7 +20,7 @@
         :timeline-tooltip="timelineButtonTooltip"
         :show-document-menu="isDocumentInMainPane && hasStandaloneDocumentMenu"
         :document-menu-open="showDocMenu"
-        @return-to-workspace="navigation.returnToWorkspace()"
+        @return="headerReturn.goBack()"
         @return-to-parent="requestSubrunDetailReturnToParent"
         @new-conversation="handleStartNewConversation"
         @history="handleOpenProjectHistory"
@@ -263,7 +263,7 @@ import { useDocumentHistoryPanel } from '@/app/layout/composables/useDocumentHis
 import { useDocumentVersionAuthorName } from '@/app/workflows/actor-names/useActorDisplayNames';
 import { useDocumentTabShortcuts } from '@/app/layout/composables/useDocumentTabShortcuts';
 import { useLayoutLocalization } from '@/app/layout/composables/useLayoutLocalization';
-import { useWorkspaceReturnLabel } from '@/app/layout/composables/useWorkspaceReturn';
+import { useHeaderReturn } from '@/app/layout/composables/useWorkspaceReturn';
 import { projectConversationHeaderBreadcrumbSegments } from '@/domains/conversation/functions/conversationTitlePresentation';
 
 const props = defineProps<{
@@ -286,7 +286,8 @@ const {
 } = useWorkspacePaneGeometry();
 const { sidebarOccupiedWidth: sidebarTargetWidth } = useSidebarLayoutWidth();
 const { layoutMessage } = useLayoutLocalization();
-const workspaceReturnLabel = useWorkspaceReturnLabel();
+const headerReturn = useHeaderReturn();
+const headerReturnLabel = headerReturn.label;
 useDocumentTabShortcuts();
 const scene = computed(() => layoutStore.state.scene);
 const activeDocumentType = computed(() => layoutStore.state.activeDocument?.type ?? null);

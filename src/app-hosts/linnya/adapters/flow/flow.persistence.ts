@@ -60,6 +60,7 @@ export interface EventPersistenceCoordinatorDependencies {
 export interface FlowConversationAdmissionInput<T> {
   readonly conversationId: string;
   readonly initialEvents: readonly RuntimeEvent[];
+  readonly requireExisting?: boolean;
   readonly projectId?: string;
   readonly admitted: () => Promise<T> | T;
 }
@@ -90,6 +91,7 @@ export function createFlowConversationAdmissionPort(
       return admission.withAdmission({
         conversationId: input.conversationId,
         initialEvents: input.initialEvents,
+        ...(input.requireExisting ? { requireExisting: true } : {}),
         ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
       }, () => input.admitted());
     },

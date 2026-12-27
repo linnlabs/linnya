@@ -11,6 +11,12 @@ interface UseKeyboardNavigationOptions<Value extends CustomSelectOptionValue> {
   optionsRef: Ref<HTMLElement | null>;
   onSelect: (option: CustomSelectOption<Value>) => void;
   enabled?: boolean;
+  /** 是否把 Tab 也当作确认选中（如 @ 建议菜单）；带搜索框的下拉仍保留 Tab 移出焦点。 */
+  acceptTab?: boolean;
+  /** 当前高亮项有子菜单时，右方向键或回车请求展开子菜单；返回 true 表示已接管。 */
+  onOpenSubmenu?: (option: CustomSelectOption<Value>, index: number) => boolean;
+  /** 上下移动高亮项后的回调，例如收起已经展开的子菜单。 */
+  onNavigate?: () => void;
 }
 
 /** 编辑器场景使用的高亮项键盘导航，不搬移真实 DOM 焦点。 */
@@ -19,6 +25,9 @@ export function useKeyboardNavigation<Value extends CustomSelectOptionValue>({
   optionsRef,
   onSelect,
   enabled = false,
+  acceptTab = false,
+  onOpenSubmenu,
+  onNavigate,
 }: UseKeyboardNavigationOptions<Value>) {
   const selectedIndex = ref(-1);
   const getOptions = (): readonly CustomSelectOption<Value>[] => unref(options);
@@ -62,7 +71,7 @@ export function useKeyboardNavigation<Value extends CustomSelectOptionValue>({
   };
 
   const onKeyDown = ({ event }: CustomSelectKeyboardNavigationInput): boolean => {
-    if (!enabled) return false;
+    if (!enabled || event.isComposing) return false;
     const currentOptions = getOptions();
     if (currentOptions.length === 0) return false;
 
@@ -76,20 +85,46 @@ export function useKeyboardNavigation<Value extends CustomSelectOptionValue>({
       if (nextIndex !== -1) {
         selectedIndex.value = nextIndex;
         scrollToSelectedItem();
+        onNavigate?.();
       }
       return true;
     }
 
-    if (event.key !== 'Enter') return false;
+    if (event.key === 'ArrowRight') {
+      if (selectedIndex.value === -1) return false;
+      const currentOption = currentOptions[selectedIndex.value];
+      if (
+        currentOption
+        && !currentOption.isSeparator
+        && !currentOption.isGroup
+        && !currentOption.disabled
+        && currentOption.children?.length
+        && onOpenSubmenu?.(currentOption, selectedIndex.value)
+      ) {
+        event.preventDefault();
+        return true;
+      }
+      return false;
+    }
+
+    const isConfirmKey = event.key === 'Enter' || (acceptTab && event.key === 'Tab');
+    if (!isConfirmKey) return false;
     event.preventDefault();
     if (selectedIndex.value === -1) selectedIndex.value = findNextValidIndex(-1, 1);
     const selectedOption = currentOptions[selectedIndex.value];
     if (
-      selectedOption
-      && !selectedOption.isSeparator
-      && !selectedOption.isGroup
-      && !selectedOption.disabled
-    ) onSelect(selectedOption);
+      !selectedOption
+      || selectedOption.isSeparator
+      || selectedOption.isGroup
+      || selectedOption.disabled
+    ) {
+      return true;
+    }
+    if (selectedOption.children?.length && !selectedOption.allowDirectSelect && onOpenSubmenu) {
+      onOpenSubmenu(selectedOption, selectedIndex.value);
+      return true;
+    }
+    onSelect(selectedOption);
     return true;
   };
 

@@ -25,6 +25,7 @@ const rawColorAllowedFiles = new Set([
   normalizePath('apps/renderer/domains/editor/styles/tokens/theme.css'),
   normalizePath('apps/renderer/domains/editor/styles/tokens/block-colors.css'),
   normalizePath('apps/renderer/domains/editor/styles/tokens/syntax-highlight.css'),
+  normalizePath('apps/renderer/domains/icon-library/styles/tokens/avatar-colors.css'),
 ]);
 
 const darkModeAllowedFiles = new Set([

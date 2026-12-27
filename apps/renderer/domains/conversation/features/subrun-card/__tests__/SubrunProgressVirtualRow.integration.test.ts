@@ -155,10 +155,12 @@ describe('Subrun progress virtual row integration', () => {
     registerWorkspaceNavigationPort({
       openWorkspace: async () => true,
       openEmptyProjectFiles: async () => true,
+      openWorkbench: async () => true,
       openKnowledgeBase: async () => true,
       openPluginStore: async () => true,
       openProjectOverview: async () => true,
       openScheduledTasks: async () => true,
+      openCustomAgents: async () => true,
       openDocumentTarget: async () => true,
       openDocumentByNodeType: async () => true,
       openConversation: async () => true,

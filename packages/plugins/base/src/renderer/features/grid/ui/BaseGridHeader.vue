@@ -1,13 +1,10 @@
 <script setup lang="ts">
-import type { BaseColumnIngestSource, BaseSort } from '@plugin/base/shared';
+import type { BaseSort } from '@plugin/base/shared';
 import { CustomCheckbox, IconButton } from '@linnya/renderer-ui';
 import {
   AddIcon,
-  ArrowSortIcon,
   ChevronIcon,
   LoadingIcon,
-  LockIcon,
-  PersonIcon,
   StopCircleIcon,
 } from '@linnya/renderer-ui/icons';
 import {
@@ -27,7 +24,7 @@ import type { FrozenColumnEntry, VirtualColumnEntry } from '../orchestration/use
 import type { GenerationHeaderState } from '../orchestration/useGridGeneration';
 import type { ColumnDragState } from '../orchestration/useGridStructureOps';
 import BaseGridColumnTypeIcon from './BaseGridColumnTypeIcon.vue';
-import { formatHeaderSourceLockTooltip } from '../functions/columnIngestSource';
+import BaseGridHeaderTitle from './BaseGridHeaderTitle.vue';
 import { columnKindOf, taskColumnHeaderTip } from '../functions/taskColumns';
 
 const props = withDefaults(
@@ -38,6 +35,8 @@ const props = withDefaults(
     virtualColumns: readonly VirtualColumnEntry[];
     horizontalMetrics: HorizontalScrollMetrics;
     sorts?: readonly BaseSort[];
+    /** 当前筛选用到的列。 */
+    filteredColumnIds?: ReadonlySet<string>;
     columnDrag: ColumnDragState | null;
     insertIndicator?: { readonly columnId: string; readonly side: 'left' | 'right' } | null;
     canResizeColumns: boolean;
@@ -65,6 +64,7 @@ const props = withDefaults(
   }>(),
   {
     sorts: () => [],
+    filteredColumnIds: () => new Set(),
     insertIndicator: null,
     resizingColumnId: null,
     resizeGuideHeight: 0,
@@ -94,10 +94,6 @@ function tGen(
   params?: Readonly<Record<string, string | number>>
 ): string {
   return formatGenerationMessage(props.translate, key, params);
-}
-
-function sourceLockTip(source: BaseColumnIngestSource): string {
-  return formatHeaderSourceLockTooltip(props.translate, source);
 }
 
 const emit = defineEmits<{
@@ -365,38 +361,12 @@ function onHeaderDoubleClick(event: MouseEvent): void {
             :type="entry.column.type"
             class="base-grid__header-type-icon"
           />
-          <span class="base-grid__header-title">
-            <span class="base-grid__header-label">{{ entry.column.label }}</span>
-            <span
-              v-if="entry.column.agentLock"
-              class="base-grid__header-lock"
-              role="img"
-              :aria-label="tGrid('base.grid.column.access.headerLocked')"
-              :data-linnya-tooltip="tGrid('base.grid.column.access.headerLocked')"
-              :data-header-agent-lock="entry.column.agentLock"
-            >
-              <PersonIcon aria-hidden="true" />
-            </span>
-            <span
-              v-if="entry.column.ingestSource?.active"
-              class="base-grid__header-lock base-grid__header-lock--source"
-              role="img"
-              tabindex="0"
-              :aria-label="sourceLockTip(entry.column.ingestSource)"
-              :data-linnya-tooltip="sourceLockTip(entry.column.ingestSource)"
-              data-source-locked="true"
-              :data-source-id="entry.column.ingestSource.sourceId"
-            >
-              <LockIcon aria-hidden="true" />
-            </span>
-            <ArrowSortIcon
-              v-if="getSortDirection(entry.column.id)"
-              :direction="getSortDirection(entry.column.id) === 'asc' ? 'up' : 'down'"
-              class="base-grid__header-sort-icon"
-              :data-header-sort="getSortDirection(entry.column.id)"
-              aria-hidden="true"
-            />
-          </span>
+          <BaseGridHeaderTitle
+            :column="entry.column"
+            :sort-direction="getSortDirection(entry.column.id)"
+            :filtered="filteredColumnIds.has(entry.column.id)"
+            :translate="translate"
+          />
           <span
             v-if="!entry.isTitleColumn && hasVisibleGenState(entry.column)"
             class="base-grid-gen__header-meta"
@@ -572,38 +542,12 @@ function onHeaderDoubleClick(event: MouseEvent): void {
             :type="entry.column.type"
             class="base-grid__header-type-icon"
           />
-          <span class="base-grid__header-title">
-            <span class="base-grid__header-label">{{ entry.column.label }}</span>
-            <span
-              v-if="entry.column.agentLock"
-              class="base-grid__header-lock"
-              role="img"
-              :aria-label="tGrid('base.grid.column.access.headerLocked')"
-              :data-linnya-tooltip="tGrid('base.grid.column.access.headerLocked')"
-              :data-header-agent-lock="entry.column.agentLock"
-            >
-              <PersonIcon aria-hidden="true" />
-            </span>
-            <span
-              v-if="entry.column.ingestSource?.active"
-              class="base-grid__header-lock base-grid__header-lock--source"
-              role="img"
-              tabindex="0"
-              :aria-label="sourceLockTip(entry.column.ingestSource)"
-              :data-linnya-tooltip="sourceLockTip(entry.column.ingestSource)"
-              data-source-locked="true"
-              :data-source-id="entry.column.ingestSource.sourceId"
-            >
-              <LockIcon aria-hidden="true" />
-            </span>
-            <ArrowSortIcon
-              v-if="getSortDirection(entry.column.id)"
-              :direction="getSortDirection(entry.column.id) === 'asc' ? 'up' : 'down'"
-              class="base-grid__header-sort-icon"
-              :data-header-sort="getSortDirection(entry.column.id)"
-              aria-hidden="true"
-            />
-          </span>
+          <BaseGridHeaderTitle
+            :column="entry.column"
+            :sort-direction="getSortDirection(entry.column.id)"
+            :filtered="filteredColumnIds.has(entry.column.id)"
+            :translate="translate"
+          />
           <span
             v-if="entry.columnIndex !== 0 && hasVisibleGenState(entry.column)"
             class="base-grid-gen__header-meta"
@@ -756,7 +700,10 @@ function onHeaderDoubleClick(event: MouseEvent): void {
         :data-task-column-sticky="String(columnSplit.isActionColumnSticky)"
         :style="{ width: `${columnSplit.taskColumnWidth}px` }"
       >
-        <span class="base-grid-task__header-label">
+        <span
+          class="base-grid-task__header-label"
+          :data-linnya-tooltip="formatTaskMessage(translate, 'base.grid.task.headerHint')"
+        >
           {{ formatTaskMessage(translate, 'base.grid.task.headerLabel') }}
         </span>
       </div>

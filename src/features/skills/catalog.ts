@@ -15,6 +15,7 @@ import { discoverSkills } from './discovery';
 import { parseSkillFile } from './frontmatter';
 import { filterAvailableSkills } from './availability';
 import { SKILL_AUTHORING_SKILL } from './functions/canAuthorSkills';
+import { isSkillAllowed } from './functions/skillAllowlist';
 
 // ─── Tier 2/3 返回类型 ───
 
@@ -37,10 +38,17 @@ export interface SkillContent {
  *
  * @returns XML 字符串，无可用 Skill 时返回空字符串
  */
-export function buildSkillCatalogXml(includeAuthoring = false): string {
+export function buildSkillCatalogXml(
+  includeAuthoring = false,
+  allowedSkills?: readonly string[],
+): string {
   const allSkills = filterAvailableSkills(discoverSkills());
 
-  const visibleSkills = allSkills.filter(s => !s.disableModelInvocation && (includeAuthoring || s.name !== SKILL_AUTHORING_SKILL));
+  const visibleSkills = allSkills.filter(s =>
+    !s.disableModelInvocation
+    && (includeAuthoring || s.name !== SKILL_AUTHORING_SKILL)
+    && isSkillAllowed(s.name, allowedSkills)
+  );
 
   if (visibleSkills.length === 0) {
     return '';

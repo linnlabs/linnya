@@ -7,6 +7,7 @@ import { parsePluginCliAccessPlan, parsePluginCliInputFiles } from '../functions
 import { acquireCli } from './acquireCli';
 
 export type PluginCliInspection =
+  | { readonly status: 'requires_file'; readonly inputFiles: readonly BackendPluginCliInputFile[] }
   | { readonly status: 'completed'; readonly result: PluginCliExecutionResult }
   | {
       readonly status: 'ready';
@@ -31,6 +32,7 @@ export function inspectPluginCliContribution(input: {
       // 这时还没有会话目录。给一个放不了任何文件的位置，prepare 若违反约定去读写文件会当场失败。
       conversationRoot: devNull,
     });
+    if (preparation.status === 'requires_file') return { status: 'requires_file', inputFiles: preparation.inputFiles };
     return preparation.status === 'completed'
       ? { status: 'completed', result: parsePluginCliExecutionResult(preparation.result) }
       : {

@@ -124,6 +124,8 @@ export interface BaseGridTableSource {
     readonly columnId: string;
     readonly targetTableId?: string;
     readonly query: string;
+    /** 正在编辑的记录，候选里不列它自己；筛选条件没有当前记录，不传。 */
+    readonly rowId?: string;
   }) => Promise<readonly BaseGridRelationCandidate[]>;
   /** 给列 ID 时只列这一关系列能关联的表；不给时列本项目全部的表，供选关系列的目标。 */
   readonly listRelationTargetTables?: (

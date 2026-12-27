@@ -59,6 +59,7 @@
 - 启停后重建工具注册表并清 agent task cache，模型可见能力立即收缩。
 - renderer 收到 `plugins-changed` 后重新拉取 enabled renderer entries，同步 `activate()` / `deactivate()`、file handler 与 CSS，避免禁用插件后 pageContext、toolRefresh 或创建 handler 残留。
 - 停用不删除 runtime 文件，也不删除数据。
+- 清单里有 `ownedFileTypes[].workItems` 的插件，本机有任务表时，停用和卸载前先向用户说明影响：待办和进度不再显示、数据保留，并给出任务表数和等用户处理的任务数。
 - **禁用仍迁移**：已安装但禁用的插件，启动时仍执行 pending 迁移（语义口径见 [06 数据库](./06-database.md)）。
 - 安装、远程安装、启停、卸载按 `pluginId` 串行执行；不同插件可以并行，同一插件不能交错写 DB、`active.json` 和 runtime 资源。
 - 不同插件共享一条状态提交与运行态刷新队列，刷新按当时的启用事实读取注册表，避免另一个操作拿旧启用列表重新激活已卸载插件；下载和数据清理不占用该队列。

@@ -52,6 +52,7 @@
 | canvas-plugin/document-fade | 直接，长文卡换稿叠化期间未变文字的亮度不掉档 |
 | canvas-plugin/managed-images | 适配，复用首开和锁定阅读两张图比对，继续验证改宽落盘 |
 | conversation-live/benchmark | 新增，按 Benchmark 回执打开历史并核对合成回答 |
+| conversation-coordination/coordination | 直接，主控派活、决策卡转交、总览就地选定、唤醒收尾，另核对审批与提问计数 |
 | conversation-live/live-run | 直接，回环模型的长轮次、审批和暂停，已有独立 CI |
 | custom-models/desktop | 直接，本机协议服务、注册和取消 |
 | editor/block-history | 直接，小文档和 1503 块 Markdown 来回切换后，从首块菜单记录版本、打开唯一的并排历史并退出 |

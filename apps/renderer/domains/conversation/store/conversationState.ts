@@ -21,7 +21,8 @@ import { useNavigationScope } from '@/app/navigation';
 import { generateConversationId } from '@shared/utils/idUtils';
 import { resolveCurrentConversationMessage } from '../functions/resolveCurrentConversationMessage';
 import type { Conversation } from '../types';
-import type { ConversationSelectedAgentId } from '@app/schemas';
+import type { ConversationSelectedAgentId, MentionedAgent } from '@app/schemas';
+import { filterMentionedAgentsInText } from '../features/user-agents';
 
 type ConversationTitleOrigin = Conversation['titleOrigin'];
 
@@ -63,6 +64,8 @@ export interface ConversationStateActions {
   updateConversationTitle: (conversationId: string, title: string, titleOrigin: ConversationTitleOrigin) => void;
   /** 设置输入文本 */
   setInputText: (text: string, owner?: string) => void;
+  /** 同时写入草稿正文与 @ Agent 名单 */
+  setInputDraft: (draft: { readonly text: string; readonly mentionedAgents?: readonly MentionedAgent[] }, owner?: string) => void;
   /** 设置正在进行历史加载的会话ID */
   setHistoryLoadingConversation: (conversationId: string | null) => void;
   /** 重置对话状态 */
@@ -83,6 +86,8 @@ export const useConversationState = defineStore('conversationState', () => {
   
   /** 各对话没发出去的正文，按草稿归属存放；只在内存里，重启不保留。 */
   const inputTextByDraftOwner = ref<Record<string, string>>({});
+  /** 各对话没发出去的 @ Agent 名单，与正文按同一草稿归属存放。 */
+  const mentionedAgentsByDraftOwner = ref<Record<string, readonly MentionedAgent[]>>({});
 
   /** 本窗口新建、还没提交过消息的对话，记它开始时的 scope。选 Agent、改权限都会先建出这种对话。 */
   const unsentConversationScopes = ref<Record<string, string>>({});
@@ -113,6 +118,9 @@ export const useConversationState = defineStore('conversationState', () => {
     return unsentScope === undefined ? conversationId : `new:${unsentScope}`;
   });
   const inputText = computed(() => inputTextByDraftOwner.value[composerDraftOwner.value] ?? '');
+  const inputMentionedAgents = computed<readonly MentionedAgent[]>(
+    () => mentionedAgentsByDraftOwner.value[composerDraftOwner.value] ?? [],
+  );
 
   // ===============================
   // 内部辅助方法
@@ -242,14 +250,31 @@ export const useConversationState = defineStore('conversationState', () => {
   };
 
   /**
+   * 同时更新草稿正文与点名名单。清空正文时一并清掉名单。
+   */
+  const setInputDraft = (
+    draft: { readonly text: string; readonly mentionedAgents?: readonly MentionedAgent[] },
+    owner: string = composerDraftOwner.value,
+  ): void => {
+    if (draft.text) {
+      inputTextByDraftOwner.value[owner] = draft.text;
+      const kept = filterMentionedAgentsInText(draft.text, draft.mentionedAgents);
+      if (kept && kept.length > 0) mentionedAgentsByDraftOwner.value[owner] = kept;
+      else delete mentionedAgentsByDraftOwner.value[owner];
+    } else {
+      delete inputTextByDraftOwner.value[owner];
+      delete mentionedAgentsByDraftOwner.value[owner];
+    }
+  };
+
+  /**
    * 设置输入文本
-   * 
+   *
    * @param text 新的输入文本
    * @param owner 草稿归属。等待网络后才写入的调用方要传发起时的归属，期间用户可能已经切走
    */
   const setInputText = (text: string, owner: string = composerDraftOwner.value): void => {
-    if (text) inputTextByDraftOwner.value[owner] = text;
-    else delete inputTextByDraftOwner.value[owner];
+    setInputDraft({ text, mentionedAgents: mentionedAgentsByDraftOwner.value[owner] }, owner);
   };
 
   /** 对话有了第一条消息：草稿归属从新对话改为对话编号。返回原归属，早已发过消息的对话返回 null。 */
@@ -261,8 +286,14 @@ export const useConversationState = defineStore('conversationState', () => {
   };
 
   const moveInputText = (from: string, to: string): void => {
-    setInputText(inputTextByDraftOwner.value[from] ?? '', to);
-    setInputText('', from);
+    setInputDraft(
+      {
+        text: inputTextByDraftOwner.value[from] ?? '',
+        mentionedAgents: mentionedAgentsByDraftOwner.value[from],
+      },
+      to,
+    );
+    setInputDraft({ text: '', mentionedAgents: [] }, from);
   };
 
   const setHistoryLoadingConversation = (conversationId: string | null): void => {
@@ -302,6 +333,7 @@ export const useConversationState = defineStore('conversationState', () => {
     historyLoadingConversationId.value = null;
     conversations.value = [];
     inputTextByDraftOwner.value = {};
+    mentionedAgentsByDraftOwner.value = {};
     unsentConversationScopes.value = {};
   };
 
@@ -379,6 +411,7 @@ export const useConversationState = defineStore('conversationState', () => {
     conversations,
     composerDraftOwner,
     inputText,
+    inputMentionedAgents,
     historyLoadingConversationId,
     
     clearLiveMessages, replaceConversationRecord, appendConversationRecord, removeConversationRecordAt,
@@ -388,6 +421,7 @@ export const useConversationState = defineStore('conversationState', () => {
     setActiveConversation,
     updateConversationTitle,
     setInputText,
+    setInputDraft,
     markConversationSent,
     moveInputText,
     setHistoryLoadingConversation,

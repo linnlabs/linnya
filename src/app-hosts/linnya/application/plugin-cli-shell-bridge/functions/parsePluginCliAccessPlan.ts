@@ -5,10 +5,11 @@ const PluginCliAccessPlanSchema = z
   .object({
     internalDataAccess: z.enum(['none', 'required', 'write']),
     conversationFiles: z.enum(['none', 'read', 'write']),
-    externalFiles: z.literal('denied'),
+    externalFiles: z.enum(['denied', 'read']),
     network: z.literal('denied'),
     guiControl: z.literal('denied'),
     localIpcControl: z.literal('denied'),
+    conversationDecisions: z.literal('write').optional(),
     hostInference: z.array(z.enum(['embed', 'text', 'ocr-profile', 'ocr'])).optional(),
   })
   .strict();

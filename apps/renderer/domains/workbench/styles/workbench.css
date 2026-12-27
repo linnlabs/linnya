@@ -1,0 +1,12 @@
+/*
+ * 跨项目总览的样式入口，按页面区域分文件。
+ * 颜色、字阶、间距、圆角与动效取自 packages/renderer-ui/docs/design.md 的刻度 token；
+ */
+@import './overviewPage.css';
+@import './overviewDisplay.css';
+@import './overviewProjects.css';
+@import './overviewNeeds.css';
+@import './overviewPanels.css';
+@import './overviewRows.css';
+@import './overviewActivity.css';
+@import './overviewActivityRange.css';

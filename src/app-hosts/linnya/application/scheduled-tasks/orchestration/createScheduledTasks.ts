@@ -12,12 +12,14 @@ import { projectScheduledRun, projectScheduledTask } from '../functions/projectS
 import { compileSchedule, createScheduleTimeZone, previewSchedule, scheduledRunDays } from '../functions/scheduleTime';
 import { readScheduledClock } from '../functions/scheduledClock';
 import { allocateNonCalendarPlannedAt, createScheduledRun, skipReasonForActiveRun } from '../functions/scheduledRunRules';
+import { isTaskAgentAvailable, resolveScheduledTaskModel } from '../functions/scheduledAgent';
 import { assertPermissionWithinActor, changesTaskWork } from '../functions/taskChangeActor';
 import { createScheduledTaskScheduler } from './createScheduledTaskScheduler';
 
 const MISSING = { ok: false, code: 'task_not_found', message: 'Scheduled task not found.' } as const;
 const INVALID_EXECUTION = { ok: false, code: 'invalid_execution', message: 'Choose an available command or Agent when creating the task. Its type cannot change.' } as const;
 const INVALID_MODEL = { ok: false, code: 'model_unavailable', message: 'The selected model is unavailable.' } as const;
+const INVALID_AGENT = { ok: false, code: 'agent_unavailable', message: 'The selected Agent is unavailable.' } as const;
 const ONLY_USER_ENABLES = 'user_only: Only the user can turn a task on, under Scheduled tasks (定时任务) in Linnya. Tell them it is ready, then stop.';
 const NOT_ENABLED_YET = 'user_only: This task cannot start before the user turns it on, because a caller outside Linnya set it up. Ask them to turn it on under Scheduled tasks (定时任务) in Linnya, then stop.';
 
@@ -109,6 +111,7 @@ export function createScheduledTasks(ports: ScheduledTaskPorts) {
       return scheduler.serialize(async () => {
         assertPermissionWithinActor(input.permission_level, actor);
         if (!ports.projectExists(input.project_id)) return { ok: false, code: 'project_not_found', message: 'Project not found.' };
+        if ('agent' in input && !isTaskAgentAvailable(ports, input.agent)) return INVALID_AGENT;
         const validation = preview(input.schedule, undefined, 'command' in input ? 'command' : 'agent');
         if (!validation.ok) return { ok: false, code: 'invalid_schedule', message: validation.message };
         if ('model_config_id' in input && input.model_config_id !== null && !ports.modelAvailable(input.model_config_id)) return INVALID_MODEL;
@@ -150,6 +153,7 @@ export function createScheduledTasks(ports: ScheduledTaskPorts) {
           if (!bound.ok) return bound;
           fields.command = bound.command;
         }
+        if (fields.agent !== undefined && fields.agent !== task.agent && !isTaskAgentAvailable(ports, fields.agent)) return INVALID_AGENT;
         if (fields.model_config_id != null && fields.model_config_id !== task.model_config_id && !ports.modelAvailable(fields.model_config_id)) return INVALID_MODEL;
         // 旧请求省略 watch_folder 时沿用原配置，绝不擦除。
         const watch_folder = fields.watch_folder ?? task.watch_folder;
@@ -199,6 +203,7 @@ export function createScheduledTasks(ports: ScheduledTaskPorts) {
       return scheduler.serialize(async () => {
         const task = visible(id, projectId);
         if (!task) return MISSING;
+        if (enabled && !isTaskAgentAvailable(ports, task.agent)) return INVALID_AGENT;
         if (task.enabled === enabled) return mutation(id);
         if (enabled && actor?.external) throw new ScheduledTaskPermissionError(ONLY_USER_ENABLES);
         if (enabled) assertPermissionWithinActor(task.permission_level, actor);
@@ -226,6 +231,7 @@ export function createScheduledTasks(ports: ScheduledTaskPorts) {
         if (!task) return MISSING;
         assertPermissionWithinActor(task.permission_level, actor);
         if (actor?.external && task.awaiting_user_enable) throw new ScheduledTaskPermissionError(NOT_ENABLED_YET);
+        if (!isTaskAgentAvailable(ports, task.agent)) return INVALID_AGENT;
         const { pending, facts } = await live();
         const active = pending.find(run => run.task_id === id && run.status === 'admitted');
         const reason = skipReasonForActiveRun(active && facts.get(active.id)?.state);
@@ -299,10 +305,9 @@ export function createScheduledTasks(ports: ScheduledTaskPorts) {
       }) };
     },
     countModels(ids: ReadonlySet<string>): number {
-      const defaultModel = ports.defaultModel();
       return store.list().filter(task => {
         if (task.command) return false;
-        const modelId = task.model_config_id ?? defaultModel;
+        const modelId = resolveScheduledTaskModel(ports, task);
         return modelId !== null && ids.has(modelId);
       }).length;
     },

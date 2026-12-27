@@ -214,6 +214,7 @@ apps/renderer/domains/<domain>/
 - **Conversation（AI 助手）**：`apps/renderer/domains/conversation/docs/README.md`
 - **KnowledgeBase**：`packages/plugins/knowledge/src/renderer/README.md`
 - **Settings**：`apps/renderer/domains/settings/`（设置壳、contribution registry、Settings Kit 与本地化集成）
+- **Workbench（跨项目工作台）**：`apps/renderer/domains/workbench/README.md`
 - **Model Configuration**：`apps/renderer/domains/model-configuration/`（Provider 连接、自定义模型注册、目录 projection 与用途绑定；不拥有推理运行时）
 
 ---

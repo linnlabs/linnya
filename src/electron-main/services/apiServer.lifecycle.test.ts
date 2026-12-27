@@ -39,6 +39,7 @@ afterEach(async () => {
 function createRouteDependencies(): RouteDependencies {
   return {
     projectDeletionRegistration: { register: vi.fn() },
+    registerDelegations: vi.fn(),
     registerClaimRevocationCancel: vi.fn(),
     commandApprovalControl: createCommandApprovalHost(),
     externalCommandApproval: { read: () => ({ permitted: false, host: 'desktop' }) },
@@ -69,7 +70,10 @@ function createRouteDependencies(): RouteDependencies {
       publishModelsChanged: vi.fn(),
       publishConversationActivityChanged: vi.fn(),
       publishInboxChanged: vi.fn(),
+      publishWorkbenchChanged: vi.fn(),
+      publishConversationDecisionsChanged: vi.fn(),
       publishScheduledTasksChanged: vi.fn(),
+      publishCustomAgentsChanged: vi.fn(),
       publishPluginsChanged: () => undefined,
       publishPluginDataChanged: () => undefined,
       publishPluginInstallProgress: () => undefined,
@@ -83,6 +87,7 @@ function createRouteDependencies(): RouteDependencies {
     providerModelSynchronizationLifecycleRegistration: { register: () => undefined },
     sandboxOwnerLifecycleRegistration: { register: () => undefined },
     agentRunActivityRegistration: { register: () => undefined },
+    userCustomizationsRegistration: { register: () => undefined },
   };
 }
 

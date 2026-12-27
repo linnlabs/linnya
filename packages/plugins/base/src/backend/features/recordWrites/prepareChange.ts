@@ -1,4 +1,5 @@
 import { statusEditProblem } from '../tasks/statusEdit';
+import { selfPrerequisiteProblem } from '../tasks/functions/selfPrerequisite';
 import { JsonValueSchema } from '@app/schemas';
 import type {
   SemanticRecord,
@@ -137,6 +138,10 @@ export function createChangePreparation(
     }
     const entries = Object.entries(item.cells).map(([key, value]) => prepareCell(key, value));
     const writes = Object.fromEntries(entries);
+    if (row) {
+      const loop = selfPrerequisiteProblem(layout, row.id, writes);
+      if (loop) throw new InputFailure(loop.code, loop.message, loop.fieldId);
+    }
     if (runtime.projectTasks && row?.claimedByConversationId) {
       const values = Object.fromEntries(entries.map(([id, cell]) => [id, cell.value]));
       const problem = statusEditProblem(layout, row, values);

@@ -27,7 +27,7 @@ export interface RunScheduledTasksRequest {
 
 export interface RunScheduledTasksPort {
   list(request: RunScheduledTasksRequest): Promise<readonly RunScheduledTaskCard[]>;
-  act(card: RunScheduledTaskCard, actionId: string): Promise<void>;
+  act(card: RunScheduledTaskCard, actionId: string, request: RunScheduledTasksRequest): Promise<void>;
   /** 任务有变化时回调，用于刷新卡片；返回取消订阅。 */
   watch(onChange: () => void): () => void;
 }

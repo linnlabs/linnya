@@ -36,3 +36,73 @@
 .readonly-document-preview__placeholder > :first-child {
   margin-bottom: var(--space-1);
 }
+
+.document-preview-thumb {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.document-preview-thumb__stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  transform-origin: top left;
+  pointer-events: none;
+}
+
+.document-preview-thumb__stage::after {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--space-6);
+  background: linear-gradient(to bottom, transparent, var(--color-bg-surface));
+  content: '';
+  pointer-events: none;
+}
+
+.document-preview-thumb__viewport {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* 缩略图整张不可操作，宽表格等内部滚动区不显示滚不动的滚动条。 */
+.document-preview-thumb__viewport ::-webkit-scrollbar {
+  display: none;
+}
+
+.document-preview-thumb__fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: var(--space-3);
+  color: var(--color-text-tertiary);
+}
+
+.document-preview-thumb__fallback-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--color-text-muted);
+}
+
+.document-preview-thumb__fallback-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-footnote);
+  overflow-wrap: anywhere;
+}

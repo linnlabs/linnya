@@ -338,6 +338,12 @@
   min-width: 0;
 }
 
+/* 右边还有标签栏或对话标题时只占自身宽度。 */
+.app-header-right .header-pane__return.is-beside-title {
+  flex: none;
+  margin-right: var(--space-2);
+}
+
 .app-header-right .header-pane__return .linnya-ui-button {
   min-width: 0;
   max-width: min(100%, 360px);

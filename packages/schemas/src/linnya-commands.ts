@@ -17,6 +17,11 @@ export interface LinnyaCommandEntry {
   readonly summary: string;
 }
 
+/** 确认清单需要与调用端保持连接，断开时撤回。 */
+export function isNeedsConfirmationCall(argv: readonly string[]): boolean {
+  return argv[0] === 'needs' && argv[1] === 'confirm';
+}
+
 const COMMANDS = [
   { name: 'doctor', environment: 'terminal', summary: 'Check the CLI build, the App connection and its capabilities' },
   { name: 'agent-setup', environment: 'terminal', summary: 'Print or install the Linnya skill for external agents' },
@@ -49,6 +54,12 @@ const COMMANDS = [
   { name: 'conversations', environment: 'agent_shell', summary: 'Read other conversations of the current project' },
   { name: 'palette', environment: 'agent_shell', summary: 'Suggest, check and record colour palettes' },
   { name: 'image', environment: 'agent_shell', summary: 'Process images in the conversation directory' },
+  { name: 'delegations', environment: 'agent_shell', summary: 'Delegate work to an independent conversation and inspect its result' },
+  { name: 'icons', environment: 'agent_shell', summary: 'List built-in agent icons' },
+  { name: 'agents', environment: 'both', summary: 'List, show, create and update custom agents' },
+  { name: 'progress', environment: 'agent_shell', summary: 'Show, set or clear the current project status and progress document' },
+  { name: 'needs', environment: 'both', summary: 'List pending items or request user confirmation in the Linnya window (list, confirm)' },
+  { name: 'decisions', environment: 'both', summary: 'Put a proposal with options to the user for a recorded decision' },
 ] as const satisfies readonly LinnyaCommandEntry[];
 
 type CommandNameIn<Environment> = Extract<(typeof COMMANDS)[number], { readonly environment: Environment }>['name'];

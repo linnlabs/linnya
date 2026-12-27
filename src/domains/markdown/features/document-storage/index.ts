@@ -3,6 +3,7 @@ export {
 } from './infrastructure/sqlite/markdownDocumentService';
 export { listMarkdownVersions } from './infrastructure/sqlite/markdownDocumentVersionRepository';
 export { MarkdownDocumentVersionReader } from './infrastructure/sqlite/markdownDocumentVersionReader';
+export type { MarkdownRevisionBatch, MarkdownRevisionWrite } from './definitions/markdownRevisionBatch';
 export type { MarkdownDocumentVersion as DocumentVersion } from './definitions/documentVersion';
 export {
   MarkdownDocumentContentError,

@@ -1,3 +1,4 @@
+import { ConversationControlDecisionsResponseSchema } from './decisions';
 import { ConversationControlSkillsResponseSchema } from './skills';
 import { ConversationControlProjectsResponseSchema } from './projects';
 import { z } from 'zod';
@@ -718,6 +719,7 @@ export const ConversationControlErrorResponseSchema = z
         'tools',
         'commands',
         'command_approvals',
+        'decisions',
       ])
       .optional(),
     error: z
@@ -747,6 +749,7 @@ export const ConversationControlCommandResponseSchema = z.union([
   ConversationControlToolsResponseSchema,
   ConversationControlCommandsResponseSchema,
   ConversationControlCommandApprovalsResponseSchema,
+  ConversationControlDecisionsResponseSchema,
   ConversationControlErrorResponseSchema,
 ]);
 

@@ -320,6 +320,29 @@ describe('useTanstackConversationVirtualizer', () => {
     expect(fixture.adapter.visibleItems.value.map(visible => visible.item.key)).toEqual(collapsed.map(item => item.key));
   });
 
+  it('stays at the end when a decision card row arrives inside an earlier turn after opening', async () => {
+    const rows = Array.from({ length: 40 }, (_, index) => createVisualRow(`row-${index}`, 100));
+    const fixture = mountAdapter({ items: rows, viewportHeight: 600, scrollHeight: 4_000, scrollMode: 'follow-bottom' });
+    await nextTick();
+    fixture.adapter.scrollToEnd();
+    await nextTick();
+    expect(fixture.element.scrollTop).toBe(3_400);
+
+    fixture.setScrollHeight(4_300);
+    fixture.items.value = [...rows.slice(0, 30), createVisualRow('decision-cards', 300, false), ...rows.slice(30)];
+    await flushEstimateInvalidation();
+    expect(fixture.element.scrollTop).toBe(3_700);
+
+    // 用户已经往上翻去看别处时，后到的卡不能把他拉回末尾。
+    fixture.scrollMode.value = 'anchored';
+    fixture.element.scrollTop = 1_000;
+    fixture.element.dispatchEvent(new Event('scroll'));
+    fixture.setScrollHeight(4_600);
+    fixture.items.value = [...fixture.items.value.slice(0, 35), createVisualRow('decision-cards-2', 300, false), ...fixture.items.value.slice(35)];
+    await flushEstimateInvalidation();
+    expect(fixture.element.scrollTop).toBe(1_000);
+  });
+
   it('keeps follow-bottom pinned across repeated width round trips', async () => {
     const fixture = mountAdapter({
       items: Array.from({ length: 20 }, (_, index) => createVisualRow(`row-${index}`, 100)),
@@ -352,12 +375,97 @@ describe('useTanstackConversationVirtualizer', () => {
     await nextTick();
 
     expect(fixture.adapter.timelinePositions.value).toEqual([
-      { visualTurnId: 'visual_turn_a', top: 12, height: 100, measured: false },
+      { visualTurnId: 'visual_turn_a', startsUserTurn: false, top: 12, height: 100, measured: false },
     ]);
     await expect(fixture.adapter.scrollToVisualTurn(
       ConversationVisualTurnIdSchema.parse('visual_turn_a'),
     )).resolves.toBe(true);
     expect(fixture.scrollTo).toHaveBeenCalled();
+  });
+
+  it('scrolls to an off-screen decision card with top breathing room, refines multi-card offset, and skips already-visible cards', async () => {
+    const visualTurnId = ConversationVisualTurnIdSchema.parse('visual_turn_row-10');
+    const makeDecisionCard = (id: string) => ({
+      id,
+      conversation_id: 'conv-1',
+      project_id: 'proj-1',
+      run_id: 'run-10',
+      created_at: 1,
+      status: 'open' as const,
+      responsible: 'user' as const,
+      replaced_by: null, external_sender: null, agent_id: null,
+      forward: null,
+      answer: null,
+      material_states: [],
+      materials_revision: 'initial',
+      proposal: {
+        title: `选择方案 ${id}`,
+        body: '调整布局，对比效果',
+        options: [
+          { id: 'a', label: 'A', detail: null },
+          { id: 'b', label: 'B', detail: null },
+        ],
+        recommended_option_id: 'a',
+        meanwhile: null,
+        materials: [],
+      },
+    });
+    const decisionRow: ConversationVisualRow = {
+      key: 'decision-cards_run-10',
+      kind: 'decision-cards',
+      estimatedHeight: 400,
+      visualTurnId,
+      turnContext: { id: visualTurnId, userMessageId: null, sourceMessageIds: ['row-10'] },
+      isTurnStart: false,
+      isTurnEnd: true,
+      bounded: false,
+      cards: [makeDecisionCard('dec_first'), makeDecisionCard('dec_second')],
+    };
+    const items: ConversationVisualRow[] = [
+      ...Array.from({ length: 10 }, (_, index) => createVisualRow(`row-${index}`, 100)),
+      decisionRow,
+      ...Array.from({ length: 10 }, (_, index) => createVisualRow(`row-after-${index}`, 100)),
+    ];
+    const fixture = mountAdapter({
+      items,
+      viewportHeight: 400,
+      scrollTop: 1_900,
+      scrollHeight: 2_400,
+      scrollMode: 'free',
+    });
+    await nextTick();
+
+    const makeRect = (top: number, height: number): DOMRect => ({
+      x: 0, y: top, top, bottom: top + height, left: 0, right: 640, width: 640, height, toJSON: () => ({}),
+    });
+    vi.spyOn(fixture.element, 'getBoundingClientRect').mockImplementation(() => makeRect(0, 400));
+
+    // 行最初在视口外未挂载；先走逐帧校验滚到行顶留白位（rowStart=1000 -> 984），随后再按卡片实测顶边修正。
+    const secondCardEl = document.createElement('article');
+    secondCardEl.dataset.decisionId = 'dec_second';
+    // 同一行内第二张卡位于 rowStart + 220 = 1220，高 180px。
+    vi.spyOn(secondCardEl, 'getBoundingClientRect').mockImplementation(() => (
+      makeRect(1_220 - fixture.element.scrollTop, 180)
+    ));
+    fixture.scrollTo.mockImplementation((options: ScrollToOptions | number, y?: number) => {
+      fixture.element.scrollTop = typeof options === 'number' ? (y ?? 0) : (options.top ?? fixture.element.scrollTop);
+      if (fixture.element.scrollTop <= 1_300 && !secondCardEl.isConnected) {
+        fixture.element.appendChild(secondCardEl);
+      }
+      fixture.element.dispatchEvent(new Event('scroll'));
+    });
+
+    await expect(fixture.adapter.scrollToDecisionCard('dec_second')).resolves.toBe(true);
+    // 第二张卡实测顶边在 1220，顶部留 16px 间距后落在 1204。
+    expect(fixture.element.scrollTop).toBe(1_204);
+
+    // 卡片已完整落在 [16, 196] ⊂ [0, 400] 内，再次定位不触发滚动。
+    fixture.scrollTo.mockClear();
+    await expect(fixture.adapter.scrollToDecisionCard('dec_second')).resolves.toBe(true);
+    expect(fixture.scrollTo).not.toHaveBeenCalled();
+
+    // 不存在的卡片直接返回 false。
+    await expect(fixture.adapter.scrollToDecisionCard('dec_missing')).resolves.toBe(false);
   });
 
   it('keeps timeline navigation bound to the turn key when head insertion moves its index', async () => {

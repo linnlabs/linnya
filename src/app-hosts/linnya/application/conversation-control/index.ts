@@ -5,5 +5,8 @@ export { resolveExternalCommandApprovalPolicy } from './functions/externalComman
 export * from './functions/projectConversationControlModels';
 export { formatCliToolDescription } from './functions/cliToolAccess';
 export { selectStatusRun, isForegroundRootRun, ACTIVE_RUN_STATUSES, TERMINAL_RUN_STATUSES } from './functions/selectForegroundRun';
+export { readPendingInteraction } from './functions/readPendingInteraction';
 export { selectCommandApprovalRunScope } from './functions/selectCommandApprovalRunScope';
 export * from './orchestration/createConversationControlUseCase';
+export { pendingQuestionnaire } from './functions/questionnaireResponse';
+export { createInteractionResponder } from './orchestration/respondToInteraction';

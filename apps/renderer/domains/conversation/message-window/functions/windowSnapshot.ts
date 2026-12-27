@@ -10,6 +10,7 @@ export function createMessageWindowSnapshot(
     rows,
     leadingTurn: dto.leading_turn,
     foldableTurnIds: dto.foldable_turn_ids,
+    turnAgents: dto.turn_agents ?? [],
     hasMoreBefore: dto.has_more_before,
     hasMoreAfter: dto.has_more_after,
     prevCursor: dto.prev_cursor,

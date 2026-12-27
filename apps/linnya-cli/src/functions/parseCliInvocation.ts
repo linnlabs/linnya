@@ -630,6 +630,14 @@ export function parseCliInvocation(
   const command = argv[0];
   if (command === 'help') return { kind: 'help' };
   if (command.startsWith('-')) usageError('Give the command first, then its options. linnya --help lists the commands.');
+  // wait 保持终端连接；决策卡的其余操作和其他项目命令走同一入口。
+  if (command === 'decisions' && argv[1] === 'wait' && !asksForLinnyaCommandHelp(argv)) {
+    const tokens = parseTokens(argv.slice(1));
+    assertAllowedOptions(tokens, []);
+    const id = tokens.positionals[1];
+    if (!id || tokens.positionals.length !== 2) usageError('decisions wait CARD_ID');
+    return { kind: 'decision-wait', id, pretty: readBoolean(tokens, 'pretty') };
+  }
   if (!isTerminalLinnyaCommand(command)) {
     try {
       return parseHostCommand(argv, detectedExecutor);

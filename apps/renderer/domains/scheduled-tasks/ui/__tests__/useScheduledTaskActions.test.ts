@@ -5,6 +5,7 @@ import { useNotificationStore } from '@/app/notification';
 
 const mocks = vi.hoisted(() => ({
   runNow: vi.fn(),
+  setEnabled: vi.fn(),
   controlCommand: vi.fn(),
   list: vi.fn(),
   update: vi.fn(),
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../adapters/scheduledTasksClient', () => ({
   scheduledTasksClient: {
     runNow: mocks.runNow,
+    setEnabled: mocks.setEnabled,
     controlCommand: mocks.controlCommand,
     list: mocks.list,
     update: mocks.update,
@@ -39,6 +41,7 @@ function task(state: ScheduledTask['state']): ScheduledTask {
     agent: 'default',
     model_config_id: null,
     model_unavailable: false,
+    agent_unavailable: false,
     schedule: { kind: 'daily', time: '09:00' },
     missed_policy: 'run_latest',
     permission_level: 'standard',
@@ -61,6 +64,7 @@ describe('定时任务立即运行提示', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     mocks.runNow.mockReset();
+    mocks.setEnabled.mockReset();
     mocks.controlCommand.mockReset();
     mocks.update.mockReset();
     mocks.list.mockReset().mockResolvedValue({
@@ -101,6 +105,24 @@ describe('定时任务立即运行提示', () => {
     ]);
     expect(useNotificationStore().visible[0]?.type).toBe('error');
     expect(useScheduledTasksStore().taskById('t1')).toBeNull();
+  });
+
+  it('开关与立即运行遇 agent_unavailable 时显示中文原因，不透传英文原文', async () => {
+    mocks.setEnabled.mockResolvedValue({ ok: false, code: 'agent_unavailable', message: 'custom agent deleted' });
+    mocks.runNow.mockResolvedValue({ ok: false, code: 'agent_unavailable', message: 'custom agent deleted' });
+    const actions = useScheduledTaskActions(() => task('paused_agent_deleted'));
+
+    await actions.setEnabled(true);
+    expect(useNotificationStore().visible.map(item => item.message)).toEqual([
+      'scheduledTasks.actionFailed:{"reason":"scheduledTasks.actionError.agentUnavailable"}',
+    ]);
+
+    setActivePinia(createPinia());
+    const actionsForRun = useScheduledTaskActions(() => task('paused_agent_deleted'));
+    await actionsForRun.runNow();
+    expect(useNotificationStore().visible.map(item => item.message)).toEqual([
+      'scheduledTasks.actionFailed:{"reason":"scheduledTasks.actionError.agentUnavailable"}',
+    ]);
   });
 
   it('本地命令审批与停止成功后刷新快照；失效时给出明确提示，名额满等待继续时提示等待空位', async () => {

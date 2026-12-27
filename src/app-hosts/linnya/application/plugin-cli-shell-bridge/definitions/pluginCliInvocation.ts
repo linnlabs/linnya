@@ -1,5 +1,5 @@
 import type { ConversationExternalSender, ModelPurposeSnapshot } from '@app/schemas';
-import type { BackendPluginCliContribution, BackendPluginCliExecutionContext } from '@linnya/plugin-host-contract/backend';
+import type { BackendPluginCliContribution, BackendPluginCliExecutionContext, BackendPluginCliInputFile, BackendPluginCliPreparation } from '@linnya/plugin-host-contract/backend';
 import type { ActionActor, ActionLedgerEntryInput } from 'src/domains/action-ledger';
 import type { PluginInferenceOperation, PluginInferencePort } from '@linnya/plugin-host-contract/backend/inferenceRuntime';
 
@@ -64,8 +64,20 @@ export interface PluginCliActionLedgerPort {
   record(actor: ActionActor, entry: ActionLedgerEntryInput): void;
 }
 
+/** 内建命令可先从已准入的对话目录读取参数文件，再根据实际引用申报权限。插件仍使用同步 prepare。 */
+export interface CoreCliFilePreparation {
+  readonly status: 'requires_file';
+  readonly inputFiles: readonly BackendPluginCliInputFile[];
+  /** 终端预检只列出输入文件，实际执行时在会话目录准入内读取一次，再核对材料权限。 */
+  prepare(): Promise<BackendPluginCliPreparation>;
+}
+
+export interface CoreCliContribution {
+  prepare(input: Parameters<BackendPluginCliContribution['prepare']>[0]): BackendPluginCliPreparation | CoreCliFilePreparation;
+}
+
 export interface PluginCliInvocationDependencies {
-  readonly coreCli?: BackendPluginCliContribution;
+  readonly coreCli?: CoreCliContribution;
   readonly resolveCli: (pluginId: string) => BackendPluginCliRegistration | undefined;
   readonly internalDataContext: unknown;
   readonly createInferenceSession?: (input: {

@@ -157,6 +157,32 @@ describe('command approval pending host', () => {
     expect(observedChanges).toBe(3);
   });
 
+  it('pending projection 保留 proposal 的展示说明且不替换原始命令', async () => {
+    const host = createCommandApprovalHost({ createUuid: () => 'page-description' });
+    const page = host.openRendererPage(3);
+    expect(page).toBeDefined();
+    if (!page) return;
+    const base = request(1);
+    const approval = parseCommandApprovalRequest({
+      ...base,
+      proposal: { ...base.proposal, description: '删除临时文件' },
+    });
+    const response = host.request({ request: approval });
+
+    const current = host.openRendererPage(3);
+    expect(current?.pending[0]).toMatchObject({
+      command: 'rm file-1.txt',
+      description: '删除临时文件',
+    });
+    if (!current) return;
+    expect(host.submitRendererReply({
+      ownerId: 3,
+      submission: submission({ pageTicket: current.page_ticket, value: approval }),
+    })).toEqual({ success: true, status: 'accepted' });
+    await expect(response).resolves.toMatchObject({ status: 'replied' });
+    host.endOwner();
+  });
+
   it('reply 只推进原请求到 processing，Commands settlement 后才移除', async () => {
     const host = createCommandApprovalHost({ createUuid: () => 'page-a' });
     const page = host.openRendererPage(7);

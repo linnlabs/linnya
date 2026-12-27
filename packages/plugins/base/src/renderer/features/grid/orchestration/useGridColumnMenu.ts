@@ -1,4 +1,5 @@
 import type {
+  BaseFilter,
   BaseRowQuery,
   BaseRowWindowSource,
   BaseSort,
@@ -8,6 +9,7 @@ import type {
 } from '@plugin/base/shared';
 import { computed, shallowRef, type ComputedRef, type Ref } from 'vue';
 import type {
+  ColumnChoiceFilterChange,
   GridColumnEditSection,
   GridColumnMenuActionId,
   GridColumnMenuQueryActionId,
@@ -22,6 +24,7 @@ import {
 } from '../definitions/gridMessages';
 import type { BaseGridColumn, BaseGridRelationTargetTable } from '../definitions/gridTypes';
 import { columnFormatOf, loweredRatingMax, sameColumnFormat } from '../functions/columnFormat';
+import { changeColumnChoiceFilter } from '../functions/columnChoiceFilter';
 import { buildColumnMenuQueryActions } from '../functions/columnMenuOptions';
 import {
   buildColumnMenuActions,
@@ -44,11 +47,14 @@ export interface GridColumnMenuOptions {
   readonly hiddenColumns: ComputedRef<readonly BaseGridColumn[]>;
   readonly frozenColumnCount?: Ref<number | undefined>;
   readonly sorts?: Ref<readonly BaseSort[]>;
+  /** 正在编辑的筛选（含还没保存完的），菜单里的勾选按它显示。 */
+  readonly filter?: Ref<BaseView['filter'] | undefined>;
   readonly groupColumnId?: ComputedRef<string | undefined>;
   readonly onUpdateOrder?: (order: BaseViewOrder) => void;
   readonly onUpdateGroup?: (group: BaseView['group']) => void;
   readonly onUpdateFrozenColumnCount?: (count: number) => void;
   readonly onFilterByColumn?: (columnId: string) => void;
+  readonly onUpdateFilter?: (filter: BaseFilter) => void;
   readonly onManageIngestSource?: (sourceId: string) => void;
   readonly onInsertColumn?: (request: {
     readonly column: BaseGridColumn;
@@ -118,6 +124,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       column,
       sorts: options.sorts?.value,
       groupColumnId: options.groupColumnId?.value,
+      filter: options.filter?.value,
       translate: getTranslate(),
     });
   }
@@ -326,6 +333,16 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     options.onRestoreGridFocus?.();
   }
 
+  /** 勾选要连着勾几项，菜单开着；清除后没有可接着做的事，和其他菜单动作一样关闭并把焦点还给网格。 */
+  function triggerChoiceFilter(change: ColumnChoiceFilterChange): void {
+    const menu = openMenu.value;
+    if (!menu) return;
+    options.onUpdateFilter?.(changeColumnChoiceFilter(options.filter?.value, menu.column, change));
+    if (change.kind !== 'clear') return;
+    closeMenu();
+    options.onRestoreGridFocus?.();
+  }
+
   async function setColumnSourceLock(column: BaseGridColumn, locked: boolean): Promise<boolean> {
     if (!column.ingestSource) return false;
     const receipt = await mutations.applyColumnMutation({
@@ -410,6 +427,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     clearPendingUndo: mutations.clearPendingUndo,
     triggerColumnAction,
     triggerQueryAction,
+    triggerChoiceFilter,
     triggerSettingCommand,
     triggerManageColumnSource,
     triggerToggleSourceLock,

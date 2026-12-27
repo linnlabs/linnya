@@ -22,6 +22,7 @@ type ToolContextPatch = tools.ToolContextPatch;
 export interface ToolContextHostServices {
   databaseService: NonNullable<ToolContext['databaseService']>;
   workspaceMutationPublisher?: WorkspaceMutationPublisher;
+  readMarkdownRevisionSettings?: ToolContext['readMarkdownRevisionSettings'];
   shellToolRuntime?: ShellToolRuntimePort;
   linnyaCommandRuntime?: LinnyaCommandRuntimePort;
   physicalFileReader?: PhysicalFileReaderPort;
@@ -108,6 +109,11 @@ export function createToolContext(options: ToolContextFactoryOptions): ToolConte
     modelId: options.request.model_id,
     callerAgentId: options.request.callerAgentId,
     allowedSubagentTypes: options.request.allowedSubagentTypes,
+    callableAgents: options.request.callableAgents,
+    mentionedAgents: options.request.mentionedAgents,
+    userQuote: options.request.user_quote,
+    rawUserContent: options.request.rawUserContent,
+    allowedSkills: options.request.allowedSkills,
     registeredChildAllowedTools: undefined,
     registeredRootAllowedTools:
       options.request.enableTools === false
@@ -120,6 +126,7 @@ export function createToolContext(options: ToolContextFactoryOptions): ToolConte
     modelPurposeSnapshot: options.request.modelPurposeSnapshot,
     databaseService: options.hostServices.databaseService,
     workspaceMutationPublisher: options.hostServices.workspaceMutationPublisher,
+    readMarkdownRevisionSettings: options.hostServices.readMarkdownRevisionSettings,
     shellToolRuntime: options.hostServices.shellToolRuntime,
     linnyaCommandRuntime: options.hostServices.linnyaCommandRuntime,
     physicalFileReader: options.hostServices.physicalFileReader,

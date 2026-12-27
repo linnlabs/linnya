@@ -25,6 +25,7 @@ environment PATH 前加入受管目录，并通过 execution-scoped bridge 将�
 | 字段 | 类型 | 限制 | 设计原因 |
 | --- | --- | --- | --- |
 | `command` | string | 非空、无 NUL、最多 12,000 code point | 防止 argv/日志/规则扫描被无限文本拖垮 |
+| `description` | string? | 单行、去除首尾空白、最多 200 字符；空串、多行或超长值在 schema 边界收敛为缺省，不拒绝命令 | 只供对话卡片和审批卡展示，不参与授权、风险、审批匹配、身份或去重 |
 | `cwd` | string? | 通常传物理路径；省略时使用对话根。相对路径会以对话根为基准解析，最终仍交给 admission port 做 realpath/marker 校验 | 让工作目录解析在授权和启动前冻结，避免不同入口产生不同结果 |
 | `interactive` | boolean? | 默认 false | 普通 pipe 不需要 PTY 的 native 和输入复杂度 |
 | `requires_write_access` | boolean? | 只能影响授权请求 | Agent 不能直接把权限改成 standard/full_access |
@@ -113,7 +114,7 @@ Shell feature 只生成 proposal，不决定是否需要审批。授权 feature 
 - `requires_write_access`；
 - 当前对话的批准记忆。
 
-授权成功后，Shell feature 才创建 `AuthorizedShellExecution`，并交给 App Host 生成 launch snapshot。Shell 不读取设置文件，也不直接访问 approval host。
+授权成功后，Shell feature 才创建 `AuthorizedShellExecution`，并交给 App Host 生成 launch snapshot。Shell 不读取设置文件，也不直接访问 approval host。`description` 只随 proposal 供展示投影使用，不属于授权输入。
 
 ## 9. 公开结果
 

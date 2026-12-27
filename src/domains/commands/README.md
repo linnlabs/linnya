@@ -157,6 +157,8 @@ Zod schema 结构性限制：
 
 规则只决定“是否需要用户审批”，不能证明脚本、解释器或外部 CLI 的完整行为。复杂命令无法可靠生成可记忆前缀时，只允许本次。
 
+Shell command proposal 可携带只用于展示的 `description`。它与命令文本一起冻结以供审批卡投影，但不进入权限、风险规则、审批匹配、命令身份、幂等或去重判断；只改变说明不会改变授权结果。
+
 插件 CLI 不进入 Commands domain 的 DTO 或专属 feature。Agent 通过普通 Shell 文本调用 facade；Commands
 只冻结并授权父 Shell。app-level bridge 根据父 execution 的 permission snapshot 校验插件 access plan，且必须
 在调用插件 execute、数据库或 coordinator 前拒绝 `internal_data_access=denied` 或只读写入。

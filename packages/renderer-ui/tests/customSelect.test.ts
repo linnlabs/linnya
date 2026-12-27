@@ -983,6 +983,88 @@ describe('CustomSelect 子菜单交互与定位', () => {
     // 父项中心 120px，受限子菜单半高 100px，因此 top 为 20px。
     expect(submenu.style.top).toBe('20px');
   });
+
+  it('keepOpen 的子菜单项可连续勾选：菜单与焦点留在原处，勾选随新 options 刷新；普通项照常关闭', async ({ onTestFinished }) => {
+    // 换选项后会把高亮项滚到看得见，jsdom 不实现滚动。
+    const scrolledTo: (string | undefined)[] = [];
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value(this: HTMLElement) { scrolledTo.push(this.textContent?.trim()); },
+    });
+    onTestFinished(() => { Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView'); });
+    const checked = ref<readonly string[]>([]);
+    const onClose = vi.fn();
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(CustomSelect, {
+          modelValue: null,
+          semanticRole: 'menu',
+          enableKeyboardNav: true,
+          options: [
+            { value: 'edit', text: '编辑列' },
+            {
+              value: 'filter',
+              text: '按此列筛选',
+              children: [
+                ...['a', 'b'].map(value => ({
+                  value,
+                  text: value,
+                  toggle: true,
+                  keepOpen: true,
+                  selected: checked.value.includes(value),
+                })),
+                { value: 'clear', text: '清除', disabled: checked.value.length === 0 },
+              ],
+            },
+          ],
+          'onUpdate:modelValue': (value: CustomSelectValue) => {
+            checked.value = value === 'clear' ? [] : [...checked.value, String(value)];
+          },
+          onClose,
+        }),
+    });
+    app.mount(host);
+    mountedSelects.push({
+      host,
+      unmount: () => {
+        app.unmount();
+        host.remove();
+      },
+    });
+
+    host.querySelector<HTMLButtonElement>('.select-trigger')?.click();
+    await flushRendering();
+    const parent = document.querySelectorAll<HTMLButtonElement>('.custom-select__options .select-option')[1];
+    if (!parent) throw new Error('Parent option not found');
+    parent.dispatchEvent(new MouseEvent('mouseenter'));
+    parent.click();
+    await flushRendering();
+    await flushRendering();
+    const children = () =>
+      Array.from(document.querySelectorAll<HTMLButtonElement>('.custom-select__submenu .select-option'));
+    const [first] = children();
+    first?.focus();
+    first?.click();
+    await flushRendering();
+    children()[1]?.click();
+    await flushRendering();
+
+    expect(checked.value).toEqual(['a', 'b']);
+    expect(children().map(option => option.getAttribute('aria-checked'))).toEqual(['true', 'true', null]);
+    expect(children()[0]).toBe(first);
+    expect(document.activeElement).toBe(first);
+    expect(parent.getAttribute('aria-expanded')).toBe('true');
+    expect(parent.classList).toContain('linnya-ui-is-keyboard-selected');
+    expect(new Set(scrolledTo)).toEqual(new Set(['按此列筛选']));
+    expect(onClose).not.toHaveBeenCalled();
+
+    children()[2]?.click();
+    await flushRendering();
+    expect(checked.value).toEqual([]);
+    expect(document.querySelector('.custom-select__submenu:not(.submenu-fade-leave-active)')).toBeNull();
+  });
 });
 
 describe('CustomSelect 选中项对勾', () => {
@@ -1738,5 +1820,103 @@ describe('CustomSelect 键盘高亮与鼠标', () => {
     await menu.press('Enter');
     expect(menu.onSelect).toHaveBeenCalledWith('三级标题');
     menu.unmount();
+  });
+
+  it('Tab 选中当前高亮项；输入法组字期间忽略方向键、Enter 与 Tab', async () => {
+    const onSelect = vi.fn();
+    const menu = ref<{ onKeyDown(input: { event: KeyboardEvent }): boolean } | null>(null);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      setup: () => () => h(CustomSelect<string>, {
+        ref: menu,
+        manualMode: true,
+        autoFocusOption: false,
+        enableKeyboardNav: true,
+        options: LABELS.map(text => ({ value: text, text })),
+        onSelect,
+      }),
+    });
+    app.mount(host);
+    await flushRendering();
+
+    const composingEnter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+    Object.defineProperty(composingEnter, 'isComposing', { value: true });
+    expect(menu.value?.onKeyDown({ event: composingEnter })).toBe(false);
+    expect(onSelect).not.toHaveBeenCalled();
+
+    expect(menu.value?.onKeyDown({ event: new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true }) })).toBe(true);
+    await flushRendering();
+    expect(menu.value?.onKeyDown({ event: new KeyboardEvent('keydown', { key: 'Tab', cancelable: true }) })).toBe(true);
+    await flushRendering();
+    expect(onSelect).toHaveBeenCalledWith('二级标题');
+    app.unmount();
+    host.remove();
+  });
+
+  it('右方向键打开子菜单并用方向键/回车选择，左方向键退回主列表，普通项返回 false', async () => {
+    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(40, 40, 180, 32));
+    const onSelect = vi.fn();
+    const menu = ref<{ onKeyDown(input: { event: KeyboardEvent }): boolean } | null>(null);
+    const options = [
+      { value: 'first', text: '审稿' },
+      {
+        value: 'other',
+        text: '其他项目的 Agent',
+        children: [
+          { isGroup: true, label: '品牌白皮书' },
+          { value: 'contract', text: '合同' },
+          { value: 'competitor', text: '竞品跟踪' },
+        ],
+      },
+    ];
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      setup: () => () => h(CustomSelect<string>, {
+        ref: menu,
+        manualMode: true,
+        enableKeyboardNav: true,
+        autoFocusOption: false,
+        modelValue: null,
+        onSelect,
+        options,
+      }),
+    });
+    app.mount(host);
+    await flushRendering();
+
+    try {
+      const press = async (key: string) => {
+        const event = new KeyboardEvent('keydown', { key, cancelable: true });
+        const handled = menu.value?.onKeyDown({ event }) ?? false;
+        await flushRendering();
+        return handled;
+      };
+
+      // 普通项按右方向键不拦截，留给编辑器移动光标
+      expect(await press('ArrowRight')).toBe(false);
+
+      // 移到子菜单项并按右方向键展开
+      expect(await press('ArrowDown')).toBe(true);
+      expect(await press('ArrowRight')).toBe(true);
+      expect(host.querySelector('.select-submenu')).not.toBeNull();
+
+      // 左方向键收起子菜单，回到主列表（Vue transition 退场中或已卸载）
+      expect(await press('ArrowLeft')).toBe(true);
+      const leavingSubmenu = host.querySelector('.select-submenu');
+      expect(leavingSubmenu === null || leavingSubmenu.classList.contains('submenu-fade-leave-active')).toBe(true);
+
+      // 再次展开并选择子菜单第二项
+      expect(await press('ArrowRight')).toBe(true);
+      expect(await press('ArrowDown')).toBe(true);
+      expect(await press('Enter')).toBe(true);
+      expect(onSelect).toHaveBeenCalledWith('competitor');
+    } finally {
+      rectSpy.mockRestore();
+      app.unmount();
+      host.remove();
+    }
   });
 });

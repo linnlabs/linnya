@@ -134,7 +134,9 @@ export async function syncMarkdownDocumentSession(editor: Editor, documentId: st
     if (snapshot.versionNumber !== session.snapshot.versionNumber || !samePending(snapshot, session.snapshot)) {
       const remote = parseEditorDocumentJson(snapshot.content, editor.schema);
       if (!installAddedAnnotations(editor, session, snapshot, remote)) {
-        const local = rebaseEditorDocument(session.snapshot.baseline, useRevisionStore(editor).readBaseline(), remote);
+        const revision = useRevisionStore(editor);
+        const local = rebaseEditorDocument(session.snapshot.baseline, revision.readBaseline(), remote);
+        revision.assertInsertionsUnedited(local, snapshot.pendingRevisions);
         await installSnapshot(editor, session, snapshot, remote, local);
       }
     }
@@ -209,6 +211,11 @@ async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentS
       const read = draft ? revision.readBaseline(draft) : capturedLocal;
       const local = acceptedRoots ? replaceRevisionRoots(read, acceptedRoots) : read;
       const baseline = rebaseEditorDocument(session.snapshot.baseline, local, remote);
+      // 远端已有别的变化时，提交后要装上新快照。装不了就不要先提交，免得只完成一半。
+      // 处理修订不用查：这一块的输入随决定保存或放弃，其他建议没有变，原样留在屏幕上。
+      if (!decision && (session.snapshot.versionNumber !== snapshot.versionNumber || !samePending(session.snapshot, snapshot))) {
+        revision.assertInsertionsUnedited(baseline, snapshot.pendingRevisions);
+      }
       const response = await workspaceGateway['commit-markdown-revision']({
         documentId: session.documentId, expectedVersionNumber: snapshot.versionNumber,
         expectedPending: snapshot.pendingRevisions.map(({ id, revision }) => ({ id, revision })),
@@ -225,7 +232,11 @@ async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentS
         // 普通自动保存只推进数据库快照，保留光标、撤销栈和请求期间的新输入。
         setDocumentSnapshot(session, committed, committedBaseline);
         session.setDirty(!currentLocal.eq(committedBaseline));
-      } else await installSnapshot(editor, session, committed, committedBaseline, next);
+      } else {
+        // 请求期间仍可输入，安装前再确认一次；正文已经保存，草稿留在屏幕上。
+        if (!decision) revision.assertInsertionsUnedited(next, committed.pendingRevisions);
+        await installSnapshot(editor, session, committed, committedBaseline, next);
+      }
       if (isCurrent(editor, session)) session.onOperationSucceeded?.(decision ? 'commit' : 'save');
     } catch (error) {
       console.error('[MarkdownDocumentSession] 提交未完成', { documentId: session.documentId,

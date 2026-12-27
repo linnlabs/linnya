@@ -3,6 +3,7 @@ import {
   CommandConversationIdSchema,
   CommandOriginToolCallIdSchema,
   SHELL_COMMAND_MAX_LENGTH,
+  SHELL_DESCRIPTION_MAX_LENGTH,
   SHELL_HARD_TIMEOUT_DEFAULT_SECONDS,
   SHELL_HARD_TIMEOUT_MAX_SECONDS,
   SHELL_HARD_TIMEOUT_MIN_SECONDS,
@@ -109,6 +110,11 @@ user that this needs full access for the conversation.`;
         minLength: 1,
         maxLength: SHELL_COMMAND_MAX_LENGTH,
         description: `The exact shell command to run, at most ${SHELL_COMMAND_MAX_LENGTH} Unicode characters. Pass paths to existing input files instead of embedding entire documents in the command.`,
+      },
+      description: {
+        type: 'string',
+        maxLength: SHELL_DESCRIPTION_MAX_LENGTH,
+        description: 'Optional one short sentence, in the language the user is writing in, saying what this step does for the user, for example "Render the third slide". Do not restate the command or claim results. It is shown on the conversation card and does not change permissions.',
       },
       cwd: {
         type: 'string',

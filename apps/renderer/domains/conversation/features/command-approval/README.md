@@ -18,10 +18,11 @@ command-approval/
 数据方向固定为：App Server host → gateway → projection store → panel；用户点击 → orchestration → IPC → App Server host。store 只保存投影和 loading/error，不持有 resolver、不写权限文件、不调用业务规则。
 
 App 和独立审批验收页各自挂载一个无界面的 `CommandApprovalPageOwner`。它在挂载时订阅并打开审批页，卸载时中止当前页。切换对话只改变 `CommandApprovalPanel` 的筛选范围，不重建审批订阅。
+总览传 `frameless` 省去外框、终端标记与可见审批标题，审批区仍用本地化的审批标题作为读屏名称。宿主通过 `panelTitle` 传入已经展示的标题，只有无外框且模型说明与标题完全相同时才省去重复的说明。完整命令与审批原因始终保留。
 
 ## 3. 展示字段
 
-投影允许展示：命令摘要、工作目录的用户可读摘要、审批原因、可用选择、请求状态和错误提示。完整环境、PID、内部 appData 路径、保护输入和原始 artifact 不进入 Vue。
+投影允许展示：命令摘要、可选的模型说明、工作目录的用户可读摘要、审批原因、可用选择、请求状态和错误提示。模型说明来自冻结 proposal，只作为单行展示并必须与完整原始命令同时出现；它不能替换命令，也不能作为可信警告或风险原因。完整环境、PID、内部 appData 路径、保护输入和原始 artifact 不进入 Vue。
 
 pending 同时携带 `agent_run_id / origin_tool_call_id / command_execution_id`。
 命令卡通过本 feature 的公开投影 store 按 conversation + run + tool 精确显示审批等待；

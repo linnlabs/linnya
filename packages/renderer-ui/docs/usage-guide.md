@@ -58,7 +58,7 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 | 有界数值滑块 | `@linnya/renderer-ui` 的 `CustomSlider` | 受控 number；默认/紧凑密度，原生键盘和拖动；业务只提供范围、标签和值。 |
 | 复选/单选 | `@linnya/renderer-ui` 的 `CustomCheckbox`、`CustomRadio` | 表单布尔、多选、单选控件；内部节点定制使用公开 `classNames`。 |
 | 开关 | `@linnya/renderer-ui` 的 `Switch` | 二元受控开关，发出请求后继续显示 `modelValue`，由业务层确认是否切换。 |
-| 页签 | `@linnya/renderer-ui` 的 `SegmentedTabs` | 只用来切换下面显示哪一页内容或哪一份清单。选设置、换显示方式不用它，用 `OptionGroup`；区分方法见[设计规范](./design.md#7-动效)“页签和选项控件不混用”。 |
+| 页签 | `@linnya/renderer-ui` 的 `SegmentedTabs` | 整页页签用 `size="page"`。只用来切换下面显示哪一页内容或哪一份清单。选设置、换显示方式不用它，用 `OptionGroup`；区分方法见[设计规范](./design.md#7-动效)“页签和选项控件不混用”。 |
 | 几选一的选项 | `@linnya/renderer-ui` 的 `OptionGroup` | 从两到五个短选项里选一个设置或一种显示方式，当场生效；`iconOnly` 只显示图标，`stretch` 占满一行。选项更多或文字较长时用 `CustomSelect`，需要逐项说明时用 `CustomRadio`。 |
 | 浮层里的行与小标题 | `@linnya/renderer-ui` 的 `PopoverList`、`PopoverRow`、`PopoverText`、`PopoverSeparator`、`PopoverFooter` | `DropdownPanel` 等浮层里自己排内容时用；行高、内边距、圆角、悬停和选中与 `CustomSelect` 的菜单一致。外沿用浮层的 `inset` 选。 |
 | 导航列表 | `@linnya/renderer-ui` 的 `NavList`、`NavListItem` | 侧栏入口、设置窗左侧导航、主从界面左侧的条目列表；行是原生按钮，按钮 / 页签 / 选项语义由调用方用 `role` 与 `aria-*` 表达；`icon`、`trailing` 插槽放图标与行尾数量。 |
@@ -71,7 +71,7 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 | 可拖拽面板 | `@linnya/renderer-ui` 的 `DraggablePanel` | 编辑器/画布内浮层，支持拖拽和可选 resize。分栏时用 `getContainer` 指定当前实例的边界，业务内部节点样式通过 `classNames` 扩展。 |
 | 悬浮提示 | `@linnya/renderer-ui` 的 `HoverTooltip` | 简短说明，不用于承载复杂交互；插件直接依赖 package，不接触 Electron adapter。 |
 | 全局通知与复制反馈 | 宿主 `useNotificationStore`、插件 `showWorkspaceNotification`、按钮 `useCopyFeedback` | `NotificationBar` 由宿主全局通知区渲染，复制按钮就地反馈两秒。 |
-| 页块标题 | `@linnya/renderer-ui` 的 `PageSectionHeader` | 页面或面板分区标题。 |
+| 页块标题 | `@linnya/renderer-ui` 的 `PageSectionHeader` | 页面或面板分区标题。内容密集、经常打开的整页用 `size="compact"`，两档的取舍见 [README](../README.md#整页页头)。`icon`、`tabs` 和 `actions` 插槽分别放标题图标、页签与页头操作。 |
 | 回到底部按钮 | `@linnya/renderer-ui` 的 `ScrollToBottomButton` | 长滚动内容的吸底辅助按钮。 |
 | 字数统计 | `@linnya/renderer-ui` 的 `CharacterCount` | 表单输入限制提示。 |
 | 工具条筛选 | `@linnya/renderer-ui` 的 `FilterMenu`、`FilterConditionChip` | 按一个字段在选项里选一项的筛选按钮，筛选后变成带清除的标签；只能清除的条件用 `FilterConditionChip`。字段与条件的含义归调用方。 |
@@ -94,6 +94,7 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 | 锚定浮层定位 | `useAnchoredPosition`、`createPointAnchor`、`anchoredMotionStyle` | 界面或插件导入 `tippy.js`、在组件库外导入 `@floating-ui/*`、直接调用底层 `computeAnchoredPosition`，用 `window.innerHeight` / `innerWidth` 手写翻转与收边，或量完按钮矩形自己拼 `position: fixed` 的坐标 | 仅两处例外允许直接用 `@floating-ui/dom`：带箭头的引用卡片（`ConversationCitationPopover.vue`，需 `arrow` 坐标）与 ProseMirror NodeView 文档引用预览（`positionDocumentReferencePreview.ts`，非 Vue setup 且需按帧读取 `size` 可用宽高） | **阻断**：`linnya-reuse/no-tippy-import`、`linnya-reuse/no-floating-ui-import`、`linnya-reuse/no-compute-anchored-position`、`linnya-reuse/no-manual-popup-position`（含模板版）；候选清单跟踪视口尺寸读取 |
 | 可编辑数据表格 | `DataGrid`（配合纯函数 `parseTabularText`） | 用 `<table>` 加逐格 `<input>` 手写可编辑表格，自行处理方向键与 Enter 跨格、解析从表格软件粘贴的制表符文本 | 只读数据表（项目概览、图表阅读里的表格）；编辑器表格块是 ProseMirror 节点，归编辑器 owner | 候选清单统计原生 `<input>` 净增；无专门阻断规则 |
 | 模态弹窗、确认框、面板与浮层栈 | `Modal`、`AlertDialog`、`ImagePreviewModal`（配合 `useImagePreviewSource`）、`DraggablePanel`、`useModalOverlay`、`useEscapeLayer`、`isModalOverlayOpen`、`rendererUiOverlayLayer` | 业务手写全屏遮罩、`Teleport` 到 `body` 后自管 `z-index`、自行监听 `document` 的 Escape / Tab 循环或 `@click.self` 关窗 | 保留自有全屏布局的设置窗通过 `useModalOverlay` 接入同一浮层栈；业务组件接收 `:title` prop（如 `<Modal title="...">`、`<AlertDialog :title="...">`）与 `<iframe title="...">` 属于合法标题属性 | 样式刻度棘轮限制裸大数 `z-index`；候选清单跟踪 `<Teleport>`、`role="dialog\|alertdialog"` 与全局按键/指针监听 |
+| 代码运行预览 | `CodePreview`（配合 `canRunCodePreview`） | 业务自建 `<iframe srcdoc>` 运行 HTML 或 SVG 代码，自行拼沙箱权限、内容安全策略和主题变量 | 打开真实网址的网页预览不属于运行代码片段，不用这个组件 | 公开导出与本表由 `shared-capability-table-guard` 对照；用法见 [README](../README.md#代码运行预览) |
 | 单行名称的中间截断 | `MiddleTruncateText`（手写 DOM 用 `renderMiddleTruncateText`，判断是否真被截短用 `isMiddleTruncateTextTruncated`，拆分规则纯函数 `splitMiddleTruncateText`） | 文件、文档、文件夹、项目等名称用 `text-overflow: ellipsis` 只截末尾，丢掉扩展名和版本号；或自行按字符数切片拼省略号 | 句子类标题、正文和说明文字沿用末尾省略；`CustomSelect` 的选项标签用 `optionLabelOverflow: 'middle-ellipsis'` | 公开导出与本表由 `shared-capability-table-guard` 对照；用法见下文“名称的中间截断” |
 | 悬浮提示与状态反馈 | `HoverTooltip`（及 `data-linnya-tooltip`、`useHoverTooltipService`）、`NotificationBar`、`useCopyFeedback`、`Skeleton`、`SkeletonBlock`、`SkeletonRows` | 在图标按钮或截断控件上滥用原生 `title` 充当悬停气泡，或另建独立全局 toast 队列与加载脉冲样式 | `<iframe>` 无障碍标题使用原生 `title`；`CustomSelect` 开启 `showOptionLabelTooltip` 时仅对真实截断项按需设置原生提示 | 候选清单跟踪静态 `role="tooltip"` 与新增 `@keyframes`；全局通知统一走 Host `app/notification` |
 | 导航、标签、分区、筛选、日历、周期与颜色 | `SegmentedTabs`、`OptionGroup`、`NavList`、`NavListItem`、`TagChip`、`StatusBadge`、`PageSectionHeader`、`FilterMenu`、`FilterConditionChip`、`MonthCalendar`、`SimpleDatePicker`、`TimePicker`、`RecurrenceFields`、`ColorSwatchGrid`、`ColorPickerPanel`（配合 `createColorPickerOptions`）、`ColorEditor` | 手写 `role="tablist\|tab"` 分段切换条、拿 `SegmentedTabs` 选设置或显示方式、手写凹槽加抬起当前项的切换按钮、标签胶囊关闭按钮、工具条上按一个字段选一项的筛选按钮与带清除的条件标签、选重复方式与星期钟点的周期编辑行、月历网格、颜色圆点选择面板、HSV / RGB 滑杆取色面板，或用 `<input type="color">` 打开系统取色器，或给侧栏入口、导航项、主从列表条目手写行高、悬停与选中样式 | 工作区多文档主标签栏（含拖拽排序与右键菜单）及编辑器业务内容色板定义归对应业务 domain | 候选清单跟踪静态 `role="tablist\|tab"` 与原生控件净增 |
@@ -178,6 +179,8 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 选项较少、需要让当前选择在菜单里一眼可辨时（例如界面语言），传入 `show-selected-checkmark`：每个可直接选中的选项右侧保留一个定宽对勾槽位，选中项显示对勾，未选中项留空，切换选择时标签宽度不变；对勾颜色跟随选中项文字色，槽位对辅助技术隐藏，选中语义仍由 `aria-selected` 表达。带子菜单的父项右侧已有箭头、行内数字项右侧是输入控件，不占槽位。菜单面板与触发器同宽，触发器按内容收缩时可能装不下“文字 + 槽位”，调用方需要给选择器根节点（`class` 会落在它上面）设置合适的 `min-width`，业务不要复制菜单模板。默认值是 `false`，不会改变既有菜单外观。
 
 同一个动作菜单里既有“几选一”又有开关（例如“2 位小数”和“千分位”）时，开关项给 `toggle: true`（自 3.41.0），用 `selected` 表示开着。它按 `menuitemcheckbox` 暴露、由 `aria-checked` 表达状态，开着时只显示强调色对勾，不铺选中底色，免得和当前选中的那一档看起来一样。开关项总有对勾槽位，不需要另开 `show-selected-checkmark`。
+
+需要连着勾几项的菜单（例如按标签筛选），给这些项加 `keepOpen: true`（自 3.49.0），通常与 `toggle` 一起用：每次点击照常交出 `value`，菜单、已展开的子菜单和焦点都留在原处；调用方更新 `options` 后勾选随之刷新。“清除”这类做完就结束的动作不要加，让菜单照常关闭。
 
 ### 名称的中间截断
 

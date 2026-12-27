@@ -271,6 +271,11 @@ export const PluginOwnedFileTypeSchema = z.object({
   nodeType: NonEmptyStringSchema,
   extension: z.string().min(2).startsWith('.'),
   label: NonEmptyStringSchema,
+  /**
+   * 这类文件里有项目任务，由插件的 `projectWorkItems` 贡献汇总。插件没启用时贡献不在场，
+   * 宿主凭这一项说明“任务未计入”，而不是当成没有任务。
+   */
+  workItems: z.boolean().optional(),
 });
 
 /**

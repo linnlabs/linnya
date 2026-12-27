@@ -5,6 +5,7 @@ import {
   HOVER_TOOLTIP_OFFSET_ATTRIBUTE,
   HOVER_TOOLTIP_PLACEMENT_ATTRIBUTE,
   HOVER_TOOLTIP_TEXT_ATTRIBUTE,
+  HOVER_TOOLTIP_TRUNCATED_ONLY_ATTRIBUTE,
   type HoverTooltipPlacement,
 } from '../definitions/hoverTooltip';
 import {
@@ -39,6 +40,17 @@ function readOffset(target: HTMLElement): number {
 
 function readPlacement(target: HTMLElement): HoverTooltipPlacement {
   return target.getAttribute(HOVER_TOOLTIP_PLACEMENT_ATTRIBUTE) === 'top' ? 'top' : 'bottom';
+}
+
+/**
+ * 弹出前现量，窗口或侧栏改变宽度后不用调用方更新状态。
+ * 承载省略号的可能是目标自己，也可能是里面的一段，MiddleTruncateText 的省略号就画在内层。
+ */
+function readText(target: HTMLElement): string {
+  const text = target.getAttribute(HOVER_TOOLTIP_TEXT_ATTRIBUTE) ?? '';
+  if (!target.hasAttribute(HOVER_TOOLTIP_TRUNCATED_ONLY_ATTRIBUTE)) return text;
+  const truncated = [target, ...target.querySelectorAll('*')].some(element => element.scrollWidth > element.clientWidth);
+  return truncated ? text : '';
 }
 
 /**
@@ -113,7 +125,7 @@ function createHoverTooltipService(windowFocusPort: HoverTooltipWindowFocusPort 
   function syncShownTarget(): void {
     const target = shownTarget;
     if (target === null) return;
-    const text = target.getAttribute(HOVER_TOOLTIP_TEXT_ATTRIBUTE) ?? '';
+    const text = readText(target);
     if (!target.isConnected || text === '') {
       hide();
       return;
@@ -124,7 +136,7 @@ function createHoverTooltipService(windowFocusPort: HoverTooltipWindowFocusPort 
   function present(target: HTMLElement): void {
     cancelPendingOpen();
     cancelPendingClose();
-    const text = target.getAttribute(HOVER_TOOLTIP_TEXT_ATTRIBUTE) ?? '';
+    const text = readText(target);
     if (!target.isConnected || text === '') {
       hide();
       return;

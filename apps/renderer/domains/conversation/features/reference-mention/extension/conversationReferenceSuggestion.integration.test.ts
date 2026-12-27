@@ -6,28 +6,43 @@ import { Editor } from '@tiptap/core';
 import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
-import type { ConversationReferenceSuggestionItem } from '../definitions/conversationReferenceSuggestion';
-import { createConversationReferenceSuggestionExtension } from './ConversationReferenceSuggestionExtension';
+import type {
+  ConversationMentionEntry,
+  ConversationMentionMenuNode,
+} from '../definitions/conversationReferenceSuggestion';
+import {
+  createConversationReferenceSuggestionExtension,
+  type ConversationReferenceSuggestionSelectContext,
+} from './ConversationReferenceSuggestionExtension';
 
-type Items = ConversationReferenceSuggestionItem[];
+type Items = ConversationMentionMenuNode[];
 
-function item(label: string): ConversationReferenceSuggestionItem {
+function item(label: string): ConversationMentionMenuNode {
   return {
-    key: label,
-    provider: {
-      pluginId: 'test',
-      id: 'documents',
-      query: async () => [],
-      resolveReference: () => ({ kind: 'document', text: label, preview: label }),
+    rowKind: 'item',
+    item: {
+      kind: 'document',
+      key: label,
+      reference: {
+        key: label,
+        provider: {
+          pluginId: 'test',
+          id: 'documents',
+          query: async () => [],
+          resolveReference: () => ({ kind: 'document', text: label, preview: label }),
+        },
+        candidate: { id: label, label, icon: defineComponent({ render: () => null }) },
+      },
     },
-    candidate: { id: label, label, icon: defineComponent({ render: () => null }) },
   };
 }
 
 let editor: Editor;
 let pending: Array<{ keyword: string; resolve: (items: Items) => void }>;
 let isOpen: boolean;
-const select = vi.fn();
+const select = vi.fn((entry: ConversationMentionEntry, context: ConversationReferenceSuggestionSelectContext) => {
+  context.editor.chain().focus().deleteRange(context.range).run();
+});
 
 const send = vi.fn();
 
@@ -98,7 +113,7 @@ describe('对话输入框的 @ 候选', () => {
     pending[pending.length - 1]?.resolve([item('纪要')]);
     await vi.waitFor(() => expect(labels()).toEqual(['纪要']));
     pressEnter();
-    expect(select).toHaveBeenCalledWith(expect.objectContaining({ key: '纪要' }));
+    expect(select).toHaveBeenCalledWith(expect.objectContaining({ key: '纪要' }), expect.any(Object));
     expect(editor.getText()).toBe('');
     expect(isOpen).toBe(false);
   });

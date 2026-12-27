@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { CONVERSATION_MESSAGE_FALLBACKS } from '../../../../definitions/conversationMessageCatalog';
@@ -209,5 +210,56 @@ describe('useQuestionnaire', () => {
         otherAnswers: {},
       },
     });
+  });
+
+  it('外部提交/跳过回调生效且 escapeToSkip 关闭时按 Escape 不会跳过，草稿变更会回写', async () => {
+    const submit = vi.fn(async () => undefined);
+    const skip = vi.fn(async () => undefined);
+    const onDraftChange = vi.fn();
+    const questionnaire = useQuestionnaire(
+      props(canonicalQuestionnaire, { type: 'active' }),
+      testConversationMessage,
+      {
+        submit,
+        skip,
+        escapeToSkip: false,
+        initialDraft: {
+          answers: {},
+          multiAnswers: {},
+          textAnswers: { q_1: '已有草稿' },
+          otherAnswers: {},
+        },
+        onDraftChange,
+      }
+    );
+    await nextTick();
+
+    expect(questionnaire.textAnswers.value.q_1).toBe('已有草稿');
+
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    questionnaire.handleKeyDown(escape);
+    expect(escape.defaultPrevented).toBe(false);
+    expect(skip).not.toHaveBeenCalled();
+    expect(concludeAskQuestionsInteractionMock).not.toHaveBeenCalled();
+
+    questionnaire.updateTextAnswer('q_1', '更新草稿');
+    expect(onDraftChange).toHaveBeenCalledWith({
+      answers: {},
+      multiAnswers: {},
+      textAnswers: { q_1: '更新草稿' },
+      otherAnswers: {},
+    });
+
+    await questionnaire.handleSubmit();
+    expect(submit).toHaveBeenCalledWith({
+      answers: {},
+      multiAnswers: {},
+      textAnswers: { q_1: '更新草稿' },
+      otherAnswers: {},
+    });
+    expect(concludeAskQuestionsInteractionMock).not.toHaveBeenCalled();
+
+    await questionnaire.handleSkip();
+    expect(skip).toHaveBeenCalledTimes(1);
   });
 });

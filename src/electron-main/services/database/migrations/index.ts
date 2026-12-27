@@ -1,5 +1,7 @@
+import { migrateV91ToV92ExternalDecisions } from './v91-to-v92-external-decisions';
+import { migrateV90ToV91DecisionBody } from './v90-to-v91-decision-body';
 import { migrateV86ToV87RelationTargets } from './v86-to-v87-relation-targets';
-import { migrateV90ToV91ScheduledTaskFolderWatch } from './v90-to-v91-scheduled-task-folder-watch';
+import { migrateV92ToV93ScheduledTaskFolderWatch } from './v92-to-v93-scheduled-task-folder-watch';
 import { migrateV82ToV83SemanticRecords } from './v82-to-v83-semantic-records';
 import { migrateV83ToV84RecordWriteTimes } from './v83-to-v84-record-write-times';
 import { migrateV78ToV79ConversationCommandPermissions } from './v78-to-v79-conversation-command-permissions';
@@ -40,7 +42,7 @@ export type { HostSchemaMigration, MigrationFunction } from './types';
 export const HOST_SCHEMA_BASELINE_VERSION = 61;
 
 /** 当前 Host Schema 版本。修改既有表或数据语义时必须递增。 */
-export const SCHEMA_VERSION = 91;
+export const SCHEMA_VERSION = 93;
 
 /**
  * v61 基线之后的受支持迁移。
@@ -109,6 +111,8 @@ export const migrations: readonly HostSchemaMigration[] = [
   { fromVersion: 88, migrate() {} },
   // 旧宿主改行时不会更新修改时间和修改人。登记表由语义层建空表，建列时才给已有的行补值。
   { fromVersion: 89, migrate() {} },
+  { fromVersion: 90, migrate: migrateV90ToV91DecisionBody },
+  { fromVersion: 91, migrate: migrateV91ToV92ExternalDecisions },
   // 定时任务支持周期脚本目录监听：增加 watch_folder 列并重建运行表放宽 trigger 约束。
-  { fromVersion: 90, migrate: migrateV90ToV91ScheduledTaskFolderWatch },
+  { fromVersion: 92, migrate: migrateV92ToV93ScheduledTaskFolderWatch },
 ];

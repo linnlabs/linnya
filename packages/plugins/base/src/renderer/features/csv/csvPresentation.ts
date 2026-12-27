@@ -13,6 +13,7 @@ import {
   cloneUndoJsonValue,
   type TableUndoStep,
 } from '../grid/functions/tableUndoStack';
+import { agentLabelBesideConversation } from '../grid/functions/taskAgentLabel';
 import type { CsvMessageKey } from './csvMessages';
 
 export type CsvTextFn = (
@@ -68,6 +69,7 @@ const ROW_ISSUE_CODES = new Set([
   'user_interface_required',
   'missing_status_option',
   'generated_column_readonly',
+  'self_prerequisite',
 ]);
 
 /** 用户没改过的列沿用预检的匹配：同名列导入，未知列跳过。 */
@@ -240,12 +242,13 @@ function formatRecordTitles(records: BaseCsvIssue['records'], text: CsvTextFn): 
 }
 
 function formatClaimant(claim: BaseCsvIssue['claim'], text: CsvTextFn): string {
-  const agent = claim?.agentLabel?.trim() || '';
+  const agent = claim?.agentLabel?.trim() || (claim?.external ? text('base.csv.claimantExternal') : '');
   const conversation = claim?.conversationTitle?.trim() || '';
-  if (agent && conversation) {
-    return text('base.csv.claimantAgentInConversation', { agent, conversation });
+  if (agent && !conversation) return agent;
+  const agentBeside = agentLabelBesideConversation(agent, conversation);
+  if (agentBeside) {
+    return text('base.csv.claimantAgentInConversation', { agent: agentBeside, conversation });
   }
-  if (agent) return agent;
   if (conversation) return text('base.csv.claimantConversation', { conversation });
   return text('base.csv.claimantGeneric');
 }
@@ -358,6 +361,8 @@ function csvIssueDetailText(
       return text('base.csv.issue.missingStatusOption');
     case 'generated_column_readonly':
       return text('base.csv.issue.generatedColumnReadonly');
+    case 'self_prerequisite':
+      return text('base.csv.issue.selfPrerequisite');
     default:
       return column ? text('base.csv.issue.unknownCell') : text('base.csv.issue.unknownRow');
   }

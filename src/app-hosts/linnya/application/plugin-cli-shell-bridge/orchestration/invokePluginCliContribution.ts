@@ -76,11 +76,12 @@ export async function invokePluginCliContribution(input: {
     signals = combineAbortSignals(lease ? [...scope.signals, lease.signal] : scope.signals);
     signals.signal.throwIfAborted();
     stage = 'prepare';
-    const preparation = cli.prepare({
+    const parsed = cli.prepare({
       argv: [...input.argv],
       invocationId,
       conversationRoot: scope.conversationRoot,
     });
+    const preparation = parsed.status === 'requires_file' ? await parsed.prepare() : parsed;
     if (preparation.status === 'completed') {
       stage = 'project_result';
       return parsePluginCliExecutionResult(preparation.result);
@@ -88,6 +89,13 @@ export async function invokePluginCliContribution(input: {
     stage = 'validate_access';
     const access = parsePluginCliAccessPlan(preparation.plan.access);
     const needsInternalData = access.internalDataAccess !== 'none';
+    // 三档对物理文件的读取范围相同。只让已由父 Shell 授权的内建提卡命令读取，不向插件扩权。
+    if (access.externalFiles === 'read' && (input.target.kind !== 'core' || !access.conversationDecisions)) {
+      throw new PluginCliBridgeFailure('permission_denied', 77, 'External file reads require a built-in decision proposal.');
+    }
+    if (access.conversationDecisions && input.target.kind !== 'core') {
+      throw new PluginCliBridgeFailure('permission_denied', 77, 'Only built-in commands can submit decision cards.');
+    }
     if (access.hostInference?.length) {
       if (scope.hostInference.status === 'unavailable') {
         throw new PluginCliBridgeFailure('permission_denied', 77, scope.hostInference.reason);

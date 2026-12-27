@@ -11,6 +11,8 @@ import {
 } from '@app/schemas/linnya-commands';
 import { createNodePhysicalFileReader } from '../../../adapters/file-read';
 import { createVisionForegroundMask } from '../../../adapters/foreground-mask';
+import { getCustomAgentsSchemaProviders } from 'src/domains/custom-agents';
+import { createUserCustomizations } from '../../user-customizations';
 import { createCoreCli } from '../orchestration/createCoreCli';
 
 const db = new Database(':memory:');
@@ -19,6 +21,13 @@ const activity = {
   runs: { readCandidates: async () => { throw new Error('unused'); } },
   approvals: { readControlPending: () => { throw new Error('unused'); } },
 };
+db.exec('CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT NOT NULL)');
+for (const provider of getCustomAgentsSchemaProviders()) {
+  for (const statement of provider.getSchema()) db.exec(statement);
+}
+const customizations = createUserCustomizations(db, {
+  publishCustomAgentsChanged() {},
+});
 
 it('随包插件的名字不和内建命令重名，否则内建命令会挡住它', () => {
   const plugins = readdirSync('packages/plugins').filter(name => existsSync(join('packages/plugins', name, 'plugin.json')));
@@ -29,7 +38,7 @@ it('随包插件的名字不和内建命令重名，否则内建命令会挡住�
 /** 命令目录与实际分发要一致：目录写了却没实现，或实现了却没登记，帮助就会骗人。对外部终端来说它还是准入。 */
 describe.each(['agent_shell', 'terminal'] as const)('linnya 命令目录（%s）', environment => {
   const cli = createCoreCli(db, 4000, createNodePhysicalFileReader(), createVisionForegroundMask(), activity, {
-    environment, listPluginCommands: () => ['base', 'slides'],
+    environment, readUserCustomizations: () => customizations, listPluginCommands: () => ['base', 'slides'],
   });
   const answer = (...argv: string[]) => {
     const preparation = cli.prepare({ argv, invocationId: 'test', conversationRoot: '/tmp/none' });

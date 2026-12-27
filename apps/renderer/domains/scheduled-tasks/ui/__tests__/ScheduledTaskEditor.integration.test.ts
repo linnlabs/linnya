@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
 
 import { createPinia, setActivePinia } from 'pinia';
-import { createApp, h, nextTick, reactive, ref, type App } from 'vue';
+import { computed, createApp, h, nextTick, reactive, ref, type App } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ModelPickerSnapshot } from '@app/schemas/model-picker';
 import type { ScheduledTask, ScheduledTaskMutationResult } from '@app/schemas/scheduled-tasks';
+import {
+  registerUserAgentDirectoryPort,
+  type UserAgentEntry,
+} from '@/domains/conversation/features/user-agents';
 
 const mocks = vi.hoisted(() => ({
   previewSchedule: vi.fn(),
@@ -49,7 +53,7 @@ const NOW = Date.UTC(2026, 10, 23, 2, 0);
 function task(overrides: Partial<ScheduledTask> = {}): ScheduledTask {
   return {
     id: 't1', project_id: 'p1', name: '每日新闻', prompt: '搜集新闻', agent: 'default', model_config_id: null,
-    model_unavailable: false, schedule: { kind: 'weekdays', time: '09:00' }, missed_policy: 'run_latest',
+    model_unavailable: false, agent_unavailable: false, schedule: { kind: 'weekdays', time: '09:00' }, missed_policy: 'run_latest',
     permission_level: 'standard', enabled: true, state: 'scheduled', next_run_at: NOW + 3_600_000, last_run: null,
     consecutive_failures: 0, unread_count: 0, run_count: 0, storage_bytes: null,
     source: { kind: 'user' }, created_at: NOW, updated_at: NOW, revision: 3,
@@ -114,6 +118,7 @@ describe('定时任务编辑表单', () => {
     app?.unmount();
     host.remove();
     app = undefined;
+    registerUserAgentDirectoryPort(null);
     vi.useRealTimers();
   });
 
@@ -295,6 +300,132 @@ describe('定时任务编辑表单', () => {
     await flush();
     const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
     expect(options.filter(option => option.getAttribute('aria-disabled') === 'true')).toEqual([]);
+  });
+
+  it('选择带固定模型与只读上限的自定义 Agent 时锁模型、收低权限，保存带上用户原模型与收低后档位；切回后恢复原值', async () => {
+    const fixedModelSnapshot: ModelPickerSnapshot = {
+      providers: [{
+        configured_provider_id: 'openai',
+        provider_definition_id: 'openai',
+        provider_connection_definition_id: 'openai',
+        display_name: 'OpenAI',
+        connection_display_name: 'OpenAI',
+        can_refresh_models: true,
+        kind: 'direct',
+        credential_kind: 'api_key',
+        picker_enabled: true,
+        credential_available: true,
+        unadmitted_models: [],
+        models: [
+          {
+            materialized: true,
+            model_config_id: 'm-user',
+            provider_model_id: 'user-model',
+            display_name: 'User-Model',
+            picker_enabled: true,
+            runtime_available: true,
+            capabilities: ['chat'],
+            image_input: false,
+          },
+          {
+            materialized: true,
+            model_config_id: 'm-agent',
+            provider_model_id: 'agent-model',
+            display_name: 'Agent-Fixed',
+            picker_enabled: true,
+            runtime_available: true,
+            capabilities: ['chat'],
+            image_input: false,
+          },
+        ],
+      }],
+      custom_models: [],
+      unassigned_unadmitted_models: [],
+    };
+    mocks.pickerSnapshot.value = fixedModelSnapshot;
+    const userAgents = ref<readonly UserAgentEntry[]>([{
+      agentId: 'custom:strict-reviewer',
+      name: '审稿',
+      description: '挑毛病',
+      icon: { kind: 'text', text: '审' },
+      color: { background: 'rose', tone: 'soft', glyph: null },
+      projectIds: ['p1'],
+      model: { kind: 'fixed', modelConfigId: 'm-agent' },
+      permissionCap: 'read_only',
+    }]);
+    registerUserAgentDirectoryPort({
+      agents: computed(() => userAgents.value),
+      ready: computed(() => true),
+      projects: computed(() => [{ id: 'p1', name: 'Project' }]),
+      resolveDeletedAgentName: vi.fn(async () => null),
+    });
+
+    mount({
+      task: task({ model_config_id: 'm-user', permission_level: 'standard' }),
+      defaultProjectId: 'p1',
+    });
+    await flush();
+
+    // 选自定义 Agent 后：模型锁为 Agent 固定模型，权限显示收低到只读
+    await choose(host, 'Agent', '审稿');
+    const modelTrigger = selectTrigger(host, '模型');
+    expect(modelTrigger.disabled).toBe(true);
+    expect(modelTrigger.textContent?.trim()).toBe('Agent-Fixed');
+    expect(permissionText(host)).toBe('settings.commandPermission.level.readOnly');
+
+    // 打开权限菜单：标准和完全访问均禁用并说明超出上限
+    selectTrigger(host, '命令权限').click();
+    await flush();
+    const disabledReasons = [...document.querySelectorAll('.option-disabled-reason')].map(el => el.textContent?.trim());
+    expect(disabledReasons).toEqual(['超出“审稿”的权限上限', '超出“审稿”的权限上限']);
+    // 关掉权限菜单
+    selectTrigger(host, '命令权限').click();
+    await flush();
+
+    // 保存：任务自身 model_config_id 仍存用户原选的 m-user，permission_level 存当前显示的 read_only
+    mocks.update.mockResolvedValueOnce({ ok: true, task: task({ agent: 'custom:strict-reviewer' }) } satisfies ScheduledTaskMutationResult);
+    await submit(host);
+    expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({
+      agent: 'custom:strict-reviewer',
+      model_config_id: 'm-user',
+      permission_level: 'read_only',
+    }));
+
+    // 换回默认 Agent：模型解锁并回到 m-user，权限恢复用户原选的 standard
+    await choose(host, 'Agent', '默认 Agent');
+    expect(selectTrigger(host, '模型').disabled).toBe(false);
+    expect(selectTrigger(host, '模型').textContent?.trim()).toBe('User-Model');
+    expect(permissionText(host)).toBe('settings.commandPermission.level.standard');
+  });
+
+  it('保存返回 agent_unavailable 时显示专用中文提示；编辑已删除 Agent 时就绪前显示正在读取，就绪后显示已删除项', async () => {
+    const ready = ref(false);
+    const resolveDeletedAgentName = vi.fn(async () => '旧审稿');
+    registerUserAgentDirectoryPort({
+      agents: computed(() => []),
+      ready: computed(() => ready.value),
+      projects: computed(() => [{ id: 'p1', name: 'Project' }]),
+      resolveDeletedAgentName,
+    });
+
+    mount({
+      task: task({ agent: 'custom:gone', agent_unavailable: true }),
+      defaultProjectId: 'p1',
+    });
+    await flush();
+    expect(selectTrigger(host, 'Agent').textContent?.trim()).toBe('正在读取…');
+
+    ready.value = true;
+    await flush();
+    expect(selectTrigger(host, 'Agent').textContent?.trim()).toBe('旧审稿（已删除）');
+
+    mocks.update.mockResolvedValueOnce({
+      ok: false,
+      code: 'agent_unavailable',
+      message: 'selected agent deleted',
+    } satisfies ScheduledTaskMutationResult);
+    await submit(host);
+    expect(host.querySelector('[role="alert"]')?.textContent?.trim()).toBe('所选 Agent 已删除，请更换后再保存。');
   });
 
   it('新建任务可切换本地命令与 Agent，隐藏无关字段，按模式校验 5 分钟与 1 小时下限，无模型可保存且无假试跑按钮', async () => {

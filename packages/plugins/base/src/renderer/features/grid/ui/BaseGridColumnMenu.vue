@@ -10,6 +10,7 @@ import {
 import { computed, nextTick, ref, shallowRef, watch, type CSSProperties } from 'vue';
 import { createFileLinkText, useFileLinksRuntime } from '../../fileLinks';
 import type {
+  ColumnChoiceFilterChange,
   GridColumnGenerationAction,
   GridColumnMenuActionId,
   GridColumnMenuActionItem,
@@ -57,6 +58,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   close: [];
   selectQueryAction: [action: GridColumnMenuQueryActionId];
+  selectChoiceFilter: [change: ColumnChoiceFilterChange];
   selectColumnAction: [action: GridColumnMenuActionId];
   selectGenerationAction: [action: GridColumnGenerationAction];
   selectSetting: [command: GridColumnSettingCommand];
@@ -143,6 +145,9 @@ function handleSelectOption(raw: string | null): void {
       return;
     case 'query':
       emit('selectQueryAction', command.action);
+      return;
+    case 'choiceFilter':
+      emit('selectChoiceFilter', command.change);
       return;
     case 'generation':
       emit('selectGenerationAction', command.action);

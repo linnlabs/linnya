@@ -107,6 +107,8 @@
 | ……知道何时自动重试、何时点继续、何时必须新发消息 | [13](./13-retry-and-resumption.md) → 对应 owner；按钮与 transport 见 [08](./08-lifecycle.md) |
 | ……从 CLI 发消息、观察运行、处理 wait-user 或终止 | [`apps/linnya-cli/README.md`](../../apps/linnya-cli/README.md)；Host 语义见 [`application/conversation-control/`](../../src/app-hosts/linnya/application/conversation-control/README.md) |
 | ……修改用户引用 `user_quote`、历史展示或 edit-resend | [输入贡献 §4](../../apps/renderer/domains/conversation/docs/input-contribution.md#4-user_quote-结构化多引用-wire) + [04](./04-schema-contract.md)；字段可缺失，存在即 strict admission，禁止 fallback |
+| ……在对话之外显示运行、提问和审批（侧栏、跨项目总览） | [`application/conversation-activity/`](../../src/app-hosts/linnya/application/conversation-activity/README.md) → [`application/workbench/`](../../src/app-hosts/linnya/application/workbench/README.md)；不另判运行状态，也不读消息正文推断 |
+| ……把被派对话收在派它的对话下面 | [`conversation-delegation-links`](../../apps/renderer/domains/conversation/features/conversation-delegation-links/README.md) |
 | ……知道改动要跑哪些门禁 | [11](./11-testing-gates.md) |
 | ……判断一个字段该放哪个 schema | [04](./04-schema-contract.md) |
 | ……知道什么现在不该动 | [12](./12-open-risks.md) 冻结边界 |

@@ -36,7 +36,7 @@ function describeRun({ id, status, reason, trigger, planned_at, started_at, ende
 }
 
 /** `linnya schedules` 的输出。每条命令只写一个 JSON 值，给 Agent 和脚本直接读。 */
-export function createSchedulesReport(tasks: ScheduledTasks, environment: LinnyaCommandEnvironment) {
+export function createSchedulesReport(tasks: ScheduledTasks, environment: LinnyaCommandEnvironment, agentName: (id: string) => string | undefined) {
   const timeZone = tasks.timeZone();
   const time = (value: number) => formatAgentTimestamp(value, { timeZone });
   /** 时刻一律带时差：调用方终端的时区不一定是这台电脑的。 */
@@ -54,7 +54,7 @@ export function createSchedulesReport(tasks: ScheduledTasks, environment: Linnya
       watch_folder: task.watch_folder, watch_status: task.watch_status, watch_reason: task.watch_reason,
       ...(task.command
         ? { execution: 'command', command: task.command }
-        : { execution: 'agent', prompt: task.prompt, agent: task.agent, model_config_id: task.model_config_id, model_unavailable: task.model_unavailable }),
+        : { execution: 'agent', prompt: task.prompt, agent: task.agent, agent_name: agentName(task.agent), model_config_id: task.model_config_id, model_unavailable: task.model_unavailable }),
       schedule, next_run_at,
       // 任务关着时没有下次运行，这里仍给出按计划会是哪几次，用来核对时间写对了没有。
       schedule_preview: preview.ok ? preview.next_runs.map(time) : [],
@@ -88,9 +88,9 @@ export function createSchedulesReport(tasks: ScheduledTasks, environment: Linnya
     list: ({ tasks: all }: ScheduledTasksListResult) => json({
       time_zone: timeZone,
       timer_running: tasks.timerRunning(),
-      tasks: all.map(({ id, name, enabled, state, command, schedule, next_run_at, last_run, watch_folder, watch_status, watch_reason }) => ({
+      tasks: all.map(({ id, name, enabled, state, agent, command, schedule, next_run_at, last_run, watch_folder, watch_status, watch_reason }) => ({
         id, name, enabled, state, watch_folder, watch_status, watch_reason,
-        execution: command ? 'command' : 'agent', schedule, next_run_at, last_run: last_run && describeRun(last_run),
+        ...(!command && { agent, agent_name: agentName(agent) }), execution: command ? 'command' : 'agent', schedule, next_run_at, last_run: last_run && describeRun(last_run),
       })),
     }),
     task: (task: ScheduledTask) => json({ ...describe(task), ...notice(task) }),

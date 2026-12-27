@@ -1,4 +1,4 @@
-import type { BackendPluginCliContribution } from '@linnya/plugin-host-contract/backend';
+import type { CoreCliContribution } from '../definitions/pluginCliInvocation';
 
 import {
   acquireBackendPluginCliInvocation,
@@ -14,7 +14,7 @@ import {
 export function acquireCli(
   target: PluginCliInvocationTarget,
   dependencies: Pick<PluginCliInvocationDependencies, 'coreCli' | 'resolveCli'>,
-): { readonly cli: BackendPluginCliContribution; readonly lease?: BackendPluginCliInvocationLease } {
+): { readonly cli: CoreCliContribution; readonly lease?: BackendPluginCliInvocationLease } {
   if (target.kind === 'core') {
     if (!dependencies.coreCli) throw new PluginCliBridgeFailure('runtime_failure', 69, 'Core CLI is unavailable.');
     return { cli: dependencies.coreCli };

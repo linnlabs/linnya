@@ -368,6 +368,7 @@ const linnyaCommand = new LinnyaCommandTool();
 function fixture(
   initialRuns: ConversationControlRunRecord[] = [],
   options: {
+    pendingExecution?: Promise<void>;
     auditAllowed?: boolean;
     tailMessages?: ReturnType<typeof activeInteractionMessage>[];
     attachmentImages?: ConversationControlUseCasePorts['attachmentImages'];
@@ -415,6 +416,7 @@ function fixture(
     commandApprovals,
     externalCommandApproval: { read: () => externalApproval.policy },
     flow: {
+      pendingExecution: () => options.pendingExecution,
       async start(request) {
         if (takenAtStart && request.conversation_id === takenAtStart) throw conversationBusyError(takenAtStart);
         startRequests.push(request);
@@ -910,6 +912,29 @@ describe('conversation-control use case', () => {
         { name: 'tool_output_read', description: 'tool_output_read description' },
       ],
     });
+  });
+
+  it('外部一并确认的 HTTP 请求断开时，停止它接纳的那次运行', async () => {
+    const test = fixture([], { pendingExecution: new Promise<void>(() => {}) });
+    const app = express().use(createConversationControlBridgeRouter({
+      useCase: test.useCase, auditControl: test.auditControl, sourceCheckout: null,
+      appInstanceId: 'test', appVersion: 'test', diagnostics: { error: vi.fn() },
+    }));
+    const server = app.listen(0, '127.0.0.1');
+    onTestFinished(() => { server.close(); });
+    await new Promise<void>(resolve => server.once('listening', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Missing test port');
+    const controller = new AbortController();
+    const request = fetch(`http://127.0.0.1:${address.port}/commands`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, signal: controller.signal,
+      body: JSON.stringify({ schema_version: 1, command: 'commands',
+        argv: ['needs', 'confirm'], project_id: 'project-1' }),
+    });
+    await vi.waitFor(() => expect(test.startRequests).toHaveLength(1));
+    controller.abort();
+    await expect(request).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.waitFor(() => expect(test.stopRequests).toEqual(['run-1']));
   });
 
   it('帮助、写错的参数和不能从外面运行的命令当场回答：不需要项目，不留对话，也不开始运行', async () => {

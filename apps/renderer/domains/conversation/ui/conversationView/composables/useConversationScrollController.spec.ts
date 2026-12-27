@@ -31,7 +31,12 @@ async function mountHarness() {
         initialRenderableContentKey: computed(() => initialRenderableContentKey.value),
         scrollEndThreshold: computed(() => 16),
         resetKey: computed(() => resetKey.value),
-        virtualizer: { scrollToEnd, scrollToVisualTurn, scrollToEndAndWait: async () => true },
+        virtualizer: {
+          scrollToEnd,
+          scrollToVisualTurn,
+          scrollToEndAndWait: async () => true,
+          scrollToDecisionCard: async () => false,
+        },
       });
       return () => h('div', { ref: conversationRef, tabindex: 0 });
     },
@@ -179,5 +184,49 @@ describe('useConversationScrollController', () => {
     expect(harness.scrollToVisualTurn).toHaveBeenCalledWith('visual_turn_42', undefined);
     expect(harness.controller.mode.value).toBe('free');
     expect(harness.readDomWriteCount()).toBe(0);
+  });
+
+  it('决策卡定位会取消排队中的初始落底并切到 free，转交给虚拟器执行', async () => {
+    const scrollToEnd = vi.fn();
+    const scrollToDecisionCard = vi.fn(async () => true);
+    const resetKey = ref('conv-1');
+    const initialRenderableContentKey = ref<string | null>(null);
+    const conversationRef = ref<HTMLElement>();
+    const scrollContainerRef = ref<HTMLElement>();
+    const holder: { current?: Controller } = {};
+
+    const Host = defineComponent({
+      setup() {
+        holder.current = useConversationScrollController({
+          conversationRef,
+          scrollContainerRef,
+          messages: computed(() => [userMessage('user-1')]),
+          initialRenderableContentKey: computed(() => initialRenderableContentKey.value),
+          scrollEndThreshold: computed(() => 16),
+          resetKey: computed(() => resetKey.value),
+          virtualizer: {
+            scrollToEnd,
+            scrollToEndAndWait: async () => true,
+            scrollToVisualTurn: async () => true,
+            scrollToDecisionCard,
+          },
+        });
+        return () => h('div', { ref: conversationRef });
+      },
+    });
+    const hostEl = document.createElement('div');
+    document.body.appendChild(hostEl);
+    const app = createApp(Host);
+    app.mount(hostEl);
+    mountedApps.push(app);
+    await nextTick();
+
+    initialRenderableContentKey.value = 'conv-1:row-last';
+    await nextTick();
+    await expect(holder.current!.scrollToDecisionCard('dec_1')).resolves.toBe(true);
+    await nextTick();
+    expect(scrollToEnd).not.toHaveBeenCalled();
+    expect(scrollToDecisionCard).toHaveBeenCalledWith('dec_1', undefined);
+    expect(holder.current!.mode.value).toBe('free');
   });
 });

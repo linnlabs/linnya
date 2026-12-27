@@ -38,7 +38,7 @@ interface LinnyaConversationControlUseCaseOwners {
   readonly projects: Pick<ProjectLifecyclePort, 'list' | 'get' | 'create' | 'update' | 'deleteEmpty'>;
   readonly flow: Pick<
     FlowOrchestrator,
-    'nextDetached' | 'respondInteractionDetached' | 'continueRunDetached' | 'cancelRun'
+    'pendingExecution' | 'nextDetached' | 'respondInteractionDetached' | 'continueRunDetached' | 'cancelRun'
   >;
   readonly runs: {
     findByConversation(
@@ -69,6 +69,7 @@ interface LinnyaConversationControlUseCaseOwners {
   readonly conversationDirectories: ConversationWorkDirectoryAdmissionPort;
   /** 受管图片读取（已复核账本与内容）；会话运行时没有图片存储时缺省。 */
   readonly attachmentImages?: ConversationControlUseCasePorts['attachmentImages'];
+  readonly decisions?: ConversationControlUseCasePorts['decisions'];
   readonly history: Pick<
     HistoryService,
     | 'listConversations'
@@ -124,9 +125,11 @@ export function createLinnyaConversationControlUseCase(
   });
   return createConversationControlUseCase({
     skills: skillManagement,
+    ...(owners.decisions ? { decisions: owners.decisions } : {}),
     ...(owners.attachmentImages ? { attachmentImages: owners.attachmentImages } : {}),
     flow: {
       start: request => startFlowRun(owners.flow, request),
+      pendingExecution: runId => owners.flow.pendingExecution(runId),
       respond: request => owners.flow.respondInteractionDetached(request),
       resume: (runId, request) => owners.flow.continueRunDetached(runId, request),
       stop: (runId, conversationId, reason) =>

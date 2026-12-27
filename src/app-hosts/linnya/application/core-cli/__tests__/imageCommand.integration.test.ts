@@ -39,7 +39,8 @@ async function workDirectory(): Promise<string> {
 }
 
 async function run(root: string, argv: readonly string[]): Promise<BackendPluginCliResult & { access?: string }> {
-  const preparation = cli.prepare({ argv: ['image', ...argv], invocationId: 'test', conversationRoot: root });
+  const preparation = await cli.prepare({ argv: ['image', ...argv], invocationId: 'test', conversationRoot: root });
+  if (preparation.status === 'requires_file') throw new Error('Unexpected file request');
   if (preparation.status === 'completed') return preparation.result;
   const result = await preparation.plan.execute({ hostContext: null, signal: new AbortController().signal });
   return { ...result, access: preparation.plan.access.conversationFiles };

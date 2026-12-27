@@ -15,13 +15,19 @@
     <SidebarListNav
       v-if="effectiveSidebarNav === 'list'"
       :active-scene="activeScene"
+      :is-custom-agents-active="activeScene === 'custom-agents'"
       :is-plugin-store-active="isPluginStoreActive()"
       :is-scheduled-tasks-active="activeScene === 'scheduled-tasks'"
       :scheduled-tasks-unread="scheduledTasksStore.unreadTotal"
+      :is-workbench-active="activeScene === 'workbench'"
+      :workbench-needs="workbenchStore.needsUserCount"
+      :workbench-needs-partial="workbenchStore.isNeedsCountPartial"
       @new-conversation="handleNewConversation"
       @knowledge-base-click="handleKnowledgeBaseClick"
+      @custom-agents-click="handleOpenCustomAgents(null)"
       @plugin-store-click="handlePluginStoreClick"
       @scheduled-tasks-click="handleOpenScheduledTasks(null)"
+      @workbench-click="handleOpenWorkbench"
     />
 
     <SidebarProjectNav
@@ -29,6 +35,7 @@
       :project-name="projectNavProjectName"
       :sidebar-mode="sidebarMode"
       :overview-selected="activeScene === 'project-overview'"
+      :custom-agents-selected="activeScene === 'custom-agents'"
       :scheduled-tasks-selected="activeScene === 'scheduled-tasks'"
       :scheduled-tasks-unread="navigationScope.currentProjectId ? scheduledTasksStore.unreadInProject(navigationScope.currentProjectId) : 0"
       :inbox-selected="projectInbox.selected.value"
@@ -39,6 +46,7 @@
       :create-options="projectCreateOptions"
       @back="handleBackToList"
       @open-overview="handleOpenCurrentProjectOverview"
+      @open-custom-agents="handleOpenCustomAgents(navigationScope.currentProjectId ?? null)"
       @open-scheduled-tasks="handleOpenScheduledTasks(navigationScope.currentProjectId ?? null)"
       @open-inbox="projectInbox.openInbox"
       @set-mode="setSidebarMode"
@@ -128,6 +136,7 @@
     <AlertDialog
       :visible="showDeleteProjectDialog"
       :message="deleteDialogMessage"
+      :risk-message="deleteDialogRisk"
       :is-confirmation="true"
       :title="workspaceMessage('workspace.sidebar.project.delete.title')"
       :confirm-text="workspaceMessage('workspace.sidebar.project.delete.confirm')"
@@ -155,7 +164,7 @@ import { useWorkspaceProjectsStore, useWorkspaceSelectionStore} from '@/domains/
 import { useWorkspaceTree } from '@/domains/workspace/tree';
 import { useAssistantStore } from '@/domains/conversation/store/assistantStore';
 import { useChatFlowOrchestrator } from '@/domains/conversation/services/orchestration/chatFlowOrchestrator';
-import { applyConversationAgentChoice } from '@/domains/conversation/features/agent-choice/orchestration/applyConversationAgentChoice';
+import { applyConversationAgentChoice } from '@/domains/conversation/features/agent-choice';
 import { useApplicationSurface, useConversationAgentChoices } from '@/app/plugins/composables';
 import { startProjectPlanningConversation } from '@/app/layout/orchestration/startProjectPlanningConversation';
 import { useHistoryList } from '@/domains/conversation/history/list';
@@ -170,6 +179,7 @@ import { getNavigationScopeKey, useNavigationScope } from '@/app/navigation';
 import { useSidebarConversationHistoryRevealStore } from '@/app/layout/store/sidebarConversationHistoryRevealStore';
 import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
 import { useScheduledTasksStore } from '@/domains/scheduled-tasks';
+import { useWorkbenchStore } from '@/domains/workbench';
 import { AlertDialog, SkeletonRows } from '@linnya/renderer-ui';
 import { ErrorCircleIcon } from '@linnya/renderer-ui/icons';
 import { useOverlayScrollViewport } from '@linnya/renderer-ui/scroll';
@@ -225,6 +235,7 @@ const historyListStore = useHistoryList();
 const fileStore = useFileStore();
 const notificationStore = useNotificationStore();
 const scheduledTasksStore = useScheduledTasksStore();
+const workbenchStore = useWorkbenchStore();
 const enabledPluginsStore = useEnabledPluginsStore();
 const navigationScope = useNavigationScope();
 const sidebarHistoryRevealStore = useSidebarConversationHistoryRevealStore();
@@ -419,12 +430,14 @@ const isProjectFilesPanelVisible = computed(() => {
 const {
   showDeleteProjectDialog,
   deleteDialogMessage,
+  deleteDialogRisk,
   handleDeleteProject,
   handleConfirmDeleteProject,
   handleCancelDeleteProject,
 } = useSidebarProjectDelete({
   getProjects: () => projectsStore.projects,
   deleteProject,
+  countNeeds: projectId => workbenchStore.summary?.projects.find(project => project.project_id === projectId)?.needs.length ?? 0,
   workspaceMessage,
 });
 
@@ -559,6 +572,22 @@ const handleOpenScheduledTasks = async (projectId) => {
     await getWorkspaceNavigationPort().openScheduledTasks({ projectId });
   } catch (error) {
     console.warn('[WorkspaceSidebarSurface] 打开定时任务已取消：', error);
+  }
+};
+
+const handleOpenWorkbench = async () => {
+  try {
+    await getWorkspaceNavigationPort().openWorkbench();
+  } catch (error) {
+    console.warn('[WorkspaceSidebarSurface] 打开工作台已取消：', error);
+  }
+};
+
+const handleOpenCustomAgents = async (projectId) => {
+  try {
+    await getWorkspaceNavigationPort().openCustomAgents({ projectId });
+  } catch (error) {
+    console.warn('[WorkspaceSidebarSurface] 打开 Agent 管理已取消：', error);
   }
 };
 

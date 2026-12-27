@@ -18,10 +18,23 @@ export interface GridColumnMenuActionItem {
   readonly danger?: boolean;
 }
 
+/** 列头菜单里勾着哪些标签；`empty` 是“为空”，和标签二选一。 */
+export interface ColumnChoiceFilterState {
+  readonly optionIds: readonly string[];
+  readonly empty: boolean;
+}
+
+export type ColumnChoiceFilterChange =
+  | { readonly kind: 'option'; readonly optionId: string }
+  | { readonly kind: 'empty' }
+  | { readonly kind: 'clear' };
+
 export interface GridColumnMenuQueryActionItem {
   readonly id: GridColumnMenuQueryActionId;
   readonly label: string;
   readonly active?: boolean;
+  /** 只在“按此列筛选”上：标签列能在菜单里直接勾选时的当前勾选；没有就打开工具条的筛选面板。 */
+  readonly choiceFilter?: ColumnChoiceFilterState;
 }
 
 export type GridColumnGenerationAction =
@@ -51,6 +64,8 @@ export type GridColumnMenuCommand =
   | { readonly kind: 'toggleSourceLock' }
   | { readonly kind: 'action'; readonly action: GridColumnMenuActionId }
   | { readonly kind: 'query'; readonly action: GridColumnMenuQueryActionId }
+  /** 标签列在菜单里就地筛选。 */
+  | { readonly kind: 'choiceFilter'; readonly change: ColumnChoiceFilterChange }
   | { readonly kind: 'generation'; readonly action: GridColumnGenerationAction }
   /** 文件列：还有等你确认的链接时，列授权栏关掉后也能从菜单确认整列。 */
   | { readonly kind: 'confirmFileLinks' }

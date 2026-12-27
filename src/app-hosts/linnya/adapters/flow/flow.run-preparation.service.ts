@@ -72,7 +72,8 @@ export class FlowRunPreparationService {
     conversationId: string,
     turnId: string,
     shouldPersist: boolean,
-    activationKind: 'start' | 'resume' = 'start'
+    activationKind: 'start' | 'resume' = 'start',
+    deliveryContent?: string
   ): Promise<FlowRunPreparationResult> {
     // preparation 不修改 conversation/run/event 事实；replace 真正发生在 destination run
     // 注册后的 EventStore 事务中。图片 draft 可能在这里 materialize 为可回收的 managed file，
@@ -114,7 +115,8 @@ export class FlowRunPreparationService {
         conversationId,
         incomingBatch,
         intendedPostOperationHistory,
-        activationKind === 'start'
+        activationKind === 'start',
+        deliveryContent
       ),
     };
   }
@@ -140,7 +142,8 @@ export class FlowRunPreparationService {
     conversationId: string,
     incomingBatch: FlowIncomingEventBatch,
     postOperationHistory: readonly RuntimeEvent[],
-    admitNewRequest: boolean
+    admitNewRequest: boolean,
+    deliveryContent?: string
   ): Promise<PreparedFlowRunInput> {
     const contextOptions = req.options;
     const isHistoryIsolated = contextOptions?.history_mode === 'isolated';
@@ -165,12 +168,17 @@ export class FlowRunPreparationService {
       historyMode: contextOptions?.history_mode,
     });
 
-    const builtRequest = HistoryBuilder.buildForAgent(
-      conversationId,
-      [...incomingBatch.events],
-      contextHistoryEvents,
-      effectiveOptions
-    );
+    // 后台新轮没有首问。只把正文交给 Agent 接纳（例如研究范围），模型从持久围栏读取，
+    // 不能复制上次用户的输入。交互恢复执行时使用原 descriptor，可能从来没有过用户消息。
+    const resumeWithoutUser = !admitNewRequest && !contextHistoryEvents.some(event => event.type === 'user_input');
+    const builtRequest = deliveryContent !== undefined || resumeWithoutUser
+      ? HistoryBuilder.buildWithoutUserInput(conversationId, effectiveOptions, deliveryContent)
+      : HistoryBuilder.buildForAgent(
+          conversationId,
+          [...incomingBatch.events],
+          contextHistoryEvents,
+          effectiveOptions
+        );
 
     if (!builtRequest) {
       throw new Error('Failed to build Agent request from events or history');
@@ -193,7 +201,7 @@ export class FlowRunPreparationService {
       : effectiveOptions?.host_tool_call;
 
     return {
-      agentInvokeReq,
+      agentInvokeReq: deliveryContent === undefined ? agentInvokeReq : { ...agentInvokeReq, query: '' },
       contextHistoryEvents,
       effectiveOptions: hostToolCall
         ? { ...effectiveOptions, host_tool_call: hostToolCall }

@@ -25,4 +25,8 @@ export { currentActionActor, recordScopedDocumentAction, withActionActor } from 
 export { describeTrashActor, readRecordTrashActors, unknownTrashActor } from './infrastructure/sqlite/trashActors';
 export { readRecordCreations } from './infrastructure/sqlite/readRecordCreations';
 export { readRecordValueChanges } from './infrastructure/sqlite/readRecordValueChanges';
+export {
+  countRecentProjectOutputs, readRecentProjectOutputs, readRunOutputEntries, readWindowOutputEntries,
+  type RecentProjectOutput, type RunOutputEntry,
+} from './infrastructure/sqlite/readRecentProjectOutputs';
 export { readRecordLastEdits } from './infrastructure/sqlite/readRecordLastEdits';

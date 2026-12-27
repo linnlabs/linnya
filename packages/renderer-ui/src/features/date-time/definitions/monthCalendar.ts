@@ -8,6 +8,8 @@ export interface MonthCalendarProps {
   readonly selectable?: boolean;
   /** 早于这一天的日期淡显且不可选；只比较年月日。 */
   readonly minDate?: Date | null;
+  /** 晚于这一天的日期同样淡显且不可选，例如查看历史记录时的今天。 */
+  readonly maxDate?: Date | null;
   /** 需要标出的日期，例如一条规则会命中的日子。 */
   readonly isMarked?: (date: Date) => boolean;
 }
@@ -21,6 +23,7 @@ export interface MonthCalendarCell {
   readonly isSelected: boolean;
   readonly isMarked: boolean;
   readonly isBeforeMin: boolean;
+  readonly isAfterMax: boolean;
 }
 
 export interface MonthCalendarInput {
@@ -28,5 +31,6 @@ export interface MonthCalendarInput {
   readonly selectedDate: Date | null;
   readonly today: Date;
   readonly minDate?: Date | null;
+  readonly maxDate?: Date | null;
   readonly isMarked?: (date: Date) => boolean;
 }

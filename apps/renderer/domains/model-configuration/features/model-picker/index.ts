@@ -17,7 +17,11 @@ export type {
   PickerModelFilter,
 } from './definitions/pickerBrandModels';
 export { groupPickerModelsByBrand } from './functions/groupPickerModelsByBrand';
-export { listConversationModelNames } from './functions/listConversationModelNames';
+export {
+  listConversationModelNames,
+  resolveConversationModelStatus,
+  type ConversationModelStatus,
+} from './functions/listConversationModelNames';
 export {
   configuredProviderSourceId,
   customModelSourceId,

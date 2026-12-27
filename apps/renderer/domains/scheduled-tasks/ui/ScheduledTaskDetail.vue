@@ -185,6 +185,10 @@ import { useHistoryTime } from '@app/localization';
 import { describeSchedule, type ScheduledTask, type ScheduledTaskRun } from '@app/schemas/scheduled-tasks';
 import { BaseButton, LinkButton, Switch } from '@linnya/renderer-ui';
 import { ChevronIcon, StopCircleIcon } from '@linnya/renderer-ui/icons';
+import {
+  findUserAgentDirectoryPort,
+  parseCustomAgentRuntimeId,
+} from '@/domains/conversation/features/user-agents';
 import { useSettingsLocalization } from '@/domains/settings/public';
 import { formatCommandArgForDisplay, formatCommandLine } from '../functions/commandDraft';
 import { presentWatchStatus, resolveTaskWatchStatus, supportsFolderWatch } from '../functions/folderWatch';
@@ -195,9 +199,11 @@ import {
   resolveTaskBanner,
   type ScheduledTaskBannerAction,
 } from '../functions/presentScheduledTask';
+import { resolveScheduledTaskEffectivePermission } from '../functions/scheduledTaskAgentForm';
 import DeleteScheduledTaskDialog from './DeleteScheduledTaskDialog.vue';
 import ScheduledTaskMoreMenu from './ScheduledTaskMoreMenu.vue';
 import ScheduledTaskRuns from './ScheduledTaskRuns.vue';
+import { useDeletedAgentLabel } from './useDeletedAgentLabel';
 import { useScheduledTaskActions } from './useScheduledTaskActions';
 import { useScheduledTaskLocalization } from './useScheduledTaskLocalization';
 
@@ -233,7 +239,19 @@ watch(() => props.task.id, () => {
   loadedRuns.value = [];
 });
 
-const banner = computed(() => resolveTaskBanner(props.task, scheduledTaskMessage));
+const userAgentDirectory = findUserAgentDirectoryPort();
+
+const deletedAgentLabel = useDeletedAgentLabel(() => props.task);
+
+const activeUserAgent = computed(() => {
+  if (props.task.agent_unavailable || parseCustomAgentRuntimeId(props.task.agent) === null) return null;
+  return userAgentDirectory.agents.value.find(entry => entry.agentId === props.task.agent) ?? null;
+});
+
+const modelFromAgent = computed(() => activeUserAgent.value?.model.kind === 'fixed');
+const banner = computed(() => resolveTaskBanner(props.task, scheduledTaskMessage, {
+  modelFromAgent: modelFromAgent.value,
+}));
 const watchSupported = computed(() =>
   supportsFolderWatch(props.task.command ? 'command' : 'agent', props.task.schedule.kind));
 const watchStatus = computed(() => resolveTaskWatchStatus(props.task));
@@ -253,11 +271,35 @@ const summaryLine = computed(() => {
   ].join(' · ');
 });
 
+const agentFact = computed<{ readonly value: string; readonly tone?: 'error' }>(() => {
+  if (props.task.agent === 'default') {
+    return { value: scheduledTaskMessage('scheduledTasks.agent.default') };
+  }
+  if (props.task.agent === 'research') {
+    return { value: scheduledTaskMessage('scheduledTasks.agent.research') };
+  }
+  if (deletedAgentLabel.value !== null) return { value: deletedAgentLabel.value, tone: 'error' };
+  if (activeUserAgent.value) {
+    return { value: activeUserAgent.value.name };
+  }
+  if (!userAgentDirectory.ready.value) {
+    return { value: scheduledTaskMessage('scheduledTasks.editor.loading') };
+  }
+  return { value: scheduledTaskMessage('scheduledTasks.agent.deletedUnknown') };
+});
+
 const modelName = computed(() => {
-  const id = props.task.model_config_id;
+  const id = activeUserAgent.value?.model.kind === 'fixed'
+    ? activeUserAgent.value.model.modelConfigId
+    : props.task.model_config_id;
   if (id === null) return scheduledTaskMessage('scheduledTasks.model.default');
   return props.resolveModelName(id) ?? scheduledTaskMessage('scheduledTasks.model.unknown');
 });
+
+const effectivePermissionLevel = computed(() => resolveScheduledTaskEffectivePermission(
+  props.task.permission_level,
+  activeUserAgent.value?.permissionCap,
+));
 
 const facts = computed<readonly FactItem[]>(() => {
   const projectFact: FactItem = {
@@ -266,8 +308,8 @@ const facts = computed<readonly FactItem[]>(() => {
   };
   const permissionFact: FactItem = {
     label: scheduledTaskMessage('scheduledTasks.fact.permission'),
-    value: settingsMessage(PERMISSION_LEVEL_LABEL_KEYS[props.task.permission_level]),
-    ...(props.task.permission_level === 'full_access' ? { tone: 'warning' as const } : {}),
+    value: settingsMessage(PERMISSION_LEVEL_LABEL_KEYS[effectivePermissionLevel.value]),
+    ...(effectivePermissionLevel.value === 'full_access' ? { tone: 'warning' as const } : {}),
   };
   const missedFact: FactItem = {
     label: scheduledTaskMessage('scheduledTasks.fact.missed'),
@@ -299,7 +341,7 @@ const facts = computed<readonly FactItem[]>(() => {
     projectFact,
     {
       label: scheduledTaskMessage('scheduledTasks.fact.agent'),
-      value: scheduledTaskMessage(props.task.agent === 'research' ? 'scheduledTasks.agent.research' : 'scheduledTasks.agent.default'),
+      ...agentFact.value,
     },
     {
       label: scheduledTaskMessage('scheduledTasks.fact.model'),

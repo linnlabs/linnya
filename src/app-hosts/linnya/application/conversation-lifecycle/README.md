@@ -44,3 +44,5 @@ Windows 文件锁、权限不足或损坏文件系统可能让 `fsp.rm` 永久�
 ## 6. 测试门禁
 
 集成/E2E 覆盖活动命令删除、重复删除、精准清理升级、迟到 admission、跨重启恢复、清理失败、另一对话并发以及 App end。不要用单独 Renderer 测试证明后端删除已完成。
+
+[后台送达](../conversation-delivery/README.md)以 `requireExisting` 通过原准入门。清理作业和身份检查都在目录发布之前进行，禁止等待删除结束后把原目标当成新草稿。派活关系及队列按 EventStore 外键随对话清理。

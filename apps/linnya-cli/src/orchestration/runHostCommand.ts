@@ -1,3 +1,4 @@
+import { isNeedsConfirmationCall } from '@app/schemas/linnya-commands';
 import { stat } from 'node:fs/promises';
 import { sleep as delay } from '@linnya/foundation';
 import {
@@ -77,7 +78,7 @@ export async function runHostCommand(options: {
   const { request, intervalMs, timeoutMs, pretty } = invocation;
   const startedAt = now();
   const submit = async (submitted: ConversationControlCommandsRequest) => {
-    const response = await client.execute(submitted, { remainingMs: timeoutMs - (now() - startedAt) });
+    const response = await client.execute(submitted, isNeedsConfirmationCall(request.argv) ? { timeoutMs } : { remainingMs: timeoutMs - (now() - startedAt) });
     if (response.command === 'commands') return response;
     throw new LinnyaCliError('protocol_incompatible', 'The command returned another response type', false, 'commands');
   };

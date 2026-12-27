@@ -60,6 +60,7 @@ export {
   type ResolveManualPredecessorOptions,
 } from './orchestration/resolveManualPredecessor';
 export type { GridStatisticsSnapshot, UseGridStatisticsOptions } from './orchestration/useGridStatistics';
+export { agentLabelBesideConversation, claimantName, handlerAgentLabel } from './functions/taskAgentLabel';
 export {
   TASK_MESSAGES_EN,
   TASK_MESSAGES_ZH,

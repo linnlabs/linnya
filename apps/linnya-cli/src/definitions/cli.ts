@@ -103,6 +103,7 @@ export type LinnyaCliInvocation =
   | { readonly kind: 'agent-setup-skill' }
   | { readonly kind: 'agent-setup-install'; readonly target: AgentSkillTarget;
       readonly scope: AgentSkillScope; readonly pretty: boolean }
+  | { readonly kind: 'decision-wait'; readonly id: string; readonly pretty: boolean }
   | {
       readonly kind: 'runtime-start';
       readonly workspaceDirectory?: string;

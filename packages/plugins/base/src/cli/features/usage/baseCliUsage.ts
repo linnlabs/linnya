@@ -14,7 +14,7 @@ import {
 
 const statusSync =
   '执行任务时请使用 task claim 领取、task submit 交付。直接写状态仅用于同步、整理和纠正，不产生领取、交付或验收记录。' +
-  '状态列允许 Agent 编辑时，新增和更新均可指定状态。其他对话已领取的任务不可修改状态（already_claimed）。本表有验收列时，仅用户可将任务改为已完成（approval_required）。' +
+  '状态列允许 Agent 编辑时，新增和更新均可指定状态。其他对话已领取的任务不可修改状态（already_claimed）。待审核的任务不能靠改格离开：通过由用户决定，要重做用 task return 写明原因。有验收列时仅用户可写已完成（approval_required）。' +
   '进行中无人领取或待审核没有交付时，成功回执的 result.strandedTasks 分别给出 doing、review 行数和 message，退出码为 0。';
 
 const field = `FIELD 可用字段 ID 或列名，有同名列时用字段 ID。文件内的字段引用使用 ID。`;
@@ -49,9 +49,9 @@ const undo = `改名、删除、选项修改、改型返回 changeId，可在原
 const viewSettings = `三种视图分别保存 filter、order 和 findText。表格工具条可设置行高和分组；看板用 group 指定分列字段，画廊用 group 组织卡片。三个视图分别保存 collapsedGroupKeys；更换分组字段或日期粒度会清空旧折叠键。
 列宽最小 64，行高 36/56/88/128（低、中、高、超高）。frozenColumnCount 是固定在左侧的可见列数，传正整数，默认 1，最多固定当前可见列。布局类型 grid/kanban/gallery。画廊 coverColumnId 传图片列 ID，建视图时省略自动取首个图片列，传 null 关闭封面。卡片字段使用本视图的 visibleColumns；新建时省略它会选标题和最多三个正文字段，显式传入可选更多。group 可写 {"columnId":"stage","order":"desc"}，支持标量或多选的原值键；order 可选 asc（默认）、desc、count（记录数从多到少），单选、多选和状态按选项顺序，空值始终最后。隐藏列从 visibleColumns 移除。手动排序用 {"hasSort":false,"sorts":[]}。sorts 最多三个不同标量列，方向 asc/desc，空值始终最后。filter 的 kind 为 all 或 any，terms 可有一层子组，例如 {"kind":"any","terms":[{"fieldId":"price","kind":"between","min":20,"max":80}]}。
 日期与时刻列可在根或一层子组的 relativeDates 里保存相对条件，例如 {"kind":"all","terms":[],"relativeDates":[{"fieldId":"deadline","period":"next_days","days":7}]}。period 可选 today、this_week、this_month、overdue、next_days、past_days；后两种必须传正整数 days。以查询开始的本地时刻为准，周一起算，翻页沿用首窗时刻。日期滚动范围含今天共 N 天；时刻滚动范围从当前时刻向前或向后 N 个日历日。
-所有列支持 empty/not_empty。文本、网址、电话、邮箱支持 equals/not_equals/contains/not_contains，颜色支持 contains/not_contains；数字、货币、百分比（按小数，0.25 即 25%）、评分、自动编号（按号码）、日期、时刻（含创建时间、修改时间）支持 equals/not_equals/gt/lt/between。以上单值条件使用 value。勾选用 checked（false 含空）或 equals（false 不含空）。单选、状态支持 equals；这两类和多选均支持 any_of/none_of 并传 optionIds 数组。关系用 references 并传 target:{kind,id}；执行者（含修改人）用 actor_is 并传 actor:{kind,id}，external 仅传 kind，本机用户为 {"kind":"user","id":"local"}。图片只支持空值判断。文件支持 contains（按文件名找）；按第一个文件的文件名排序，不能分组。周期支持 gt/lt（value 为下次时刻的 Unix 毫秒）与 due（asOf 为 Unix 毫秒；保存的视图在查询开始时取当前时刻）。周期可排序，空时刻排最后。关系可分组，--group-key 原样传回组键；目标不可用时键为 {"kind":"unavailable"}。创建时间、修改时间可排序，不能分组。多选、颜色不能排序，执行者与附件不能排序或分组。`;
+所有列支持 empty/not_empty。文本、网址、电话、邮箱支持 equals/not_equals/contains/not_contains，颜色支持 contains/not_contains；数字、货币、百分比（按小数，0.25 即 25%）、评分、自动编号（按号码）、日期、时刻（含创建时间、修改时间）支持 equals/not_equals/gt/lt/between。以上单值条件使用 value。勾选用 checked（false 含空）或 equals（false 不含空）。单选、状态支持 equals；这两类和多选均支持 any_of/none_of 并传 optionIds 数组。关系用 references 并传 target:{kind,id}；执行者（含修改人）用 actor_is 并传 actor:{kind,id}，用户的 id 固定为 local，external 仅传 kind。图片只支持空值判断。文件支持 contains（按文件名找）；按第一个文件的文件名排序，不能分组。周期支持 gt/lt（value 为下次时刻的 Unix 毫秒）与 due（asOf 为 Unix 毫秒；保存的视图在查询开始时取当前时刻）。周期可排序，空时刻排最后。关系可分组，--group-key 原样传回组键；目标不可用时键为 {"kind":"unavailable"}。创建时间、修改时间可排序，不能分组。多选、颜色不能排序，执行者与附件不能排序或分组。`;
 const cells = `cells.json 示例：{"供应商":"甲","报价":12.5,"阶段":"待审"}。键用字段 ID 或本表列名，列名重名时须用 ID。数字与布尔值使用 JSON 原类型，文本使用双引号，null 清空单元格。单选和状态用选项名或 ID，多选用名称或 ID 列表；未找到名称时回执列出现有选项。日期用 YYYY-MM-DD，时刻带时区，如 2027-01-01T09:00:00+08:00 或以 Z 结尾。货币写数字，也认 "¥1,234.50"；百分比写小数 0.25 或带百分号的 "25%"；评分写 0 到上限的整数，也认 "4/5"；电话写文字；邮箱须有 @ 和带点的域名；颜色写 "#1F6FEB"、"#abc" 或 "rgb(31,111,235)"，几种颜色用逗号分开或写成数组，不支持带透明度的色值。自动编号、创建时间、修改时间、修改人是只读的系统列，写入和清空都会被拒绝（invalid_cell）。read rows 的 presentation 给出 "1234.50 CNY"、"25%"、"4/5"、"HT-0012" 这类显示文字。
-关系列用 {"kind":"relation","targets":[{"kind":"document","id":"目标ID"}]}（亦可引用 record）；图片用 {"kind":"assets","assetIds":["图片ID"],"selectedAssetId":null}；文件列写本机绝对路径，多个用字符串数组，例如 ["/Users/me/合同/报价单.pdf"]，不支持相对路径和以 ~ 开头的路径，写入后在界面上显示“待确认”，Agent 不可打开或读取这些文件；执行者用 {"kind":"actor","actor":{"kind":"external"}} 或带 id 的 user/agent；周期用 {"kind":"schedule","schedule":{"kind":"daily","time":"09:00"},"nextAt":null}，亦支持 weekdays、weekly（weekdays 为升序 1–7）、monthly（day 为 1–28 或 last），不重复时 schedule 为 null。亦支持 once、hourly、cron 时间表；有效性与最短间隔由宿主检验。宿主计算 nextAt，读回的是保存后的时刻。附件须是本项目已登记的资产，agent ID 须已注册。`;
+关系列用 {"kind":"relation","targets":[{"kind":"document","id":"目标ID"}]}（亦可引用 record）；图片用 {"kind":"assets","assetIds":["图片ID"],"selectedAssetId":null}；文件列写本机绝对路径，多个用字符串数组，例如 ["/Users/me/合同/报价单.pdf"]，不支持相对路径和以 ~ 开头的路径，写入后在界面上显示“待确认”，Agent 不可打开或读取这些文件；执行者（负责人）写 "用户" 或 "外部 Agent"，具名 Agent 写 {"kind":"actor","actor":{"kind":"agent","id":"default"}}，default 是默认 Agent；周期用 {"kind":"schedule","schedule":{"kind":"daily","time":"09:00"},"nextAt":null}，亦支持 weekdays、weekly（weekdays 为升序 1–7）、monthly（day 为 1–28 或 last），不重复时 schedule 为 null。亦支持 once、hourly、cron 时间表；有效性与最短间隔由宿主检验。宿主计算 nextAt，读回的是保存后的时刻。附件须是本项目已登记的资产，agent ID 须已注册。`;
 const restore = `delete 将行移入回收站；恢复时用 read row 返回的当前版本。要一起恢复多行，用 write batch --mode atomic 传 1–500 个 {"op":"restore","rowId":"行ID","revision":回收后的版本}。任一行版本过期时整批不写。命令行写入不进入界面撤销栈。`;
 
 /** 用法只登记一次。总览、分组、参数错误和单命令详情都按命令名索引，不再从正文里猜章节。 */
@@ -285,12 +285,12 @@ const commands = [
   command(`task mine`, `mine 返回当前可信对话正在处理的行、最后活动时间。`, taskFields),
   command(
     `task waiting`,
-    `waiting 返回本项目待审核、退回给用户的待办，以及进行中却没有对话领取的行。普通表没有任务结果。交付说明和留言者见 submissionNote、submissionNoteAuthorLabel。`,
+    `waiting 返回本项目等用户处理的任务：待审核，以及退回给用户的待办。进行中却无人领取的行不在其中，由 Agent 核实进度。普通表没有任务结果。交付说明和留言者见 submissionNote、submissionNoteAuthorLabel。`,
     taskFields
   ),
   command(
     `task claim TABLE ROW 行version 幂等键`,
-    `添加任务状态列（task_status）后即可领取和交付。claim 需要待办、可用产出和已完成的前置；失败码 already_claimed、assignee_mismatch、prerequisites_incomplete、output_busy、not_claimable（任务待分诊，暂不可领取）；prerequisites_incomplete、output_busy 的说明给出相关行的标题、ID 和当前状态。`,
+    `添加任务状态列（task_status）后即可领取和交付。claim 需要待办、可用产出和已完成的前置；失败码 already_claimed、assignee_mismatch、prerequisites_incomplete、output_busy、not_claimable（任务待分诊，暂不可领取）；prerequisites_incomplete、output_busy 的说明给出相关行的标题、ID 和当前状态。前置任务列不能包含本行自己，写入时返回 self_prerequisite。`,
     claimData,
     `上次交接说明及留言者分别见 releaseNote、releaseNoteAuthorLabel。`,
     handoffKey

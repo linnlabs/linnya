@@ -39,7 +39,7 @@ import {
   type GridRecordActionId,
 } from '../grid';
 import { baseText, gridMessage } from '../localization/messages';
-import type { BaseView } from '../../../shared/definitions/view';
+import type { BaseFilter, BaseView } from '../../../shared/definitions/view';
 import type { ViewSettings } from '../../../shared/features/baseDocument/layout';
 import TableStructureActions from './TableStructureActions.vue';
 import {
@@ -320,6 +320,10 @@ function onColumnCreated(columnId: string) {
 function startEmptyAddColumn(anchorEl: HTMLElement | null) {
   structure.value?.start(anchorEl ? { anchorEl } : undefined);
 }
+// 工具条与列头菜单改的是同一份筛选，都从这里保存。
+function saveFilter(next: BaseFilter) {
+  emit('settings', { filter: withSavedRelativeDates(props.toolbarFilter ?? props.view?.filter, next) });
+}
 function clearActiveFilter() {
   emit('settings', { filter: { kind: 'all', terms: [], relativeDates: [] } });
 }
@@ -451,9 +455,7 @@ defineExpose({ dismissCellSelection, handleShortcut, openIngestPanel });
       @batch:delete="handleBatchDelete"
       @batch:clear="grid?.clearCheckedRows()"
       :translate="translate"
-      @update:filter="
-        emit('settings', { filter: withSavedRelativeDates(toolbarFilter ?? view?.filter, $event) })
-      "
+      @update:filter="saveFilter"
       @update:order="emit('settings', { order: $event })"
       @update:group="saveGroup"
       @group:fold="grid?.setAllGroupsCollapsed($event)"
@@ -521,6 +523,8 @@ defineExpose({ dismissCellSelection, handleShortcut, openIngestPanel });
           @update:group="saveGroup"
           @update:order="emit('settings', { order: $event })"
           @filter-by-column="toolbar?.openFilterForColumn($event)"
+          :filter="toolbarFilter ?? view?.filter"
+          @update:filter="saveFilter"
           @manage-ingest-source="openIngestPanel"
           :recoverable-generation-batches="batches"
           :bottom-inset="reviewInset"

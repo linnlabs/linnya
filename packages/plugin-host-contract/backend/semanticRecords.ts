@@ -257,9 +257,11 @@ export interface SemanticRecordPort {
   readHistory(id: string, page: { readonly limit: number; readonly before?: number }): SemanticRecordHistoryPage;
   /**
    * 各行最后一次改值（新建或改格子）的 Unix 毫秒，按账本取。移动、领取、回收和改列定义都不算，
+   * 指定字段时只取该字段值真正发生变化的账目，写入同值只换来源不算。
+   * lastActor 只筛最后一笔的执行者，不会向前寻找该执行者的其他账目。
    * 所以能拿来判断“这行在某张卡改过之后有没有再动”。不可见或没有账目的行省略。
    */
-  readValuesChangedAt(ids: readonly string[]): ReadonlyMap<string, number>;
+  readValuesChangedAt(ids: readonly string[], fieldId?: string, lastActor?: SemanticRecordHistoryActor['kind']): ReadonlyMap<string, number>;
   /** 仅接受本次界面操作的原始事件。清除领取和写入格子共用一个版本，可加入插件外层事务。 */
   revokeClaim(event: unknown, change: SemanticRecordClaimRevocation): SemanticRecordWriteResult;
   write(change: SemanticRecordChange, options?: SemanticRecordWriteOptions): SemanticRecordWriteResult;

@@ -2,6 +2,8 @@ import { createProjectLifecycle } from 'src/domains/projects';
 import { EventEmitter, once } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PluginToolContext } from '@linnya/plugin-host-contract/backend/toolRuntime';
+import type { ToolContext } from 'src/tools/types';
+import type { MarkdownRevisionSettings } from '@app/schemas';
 import { DatabaseService } from 'src/electron-main/services/database';
 import { WorkspaceService } from 'src/electron-main/services/workspace/workspace';
 import {
@@ -27,10 +29,11 @@ import type { WorkspaceDocumentFileIdentity } from 'src/features/workspace/docum
 const conversationId = 'citation-snapshot-cas';
 let database: DatabaseService;
 let documents: MarkdownDocumentService;
-let context: PluginToolContext;
+let context: PluginToolContext & Pick<ToolContext, 'readMarkdownRevisionSettings'>;
 let identity: WorkspaceDocumentFileIdentity;
 let source: WebCitationSource;
 let external: WebCitationSource;
+let mode: MarkdownRevisionSettings['mode'];
 
 function readCurrentText(): string {
   const read = readMarkdownVfsContent({
@@ -87,7 +90,8 @@ beforeEach(async () => {
   const projectId = createProjectLifecycle(db).create({ name: 'Citation snapshot CAS' });
   documents = new MarkdownDocumentService(db);
   await new SQLiteEventStore(db).ensureConversation(conversationId, [], undefined);
-  context = { conversationId };
+  mode = 'review';
+  context = { conversationId, readMarkdownRevisionSettings: () => ({ mode }) };
   const allocator = createCitationRefAllocator({
     conversationId, claimStore: new SqliteCitationRefClaimStore(db),
   });
@@ -120,9 +124,10 @@ beforeEach(async () => {
 afterEach(() => database.close());
 
 describe('citation-aware Markdown Host provider snapshot CAS', () => {
-  it.each(['edit', 'write'] as const)(
-    '%s 在取来源期间发生同正文的 Citation 元数据变化时拒绝，保留并发保存',
-    async operation => {
+  it.each([['edit', 'review'], ['write', 'review'], ['edit', 'auto_accept'], ['write', 'auto_accept']] as const)(
+    '%s 在 %s 下取来源期间发生同正文的 Citation 元数据变化时拒绝，保留并发保存',
+    async (operation, setting) => {
+      mode = setting;
       const { writer, prepareEdit, commit } = createWriter();
       const before = readCurrentText();
       const prepared = await prepareEdit({ identity, currentText: before });
@@ -159,6 +164,7 @@ describe('citation-aware Markdown Host provider snapshot CAS', () => {
   it('正文版本及 Pending 文本都未变，仅 Pending 元数据与 revision 改变时拒绝', async () => {
     const { writer, prepareEdit, commit } = createWriter();
     await writer.write({ identity, operation: 'write', content: `待确认正文 [@${source.ref}]。` });
+    mode = 'auto_accept';
     commit.mockClear();
     const before = readCurrentText();
     const baseline = documents.getDocument(identity.documentId);

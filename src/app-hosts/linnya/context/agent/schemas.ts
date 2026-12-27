@@ -13,7 +13,7 @@
  */
 
 import { z } from 'zod';
-import { ModelPurposeSnapshotSchema, PromptKeys, ResearchRunArgsSchema, ScheduledRunBindingSchema, UserQuoteSchema } from '@app/schemas';
+import { ModelPurposeSnapshotSchema, MentionedAgentsSchema, PromptKeys, ResearchRunArgsSchema, ScheduledRunBindingSchema, UserQuoteSchema } from '@app/schemas';
 import { generateAiMessageId } from '@linnlabs/linnkit/contracts';
 import * as contextManager from '@linnlabs/linnkit/context-manager';
 import type { graph } from '@linnlabs/linnkit/runtime-kernel';
@@ -60,6 +60,17 @@ const FenceInjectionSchema = z.object({
   metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
+export const CallableAgentSchema = z
+  .object({
+    agentId: z.string().min(1),
+    name: z.string().min(1),
+    description: z.string().min(1),
+    promptKey: z.string().min(1),
+  })
+  .strict();
+
+export const CallableAgentsSchema = z.array(CallableAgentSchema);
+
 export const AgentInvokeRequestSchema = z
   .object({
     query: z.string().describe('用户查询'),
@@ -68,6 +79,8 @@ export const AgentInvokeRequestSchema = z
     researchScope: ResearchRunArgsSchema.optional(),
     callerAgentId: z.string().min(1).optional(),
     allowedSubagentTypes: z.array(z.string().min(1)).optional(),
+    callableAgents: CallableAgentsSchema.optional(),
+    allowedSkills: z.array(z.string().min(1)).optional(),
     delegation: z.object({ type: z.string().min(1), description: z.string().min(1), prompt: z.string().min(1) }).strict().optional(),
     currentUserEventId: z
       .string()
@@ -112,6 +125,8 @@ export const AgentInvokeRequestSchema = z
     project_metadata: ProjectMetadataSchema.optional().describe('当前项目的人类可读信息'),
     document_metadata: DocumentMetadataSchema.optional().describe('当前文档的人类可读信息'),
     user_quote: UserQuoteSchema.optional().describe('用户选区引用信息'),
+    mentionedAgents: MentionedAgentsSchema.optional().describe('用户点名的用户 Agent'),
+    rawUserContent: z.string().optional().describe('本轮用户消息原文'),
     injected_context: z.string().optional().describe('enricher 注入的补充上下文片段'),
   })
   .extend({

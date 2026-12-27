@@ -132,6 +132,7 @@ export * from './commands';
 export * from './conversation/attachment-ref';
 export * from './conversation/reference-identity';
 export * from './conversation/user-quote';
+export * from './conversation/mentioned-agents';
 export * from './conversation/run-input-quote';
 export * from './conversation/subrun-trace-summary';
 export * from './conversation/message-identity';
@@ -210,6 +211,8 @@ export function isIncrementalEvent(event: unknown): event is IncrementalEvent {
 export * from './tools/research-run';
 export * from './tools/complete-research';
 export * from './color-palette';
+export * from './agent-icons';
+export * from './custom-agents';
 export * from './markdown-image';
 
 export * from './skills';

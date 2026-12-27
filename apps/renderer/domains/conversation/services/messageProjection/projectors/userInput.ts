@@ -25,6 +25,7 @@ export function projectUserInputEvent(
     timestamp: event.timestamp,
     metadata: ConversationUserMessageMetadataSchema.parse({
       user_quote: event.metadata?.user_quote,
+      mentioned_agents: event.metadata?.mentioned_agents,
       activity: event.metadata?.activity,
       extension: event.metadata?.extension,
       sender: event.metadata?.sender,

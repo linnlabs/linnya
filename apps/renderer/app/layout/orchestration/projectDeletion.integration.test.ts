@@ -10,6 +10,7 @@ import { useSidebarConversationHistoryRevealStore } from '../store/sidebarConver
 import { deleteProjectFromSidebar, handleProjectDeleted } from './projectDeletion';
 
 const mocks = vi.hoisted(() => ({
+  refreshCustomAgents: vi.fn(async () => undefined),
   loadedProjectId: null as string | null,
   clearTree: vi.fn(),
   deactivate: vi.fn<(documentId: string) => Promise<void>>(),
@@ -28,6 +29,7 @@ vi.mock('@/domains/workspace/services/file-manager', () => ({
   saveDeactivateThen: async (action: () => void) => action(),
 }));
 vi.mock('@/shared/ipc/workspaceGateway', () => ({ workspaceGateway: {} }));
+vi.mock('@/domains/custom-agents', () => ({ refreshCustomAgents: mocks.refreshCustomAgents }));
 vi.mock('@/domains/conversation/store/assistantStore', () => ({
   useAssistantStore: () => mocks.assistant,
 }));
@@ -71,6 +73,7 @@ describe('Project deletion navigation', () => {
     expect(navigation.currentDraft?.scope).toEqual({ kind: 'linnya-assistant' });
     expect(mocks.assistant.clearActiveConversation).toHaveBeenCalledOnce();
     expect(reveal.latestRequest).toBeNull();
+    expect(mocks.refreshCustomAgents).toHaveBeenCalledOnce();
   });
 
   it('删除失败时保留原项目、文档与草稿，不提前清理界面', async () => {
@@ -89,6 +92,7 @@ describe('Project deletion navigation', () => {
     expect(layout.state.activeDocument?.id).toBe('document');
     expect(projectGateway.list).not.toHaveBeenCalled();
     expect(mocks.deactivate).not.toHaveBeenCalled();
+    expect(mocks.refreshCustomAgents).not.toHaveBeenCalled();
   });
   it('删除当前项目后退出失效导航、清空项目树，最后一个项目删除不会重建默认项目', async () => {
     const navigation = useNavigationScope();
