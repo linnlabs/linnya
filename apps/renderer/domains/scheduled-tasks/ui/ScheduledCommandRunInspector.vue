@@ -139,6 +139,10 @@
 
       <dl class="scheduled-command-kv">
         <div>
+          <dt>{{ scheduledTaskMessage('scheduledTasks.inspector.trigger') }}</dt>
+          <dd data-testid="scheduled-command-trigger">{{ triggerLabel }}</dd>
+        </div>
+        <div>
           <dt>{{ scheduledTaskMessage('scheduledTasks.inspector.exitCode') }}</dt>
           <dd class="scheduled-command-mono" data-testid="scheduled-command-exit-code">{{ exitCodeText }}</dd>
         </div>
@@ -209,6 +213,7 @@ import {
   presentDeliveries,
   runReasonText,
   runStatusText,
+  runTriggerLabel,
   type ScheduledTaskTone,
 } from '../functions/presentScheduledTask';
 import { useScheduledTaskLocalization } from './useScheduledTaskLocalization';
@@ -234,11 +239,7 @@ const inspectorTitle = computed(() =>
   scheduledTaskMessage('scheduledTasks.inspector.title', { time: plannedText.value }));
 const statusInfo = computed(() => runStatusText(props.run.status, scheduledTaskMessage));
 
-const triggerLabel = computed(() => {
-  if (props.run.trigger === 'manual') return scheduledTaskMessage('scheduledTasks.runs.manual');
-  if (props.run.trigger === 'catch_up') return scheduledTaskMessage('scheduledTasks.runs.catchUp');
-  return scheduledTaskMessage('scheduledTasks.runs.triggerSchedule');
-});
+const triggerLabel = computed(() => runTriggerLabel(props.run.trigger, scheduledTaskMessage));
 
 const metaLine = computed(() => [
   triggerLabel.value,

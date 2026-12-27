@@ -67,7 +67,9 @@ import { startScheduledNotificationNavigation } from './workflows/scheduled-task
 import { startConversationAttentionNotifications } from './workflows/conversation-attention/orchestration/startConversationAttentionNotifications'
 import { startScheduledConversationViewedReporting } from './workflows/scheduled-tasks/orchestration/startScheduledConversationViewedReporting'
 import { startScheduledConversationHistorySync } from './workflows/scheduled-tasks/orchestration/startScheduledConversationHistorySync'
+import { startInboxAppNotifications } from './workflows/inbox/orchestration/startInboxAppNotifications'
 import { startConversationActivityLifecycle } from '../domains/conversation/features/conversation-activity'
+import { ensureInboxLocalizationRegistered } from '../domains/inbox'
 import { startScheduledTasksAppLifecycle } from '../domains/scheduled-tasks'
 import { useUpdateActions } from './update/runtime'
 import {
@@ -140,6 +142,7 @@ ensureRendererPluginLoadLocalizationRegistered()
 ensureTableFillLocalizationRegistered()
 ensureDocumentPreviewLocalizationRegistered()
 ensureModelInferenceLocalizationRegistered()
+ensureInboxLocalizationRegistered()
 
 app.use(pinia)
 app.onUnmount(startNotificationAutoDismissal())
@@ -246,6 +249,8 @@ if (!isConversationFixture) {
     useNotificationStore().show(text, 'warning')
   })
   if (disposeAttention) app.onUnmount(disposeAttention)
+  const disposeInbox = startInboxAppNotifications()
+  if (disposeInbox) app.onUnmount(disposeInbox)
   app.onUnmount(startScheduledConversationViewedReporting())
   app.onUnmount(startScheduledConversationHistorySync())
 }

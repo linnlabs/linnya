@@ -6,6 +6,14 @@
         <span class="scheduled-task-row__name">
           <span class="scheduled-task-row__title">{{ task.name }}</span>
           <StatusBadge v-if="task.command" :label="scheduledTaskMessage('scheduledTasks.mode.command')" />
+          <span
+            v-if="watchTag"
+            class="scheduled-command-pill"
+            :class="`is-${watchTag.tone}`"
+            data-testid="scheduled-task-row-watch"
+          >
+            {{ watchTag.text }}
+          </span>
           <span v-if="task.permission_level === 'full_access'" class="scheduled-task-tag">
             {{ scheduledTaskMessage('scheduledTasks.tag.fullAccess') }}
           </span>
@@ -42,6 +50,7 @@ import { useHistoryTime } from '@app/localization';
 import { describeSchedule, type ScheduledTask } from '@app/schemas/scheduled-tasks';
 import { StatusBadge, Switch } from '@linnya/renderer-ui';
 import { formatCommandTarget } from '../functions/commandDraft';
+import { presentWatchStatus, resolveTaskWatchStatus } from '../functions/folderWatch';
 import {
   presentTaskState,
   type ScheduledTaskPresentation,
@@ -66,6 +75,16 @@ const metaText = computed(() => (
     ? `${scheduleText.value} · ${formatCommandTarget(props.task.command)}`
     : scheduleText.value
 ));
+const watchTag = computed<ScheduledTaskPresentation | null>(() => {
+  if (!props.task.command || !props.task.watch_folder) return null;
+  const status = resolveTaskWatchStatus(props.task);
+  if (status === 'off') return null;
+  const presented = presentWatchStatus(status, scheduledTaskMessage);
+  return {
+    text: scheduledTaskMessage('scheduledTasks.watch.listTagWithStatus', { status: presented.text }),
+    tone: presented.tone,
+  };
+});
 /** 列头已经写了“下次运行”，排好时间的任务这里只写时刻；模型不可用时写明，到点会失败。 */
 const state = computed<ScheduledTaskPresentation>(() => {
   if (props.task.state !== 'scheduled') return presentTaskState(props.task, scheduledTaskMessage, null);

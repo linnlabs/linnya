@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   runNow: vi.fn(),
   controlCommand: vi.fn(),
   list: vi.fn(),
+  update: vi.fn(),
 }));
 
 vi.mock('../../adapters/scheduledTasksClient', () => ({
@@ -14,6 +15,7 @@ vi.mock('../../adapters/scheduledTasksClient', () => ({
     runNow: mocks.runNow,
     controlCommand: mocks.controlCommand,
     list: mocks.list,
+    update: mocks.update,
   },
 }));
 
@@ -60,6 +62,7 @@ describe('定时任务立即运行提示', () => {
     setActivePinia(createPinia());
     mocks.runNow.mockReset();
     mocks.controlCommand.mockReset();
+    mocks.update.mockReset();
     mocks.list.mockReset().mockResolvedValue({
       tasks: [],
       settings: { max_concurrent_runs: 5 },
@@ -123,5 +126,26 @@ describe('定时任务立即运行提示', () => {
     const lastNotice = useNotificationStore().visible[useNotificationStore().visible.length - 1];
     expect(lastNotice?.message).toBe('scheduledTasks.command.controlStaleStop');
     expect(lastNotice?.type).toBe('warning');
+  });
+
+  it('关闭目录触发携带乐观版本更新，遇版本冲突时刷新任务并给出冲突提示', async () => {
+    const store = useScheduledTasksStore();
+    const actions = useScheduledTaskActions(() => task('scheduled'));
+
+    const updatedTask = { ...task('scheduled'), watch_folder: false, watch_status: 'off' as const, revision: 2 };
+    mocks.update.mockResolvedValueOnce({ ok: true, task: updatedTask });
+    expect(await actions.setWatchFolder(false)).toEqual(updatedTask);
+    expect(mocks.update).toHaveBeenCalledWith({
+      task_id: 't1',
+      expected_revision: 1,
+      watch_folder: false,
+    });
+    expect(store.taskById('t1')?.revision).toBe(2);
+
+    mocks.update.mockResolvedValueOnce({ ok: false, code: 'revision_conflict', message: 'conflict' });
+    expect(await actions.setWatchFolder(true)).toBeNull();
+    expect(mocks.list).toHaveBeenCalled();
+    const notices = useNotificationStore().visible;
+    expect(notices[notices.length - 1]?.message).toBe('scheduledTasks.editor.revisionConflict');
   });
 });

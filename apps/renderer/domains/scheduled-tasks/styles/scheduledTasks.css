@@ -428,3 +428,58 @@
 .scheduled-task-brief__source {
   margin: var(--space-3) 0 0;
 }
+
+.scheduled-task-watch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: var(--border-width-hairline) solid var(--color-border-light);
+}
+
+.scheduled-task-watch__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.scheduled-task-watch__title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.scheduled-task-watch__title {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-body);
+}
+
+.scheduled-task-watch__reason {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  overflow-wrap: anywhere;
+}
+
+.scheduled-task-watch__reason.is-error {
+  color: var(--color-error-text);
+}
+
+.scheduled-task-watch__reason.is-warning {
+  color: var(--color-warning-text);
+}
+
+.scheduled-task-watch__note {
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  overflow-wrap: anywhere;
+}

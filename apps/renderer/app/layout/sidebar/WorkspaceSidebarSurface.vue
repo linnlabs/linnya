@@ -31,6 +31,8 @@
       :overview-selected="activeScene === 'project-overview'"
       :scheduled-tasks-selected="activeScene === 'scheduled-tasks'"
       :scheduled-tasks-unread="navigationScope.currentProjectId ? scheduledTasksStore.unreadInProject(navigationScope.currentProjectId) : 0"
+      :inbox-selected="projectInbox.selected.value"
+      :inbox-pending-count="projectInbox.pendingCount.value"
       :chat-search-query="projectChatSearchQuery"
       :file-search-query="projectFileSearchQuery"
       :show-create-menu="showProjectCreateMenu"
@@ -38,6 +40,7 @@
       @back="handleBackToList"
       @open-overview="handleOpenCurrentProjectOverview"
       @open-scheduled-tasks="handleOpenScheduledTasks(navigationScope.currentProjectId ?? null)"
+      @open-inbox="projectInbox.openInbox"
       @set-mode="setSidebarMode"
       @new-conversation="handleNewConversation"
       @toggle-create-menu="toggleProjectCreateMenu"
@@ -170,18 +173,7 @@ import { useScheduledTasksStore } from '@/domains/scheduled-tasks';
 import { AlertDialog, SkeletonRows } from '@linnya/renderer-ui';
 import { ErrorCircleIcon } from '@linnya/renderer-ui/icons';
 import { useOverlayScrollViewport } from '@linnya/renderer-ui/scroll';
-import {
-  ContextMenu,
-  CreateProjectModal,
-  filterProjectTreeByName,
-  isPluginStoreEntrySelected,
-  shouldRetainExpandedProjects,
-  useContextMenu,
-  useDocumentOperations,
-  useProjectOperations,
-  useSidebarDragDrop,
-  useSidebarProjectExpansionStore,
-} from '@/domains/workspace/ui/sidebar';
+import { ContextMenu, CreateProjectModal, filterProjectTreeByName, isPluginStoreEntrySelected, shouldRetainExpandedProjects, useContextMenu, useDocumentOperations, useProjectOperations, useSidebarDragDrop, useSidebarProjectExpansionStore } from '@/domains/workspace/ui/sidebar';
 import SidebarAssetPreview from '@/app/layout/sidebar/components/SidebarAssetPreview.vue';
 import SidebarContent from '@/app/layout/sidebar/components/SidebarContent.vue';
 import SidebarListNav from '@/app/layout/sidebar/components/SidebarListNav.vue';
@@ -189,6 +181,7 @@ import SidebarProjectNav from '@/app/layout/sidebar/components/SidebarProjectNav
 import { useSidebarAssetPreviewState } from '@/app/layout/sidebar/composables/useSidebarAssetPreviewState';
 import { useSidebarFileTreeOpen } from '@/app/layout/sidebar/composables/useSidebarFileTreeOpen';
 import { useSidebarProjectDelete } from '@/app/layout/sidebar/composables/useSidebarProjectDelete';
+import { useSidebarProjectInbox } from '@/app/layout/sidebar/composables/useSidebarProjectInbox';
 import { openProjectWorkspaceFromSidebar } from '@/app/layout/orchestration/openProjectWorkspaceFromSidebar';
 import { deleteProjectFromSidebar } from '@/app/layout/orchestration/projectDeletion';
 import { workspaceGateway } from '@/shared/ipc/workspaceGateway';
@@ -355,6 +348,7 @@ provide('workspaceHandleMenuSelect', (payload) => handleMenuSelect(payload));
 
 const sidebarMode = computed(() => props.sidebarMode);
 const currentScope = computed(() => navigationScope.currentScope);
+const projectInbox = useSidebarProjectInbox(currentScope);
 const showAssistantHistory = computed(() => (
   currentScope.value.kind === 'linnya-assistant'
   && sidebarHistoryRevealStore.latestRequest?.scope.kind === 'linnya-assistant'

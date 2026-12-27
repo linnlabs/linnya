@@ -31,10 +31,13 @@
         <template v-if="executionMode === 'command'">
           <ScheduledCommandFields
             :command-draft="commandDraft"
+            :watch-folder="watchFolder"
+            :watch-supported="watchFolderSupported"
             @patch="patchCommandDraft"
             @add-arg="addCommandArg"
             @update-arg="updateCommandArg"
             @remove-arg="removeCommandArg"
+            @update:watch-folder="watchFolder = $event"
             v-model:expanded="commandDetailsOpen"
             :command-errors="commandErrors"
           />
@@ -214,6 +217,7 @@ import {
   type TaskExecutionMode,
 } from '../functions/commandDraft';
 import { PERMISSION_LEVEL_DESCRIPTION_KEYS, PERMISSION_LEVEL_LABEL_KEYS } from '../functions/permissionLevelMessages';
+import { resolveCommandWatchFolderForSave, supportsFolderWatch } from '../functions/folderWatch';
 import { commandSaveFailureText } from '../functions/presentScheduledTask';
 import {
   applyCommandScheduleMode,
@@ -270,6 +274,7 @@ const name = ref(props.task?.name ?? '');
 const prompt = ref(props.task?.prompt ?? '');
 const commandDraft = ref<CommandDraft>(createCommandDraft(props.task?.command, nextArgId));
 const commandDetailsOpen = ref(false);
+const watchFolder = ref<boolean>(props.task?.watch_folder ?? false);
 const projectId = ref<string | null>(props.task?.project_id ?? props.defaultProjectId ?? projectsStore.projects[0]?.id ?? null);
 const agent = ref<ScheduledTaskAgent>(props.task?.agent ?? 'default');
 const modelChoice = ref<string>(props.task?.model_config_id ?? DEFAULT_MODEL);
@@ -344,6 +349,9 @@ const commandScheduleOptions = computed<CustomSelectOption<CommandScheduleMode>[
 const today = new Date();
 const isOnceSchedule = computed(() =>
   (executionMode.value === 'agent' || commandScheduleMode.value === 'recurrence') && draft.value.kind === 'once',
+);
+const watchFolderSupported = computed(() =>
+  supportsFolderWatch(executionMode.value, isOnceSchedule.value ? 'once' : draft.value.kind),
 );
 /** 只有“仅一次”在月历上选日子；其余方式月历只标出会运行的日子。 */
 const onceDate = computed(() => (isOnceSchedule.value ? localDateTimeToDate(draft.value.date, '00:00') : null));
@@ -549,13 +557,20 @@ async function save(): Promise<void> {
       if (validated.hasDetailsError) commandDetailsOpen.value = true;
       return;
     }
+    const schedule = scheduleFromDraft(draft.value);
+    const watchFolderForSave = resolveCommandWatchFolderForSave({
+      watchFolder: watchFolder.value,
+      scheduleKind: schedule.kind,
+      previousWatchFolder: props.task?.watch_folder,
+    });
     saveInput = {
       mode: 'command',
       name: name.value.trim(),
       command: validated.command,
-      schedule: scheduleFromDraft(draft.value),
+      schedule,
       missedPolicy: missedPolicy.value,
       permissionLevel: permissionLevel.value,
+      ...(watchFolderForSave !== undefined ? { watchFolder: watchFolderForSave } : {}),
     };
   } else {
     if (promptError.value) return;

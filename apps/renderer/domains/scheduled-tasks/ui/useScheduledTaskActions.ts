@@ -6,6 +6,7 @@ import type {
 } from '@app/schemas/scheduled-tasks';
 import { useNotificationStore } from '@/app/notification';
 import { scheduledTasksClient } from '../adapters/scheduledTasksClient';
+import { commandSaveFailureText } from '../functions/presentScheduledTask';
 import { refreshScheduledTasks } from '../orchestration/refreshScheduledTasks';
 import { useScheduledTasksStore } from '../store/scheduledTasksStore';
 import { useScheduledTaskLocalization } from './useScheduledTaskLocalization';
@@ -51,6 +52,28 @@ export function useScheduledTaskActions(readTask: () => ScheduledTask) {
 
   async function setEnabled(enabled: boolean): Promise<void> {
     await mutate(() => scheduledTasksClient.setEnabled(readTask().id, enabled));
+  }
+
+  /** 单独开启或关闭目录触发：不影响定时计划开关与命令权限，携带版本校验避免覆盖并发修改。 */
+  async function setWatchFolder(watchFolder: boolean): Promise<ScheduledTask | null> {
+    const current = readTask();
+    const result = await exclusively(() => scheduledTasksClient.update({
+      task_id: current.id,
+      expected_revision: current.revision,
+      watch_folder: watchFolder,
+    }));
+    if (!result) return null;
+    if (result.ok) {
+      store.applyTask(result.task);
+      return result.task;
+    }
+    if (result.code === 'revision_conflict') {
+      void refreshScheduledTasks();
+      notifications.show(scheduledTaskMessage('scheduledTasks.editor.revisionConflict'), 'warning');
+      return null;
+    }
+    showFailure(commandSaveFailureText(result, scheduledTaskMessage) ?? result.message);
+    return null;
   }
 
   async function runNow(): Promise<void> {
@@ -103,5 +126,5 @@ export function useScheduledTaskActions(readTask: () => ScheduledTask) {
     return true;
   }
 
-  return { busy, setEnabled, runNow, controlCommand, deleteTask };
+  return { busy, setEnabled, setWatchFolder, runNow, controlCommand, deleteTask };
 }

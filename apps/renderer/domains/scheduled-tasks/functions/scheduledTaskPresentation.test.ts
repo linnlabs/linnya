@@ -26,7 +26,14 @@ import {
   presentRun,
   presentTaskState,
   resolveTaskBanner,
+  runTriggerLabel,
 } from './presentScheduledTask';
+import {
+  presentWatchStatus,
+  resolveCommandWatchFolderForSave,
+  resolveTaskWatchStatus,
+  supportsFolderWatch,
+} from './folderWatch';
 
 const message: ScheduledTaskMessageResolver = (key, params) =>
   SCHEDULED_TASK_MESSAGE_FALLBACKS[key].replace(/\{(\w+)\}/gu, (_, name: string) => String(params?.[name] ?? ''));
@@ -307,5 +314,64 @@ describe('本地命令草稿、周期与呈现', () => {
       expect(zh[key]?.trim().length).toBeGreaterThan(0);
       expect(en[key]?.trim().length).toBeGreaterThan(0);
     }
+  });
+
+  it('周期本地命令目录触发：校验适用范围、保存字段、监听状态与 folder_change 运行来源', () => {
+    expect(supportsFolderWatch('command', 'daily')).toBe(true);
+    expect(supportsFolderWatch('command', 'cron')).toBe(true);
+    expect(supportsFolderWatch('command', 'once')).toBe(false);
+    expect(supportsFolderWatch('agent', 'daily')).toBe(false);
+
+    expect(resolveCommandWatchFolderForSave({ watchFolder: true, scheduleKind: 'cron' })).toBe(true);
+    expect(resolveCommandWatchFolderForSave({ watchFolder: false, scheduleKind: 'cron' })).toBeUndefined();
+    expect(resolveCommandWatchFolderForSave({ watchFolder: false, scheduleKind: 'cron', previousWatchFolder: true })).toBe(false);
+    expect(resolveCommandWatchFolderForSave({ watchFolder: true, scheduleKind: 'once', previousWatchFolder: true })).toBe(false);
+    expect(resolveCommandWatchFolderForSave({ watchFolder: true, scheduleKind: 'once' })).toBeUndefined();
+
+    const command = { program: 'node', entry: 'sync.mjs', cwd: '.', args: [], timeout_seconds: 60 };
+    expect(buildScheduledTaskCreatePayload('p1', {
+      mode: 'command',
+      name: '目录同步',
+      command,
+      schedule: { kind: 'cron', expression: '*/5 * * * *' },
+      missedPolicy: 'run_latest',
+      permissionLevel: 'standard',
+      watchFolder: true,
+    })).toMatchObject({ watch_folder: true });
+
+    expect(buildScheduledTaskUpdatePayload('t1', 3, {
+      mode: 'command',
+      name: '目录同步',
+      command,
+      schedule: { kind: 'cron', expression: '*/5 * * * *' },
+      missedPolicy: 'run_latest',
+      permissionLevel: 'standard',
+      watchFolder: false,
+    })).toMatchObject({ watch_folder: false });
+
+    expect(resolveTaskWatchStatus({
+      command,
+      schedule: { kind: 'daily', time: '09:00' },
+      enabled: true,
+      state: 'scheduled',
+      watch_folder: true,
+      watch_status: 'watching',
+    })).toBe('watching');
+    expect(presentWatchStatus('watching', message)).toEqual({ text: '监听中', tone: 'success' });
+    expect(presentWatchStatus('pending', message)).toEqual({ text: '等待监听', tone: 'progress' });
+    expect(presentWatchStatus('unavailable', message)).toEqual({ text: '监听不可用', tone: 'error' });
+    expect(presentWatchStatus('inactive', message)).toEqual({ text: '未生效', tone: 'muted' });
+    expect(presentWatchStatus('off', message)).toEqual({ text: '已关闭', tone: 'muted' });
+
+    expect(runTriggerLabel('folder_change', message)).toBe('文件夹变化');
+    expect(presentRun(run({
+      trigger: 'folder_change',
+      conversation_id: null,
+      command_result: { kind: 'exited', exit_code: 0 },
+    }), message, 'zh-CN')).toMatchObject({
+      triggerText: '文件夹变化',
+      resultText: '进程已正常退出（退出码 0）',
+      tone: 'success',
+    });
   });
 });

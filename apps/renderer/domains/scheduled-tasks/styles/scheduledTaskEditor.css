@@ -89,6 +89,14 @@
   border-top: var(--border-width-hairline) solid var(--color-border-light);
 }
 
+.scheduled-task-editor__watch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding-top: var(--space-2);
+  border-top: var(--border-width-hairline) solid var(--color-border-light);
+}
+
 .scheduled-task-editor__disclosure-trigger {
   justify-content: flex-start;
   align-self: flex-start;
