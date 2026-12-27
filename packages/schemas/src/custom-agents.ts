@@ -1,4 +1,5 @@
 /// <reference lib="es2022.intl" />
+import { NonEmptyStringSchema, NonNegativeIntegerSchema, TrimmedStringSchema } from './scalar-schemas';
 import * as z from 'zod';
 import { NonEmptyStringSchema, NonNegativeIntegerSchema, TrimmedStringSchema } from './scalar-schemas';
 

@@ -102,7 +102,7 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 - 选项：`--icon builtin:<编号>|portrait:<编号>[:<背景颜色>]|text:<一两个字>`（手绘人物不写背景颜色就是无背景，写了用那种颜色的浅色底）、`--color`（背景颜色：gray、teal、blue、violet、rose、orange、amber、olive；加 `-solid` 是深色底，如 `teal-solid`；默认自动挑一个用得少的浅色底）、`--icon-color`（图标颜色：同上八种，或 `follow` 跟随背景；默认 `follow`；手绘人物不用 `--color` 和 `--icon-color`，写了报 `color_not_applicable`，`show` 也不显示这两行）、`--skills all|none|名称,名称`、`--model follow|<模型编号>`、`--permission follow|standard|read_only`、`--projects this|all|<项目编号>,<项目编号>`、`--callable on|off`、`--can-delegate on|off`。
 - `--prompt-file` 是当前对话工作目录里的文件，复用对话文件的位置检查（不越界、不是符号链接、普通文件）；严格按 UTF-8 解码并去掉开头 BOM。空文件、超过 40000 字、非法 UTF-8 或读不到都给清楚的错误。
 - 本次命令明确写出的值必须存在：内置图标编号、手绘人物编号、技能名、可用的 chat 模型编号和项目编号。技能、模型与手绘人物报错列出可用的；模型校验沿用定时任务/发送的可用性规则。未修改的旧值不重新检查（例如旧技能已卸载时仍可改名）。Agent 的权限只会把对话权限往下收，不会放宽，所以不比较新 Agent 的权限和对话权限。
-- 权限：`list` / `show` 只读内部数据（`internalDataAccess: required`，`conversationFiles: none`）；`create` / `update` 写内部数据（`internalDataAccess: write`），带 `--prompt-file` 时另需读对话文件（`conversationFiles: read`），只读档沿用现有写入批准。写操作只接受用户对话里默认 Agent 自己执行的根运行（记为 `{ kind: 'agent', agentId: null, conversationId, runId: 根运行编号 }`），或外部 Agent 经 `linnya tools call core_cli` 的入口（记为 `{ kind: 'external', name }`，名称取运行记录里已记下的发件人，没有为 `null`）。执行者只从 Host 冻结的运行记录取，不信命令参数；定时运行、被找来帮忙的子运行、选中自定义 Agent 或其他内置 Agent 的运行一律拒绝，退出码 77，各给一句英文原因。
+- 权限：`list` / `show` 只读内部数据（`internalDataAccess: required`，`conversationFiles: none`）；`create` / `update` 写内部数据（`internalDataAccess: write`），带 `--prompt-file` 时另需读对话文件（`conversationFiles: read`），只读档沿用现有写入批准。写操作只接受用户对话里默认 Agent 自己执行的根运行（记为 `{ kind: 'agent', agentId: null, conversationId, runId: 根运行编号 }`），或外部 Agent 经 `linnya agents` 的入口（记为 `{ kind: 'external', name }`，名称取运行记录里已记下的发件人，没有为 `null`）。执行者只从 Host 冻结的运行记录取，不信命令参数；定时运行、被找来帮忙的子运行、选中自定义 Agent 或其他内置 Agent 的运行一律拒绝，退出码 77，各给一句英文原因。
 - 退出码：0 成功；1 业务失败，stderr 首行是 `错误码 一句原因`；2 用法错误并附用法；77 来源或权限拒绝。
 
 ## 标签、字段与查询
@@ -175,13 +175,13 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 
 提卡、撤回和转交申报 `conversationDecisions` 写入，只读档也可用。文档、查看、列表和转交还需要内部数据读取。对话文件和本机文件分别申报目录读取和外部读取。主控答复会改变另一段对话的后续行动，需要内部数据写权限。
 
-外部 Agent 经 [core_cli](../core-cli-tool/README.md) 使用时，按[外部 Agent 提的卡](../conversation-decisions/README.md#外部-agent-提的卡)认卡和读取答复，`answer` 与 `forward` 不可用。
+外部 Agent 经 [项目命令](../linnya-command/README.md) 使用时，按[外部 Agent 提的卡](../conversation-decisions/README.md#外部-agent-提的卡)认卡和读取答复，`answer` 与 `forward` 不可用。
 
 ## 等用户处理的事
 
 `linnya needs list` 只读当前项目，逐件给编号、种类、标题以及默认做法或留给用户的原因。用户在当前对话明确要求一并同意时，`needs confirm` 可以向 [工作台](../workbench/README.md#一并确认) 请求清单。默认当前项目，`--all-projects` 才扩展范围，命令输出只报告其他项目的总件数。当前项目有任务表、但提供任务的插件停用或卸载时，末尾说明任务待办未计入、需要哪个插件。`--except` 和 `--choose` 可重复，只接受本项目待办编号和卡上已有的选项。
 
-确认申报内部写入。只读对话、同步子运行、定时运行和被派出的对话不能发起。外部终端经 [core_cli](../core-cli-tool/README.md) 请求。两条入口都等用户在 Linnya 窗口里确认。Shell 默认总时限 180 秒，首次返回运行句柄时可用 process 续等，原生客户端的读取超时为 300 秒。停止、断连或超时会撤下仍在等待的清单。
+确认申报内部写入。只读对话、同步子运行、定时运行和被派出的对话不能发起。外部终端经 [项目命令](../linnya-command/README.md) 请求。两条入口都等用户在 Linnya 窗口里确认。Shell 默认总时限 180 秒，首次返回运行句柄时可用 process 续等，原生客户端的读取超时为 300 秒。停止、断连或超时会撤下仍在等待的清单。
 
 ## 进展文档
 

@@ -48,7 +48,6 @@ import { ensureWorkspaceLocalizationRegistered } from '../domains/workspace/orch
 import { ensureConversationLocalizationRegistered } from '../domains/conversation/registrations/ensureConversationLocalizationRegistered'
 import { ensureConversationObservabilityRegistered } from '../domains/conversation/registrations/ensureConversationObservabilityRegistered'
 import { ensureConversationWindowCollapseScopeRegistered } from '../domains/conversation/registrations/ensureConversationWindowCollapseScopeRegistered'
-import { ensureEditorLocalizationRegistered } from '../domains/editor/orchestration/ensureEditorLocalizationRegistered'
 import { installGenerationConfirmation } from './plugins/orchestration/confirmPluginGeneration'
 import { ensurePluginContributionLocalizationRegistered } from './plugins/orchestration/ensurePluginContributionLocalizationRegistered'
 import { ensureRendererPluginLoadLocalizationRegistered } from './plugins/orchestration/ensureRendererPluginLoadLocalizationRegistered'
@@ -146,7 +145,6 @@ if (import.meta.env.DEV) {
 ensurePluginStoreLocalizationRegistered()
 ensureWorkspaceLocalizationRegistered()
 ensureConversationLocalizationRegistered()
-ensureEditorLocalizationRegistered()
 ensurePluginContributionLocalizationRegistered()
 ensureRendererPluginLoadLocalizationRegistered()
 ensureTableFillLocalizationRegistered()

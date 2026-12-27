@@ -1,4 +1,3 @@
-import sharp from 'sharp';
 import type { SvgDocumentDimensions } from '../definitions/svgInspection';
 
 function decodeUtf8(bytes: Uint8Array): string | null {
@@ -48,6 +47,8 @@ function isSvgDocumentBytes(bytes: Uint8Array): boolean {
 export async function inspectSvgDocument(bytes: Uint8Array): Promise<SvgDocumentDimensions | null> {
   if (!isSvgDocumentBytes(bytes)) return null;
   try {
+    // 文件链接随 App Server 启动注册，只有检查实际 SVG 时才需要加载图像库。
+    const { default: sharp } = await import('sharp');
     const metadata = await sharp(Buffer.from(bytes), { failOn: 'error' }).metadata();
     if (metadata.format !== 'svg' || !metadata.width || !metadata.height) return null;
     const width = Math.round(metadata.width);

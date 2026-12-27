@@ -1,16 +1,15 @@
 import { createPinia, setActivePinia } from 'pinia';
-import { afterEach, beforeEach, expect, it } from 'vitest';
-import { registerMessageCatalogs, unregisterMessageCatalogOwner, useLocalizationStore } from '@app/localization';
+import { afterAll, beforeEach, expect, it } from 'vitest';
+import { unregisterMessageCatalogOwner, useLocalizationStore } from '@app/localization';
 import { EDITOR_MESSAGE_CATALOG } from '../definitions/editorMessageCatalog';
 import { resolveCurrentEditorMessage } from './resolveCurrentEditorMessage';
 
 beforeEach(() => {
   setActivePinia(createPinia());
-  registerMessageCatalogs(EDITOR_MESSAGE_CATALOG);
   useLocalizationStore().setCurrentLocale('en-US');
 });
 
-afterEach(() => unregisterMessageCatalogOwner(EDITOR_MESSAGE_CATALOG.owner));
+afterAll(() => unregisterMessageCatalogOwner(EDITOR_MESSAGE_CATALOG.owner));
 
 it.each([
   'editor.menu.imageDialog.title',

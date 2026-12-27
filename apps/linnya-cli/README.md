@@ -515,9 +515,9 @@ linnya base write batch workspace:/选题.base --file rows.json --project <proje
 
 有几个方案需要用户选时，用 linnya `decisions create`，参数与[内建命令](../../src/app-hosts/linnya/application/core-cli/README.md#决策卡)相同。卡片进入该项目总览的“等你处理”，只有用户能在 Linnya 里作答。
 
-- 想在用户答复后自动继续，把 `linnya decisions wait <卡片编号>` 放到后台运行。它不使用模型，没有时间上限。用户答复时输出所选方案和补充说明，以退出码 0 结束。卡片撤回或被替换时以退出码 6 结束。
+- 需要在终端等待用户答复时，把 `linnya decisions wait <卡片编号>` 放到后台运行。它不使用模型，没有时间上限。用户答复时输出所选方案和补充说明，以退出码 0 结束。卡片撤回或被替换时以退出码 6 结束。
 - 开始等待时须能连上 App 且编号正确，否则当场报错。之后 App 退出或重启时它继续等，重新打开后自动接上。
-- Claude Code 用后台命令运行它，命令结束后会话自动继续。Codex 不会因命令结束而继续，须在后面接 `&& codex queue --thread "$CODEX_THREAD_ID" --message "…"`，把消息送回当前会话。Codex 里按普通命令运行并留在后台终端，不加 `&` 或 `nohup`，否则进程会随命令一起结束。关闭 Claude Code 或 Codex 后等待随之结束，下次开工用 `decisions list` 补读。
+- `wait` 只向调用它的终端输出结果，不会启动 Agent 或向对话发送消息。等待进程退出后，可用 `decisions list` 补读。
 - 没有在后台等待时，用 `decisions show <卡片编号>` 读取。`decisions list` 会列出当前项目里等用户决定的卡，以及答复还没读取的卡。不要循环查询。
 - 卡片按项目查找，换一段工具对话也能读到先前提的卡。
 - 说明较长时，把正文写进文件，用 `--body-file` 传入。正文引用图片时，先运行一次 `decisions list`，把图片复制到回执的 `conversation_directory`，再用 `--conversation` 指定同一个 `conversation_id` 提卡。

@@ -34,8 +34,8 @@ async function existingFile(file: string, mode: number): Promise<string | undefi
 async function verifyNoSymlinkSegments(root: string, target: string): Promise<boolean> {
   if (!isPathInside(root, target)) return false;
   try {
-    const rootInfo = await lstat(root);
-    if (rootInfo.isSymbolicLink() || !rootInfo.isDirectory()) return false;
+    // 这里只核对用户指定的现有目录，不创建目录。lstat 不跟随链接，链接本身不会是目录。
+    if (!(await lstat(root)).isDirectory()) return false;
     const relative = path.relative(root, target);
     if (relative === '') return true;
     const segments = relative.split(path.sep);
