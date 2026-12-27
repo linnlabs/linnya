@@ -1,3 +1,4 @@
+import type { ProjectInbox } from '../../inbox';
 import type { ScheduledTasks } from '../../scheduled-tasks';
 import type { ConversationCommandPermissions } from '../../conversation-command-permissions';
 import type Database from 'better-sqlite3';
@@ -21,6 +22,7 @@ export interface ConversationExecutionRuntimeScope {
 
 export interface ConversationExecutionRuntimeCreateInput {
   readonly db: Database.Database;
+  readonly inbox?: ProjectInbox;
   readonly readScheduledTasks?: () => ScheduledTasks | undefined;
   readonly conversationAdmission: ConversationWorkDirectoryAdmissionPort;
   readonly commandExecutionAudit: CommandExecutionAuditPort;

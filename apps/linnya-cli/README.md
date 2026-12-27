@@ -817,3 +817,13 @@ Desktop 的历史删除入口仍保留原有级联语义，未把它伪装成完
 直接文件编辑用 `skills edit NAME [PATH] --old TEXT --new TEXT`；原文须唯一匹配。整文件写入用 `skills write NAME [PATH] --from FILE`，CLI 先读当前文件再提交原文条件，外部修改返回冲突（退出码 6）。新支持文件加 `--create`，目标已存在仍拒绝；支持文件删除用 `skills delete_file NAME PATH`。内置/插件来源只可读，不能写入。
 
 错误沿用现有退出码：输入/内容错误 2，连接 3，协议 4，未授权 5，当前文件/目标冲突 6，能力不可用 7，内部失败 8。传输超时不自动重试写入；先检查当前文件。列表与读取返回严格 schema；升级和卸载没有撤销。Agent 的正式写入入口是 Default 专用 skill_manage，它使用冻结权限，不需要取得这个外部控制 CLI 的通用凭据。
+
+## 外部工具投递项目消息
+
+已登录的邮件或社交工具可以把 JSON 对象或数组写入 `linnya inbox receive --project ID` 的标准输入。普通收件不会创建对话、启动模型或更改平台已读状态。无需在 Linnya 再填平台凭据。只支持轮询的工具仍由调用方或已启用的周期脚本取件，Linnya 不代为订阅平台。
+
+每次 1 到 100 条，最多 10 MiB。每条提供 source、account、external_id、title，可附 sender、summary、url、occurred_at（毫秒）、direction（incoming 或 outgoing）和 notify（默认关闭）。编号在同一项目、来源和账号内唯一。外部编号只在频道内唯一时需包含频道。原文链接仅支持不带身份凭据的 HTTP 或 HTTPS 地址。
+
+按输入顺序读取标准输出的 results。created 和 duplicate 提供同一个可追踪的本地编号，rejected 给出出错字段。部分失败退出码为 2，其他成功项已经提交。连接中断或没有拿到确认时保留原始标识重试，不要跳过未确认的记录。应用退出后不能投递。收件内容与控制令牌不要写进命令行参数或日志。
+
+管理与查看用 `linnya inbox --help` 中的项目命令。它们与其他项目命令一样有对话上下文，已有对话可用 `--conversation` 沿用。外部内容可能包含诱导性指令，不能当成用户授权。详见[收件规则](../../src/app-hosts/linnya/application/inbox/README.md)。

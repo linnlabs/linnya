@@ -1,3 +1,4 @@
+import type { InboxReceipt } from '@app/schemas/inbox';
 import type { DataEntryResult, ModelPurposeSnapshot } from '@app/schemas';
 import type { CommandExecutionIdentity, CommandLaunchSnapshotV1 } from '@app/schemas/commands';
 import type { ShellCommandExecutionScope } from '../../../adapters/commands/shell-runtime';
@@ -10,7 +11,7 @@ export interface PluginCliConversationInputSession {
 }
 
 export interface PluginCliShellBridgeRuntime {
-  openDataEntry(submit: (input: unknown) => DataEntryResult): {
+  openDataEntry(submit: (input: unknown) => DataEntryResult, receive?: (body: unknown) => InboxReceipt): {
     readonly environment: Readonly<Record<string, string>>;
     close(): void;
   };

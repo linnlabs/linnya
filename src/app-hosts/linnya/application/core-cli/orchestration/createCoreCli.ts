@@ -1,3 +1,5 @@
+import { prepareInboxCli } from './prepareInboxCli';
+import type { ProjectInbox } from '../../inbox';
 import type { SchemaCliExecution } from './executeSchemaCliWork';
 import type Database from 'better-sqlite3';
 import type { BackendPluginCliContribution, BackendPluginCliPreparation } from '@linnya/plugin-host-contract/backend';
@@ -46,11 +48,12 @@ export function createCoreCli(
   fileReader: PhysicalFileReaderPort,
   foregroundMask: ForegroundMaskPort,
   activity: ConversationActivityPorts,
-  { environment, listPluginCommands = () => [], readScheduledTasks, schemaExecution }: {
+  { environment, listPluginCommands = () => [], inbox, readScheduledTasks, schemaExecution }: {
     /** 命令从哪个入口进来，由装配固定。外部调用方能做的比对话里的 Agent 少，不能靠运行参数推断。 */
     readonly environment: LinnyaCommandEnvironment;
     /** 已启用插件的命令名，只用来写进总帮助和未知命令的提示；插件命令不经过这里执行。 */
     readonly listPluginCommands?: () => readonly string[];
+    readonly inbox?: ProjectInbox;
     readonly readScheduledTasks?: () => ScheduledTasks | undefined;
     readonly schemaExecution?: SchemaCliExecution;
   },
@@ -68,6 +71,8 @@ export function createCoreCli(
       }
       const args = asksForLinnyaCommandHelp(rest) ? ['--help'] : rest;
       switch (command) {
+        case 'inbox':
+          return prepareInboxCli(inbox, args, environment, maxOutputCharacters);
         case 'schedules':
           return prepareSchedulesCli({ db, argv: args, environment, readTasks: readScheduledTasks });
         case 'history':

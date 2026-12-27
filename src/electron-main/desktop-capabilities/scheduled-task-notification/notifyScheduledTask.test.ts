@@ -1,3 +1,4 @@
+import { createInboxNotifications } from '../inbox-notification/notifyInbox';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ScheduledTaskNotification } from '@app/schemas/scheduled-tasks';
 import { clearRendererReadyEventForTesting, publishRendererReady } from '../../events/rendererReadyEvent';
@@ -45,4 +46,35 @@ it('shows in-app when focused and preserves a system notification click until Re
     expect(contents.send).toHaveBeenLastCalledWith('scheduled-tasks:notify', event);
     expect(desktop.show).toHaveBeenCalledOnce();
   } finally { notifications.dispose(); }
+});
+
+it('groups only same-project notices and opens the right inbox after the renderer is ready', () => {
+  vi.useFakeTimers();
+  const unavailable = vi.fn();
+  const inbox = createInboxNotifications(unavailable);
+  try {
+    for (let index = 0; index < 10; index++) inbox.notify({ project_id: 'a', item_id: String(index), count: 1 });
+    const other = { project_id: 'b', item_id: 'one', count: 1 };
+    inbox.notify(other);
+    vi.advanceTimersByTime(800);
+    expect(desktop.notices.map(item => item.options)).toEqual([
+      { title: 'Inbox', body: '10 new messages' }, { title: 'Inbox', body: '1 new message' },
+    ]);
+    desktop.notices[1].handlers.get('click')?.();
+    expect(desktop.reveal).toHaveBeenCalledOnce();
+    const contents = { send: vi.fn(), isDestroyed: () => false, isLoadingMainFrame: () => false };
+    desktop.mainWindow = { isFocused: () => true, webContents: contents };
+    publishRendererReady(contents);
+    expect(contents.send).toHaveBeenCalledWith('inbox:notify', other, true);
+    inbox.notify(other);
+    vi.advanceTimersByTime(800);
+    expect(contents.send).toHaveBeenLastCalledWith('inbox:notify', other);
+    inbox.notify(other);
+    expect(unavailable).not.toHaveBeenCalled();
+  } finally {
+    inbox.dispose();
+    vi.runOnlyPendingTimers();
+    vi.useRealTimers();
+  }
+  expect(desktop.show).toHaveBeenCalledTimes(2);
 });

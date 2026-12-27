@@ -1,3 +1,4 @@
+import { INBOX_CHANGED, type InboxNotice } from '@app/schemas/inbox';
 import { SCHEDULED_TASKS_CHANGED_CHANNEL } from '@app/schemas/scheduled-tasks';
 import { BrowserWindow } from 'electron';
 import { WORKSPACE_MUTATION_CHANNEL } from '@app/schemas/workspace-mutation-events';
@@ -21,7 +22,7 @@ function publishToPrimaryRenderer(channel: string, payload: unknown): void {
   window.webContents.send(channel, payload);
 }
 
-export function createElectronBackendRendererIntegrationPort(onUninstalled?: (pluginId: string) => void): BackendRendererIntegrationPort {
+export function createElectronBackendRendererIntegrationPort(onUninstalled?: (pluginId: string) => void, notifyInbox?: (notice: InboxNotice) => void): BackendRendererIntegrationPort {
   const port: BackendRendererIntegrationPort = {
     publishTranscriptionProgress(event) {
       // 保持既有单主窗口语义；多窗口 fanout 属于产品行为变化，不在本次迁移中引入。
@@ -50,6 +51,10 @@ export function createElectronBackendRendererIntegrationPort(onUninstalled?: (pl
     publishPluginInstallProgress(event) {
       // 商店可能开在任一窗口，进度发给所有窗口；离开页面再回来也能接上。
       publishToRenderer('plugins-install-progress', event);
+    },
+    publishInboxChanged(signal) {
+      publishToRenderer(INBOX_CHANGED, signal.project_id);
+      if (signal.notice) notifyInbox?.(signal.notice);
     },
     publishScheduledTasksChanged() { publishToRenderer(SCHEDULED_TASKS_CHANGED_CHANNEL, undefined); },
     publishConversationActivityChanged() {

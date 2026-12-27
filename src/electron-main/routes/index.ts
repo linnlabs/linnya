@@ -1,3 +1,6 @@
+import { createProjectInbox, InboxRequestError } from 'src/app-hosts/linnya/application/inbox';
+import { createSqliteInbox } from 'src/app-hosts/linnya/adapters/persistence/inbox/sqliteInbox';
+import { InboxReceiveSchema } from '@app/schemas/inbox';
 import { createGenerationReadinessReader } from 'src/app-hosts/linnya/application/plugin-generation/orchestration/readGenerationReadiness';
 import { bindMarkdownDocumentReferenceCapabilities } from 'src/app-hosts/linnya/application/markdown-document-references';
 import { clearDocumentReferenceMarkdownReader } from 'src/plugin-sdk/backend/documentReferences';
@@ -129,6 +132,7 @@ import { FlowOrchestrator } from '../../app-hosts/linnya/adapters/flow/flow.orch
 import { createProjectMetadataReader } from '../../app-hosts/linnya/adapters/flow/orchestration/createProjectMetadataReader';
 import { createHostProjectLocalFolders } from '../../app-hosts/linnya/adapters/project-local-folder';
 import { PendingUserInputRegistry } from 'src/app-hosts/linnya/adapters/flow/pending-user-inputs/pendingUserInputRegistry';
+import { pendingInboxNotifications } from 'src/app-hosts/linnya/adapters/persistence/inbox/notifications';
 import { createClaimRevocationNoticeStore } from 'src/app-hosts/linnya/adapters/persistence/claim-revocation-notices';
 import type { CancelClaimRevocationRun } from 'src/app-hosts/linnya/application/semantic-records/orchestration/recordClaimRevocationEvent';
 import {
@@ -660,6 +664,7 @@ export async function configureRoutes(
     const conversationEventStore = new SQLiteEventStore(db, true);
     const { runtime: agentRuntime, recoveredRuns } = await bootstrapAgentRuntimeSingletons({
       db,
+      inboxChanged: project_id => dependencies.rendererIntegration.publishInboxChanged({ project_id }),
       eventStore: conversationEventStore,
       packaged: dependencies.backendBootstrap.packaged,
       llmInputMaterializer,
@@ -779,7 +784,10 @@ export async function configureRoutes(
         managedImageIngress,
       })
     );
+    const inbox = createProjectInbox(createSqliteInbox(db),
+      signal => dependencies.rendererIntegration.publishInboxChanged(signal));
     const executionRuntime = await dependencies.conversationExecutionRuntimeFactory.create({
+      inbox,
       db,
       conversationAdmission: conversationLifecycle.workDirectoryAdmission,
       readScheduledTasks: () => scheduledTasks,
@@ -838,6 +846,7 @@ export async function configureRoutes(
     const agentRunner = new AgentRunnerService(executor, dbService, {
       pendingUserInputs,
       claimRevocationNotices: createClaimRevocationNoticeStore(db),
+      inboxNotifications: conversationId => pendingInboxNotifications(db, conversationId),
       recovery: {
         bindings: executionCheckpoints,
         checkpointer,
@@ -1160,6 +1169,20 @@ export async function configureRoutes(
     sandboxProductionScope = null;
 
     // 沿用本机控制连接的鉴权，命令提交不需要启动对话。项目由 URL 指定，接收方核对目标归属。
+    const inbox = createProjectInbox(createSqliteInbox(db),
+      signal => dependencies.rendererIntegration.publishInboxChanged(signal));
+    app.post(CONVERSATION_CONTROL_BRIDGE_PATH + '/inbox/:projectId', json({ limit: '10mb' }), (request, response) => {
+      response.setHeader('cache-control', 'no-store');
+      const body = InboxReceiveSchema.safeParse(request.body);
+      if (!body.success) return response.status(400).end();
+      try {
+        return response.json(inbox.receive(request.params.projectId, body.data));
+      } catch (error) {
+        if (error instanceof InboxRequestError) return response.status(400).end();
+        throw error;
+      }
+    });
+
     app.post(CONVERSATION_CONTROL_BRIDGE_PATH + '/data-entry/:projectId', json({ limit: '10mb' }), (request, response) => {
       const result = submitDataEntry(request.body, {
         projectId: request.params.projectId,

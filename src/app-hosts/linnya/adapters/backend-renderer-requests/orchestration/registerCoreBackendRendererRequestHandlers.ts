@@ -1,3 +1,6 @@
+import { registerInboxRequests } from './registerInboxRequests';
+import { createProjectInbox } from '../../../application/inbox';
+import { createSqliteInbox } from '../../persistence/inbox/sqliteInbox';
 import { workspaceSchemaWorker } from '../../semantic-schema-worker/schemaWorker';
 import { getEnabledProjectTemplates } from '../../../plugin-registry/registeredContributions';
 import { registerProjectTrashRequests } from './registerProjectTrashRequests';
@@ -79,6 +82,8 @@ export async function registerCoreBackendRendererRequestHandlers(input: {
   });
   registerConversationFileLinkHandlers({ ipc, fileReveal: input.fileReveal });
   registerConversationRunDocumentChangesRequests(input.runtimeOwner, input.registry);
+  registerInboxRequests(createProjectInbox(createSqliteInbox(database.getDb()),
+    signal => input.rendererIntegration.publishInboxChanged(signal)), input.registry);
   const tasks = input.runtimeOwner.getScheduledTasks();
   if (tasks) registerScheduledTaskRequests(tasks, input.registry);
   registerProjectOverviewRequests(database.getDb(), input.registry, workspaceSchemaWorker(database.getDb()));

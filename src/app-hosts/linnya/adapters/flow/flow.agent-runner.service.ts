@@ -100,6 +100,7 @@ export interface AgentRunnerRuntimePort {
   readonly costCollector: LinnyaRunCostCollector;
   /** 前台运行的待送达插话；子运行不经过本服务，不接收插话。 */
   readonly pendingUserInputs?: Pick<PendingUserInputRegistry, 'portFor'>;
+  readonly inboxNotifications?: (conversationId: string) => ReturnType<ClaimRevocationNoticeStore['pending']>;
   readonly claimRevocationNotices?: Pick<ClaimRevocationNoticeStore, 'pending'>;
   readonly registeredChildRunInvoker: RegisteredChildRunInvokerPort;
   readonly commandPermissionSettings: CommandPermissionSettingsPort;
@@ -265,7 +266,10 @@ export class AgentRunnerService {
     const notifications = notices && hostPorts.executionCheckpointPort && recoveryInputs
       && recoveryInputs.options?.run_lane !== 'auxiliary' && recoveryInputs.options?.event_visibility !== 'none'
       && !runCompletesWithoutModel(recoveryInputs.options)
-      ? bindPendingNotifications(() => notices.pending(conversationId, runHandle.runId))
+      ? bindPendingNotifications(() => [
+          ...notices.pending(conversationId, runHandle.runId),
+          ...(this.runtime.inboxNotifications?.(conversationId) ?? []),
+        ])
       : undefined;
     const scopedRuntimeEventSink: graph.RuntimeEventSink = (event, source) =>
       runtimeEventSink(lifecycleCoordinator.enrichRuntimeEvent(event), source);

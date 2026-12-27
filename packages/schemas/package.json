@@ -63,6 +63,12 @@
       "require": "./dist/scheduled-task-clock.js",
       "default": "./dist/esm/scheduled-task-clock.js"
     },
+    "./inbox": {
+      "types": "./dist/inbox.d.ts",
+      "import": "./dist/esm/inbox.js",
+      "require": "./dist/inbox.js",
+      "default": "./dist/esm/inbox.js"
+    },
     "./scheduled-tasks": {
       "types": "./dist/scheduled-tasks.d.ts",
       "import": "./dist/esm/scheduled-tasks.js",

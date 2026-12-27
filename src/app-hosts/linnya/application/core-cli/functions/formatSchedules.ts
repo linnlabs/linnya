@@ -51,6 +51,7 @@ export function createSchedulesReport(tasks: ScheduledTasks, environment: Linnya
     const preview = tasks.preview(schedule, undefined, task.command ? 'command' : 'agent');
     return {
       id, name, enabled, state,
+      watch_folder: task.watch_folder, watch_status: task.watch_status, watch_reason: task.watch_reason,
       ...(task.command
         ? { execution: 'command', command: task.command }
         : { execution: 'agent', prompt: task.prompt, agent: task.agent, model_config_id: task.model_config_id, model_unavailable: task.model_unavailable }),
@@ -87,8 +88,9 @@ export function createSchedulesReport(tasks: ScheduledTasks, environment: Linnya
     list: ({ tasks: all }: ScheduledTasksListResult) => json({
       time_zone: timeZone,
       timer_running: tasks.timerRunning(),
-      tasks: all.map(({ id, name, enabled, state, command, schedule, next_run_at, last_run }) => ({
-        id, name, enabled, state, execution: command ? 'command' : 'agent', schedule, next_run_at, last_run: last_run && describeRun(last_run),
+      tasks: all.map(({ id, name, enabled, state, command, schedule, next_run_at, last_run, watch_folder, watch_status, watch_reason }) => ({
+        id, name, enabled, state, watch_folder, watch_status, watch_reason,
+        execution: command ? 'command' : 'agent', schedule, next_run_at, last_run: last_run && describeRun(last_run),
       })),
     }),
     task: (task: ScheduledTask) => json({ ...describe(task), ...notice(task) }),

@@ -44,6 +44,7 @@ import {
 type DefaultRunSupervisor = runSupervisor.DefaultRunSupervisor<AgentInvokeRequest>;
 
 export interface ConfigureAgentRuntimeSingletonsOptions {
+  readonly inboxChanged?: (projectId: string) => void;
   db: Database.Database;
   eventStore: IEventStore;
   /** 来自已验证的 Backend bootstrap；生产包不能靠环境变量打开开发审计。 */
@@ -161,7 +162,7 @@ export async function bootstrapAgentRuntimeSingletons(
   runtime: LinnyaAgentRuntimeScope;
   recoveredRuns: runSupervisor.RunOutcome[];
 }> {
-  const executionCommit = new SqliteExecutionCommit(options.db);
+  const executionCommit = new SqliteExecutionCommit(options.db, options.inboxChanged);
   const registry = new SQLiteRunRegistryStore(options.db);
   const recoveryCheckpointer = new SqliteCheckpointer(options.db);
   const runtime = configureAgentRuntimeSingletons({

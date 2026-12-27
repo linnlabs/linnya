@@ -6,6 +6,7 @@ import { SQLiteEventStore } from '../event-store';
 import { SqliteCheckpointer } from '../checkpointer';
 import { SQLiteRunRegistryStore } from '../run-registry';
 import { SqliteRunDescriptorStore } from '../run-descriptors';
+import { commitInboxNotification } from '../inbox/notifications';
 import { createClaimRevocationNoticeStore, type ClaimRevocationNoticeStore } from '../claim-revocation-notices';
 
 export type CheckpointWriter = NonNullable<
@@ -20,7 +21,7 @@ export class SqliteExecutionCommit {
   private readonly descriptors: SqliteRunDescriptorStore;
   private readonly claimRevocationNotices: ClaimRevocationNoticeStore;
 
-  constructor(private readonly db: Database.Database) {
+  constructor(private readonly db: Database.Database, private readonly inboxChanged?: (projectId: string) => void) {
     this.events = new SQLiteEventStore(db);
     this.checkpoints = new SqliteCheckpointer(db);
     this.runs = new SQLiteRunRegistryStore(db);
@@ -30,6 +31,8 @@ export class SqliteExecutionCommit {
 
   forExecution(runId: string, executionId: string): CheckpointWriter {
     return async ({ checkpointKey, checkpoint, events }) => {
+      // 一个断点可以一起送达多条项目来件。只在提交成功后刷新一次，避免读到未提交的状态。
+      let inboxProject: string | undefined;
       createWorkspaceWriteTransaction(this.db, () => {
         if (checkpointKey !== runId)
           throw new Error('Execution checkpoint key differs from run identity');
@@ -54,10 +57,12 @@ export class SqliteExecutionCommit {
             eventStoreId: graph.requireEventStoreId(persisted.eventStoreId),
           });
           this.claimRevocationNotices.markDeliveredInTransaction(persisted.event);
+          inboxProject = commitInboxNotification(this.db, persisted.event) ?? inboxProject;
         }
         this.checkpoints.saveInTransaction(checkpointKey, checkpoint);
         this.descriptors.markCheckpointCommittedInTransaction(runId);
       })();
+      if (inboxProject) this.inboxChanged?.(inboxProject);
     };
   }
 }

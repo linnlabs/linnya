@@ -49,6 +49,7 @@ export function installPluginHostTestRuntime(
       publishPluginInstallProgress: ignoreNotification,
       publishModelsChanged: ignoreNotification,
       publishConversationActivityChanged: ignoreNotification,
+      publishInboxChanged: ignoreNotification,
       publishScheduledTasksChanged: ignoreNotification,
     });
     ownsRendererPush = true;

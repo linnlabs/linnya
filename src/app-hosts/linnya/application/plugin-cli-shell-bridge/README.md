@@ -107,3 +107,7 @@ App Host 内部记录关联号、失败阶段、父 execution identity、plugin/
 定时命令从环境读取 LINNYA_DATA_ENTRY_URL 与 LINNYA_DATA_ENTRY_TOKEN。向该地址发送 JSON POST，Authorization 使用 Bearer 令牌。令牌仅在这次运行中有效，不能调用 Shell 桥，不得输出或存盘。外部程序沿用本机控制连接，向 /api/v1/conversation-control/data-entry/{projectId} 发送同样的请求，使用控制连接的 x-linnya-cli-token 请求头。两个入口都不需要对话，单次请求上限 10 MiB。应用未运行时外部入口不可用。
 
 请求体必须提供 action、pluginId、targetId、ruleId、batchId。preview 和 commit 另需 rows 对象数组，receipt 查询不带数据行。请求体不接受执行者、权限、项目和调度身份。进程退出码、输出文本均不能当作提交凭据。未收到响应时保留原批次号并查询回执，只能以相同内容重送。
+
+## 定时脚本投递消息
+
+本次命令的环境变量 LINNYA_INBOX_URL 和 LINNYA_INBOX_TOKEN 用于向所属项目收件箱投递消息。采用与数据录入相同的 POST、Bearer 鉴权与运行期，负载为含 entries 数组的对象。两个地址属于同一次运行授权，不能用来读取收件箱或选择另一个项目。运行结束立即撤销。逐条确认规则见[外部工具投递](../../../../../apps/linnya-cli/README.md#外部工具投递项目消息)。原有数据录入的目标表、回执和插件边界保持独立。

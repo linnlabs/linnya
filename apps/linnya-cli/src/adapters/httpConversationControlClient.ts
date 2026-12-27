@@ -1,3 +1,4 @@
+import { InboxReceiptSchema } from '@app/schemas/inbox';
 import {
   CONVERSATION_CONTROL_BRIDGE_PATH,
   CONVERSATION_CONTROL_PROTOCOL_VERSION,
@@ -51,7 +52,7 @@ function throwWireError(response: ConversationControlErrorResponse): never {
 
 async function postJson(
   options: HttpConversationControlClientOptions,
-  path: '/handshake' | '/commands',
+  path: '/handshake' | '/commands' | `/inbox/${string}`,
   body: unknown,
   timeoutMs = options.requestTimeoutMs ?? 5000,
   command?: ConversationControlCommandRequest['command'],
@@ -131,6 +132,16 @@ async function handshake(
     );
   }
   return parsed.data;
+}
+
+export async function submitInboxEntries(descriptor: ConversationControlConnectionDescriptor, project: string, entries: unknown[]) {
+  const result = await postJson({ descriptor }, `/inbox/${encodeURIComponent(project)}`, { entries });
+  if (result.response.status === 400) throw new LinnyaCliError('invalid_request', 'Invalid batch or unavailable project.');
+  const receipt = InboxReceiptSchema.safeParse(result.body);
+  if (!result.response.ok || !receipt.success || receipt.data.results.length !== entries.length) {
+    throw new LinnyaCliError('transport_failure', 'Inbox delivery unconfirmed. Retry using the same external IDs.', true);
+  }
+  return receipt.data;
 }
 
 export async function createHttpConversationControlClient(

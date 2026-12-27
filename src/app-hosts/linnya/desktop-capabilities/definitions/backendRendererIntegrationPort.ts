@@ -1,3 +1,4 @@
+import type { InboxSignal } from '@app/schemas/inbox';
 import type { TranscriptionProgressPublisher } from '../../../../features/transcription/definitions/transcriptionProgressPublisher';
 import type { WorkspaceMutationPublisher } from '../../../../features/workspace/definitions/workspaceMutationPublisher';
 import type { RendererPluginPushEnvelope } from '@linnya/plugin-host-contract/backend/pluginRendererPush';
@@ -19,5 +20,6 @@ export interface BackendRendererIntegrationPort {
   publishModelsChanged(): void;
   /** 运行状态失效信号：不带内容，Renderer 收到后重读 GET /api/v1/conversation/activity。 */
   publishConversationActivityChanged(): void;
+  publishInboxChanged(signal: InboxSignal): void;
   publishScheduledTasksChanged(): void;
 }

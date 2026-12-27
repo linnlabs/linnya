@@ -233,6 +233,13 @@ function parseHostCommand(argv: readonly string[], detectedExecutor: string | un
   const [command = '', ...args] = forwarded;
   // 插件的帮助只有 App 知道；两边共用的命令，终端自己就能说明用法。
   if (isSharedLinnyaCommand(command) && asksForLinnyaCommandHelp(args)) return { kind: 'command-help', command };
+  if (command === 'inbox' && args[0] === 'receive') {
+    assertAllowedOptions(parseTokens(own), ['project', 'pretty']);
+    if (args.length !== 1 || separator >= 0 || !session.project_id?.trim()) {
+      usageError('Use linnya inbox receive --project <id> with JSON on stdin.');
+    }
+    return { kind: 'inbox-receive', projectId: session.project_id.trim(), pretty: wait.pretty };
+  }
   return {
     kind: 'host-command',
     request: ConversationControlCommandsRequestSchema.parse({

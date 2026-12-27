@@ -1,3 +1,4 @@
+import type { ProjectInbox } from '../../../../application/inbox';
 import { createDataEntryReceiver } from '../../../../application/plugin-cli-shell-bridge';
 import { createScheduledDeliveryRecorder } from '../../../persistence/scheduled-tasks/recordScheduledDelivery';
 import { createProjectScriptFolders } from './createProjectScriptFolders';
@@ -107,6 +108,7 @@ function describeError(error: unknown) {
 export async function createCommandProductionScope(input: {
   readonly credentialFilePath: string;
   readonly db: Database.Database;
+  readonly inbox?: ProjectInbox;
   readonly readScheduledTasks?: () => ScheduledTasks | undefined;
   readonly conversationAdmission: ConversationWorkDirectoryAdmissionPort;
   readonly approvalHost: CommandApprovalHostPort;
@@ -191,6 +193,7 @@ export async function createCommandProductionScope(input: {
     {
       environment,
       listPluginCommands: () => input.listPluginClis().map(registration => registration.pluginId),
+      inbox: input.inbox,
       readScheduledTasks: input.readScheduledTasks,
       schemaExecution: {
         cli: (...args) => workspaceSchemaWorker(input.db).cli(...args),
@@ -339,11 +342,18 @@ export async function createCommandProductionScope(input: {
     throw error;
   }
 
+  const inbox = input.inbox;
   return Object.freeze({
     submitDataEntry,
     scheduledCommand: createScheduledCommandPort({
       openDataEntry: ({ projectId, taskId, runId, signal }) =>
-        pluginCliBridge.openDataEntry(body => submitDataEntry(body, { projectId, scheduled: { taskId, runId }, signal })),
+        pluginCliBridge.openDataEntry(
+          body => submitDataEntry(body, { projectId, scheduled: { taskId, runId }, signal }),
+          inbox && (body => {
+            signal.throwIfAborted();
+            return inbox.receive(projectId, body);
+          }),
+        ),
       folders: scriptFolders, runtime: input.runtimeFacts,
     }),
     shellToolRuntime,

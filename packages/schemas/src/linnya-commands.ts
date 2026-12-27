@@ -44,6 +44,7 @@ const COMMANDS = [
   { name: 'query', environment: 'both', summary: 'Find documents by tags and field values' },
   { name: 'links', environment: 'both', summary: 'Read references between documents' },
   { name: 'changes', environment: 'both', summary: 'List who changed which documents of the project, and when' },
+  { name: 'inbox', environment: 'both', summary: 'Read and process messages in this project inbox' },
   { name: 'schedules', environment: 'both', summary: 'Create, change, pause and run scheduled tasks, and read their results' },
   { name: 'conversations', environment: 'agent_shell', summary: 'Read other conversations of the current project' },
   { name: 'palette', environment: 'agent_shell', summary: 'Suggest, check and record colour palettes' },

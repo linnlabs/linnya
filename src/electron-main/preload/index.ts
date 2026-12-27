@@ -1,3 +1,4 @@
+import { buildInboxPreloadApi } from './modules/inbox-preload';
 /**
  * @file src/electron-main/preload/index.ts
  *
@@ -54,6 +55,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   ...buildConversationRunDocumentChangesPreloadApi(ipcRenderer),
   ...buildProjectOverviewPreloadApi(ipcRenderer),
   ...buildWindowPastePreloadApi(ipcRenderer),
+  inbox: buildInboxPreloadApi(ipcRenderer),
   scheduledTasks: buildScheduledTasksPreloadApi(ipcRenderer),
   conversationAttention: buildConversationAttentionPreloadApi(ipcRenderer),
   agentSkillSetup: buildAgentSkillSetupPreloadApi(ipcRenderer),

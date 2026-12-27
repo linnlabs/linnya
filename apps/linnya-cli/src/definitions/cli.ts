@@ -94,6 +94,7 @@ export type LinnyaCliInvocation =
   /** 终端自己就有的帮助，不用连接 App。 */
   | { readonly kind: 'command-help'; readonly command: TerminalLinnyaCommandName | SharedLinnyaCommandName }
   /** 在 Linnya 里执行的命令：两边共用的内建命令，和插件自己的命令。 */
+  | { readonly kind: 'inbox-receive'; readonly projectId: string; readonly pretty: boolean }
   | ({ readonly kind: 'host-command' } & HostCommandInvocation)
   | { readonly kind: 'version' }
   | { readonly kind: 'skill-write'; readonly name: string; readonly path: string;

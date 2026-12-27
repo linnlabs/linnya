@@ -64,7 +64,7 @@ export function parseSchedulesCommand(command: SchedulesCommand, args: string[])
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     name: { type: 'string' }, prompt: { type: 'string' }, schedule: { type: 'string' }, cron: { type: 'string' },
     once: { type: 'string' }, agent: { type: 'string' }, model: { type: 'string' }, 'missed-policy': { type: 'string' },
-    program: { type: 'string' }, entry: { type: 'string' }, cwd: { type: 'string' },
+    'watch-folder': { type: 'string' }, program: { type: 'string' }, entry: { type: 'string' }, cwd: { type: 'string' },
     arg: { type: 'string', multiple: true }, 'timeout-seconds': { type: 'string' },
     permission: { type: 'string' }, revision: { type: 'string' }, limit: { type: 'string' },
   } });
@@ -94,7 +94,10 @@ export function parseSchedulesCommand(command: SchedulesCommand, args: string[])
     ];
     if (missing.length > 0) throw new Error(`create still needs ${missing.join(', ')}.`);
   }
+  const watch = values['watch-folder'];
+  if (watch !== undefined && watch !== 'on' && watch !== 'off') throw new Error('--watch-folder expects on or off.');
   const fields = given({
+    watch_folder: watch === undefined ? undefined : watch === 'on',
     name: values.name, prompt: values.prompt, agent: values.agent,
     schedule: values.once !== undefined ? parseOnce(values.once)
       : values.schedule !== undefined ? parseScheduleJson(values.schedule)

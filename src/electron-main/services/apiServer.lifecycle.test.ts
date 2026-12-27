@@ -68,6 +68,7 @@ function createRouteDependencies(): RouteDependencies {
       publishTodosChanged: () => undefined,
       publishModelsChanged: vi.fn(),
       publishConversationActivityChanged: vi.fn(),
+      publishInboxChanged: vi.fn(),
       publishScheduledTasksChanged: vi.fn(),
       publishPluginsChanged: () => undefined,
       publishPluginDataChanged: () => undefined,

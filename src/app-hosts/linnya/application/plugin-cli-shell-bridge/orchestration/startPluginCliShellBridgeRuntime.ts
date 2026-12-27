@@ -1,3 +1,4 @@
+import { InboxReceiveSchema } from '@app/schemas/inbox';
 import type { BackendPluginCliContribution } from '@linnya/plugin-host-contract/backend';
 import type { PluginInferenceOperation, PluginInferencePort } from '@linnya/plugin-host-contract/backend/inferenceRuntime';
 import { ModelPurposeSnapshotSchema, type ModelPurposeSnapshot } from '@app/schemas';
@@ -40,6 +41,7 @@ const BRIDGE_ROUTE = '/v1/plugin-cli/invoke';
 const BRIDGE_TOKEN_HEADER = 'x-linnya-plugin-cli-token';
 // 系统允许的整行命令约 1 MB，都收得下；参数过长由 resolveLinnyaCommandTarget 说明原因。
 const MAX_REQUEST_BYTES = 2 * 1_024 * 1_024;
+const INBOX_ROUTE = '/v1/inbox';
 const DATA_ENTRY_ROUTE = '/v1/data-entry';
 
 export const LINNYA_INTERNAL_PLUGIN_CLI_ENDPOINT_ENV =
@@ -207,7 +209,8 @@ export async function startPluginCliShellBridgeRuntime(input: {
   const createInvocationId = input.createInvocationId ?? randomUUID;
   const createCorrelationId = input.createCorrelationId ?? randomUUID;
   type Submit = Parameters<PluginCliShellBridgeRuntime['openDataEntry']>[0];
-  const submissions = new Map<string, Submit>();
+  type Receive = Parameters<PluginCliShellBridgeRuntime['openDataEntry']>[1];
+  const submissions = new Map<string, { submit: Submit; receive: Receive }>();
   const scopes = new Map<string, ExecutionScopeState>();
   let lifecycle: 'active' | 'closing' | 'closed' = 'active';
   const invocationDependencies: PluginCliInvocationDependencies = Object.freeze({
@@ -288,7 +291,7 @@ export async function startPluginCliShellBridgeRuntime(input: {
   }
 
   async function handleRequest(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    if (request.method === 'POST' && request.url === DATA_ENTRY_ROUTE) {
+    if (request.method === 'POST' && (request.url === DATA_ENTRY_ROUTE || request.url === INBOX_ROUTE)) {
       const token = request.headers.authorization;
       if (!token || !submissions.has(token)) {
         response.writeHead(401).end();
@@ -303,12 +306,16 @@ export async function startPluginCliShellBridgeRuntime(input: {
         return;
       }
       // 读取请求期间任务可能已经停止。提交与回执在同一同步事务内完成。
-      const submit = submissions.get(token);
-      if (!submit) {
+      const scope = submissions.get(token);
+      if (!scope || (request.url === INBOX_ROUTE && !scope.receive)) {
         response.writeHead(401).end();
         return;
       }
-      const result = submit(body);
+      if (request.url === INBOX_ROUTE && !InboxReceiveSchema.safeParse(body).success) {
+        response.writeHead(400).end();
+        return;
+      }
+      const result = request.url === INBOX_ROUTE ? scope.receive?.(body) : scope.submit(body);
       response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       response.end(JSON.stringify(result));
       return;
@@ -461,15 +468,16 @@ export async function startPluginCliShellBridgeRuntime(input: {
 
   let closePromise: Promise<void> | undefined;
   return Object.freeze({
-    openDataEntry(submit: Submit) {
+    openDataEntry(submit: Submit, receive?: Receive) {
       if (lifecycle !== 'active') throw new Error('Data entry is closed.');
       const token = createToken();
       const key = 'Bearer ' + token;
-      submissions.set(key, submit);
+      submissions.set(key, { submit, receive });
       return {
         environment: {
           LINNYA_DATA_ENTRY_URL: new URL(DATA_ENTRY_ROUTE, endpoint).href,
           LINNYA_DATA_ENTRY_TOKEN: token,
+          ...(receive ? { LINNYA_INBOX_URL: new URL(INBOX_ROUTE, endpoint).href, LINNYA_INBOX_TOKEN: token } : {}),
         },
         close() { submissions.delete(key); },
       };

@@ -1,3 +1,5 @@
+import { submitInboxEntries } from '../adapters/httpConversationControlClient';
+import { readInboxInput } from './readInboxInput';
 import { buildLinnyaAgentSkill } from '@app/schemas/agent-skill';
 import { installAgentSkill } from './installAgentSkill';
 import type { ConversationControlConnectionContext } from '@app/schemas';
@@ -119,6 +121,11 @@ export async function runCli(
 
     const client = await (options.connection ?? createConversationControlConnection({ sourceCheckout })).connect();
     connectionContext = { ...connectionContext, state: 'connected', instance: client.handshake.instance };
+    if (invocation.kind === 'inbox-receive') {
+      const receipt = await submitInboxEntries(client.descriptor, invocation.projectId, await readInboxInput());
+      io.write(serialize(receipt, invocation.pretty));
+      return receipt.results.some(row => row.status === 'rejected') ? LINNYA_CLI_EXIT.usage : LINNYA_CLI_EXIT.success;
+    }
     if (invocation.kind === 'skill-write') {
       const content = new TextDecoder('utf-8', { fatal: true }).decode(await readFile(invocation.file));
       let expected: string | null = null;

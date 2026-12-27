@@ -1,3 +1,4 @@
+import { InboxSignalSchema } from '@app/schemas/inbox';
 import { JsonValueSchema } from '@app/schemas/json-value';
 import { PluginInstallProgressEventSchema } from '@app/schemas/plugins/install-progress';
 import { WorkspaceMutationEventSchema } from '@app/schemas/workspace-mutation-events';
@@ -25,6 +26,7 @@ export const DESKTOP_RENDERER_MODELS_CHANGED_RPC_METHOD =
 export const DESKTOP_RENDERER_CONVERSATION_ACTIVITY_CHANGED_RPC_METHOD =
   'desktop.renderer_integration.conversation_activity.changed' as const;
 
+export const DESKTOP_RENDERER_INBOX_CHANGED_RPC_METHOD = 'desktop.renderer.inbox_changed';
 export const DESKTOP_RENDERER_SCHEDULED_TASKS_CHANGED_RPC_METHOD = 'desktop.renderer.scheduled_tasks_changed' as const;
 
 export const RendererIntegrationVoidRpcSchema = z.null();
@@ -110,6 +112,7 @@ export function createBackendRendererIntegrationRpcClient(input: {
     publishPluginInstallProgress(event) {
       publish(DESKTOP_RENDERER_PLUGIN_INSTALL_PROGRESS_RPC_METHOD, event, RendererIntegrationPluginInstallProgressRpcSchema);
     },
+    publishInboxChanged(signal) { publish(DESKTOP_RENDERER_INBOX_CHANGED_RPC_METHOD, signal, InboxSignalSchema); },
     publishScheduledTasksChanged() { publish(DESKTOP_RENDERER_SCHEDULED_TASKS_CHANGED_RPC_METHOD, null); },
     publishConversationActivityChanged() {
       publish(DESKTOP_RENDERER_CONVERSATION_ACTIVITY_CHANGED_RPC_METHOD, null);
@@ -173,6 +176,7 @@ export function createDesktopRendererIntegrationRpcHandlers(
       RendererIntegrationPluginDataChangedRpcSchema, id => port.publishPluginDataChanged(id)),
     notification(DESKTOP_RENDERER_PLUGIN_INSTALL_PROGRESS_RPC_METHOD,
       RendererIntegrationPluginInstallProgressRpcSchema, event => port.publishPluginInstallProgress(event)),
+    notification(DESKTOP_RENDERER_INBOX_CHANGED_RPC_METHOD, InboxSignalSchema, signal => port.publishInboxChanged(signal)),
     notification(DESKTOP_RENDERER_SCHEDULED_TASKS_CHANGED_RPC_METHOD,
       RendererIntegrationVoidRpcSchema, () => port.publishScheduledTasksChanged()),
     notification(DESKTOP_RENDERER_CONVERSATION_ACTIVITY_CHANGED_RPC_METHOD,
