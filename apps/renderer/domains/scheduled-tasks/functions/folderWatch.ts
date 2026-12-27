@@ -1,10 +1,9 @@
-import type { ScheduledTask, ScheduledTaskSchedule } from '@app/schemas/scheduled-tasks';
+import type { ScheduledTask, ScheduledTaskSchedule, ScheduledTaskWatchStatus } from '@app/schemas/scheduled-tasks';
 import type { ScheduledTaskMessageResolver } from '../definitions/scheduledTaskMessages';
 import type { TaskExecutionMode } from './commandDraft';
 import type { ScheduledTaskPresentation } from './presentScheduledTask';
 
-/** 后端定时任务目录监听状态联合。 */
-export type ScheduledTaskWatchStatus = 'off' | 'watching' | 'pending' | 'unavailable' | 'inactive';
+export type { ScheduledTaskWatchStatus } from '@app/schemas/scheduled-tasks';
 
 /** 仅周期执行的本地命令支持「文件夹变化时也运行」；Agent 任务与一次性任务不支持。 */
 export function supportsFolderWatch(

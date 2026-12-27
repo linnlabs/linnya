@@ -663,6 +663,21 @@ describe('folder watch coalescing, rate limiting, priority and lifecycle', () =>
     await f.tasks.tick();
     expect(f.store.pendingRuns().some(r => r.task_id === watched.id && r.trigger === 'folder_change')).toBe(true);
 
+    // 名额仍被占用时换掉任务参数，新命令不能消费旧脚本的唤醒。
+    if (!watched.command) throw new Error('Expected a local command');
+    const updated = await f.tasks.update({
+      task_id: watched.id,
+      expected_revision: watched.revision,
+      command: { ...watched.command, args: ['--batch', '华南'] },
+    });
+    expect(updated.ok).toBe(true);
+    expect(f.store.pendingRuns().some(r => r.task_id === watched.id)).toBe(false);
+    f.fakeWatch.activeHandles()[0].emitChange();
+    f.advanceNow(1_000);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await f.tasks.tick();
+    expect(f.store.pendingRuns().some(r => r.task_id === watched.id && r.trigger === 'folder_change')).toBe(true);
+
     // 在排队等待名额期间把原目录替换为软链：真正抢占执行前再校验必须拒绝执行并撤下监听。
     const moved = path.join(f.projectRoot, 'inbox-moved');
     await rename(f.inbox, moved);
@@ -720,7 +735,7 @@ describe('folder watch coalescing, rate limiting, priority and lifecycle', () =>
       ok: true,
       task: {
         watch_status: 'unavailable',
-        watch_reason: expect.stringMatching(/registered on the project/u),
+        watch_reason: 'project_folder_required',
       },
     });
   });

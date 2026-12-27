@@ -289,21 +289,21 @@ describe.runIf(process.platform === 'darwin')('one local command in a project fo
         command: { ...validCommand, cwd: f.cwd, entry: 'scripts/sync.mjs' },
         permission: 'standard',
       }),
-    ).toMatchObject({ eligible: false, reason: expect.stringMatching(/direct real subdirectory/u) });
+    ).toMatchObject({ eligible: false, reason: 'real_subdirectory_required' });
     expect(
       await f.port.checkWatchEligibility?.({
         projectId: 'project',
         command: { ...validCommand, cwd: nested, entry: '../../scripts/sync.mjs' },
         permission: 'standard',
       }),
-    ).toMatchObject({ eligible: false, reason: expect.stringMatching(/direct real subdirectory/u) });
+    ).toMatchObject({ eligible: false, reason: 'real_subdirectory_required' });
     expect(
       await f.port.checkWatchEligibility?.({
         projectId: 'project',
         command: { ...validCommand, entry: 'inside.mjs' },
         permission: 'standard',
       }),
-    ).toMatchObject({ eligible: false, reason: expect.stringMatching(/outside the watched/u) });
+    ).toMatchObject({ eligible: false, reason: 'entry_inside_input' });
     expect(
       await f.port.checkWatchEligibility?.({
         projectId: 'project',
@@ -372,6 +372,6 @@ describe.runIf(process.platform === 'darwin')('one local command in a project fo
     f.select(undefined);
     expect(
       await f.port.checkWatchEligibility?.({ projectId: 'project', command: validCommand, permission: 'standard' }),
-    ).toMatchObject({ eligible: false, reason: expect.stringMatching(/registered on the project/u) });
+    ).toMatchObject({ eligible: false, reason: 'project_folder_required' });
   });
 });

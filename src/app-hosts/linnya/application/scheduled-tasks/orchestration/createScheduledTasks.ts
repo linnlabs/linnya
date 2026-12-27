@@ -172,7 +172,10 @@ export function createScheduledTasks(ports: ScheduledTaskPorts) {
           if (changedSchedule) scheduler.discardAutomaticQueue(task.id, 'superseded');
           // 排队的运行到开始时才读任务内容。用户还没看过的新内容，连他先前点的“立即运行”也不能带着跑。
           if (changedWork) scheduler.discardQueue(task.id, 'superseded');
-          if (!watch_folder && task.watch_folder) scheduler.removeQueuedFolderRuns(task.id);
+          // 目录唤醒只授权核对变化时的命令。改绑后不能让旧事件启动新程序。
+          if (task.watch_folder && (!watch_folder || changedCommand || changedPermission)) {
+            scheduler.removeQueuedFolderRuns(task.id);
+          }
           save({ ...task, ...fields, watch_folder, schedule, clock: changedSchedule ? compileSchedule(schedule) : task.clock,
             ...(changedSchedule ? checkPoint() : {}),
             enabled: task.enabled && !changedWork,

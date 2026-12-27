@@ -38,7 +38,7 @@ try {
   }
   const project = (await cli('projects')).projects[0].project_id;
   const folder = await evaluate(`return window.electronAPI['workspace:update-project'](${JSON.stringify({
-    projectId: project, localFolder: root,
+    projectId: project, description: '样品核对', localFolder: root,
   })});`);
   assert.equal(folder.success, true, JSON.stringify(folder));
   const schedules = (...args) => cli('schedules', ...args, '--project', project);
@@ -75,8 +75,11 @@ try {
   assert.equal(history.runs.length, 1);
   assert.equal((await list()).pending_count, 50);
   evidence.json('folder-trigger', { confirmedMs, records: page.pending_count, runs: history.runs });
+  await run('click', '--selector', 'aside button[aria-label="打开项目"]');
+  await run('wait', '--selector', '[data-testid="sidebar-project-inbox"]');
   await run('click', '--selector', '[data-testid="sidebar-project-inbox"]');
-  await run('wait', '--text', '样品-0.txt');
+  await run('wait', '--selector', '[data-testid="inbox-list-row"]');
+  await run('click', '--selector', '.project-inbox-row:first-child');
   await probe.screen('folder-inbox');
 } catch (error) {
   failure = error;

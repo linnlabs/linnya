@@ -90,7 +90,7 @@ async function openTask(name) {
 }
 const runNow = () => run('click', '--selector', '[data-testid="scheduled-task-run-now"]');
 const text = testId => evaluate(`return document.querySelector('[data-testid="${testId}"]')?.innerText.trim() ?? null;`);
-const detailSwitch = () => evaluate('return document.querySelector(\'.scheduled-task-detail input[aria-label="已启用"]\').checked;');
+const detailSwitch = () => evaluate('return document.querySelector(\'.scheduled-task-detail__switch input[type="checkbox"]\').checked;');
 
 /** 列表里这个任务的开关：指到这一行才露出来，截图前先把指针移过去。 */
 async function listSwitch(name) {
@@ -130,7 +130,7 @@ const recordNotices = () => evaluate(`window.__noticeRecorder?.observer.disconne
   window.__noticeRecorder = { observer, texts };`);
 const notices = () => evaluate('return window.__noticeRecorder.texts;');
 
-/** 以外部 Agent 的身份运行公开的命令行，返回退出码和解析后的输出。 */
+/** 项目命令成功时输出 JSON，拒绝执行时通过 stderr 给出原始说明和退出码。 */
 async function outside(connectionFile, ...args) {
   const env = { ...process.env, LINNYA_CLI_CONNECTION_FILE: connectionFile };
   try {
@@ -138,7 +138,7 @@ async function outside(connectionFile, ...args) {
     return { code: 0, json: JSON.parse(stdout) };
   } catch (error) {
     if (typeof error.code !== 'number') throw error;
-    return { code: error.code, json: JSON.parse(error.stderr) };
+    return { code: error.code, stderr: error.stderr };
   }
 }
 
@@ -279,6 +279,7 @@ try {
     evidence.json('external-task', { created, early, listed, banner, runs, renamed, changed, resumed });
     assert.equal(created.json.state, 'awaiting_enable');
     assert.deepEqual([early.code, resumed.code], [9, 9]);
+    for (const refusal of [early, resumed]) assert.match(refusal.stderr, /^user_only:/mu);
     assert.equal(listed.on, false);
     assert.match(listed.first, new RegExp(`^${EXTERNAL}[\\s\\S]*待启用`, 'u'));
     assert.match(banner, /外部 Agent 新建或修改了此任务/u);

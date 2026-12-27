@@ -168,6 +168,34 @@ export const ScheduledTaskRunReasonSchema = z.enum([
 export const ScheduledTaskRunTriggerSchema = z.enum(['schedule', 'catch_up', 'manual', 'folder_change']);
 
 /** 周期脚本目录监听的当前状态；仅描述额外目录触发，不改变原有定时计划。 */
+export const ScheduledTaskWatchReasonSchema = z.enum([
+  'command_required',
+  'recurring_required',
+  'standard_required',
+  'entry_required',
+  'scheduler_disabled',
+  'awaiting_enable',
+  'paused_failures',
+  'paused_unviewed',
+  'finished',
+  'paused',
+  'scheduler_stopped',
+  'clock_anomaly',
+  'host_unavailable',
+  'observer_unavailable',
+  'project_folder_required',
+  'directory_unavailable',
+  'program_unavailable',
+  'entry_unavailable',
+  'real_subdirectory_required',
+  'entry_inside_input',
+  'entry_symlink',
+  'program_inside_input',
+  'program_symlink',
+  'approval_required',
+]);
+export type ScheduledTaskWatchReason = z.infer<typeof ScheduledTaskWatchReasonSchema>;
+
 export const ScheduledTaskWatchStatusSchema = z.enum([
   /** 未开启目录监听。 */
   'off',
@@ -283,7 +311,7 @@ export const ScheduledTaskSchema = z.object({
   /** 目录监听的当前状态；仅命令任务提供。 */
   watch_status: ScheduledTaskWatchStatusSchema.optional(),
   /** 目录监听不可用或未激活时的简明原因。 */
-  watch_reason: NonEmptyStringSchema.optional(),
+  watch_reason: ScheduledTaskWatchReasonSchema.optional(),
 }).strict().refine(task => (task.command
   ? task.model_config_id === null && task.prompt === ''
   : task.prompt.length > 0 && task.watch_folder !== true), 'Expected either a local command or an Agent prompt');

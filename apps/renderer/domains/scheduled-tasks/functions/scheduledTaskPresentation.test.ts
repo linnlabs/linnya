@@ -358,7 +358,7 @@ describe('本地命令草稿、周期与呈现', () => {
       watch_status: 'watching',
     })).toBe('watching');
     expect(presentWatchStatus('watching', message)).toEqual({ text: '监听中', tone: 'success' });
-    expect(presentWatchStatus('pending', message)).toEqual({ text: '等待监听', tone: 'progress' });
+    expect(presentWatchStatus('pending', message)).toEqual({ text: '等待运行', tone: 'progress' });
     expect(presentWatchStatus('unavailable', message)).toEqual({ text: '监听不可用', tone: 'error' });
     expect(presentWatchStatus('inactive', message)).toEqual({ text: '未生效', tone: 'muted' });
     expect(presentWatchStatus('off', message)).toEqual({ text: '已关闭', tone: 'muted' });

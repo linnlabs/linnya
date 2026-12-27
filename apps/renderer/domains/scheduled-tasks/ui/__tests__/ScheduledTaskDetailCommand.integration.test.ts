@@ -605,7 +605,7 @@ describe('本地命令任务详情、运行记录、审批、停止、故障与�
       last_run: folderRun,
       watch_folder: true,
       watch_status: 'unavailable',
-      watch_reason: '监听目录不存在',
+      watch_reason: 'directory_unavailable',
     });
 
     // 列表行展示目录触发状态标签。
@@ -622,7 +622,7 @@ describe('本地命令任务详情、运行记录、审批、停止、故障与�
     mountDetail(watchedTask);
     await flush();
     expect(host.querySelector('[data-testid="scheduled-task-watch-status"]')?.textContent?.trim()).toBe('监听不可用');
-    expect(host.querySelector('[data-testid="scheduled-task-watch-reason"]')?.textContent?.trim()).toBe('监听目录不存在');
+    expect(host.querySelector('[data-testid="scheduled-task-watch-reason"]')?.textContent?.trim()).toContain('无法访问工作目录');
     expect(host.querySelector('[data-testid="scheduled-task-watch-control-hint"]')?.textContent).toContain('关闭目录触发');
     expect(host.querySelector('[data-testid="scheduled-task-watch-control-hint"]')?.textContent).toContain('暂停整条任务');
     expect(host.querySelector('[data-testid="scheduled-task-watch-control-hint"]')?.textContent).toContain('停止运行仅终止当前这一次');

@@ -16,8 +16,8 @@ import { createScheduleTimeZone } from '../functions/scheduleTime';
 import { allocateNonCalendarPlannedAt, createScheduledRun } from '../functions/scheduledRunRules';
 import { createSharedDirectoryWatcher } from './createSharedDirectoryWatcher';
 
-const WATCH_PORT_UNAVAILABLE = 'Folder watching is unavailable in this host runtime.';
-const WATCH_OBSERVE_FAILED = 'Folder watching stopped because the watched directory could not be observed.';
+const WATCH_PORT_UNAVAILABLE = 'host_unavailable';
+const WATCH_OBSERVE_FAILED = 'observer_unavailable';
 
 interface TaskWatchEntry {
   generation: number;
@@ -114,7 +114,7 @@ export function createFolderWatchCoordinator(input: {
   async function evaluateEligibility(task: ScheduledTaskRecord): Promise<ScheduledCommandWatchEligibility> {
     const staticReason = checkStaticFolderWatchEligibility(task);
     if (staticReason !== null) return { eligible: false, reason: staticReason };
-    if (!task.command) return { eligible: false, reason: 'Folder watching is only available for local command tasks.' };
+    if (!task.command) return { eligible: false, reason: 'command_required' };
     if (!sharedWatcher || !ports.command?.checkWatchEligibility) {
       return { eligible: false, reason: WATCH_PORT_UNAVAILABLE };
     }
@@ -278,8 +278,7 @@ export function createFolderWatchCoordinator(input: {
     }).catch(error => ports.logError(`Scheduled task folder watch error probe failed (${taskId})`, error));
   }
 
-  async function syncTask(taskId: string): Promise<boolean> {
-    const task = ports.store.read(taskId);
+  async function syncTask(taskId: string, task = ports.store.read(taskId)): Promise<boolean> {
     if (!task || task.deleted_at !== null || !task.command || !task.watch_folder) {
       const existing = entries.get(taskId);
       if (!existing) return false;
@@ -352,10 +351,10 @@ export function createFolderWatchCoordinator(input: {
 
   async function syncAll(projectId?: string): Promise<boolean> {
     const tasks = ports.store.list(projectId);
-    const activeIds = new Set(tasks.map(task => task.id));
     let changed = false;
 
     if (projectId === undefined) {
+      const activeIds = new Set(tasks.map(task => task.id));
       for (const [taskId, entry] of [...entries]) {
         if (!activeIds.has(taskId)) {
           detach(entry);
@@ -366,7 +365,9 @@ export function createFolderWatchCoordinator(input: {
     }
 
     for (const task of tasks) {
-      if (await syncTask(task.id)) changed = true;
+      // 列表已含任务记录，未开启的旧任务不再逐项查询 SQLite 或进入异步文件核对。
+      if (!task.watch_folder && !entries.has(task.id)) continue;
+      if (await syncTask(task.id, task)) changed = true;
     }
     return changed;
   }
@@ -469,7 +470,7 @@ export function createFolderWatchCoordinator(input: {
       entry.directory = undefined;
       entry.snapshot = {
         status: 'inactive',
-        reason: 'Folder watching is inactive until the scheduler starts.',
+        reason: 'scheduler_stopped',
       };
     }
     sharedWatcher?.closeAll();

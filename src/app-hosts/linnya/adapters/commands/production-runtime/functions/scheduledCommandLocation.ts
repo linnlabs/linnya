@@ -2,7 +2,7 @@ import { access, constants, lstat, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { ScheduledCommand } from '@app/schemas/scheduled-tasks';
 import { matchFixedRiskRule } from 'src/domains/commands';
-import type { ScheduledCommandWatchEligibility } from '../../../../application/scheduled-tasks/definitions/folderWatch';
+import type { ScheduledCommandWatchEligibility } from '../../../../application/scheduled-tasks';
 import type { ScheduledTaskRecord } from '../../../../application/scheduled-tasks/definitions/scheduledTaskStore';
 import type { ProjectScriptFolder, ProjectScriptFolders } from '../orchestration/createProjectScriptFolders';
 
@@ -122,30 +122,30 @@ export async function checkScheduledCommandWatchEligibility(input: {
   readonly shellSemanticsId: string;
 }): Promise<ScheduledCommandWatchEligibility> {
   if (input.permission !== 'standard') {
-    return { eligible: false, reason: 'Folder watching requires standard permission.' };
+    return { eligible: false, reason: 'standard_required' };
   }
   if (input.command.entry === undefined) {
-    return { eligible: false, reason: 'Folder watching requires an entry script outside the watched directory.' };
+    return { eligible: false, reason: 'entry_required' };
   }
 
   const folder = await input.folders.read(input.projectId);
   if (!folder || folder.source !== 'project') {
-    return { eligible: false, reason: 'Folder watching requires an available local folder registered on the project.' };
+    return { eligible: false, reason: 'project_folder_required' };
   }
   const canonicalRoot = await realpath(folder.path).catch(() => undefined);
   if (canonicalRoot !== folder.path || !(await verifyNoSymlinkSegments(folder.path, folder.path))) {
-    return { eligible: false, reason: 'Folder watching requires an available local folder registered on the project.' };
+    return { eligible: false, reason: 'project_folder_required' };
   }
 
   const place = await locateScheduledCommand(folder, input.command);
   if (place.kind === 'directory_unavailable') {
-    return { eligible: false, reason: 'Watched working directory is unavailable.' };
+    return { eligible: false, reason: 'directory_unavailable' };
   }
   if (place.kind === 'program_unavailable') {
-    return { eligible: false, reason: 'The command program is unavailable.' };
+    return { eligible: false, reason: 'program_unavailable' };
   }
   if (place.kind === 'entry_unavailable' || place.entryPath === undefined) {
-    return { eligible: false, reason: 'The entry script is unavailable or outside the project local folder.' };
+    return { eligible: false, reason: 'entry_unavailable' };
   }
 
   // 与运行期一致：cwd 必须与保存时的真实路径完全一致，且必须是项目根下唯一一级真实子目录。
@@ -154,23 +154,23 @@ export async function checkScheduledCommandWatchEligibility(input: {
     || !isDirectChildDirectoryPath(folder.path, place.cwd)
     || !(await verifyNoSymlinkSegments(folder.path, input.command.cwd))
   ) {
-    return { eligible: false, reason: 'Watched working directory must be a direct real subdirectory of the project local folder.' };
+    return { eligible: false, reason: 'real_subdirectory_required' };
   }
 
   const resolvedEntryRaw = path.resolve(place.cwd, input.command.entry);
   if (isPathInside(place.cwd, resolvedEntryRaw) || isPathInside(place.cwd, place.entryPath)) {
-    return { eligible: false, reason: 'The entry script must be outside the watched working directory.' };
+    return { eligible: false, reason: 'entry_inside_input' };
   }
   if (!(await verifyNoSymlinkSegments(folder.path, resolvedEntryRaw))) {
-    return { eligible: false, reason: 'The entry script must be a real file inside the project local folder and outside the watched directory.' };
+    return { eligible: false, reason: 'entry_symlink' };
   }
 
   const resolvedProgramRaw = path.resolve(place.programPath);
   if (isPathInside(place.cwd, resolvedProgramRaw) || isPathInside(place.cwd, place.executablePath)) {
-    return { eligible: false, reason: 'The command program cannot be inside the watched working directory.' };
+    return { eligible: false, reason: 'program_inside_input' };
   }
   if (isPathInside(folder.path, resolvedProgramRaw) && !(await verifyNoSymlinkSegments(folder.path, resolvedProgramRaw))) {
-    return { eligible: false, reason: 'The command program inside the project local folder cannot be a symlink.' };
+    return { eligible: false, reason: 'program_symlink' };
   }
 
   const risk = evaluateScheduledCommandRisk({
@@ -180,7 +180,7 @@ export async function checkScheduledCommandWatchEligibility(input: {
     argv: place.argv,
   });
   if (risk.status !== 'not_matched') {
-    return { eligible: false, reason: 'Folder watching requires a command that runs without per-run approval.' };
+    return { eligible: false, reason: 'approval_required' };
   }
 
   return { eligible: true, directory: place.cwd };

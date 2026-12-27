@@ -61,7 +61,8 @@ export async function registerCoreBackendRendererRequestHandlers(input: {
     () => createHostProjectLocalFolders(database.getDb()),
     ipc,
     input.runtimeOwner.getProjectDeletion(),
-    getEnabledProjectTemplates
+    getEnabledProjectTemplates,
+    projectId => input.runtimeOwner.getScheduledTasks()?.refreshWatches(projectId),
   );
   registerWorkspaceHandlers(input.runtimeOwner, ipc);
   registerProjectTrashRequests(input.registry, database, {publish: event => input.rendererIntegration.publishWorkspaceMutation(event)});

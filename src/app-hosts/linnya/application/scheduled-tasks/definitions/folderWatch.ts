@@ -1,4 +1,4 @@
-import type { ScheduledTaskWatchStatus } from '@app/schemas/scheduled-tasks';
+import type { ScheduledTaskWatchReason, ScheduledTaskWatchStatus } from '@app/schemas/scheduled-tasks';
 
 /** 连续目录写入后的安静合并时长（1 秒）。 */
 export const FOLDER_WATCH_QUIET_MS = 1_000;
@@ -38,9 +38,9 @@ export interface FolderWatchPort {
 
 export type ScheduledCommandWatchEligibility =
   | { readonly eligible: true; readonly directory: string }
-  | { readonly eligible: false; readonly reason: string };
+  | { readonly eligible: false; readonly reason: ScheduledTaskWatchReason };
 
 export interface TaskWatchSnapshot {
   readonly status: ScheduledTaskWatchStatus;
-  readonly reason?: string;
+  readonly reason?: ScheduledTaskWatchReason;
 }

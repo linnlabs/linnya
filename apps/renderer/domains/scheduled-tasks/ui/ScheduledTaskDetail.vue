@@ -133,17 +133,14 @@
             :class="`is-${watchStatusPresentation.tone}`"
             data-testid="scheduled-task-watch-reason"
           >
-            {{ task.watch_reason }}
+            {{ scheduledTaskMessage(`scheduledTasks.watch.reason.${task.watch_reason}`) }}
           </p>
           <p v-if="!watchSupported" class="scheduled-task-watch__note">
             {{ scheduledTaskMessage('scheduledTasks.watch.onceUnsupported') }}
           </p>
           <template v-else>
             <p class="scheduled-task-watch__note">
-              {{ scheduledTaskMessage('scheduledTasks.watch.detailDir', { cwd: task.command.cwd }) }}
-            </p>
-            <p class="scheduled-task-watch__note">
-              {{ scheduledTaskMessage('scheduledTasks.watch.rules') }}
+              {{ scheduledTaskMessage('scheduledTasks.watch.detailDir') }}
             </p>
             <p class="scheduled-task-watch__note" data-testid="scheduled-task-watch-control-hint">
               {{ scheduledTaskMessage('scheduledTasks.watch.detailControlHint') }}
@@ -295,11 +292,6 @@ const facts = computed<readonly FactItem[]>(() => {
       },
       permissionFact,
       missedFact,
-      {
-        label: scheduledTaskMessage('scheduledTasks.fact.watchFolder'),
-        value: watchStatusPresentation.value.text,
-        ...(watchStatusPresentation.value.tone === 'error' ? { tone: 'error' as const } : {}),
-      },
     ];
   }
 

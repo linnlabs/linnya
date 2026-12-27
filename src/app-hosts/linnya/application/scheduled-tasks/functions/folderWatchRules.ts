@@ -1,4 +1,4 @@
-import type { ScheduledTaskWatchStatus } from '@app/schemas/scheduled-tasks';
+import type { ScheduledTaskWatchReason, ScheduledTaskWatchStatus } from '@app/schemas/scheduled-tasks';
 import { FOLDER_WATCH_MIN_INTERVAL_MS, type TaskWatchSnapshot } from '../definitions/folderWatch';
 import type { ScheduledRunRecord, ScheduledTaskRecord } from '../definitions/scheduledTaskStore';
 
@@ -33,12 +33,12 @@ export function isIgnoredWatchFilename(filename: string | null | undefined): boo
 }
 
 /** 不触碰磁盘即可确定的监听资格规则；完整路径与风险校验仍委托生产命令端口。 */
-export function checkStaticFolderWatchEligibility(task: ScheduledTaskRecord): string | null {
-  if (!task.command) return 'Folder watching is only available for local command tasks.';
-  if (task.schedule.kind === 'once') return 'Folder watching requires a recurring schedule.';
-  if (task.permission_level !== 'standard') return 'Folder watching requires standard permission.';
+export function checkStaticFolderWatchEligibility(task: ScheduledTaskRecord): ScheduledTaskWatchReason | null {
+  if (!task.command) return 'command_required';
+  if (task.schedule.kind === 'once') return 'recurring_required';
+  if (task.permission_level !== 'standard') return 'standard_required';
   if (task.command.entry === undefined) {
-    return 'Folder watching requires an entry script outside the watched directory.';
+    return 'entry_required';
   }
   return null;
 }
@@ -49,25 +49,25 @@ export function resolveInactiveWatchReason(context: {
   readonly started: boolean;
   readonly clockAnomalous: boolean;
   readonly task: ScheduledTaskRecord;
-}): string | null {
-  if (!context.schedulerEnabled) return 'Folder watching is inactive while scheduling is disabled.';
+}): ScheduledTaskWatchReason | null {
+  if (!context.schedulerEnabled) return 'scheduler_disabled';
   if (!context.task.enabled) {
     if (context.task.awaiting_user_enable) {
-      return 'Folder watching is inactive until the user enables this task.';
+      return 'awaiting_enable';
     }
     if (context.task.paused_reason === 'failures') {
-      return 'Folder watching is inactive because the task paused after repeated failures.';
+      return 'paused_failures';
     }
     if (context.task.paused_reason === 'unviewed') {
-      return 'Folder watching is inactive because the task paused while unviewed.';
+      return 'paused_unviewed';
     }
     if (context.task.paused_reason === 'one_shot_done') {
-      return 'Folder watching is inactive because this one-time task has finished.';
+      return 'finished';
     }
-    return 'Folder watching is inactive while the task is paused.';
+    return 'paused';
   }
-  if (!context.started) return 'Folder watching is inactive until the scheduler starts.';
-  if (context.clockAnomalous) return 'Folder watching is inactive while the system clock is anomalous.';
+  if (!context.started) return 'scheduler_stopped';
+  if (context.clockAnomalous) return 'clock_anomaly';
   return null;
 }
 
@@ -97,7 +97,7 @@ export function projectTaskWatchFields(
 ): {
   readonly watch_folder?: boolean;
   readonly watch_status?: ScheduledTaskWatchStatus;
-  readonly watch_reason?: string;
+  readonly watch_reason?: ScheduledTaskWatchReason;
 } {
   if (!task.command) return {};
   if (!task.watch_folder) {
@@ -107,7 +107,7 @@ export function projectTaskWatchFields(
     return {
       watch_folder: true,
       watch_status: 'inactive',
-      watch_reason: 'Folder watching is inactive until the scheduler starts.',
+      watch_reason: 'scheduler_stopped',
     };
   }
   const status: ScheduledTaskWatchStatus =

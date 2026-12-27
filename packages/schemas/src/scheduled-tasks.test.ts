@@ -106,7 +106,7 @@ describe('scheduled task contract', () => {
       revision: 0,
       watch_folder: true,
       watch_status: 'unavailable',
-      watch_reason: 'Watched working directory is unavailable.',
+      watch_reason: 'directory_unavailable',
     };
     expect(ScheduledTaskSchema.parse(baseTask)).toEqual(baseTask);
     expect(ScheduledTaskSchema.safeParse({
