@@ -72,7 +72,7 @@ import { ensureInboxLocalizationRegistered } from '../domains/inbox'
 import { startConversationDelegationLinkLifecycle } from '../domains/conversation/features/conversation-delegation-links'
 import { startScheduledTasksAppLifecycle } from '../domains/scheduled-tasks'
 import { startWorkbenchAppLifecycle } from './workflows/workbench/orchestration/startWorkbenchAppLifecycle'
-import { startCustomAgentsLifecycle } from '../domains/custom-agents'
+import { ensureCustomAgentsSettingsContributionRegistered, startCustomAgentsLifecycle } from '../domains/custom-agents'
 import { useUpdateActions } from './update/runtime'
 import {
   ensureHostPerfBudgetsRegistered,
@@ -129,6 +129,7 @@ pinia.use(createPersistedState({ debug: import.meta.env.DEV }))
 
 ensureCoreSettingsContributionsRegistered()
 ensureEditorDocumentSettingsContributionRegistered()
+ensureCustomAgentsSettingsContributionRegistered()
 migrateLegacyEditorDocumentSettings()
 ensureLayoutLocalizationRegistered()
 ensureSharedComponentLocalizationRegistered()

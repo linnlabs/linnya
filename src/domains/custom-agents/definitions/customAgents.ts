@@ -125,6 +125,8 @@ export interface CustomAgentRunChange {
   readonly changedFields: readonly (keyof CustomAgentDefinition)[];
   readonly deleted: boolean;
   readonly canUndo: boolean;
+  /** 这一轮的修改已经被撤回到改之前那一版；新建被撤销看 deleted。 */
+  readonly undone: boolean;
 }
 
 export interface UndoCustomAgentRunChangeInput extends CustomAgentRunChangeQuery {

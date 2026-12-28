@@ -43,7 +43,7 @@ describe('formatRunCustomAgentDetailLine', () => {
       model: { kind: 'inherit' },
       permissionCap: 'inherit',
       skills: { mode: 'all' },
-    }, message)).toBe('所有项目 · 跟随对话的模型和权限 · 用全部技能');
+    }, message)).toBe('所有项目 · 跟随对话的模型和权限 · 用全部 Skill');
   });
 
   it('多个项目用顿号，指定技能写数量', () => {
@@ -53,7 +53,7 @@ describe('formatRunCustomAgentDetailLine', () => {
       model: { kind: 'inherit' },
       permissionCap: 'inherit',
       skills: { mode: 'selected', names: ['skill-a', 'skill-b'] },
-    }, message)).toBe('新品发布、品牌白皮书 · 跟随对话的模型和权限 · 用 2 个技能');
+    }, message)).toBe('新品发布、品牌白皮书 · 跟随对话的模型和权限 · 用 2 个 Skill');
   });
 
   it('固定模型和固定权限分别写，模型用模型目录里的名字', () => {
@@ -64,7 +64,7 @@ describe('formatRunCustomAgentDetailLine', () => {
       modelName: 'GPT-5',
       permissionCap: 'read_only',
       skills: { mode: 'none' },
-    }, message)).toBe('新品发布 · 模型：GPT-5 · 权限：只读 · 不用技能');
+    }, message)).toBe('新品发布 · 模型：GPT-5 · 权限：只读 · 不用 Skill');
   });
 
   it('模型跟随但权限固定时分别写，不合成跟随对话的模型和权限', () => {
@@ -74,7 +74,7 @@ describe('formatRunCustomAgentDetailLine', () => {
       model: { kind: 'inherit' },
       permissionCap: 'standard',
       skills: { mode: 'all' },
-    }, message)).toBe('新品发布 · 模型：跟随对话 · 权限：最高到标准 · 用全部技能');
+    }, message)).toBe('新品发布 · 模型：跟随对话 · 权限：最高到标准 · 用全部 Skill');
   });
 
   it('模型固定但权限跟随也分别写', () => {
@@ -85,7 +85,7 @@ describe('formatRunCustomAgentDetailLine', () => {
       modelName: 'GPT-5',
       permissionCap: 'inherit',
       skills: { mode: 'none' },
-    }, message)).toBe('所有项目 · 模型：GPT-5 · 权限：跟随对话 · 不用技能');
+    }, message)).toBe('所有项目 · 模型：GPT-5 · 权限：跟随对话 · 不用 Skill');
   });
 
   it('项目名查不到时不显示编号；全部查不到时省略整段且不留多余分隔点', () => {
@@ -95,14 +95,14 @@ describe('formatRunCustomAgentDetailLine', () => {
       model: { kind: 'inherit' },
       permissionCap: 'inherit',
       skills: { mode: 'all' },
-    }, message)).toBe('新品发布 · 跟随对话的模型和权限 · 用全部技能');
+    }, message)).toBe('新品发布 · 跟随对话的模型和权限 · 用全部 Skill');
     expect(formatRunCustomAgentDetailLine({
       projectIds: ['p-missing', 'p-gone'],
       resolveProjectName,
       model: { kind: 'inherit' },
       permissionCap: 'inherit',
       skills: { mode: 'all' },
-    }, message)).toBe('跟随对话的模型和权限 · 用全部技能');
+    }, message)).toBe('跟随对话的模型和权限 · 用全部 Skill');
   });
 
   it('模型名查不到时不显示编号，写模型已不可用', () => {
@@ -113,7 +113,7 @@ describe('formatRunCustomAgentDetailLine', () => {
       modelName: null,
       permissionCap: 'inherit',
       skills: { mode: 'none' },
-    }, message)).toBe('所有项目 · 模型：已不可用 · 权限：跟随对话 · 不用技能');
+    }, message)).toBe('所有项目 · 模型：已不可用 · 权限：跟随对话 · 不用 Skill');
   });
 });
 
@@ -122,7 +122,7 @@ describe('formatRunCustomAgentChangedFields', () => {
     expect(formatRunCustomAgentChangedFields(['description', 'systemPrompt'], message))
       .toBe('已修改：什么时候用它、系统提示词');
     expect(formatRunCustomAgentChangedFields(['projectIds', 'skills'], message))
-      .toBe('已修改：项目、技能');
+      .toBe('已修改：项目、Skill');
   });
 });
 

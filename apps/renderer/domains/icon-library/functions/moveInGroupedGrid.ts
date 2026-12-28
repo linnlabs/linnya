@@ -1,5 +1,12 @@
-export type GroupedGridMoveKey = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown' | 'Home' | 'End';
+const GROUPED_GRID_MOVE_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'] as const;
 
+export type GroupedGridMoveKey = (typeof GROUPED_GRID_MOVE_KEYS)[number];
+
+export function isGroupedGridMoveKey(key: string): key is GroupedGridMoveKey {
+  return GROUPED_GRID_MOVE_KEYS.some(moveKey => moveKey === key);
+}
+
+/** 内置图标网格的列数；别的网格自己传列数。 */
 export const GROUPED_GRID_COLUMNS = 8;
 
 function totalCount(groups: readonly (readonly unknown[])[]): number {
@@ -15,7 +22,7 @@ function startIndexOfGroup(groups: readonly (readonly unknown[])[], groupIndex: 
 }
 
 /**
- * 分组 8 列网格里的键盘移动，返回平铺后的格子下标。
+ * 分组网格里的键盘移动，返回平铺后的格子下标。
  * 左右逐个走；上下按同一列走到上一行/下一行；跨组时落到相邻组最近一行的同一列，
  * 那行不够长就落到该行最后一个；Home/End 到整个网格的头尾。
  */
@@ -23,6 +30,7 @@ export function moveInGroupedGrid(
   groups: readonly (readonly unknown[])[],
   currentIndex: number,
   key: GroupedGridMoveKey,
+  columns = GROUPED_GRID_COLUMNS,
 ): number {
   const nonEmpty = groups.filter(group => group.length > 0);
   const total = totalCount(nonEmpty);
@@ -41,19 +49,19 @@ export function moveInGroupedGrid(
     groupIndex += 1;
   }
   const group = nonEmpty[groupIndex] ?? [];
-  const row = Math.floor(offset / GROUPED_GRID_COLUMNS);
-  const column = offset % GROUPED_GRID_COLUMNS;
-  const lastRow = Math.floor((group.length - 1) / GROUPED_GRID_COLUMNS);
+  const row = Math.floor(offset / columns);
+  const column = offset % columns;
+  const lastRow = Math.floor((group.length - 1) / columns);
 
   if (key === 'ArrowUp') {
     if (row > 0) {
-      const previousRowStart = (row - 1) * GROUPED_GRID_COLUMNS;
-      const previousRowLength = Math.min(GROUPED_GRID_COLUMNS, group.length - previousRowStart);
+      const previousRowStart = (row - 1) * columns;
+      const previousRowLength = Math.min(columns, group.length - previousRowStart);
       return startIndexOfGroup(nonEmpty, groupIndex) + previousRowStart + Math.min(column, previousRowLength - 1);
     }
     if (groupIndex === 0) return current;
     const previousGroup = nonEmpty[groupIndex - 1] ?? [];
-    const previousLastRowStart = Math.floor((previousGroup.length - 1) / GROUPED_GRID_COLUMNS) * GROUPED_GRID_COLUMNS;
+    const previousLastRowStart = Math.floor((previousGroup.length - 1) / columns) * columns;
     const previousLastRowLength = previousGroup.length - previousLastRowStart;
     return startIndexOfGroup(nonEmpty, groupIndex - 1)
       + previousLastRowStart
@@ -62,11 +70,11 @@ export function moveInGroupedGrid(
 
   // ArrowDown
   if (row < lastRow) {
-    const nextRowStart = (row + 1) * GROUPED_GRID_COLUMNS;
+    const nextRowStart = (row + 1) * columns;
     return startIndexOfGroup(nonEmpty, groupIndex) + nextRowStart + Math.min(column, group.length - nextRowStart - 1);
   }
   if (groupIndex === nonEmpty.length - 1) return current;
   const nextGroup = nonEmpty[groupIndex + 1] ?? [];
-  const nextFirstRowLength = Math.min(GROUPED_GRID_COLUMNS, nextGroup.length);
+  const nextFirstRowLength = Math.min(columns, nextGroup.length);
   return startIndexOfGroup(nonEmpty, groupIndex + 1) + Math.min(column, nextFirstRowLength - 1);
 }

@@ -16,7 +16,12 @@ import type { UserCustomizations } from '../../user-customizations';
 import { mergeAgentColorChanges } from '../functions/agentColors';
 import { AGENTS_USAGE, parseAgentsCommand, type AgentsCommand } from '../functions/parseAgentsCommand';
 import { formatAgentFailure, formatAgentList, formatAgentShow } from '../functions/formatAgents';
-import { AgentsCommandInputError, findAgentByReference, resolveAgentChanges } from './resolveAgentsCommandInput';
+import {
+  AgentsCommandInputError,
+  findAgentByReference,
+  requireColorOptionsApply,
+  resolveAgentChanges,
+} from './resolveAgentsCommandInput';
 
 type AgentsWriteCommand = Extract<AgentsCommand, { kind: 'create' | 'update' }>;
 type AgentsReadCommand = Extract<AgentsCommand, { kind: 'list' | 'show' }>;
@@ -93,6 +98,7 @@ async function executeWrite(input: {
     const target = findAgentByReference(service, command.id);
     const color = mergeAgentColorChanges(target.definition.color, command.fields);
     const definition = parseDefinition({ ...target.definition, ...await resolveChanges(), color });
+    requireColorOptionsApply(definition.icon, command.fields);
     const outcome = service.update({
       id: target.id, expectedVersion: command.version ?? target.version, definition, changedBy: authorization.actor,
     });
@@ -116,6 +122,7 @@ async function executeWrite(input: {
     projectIds: context.projectId ? [context.projectId] : [],
     ...changes,
   });
+  requireColorOptionsApply(definition.icon, command.fields);
   const outcome = service.create({ definition, changedBy: authorization.actor });
   if (outcome.status === 'failed') return failed(1, formatAgentFailure(outcome));
   const { id, version } = outcome.agent;

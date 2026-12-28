@@ -27,12 +27,7 @@ export type WorkspaceScene =
    */
   | { kind: 'scheduled-tasks'; projectId: string | null; scheduledTaskId: string | null; visit: number }
   /** 跨项目工作台。`returning`：从它点进别处后返回，页面要恢复离开前的位置。 */
-  | { kind: 'workbench'; returning: boolean }
-  /**
-   * 自定义 Agent 管理整页：从项目侧栏进来带项目（新建默认带上该项目），从全局侧栏进来为 null。
-   * visit 每次进入加一：停在编辑页时再点侧栏（通过离开确认后）回到列表页；agentId 指定打开的 Agent。
-   */
-  | { kind: 'custom-agents'; projectId: string | null; agentId: string | null; visit: number };
+  | { kind: 'workbench'; returning: boolean };
 
 // 中文说明：ActiveDocumentType 已从闭合 union 改为插件贡献的动态 ID。
 // 具体合法值由 app/plugins/documentTypeRegistry 在注册时校验。
@@ -50,8 +45,7 @@ export type BypassView =
   | { type: 'plugin-store' }
   | { type: 'project-overview'; projectId: string }
   | { type: 'scheduled-tasks'; projectId: string | null; scheduledTaskId: string | null }
-  | { type: 'workbench'; returning: boolean }
-  | { type: 'custom-agents'; projectId: string | null; agentId: string | null };
+  | { type: 'workbench'; returning: boolean };
 
 export interface DocumentPaneState {
   visible: boolean;

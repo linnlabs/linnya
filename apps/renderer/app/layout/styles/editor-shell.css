@@ -73,10 +73,9 @@
   flex-direction: column;
 }
 
-/* 定时任务与 Agent 管理的列表页、详情/编辑页、工作台：各自整页滚动，滚动条贴主内容区域最右侧。 */
+/* 定时任务与工作台：各自整页滚动，滚动条贴主内容区域最右侧。 */
 .app-scene-shell.for-scheduled-tasks,
-.app-scene-shell.for-workbench,
-.app-scene-shell.for-custom-agents {
+.app-scene-shell.for-workbench {
   overflow: hidden;
   padding: 0;
   height: 100%;
@@ -84,8 +83,7 @@
 }
 
 .app-scene-shell.for-scheduled-tasks .scroll-content-wrapper,
-.app-scene-shell.for-workbench .scroll-content-wrapper,
-.app-scene-shell.for-custom-agents .scroll-content-wrapper {
+.app-scene-shell.for-workbench .scroll-content-wrapper {
   height: 100%;
   display: flex;
   flex-direction: column;

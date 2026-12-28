@@ -1,56 +1,33 @@
-/* Agent 管理页：页宽与页边距与定时任务、插件、知识库页保持一致；列表与编辑页各自整页滚动。 */
-
-.custom-agents-view {
-  height: 100%;
-  min-height: 0;
-  background: var(--color-bg-default);
-  color: var(--color-text-primary);
-}
-
-.custom-agents-page {
-  height: 100%;
-  overflow: hidden auto;
-  scrollbar-gutter: stable;
-}
-
-.custom-agents-page__inner {
-  box-sizing: border-box;
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 36px var(--space-6) var(--space-10); /* scale-exempt: 页头位置与定时任务、插件、知识库页相同 */
-}
-
-.custom-agents-page__inner--edit {
-  container-name: custom-agent-editor;
-  container-type: inline-size;
-  padding-top: var(--space-5);
-}
+/* 设置窗的“我的 Agent”页：内容宽度、边距和滚动归设置壳，这里只排列表、编辑页与历史版本。 */
 
 /* ---------- 列表 ---------- */
 
-.custom-agent-group {
+.custom-agent-list__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.custom-agent-list__actions .custom-agent-list__filter {
+  width: auto;
+}
+
+.custom-agent-group--mine {
+  padding-top: var(--space-2-5);
+  border-top: 1px solid var(--settings-hairline, var(--color-border-default));
+}
+
+.custom-agent-group + .custom-agent-group {
   margin-top: var(--space-6);
 }
 
-.custom-agent-group__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  min-height: 28px;
-  margin-bottom: var(--space-1);
-}
-
-.custom-agent-group__title {
-  margin: 0;
+/* 限定在分组里，才不会被设置页给 h3 的一级标题样式盖过。 */
+.custom-agent-group .custom-agent-group__title {
+  margin: 0 0 var(--space-1);
   color: var(--color-text-tertiary);
   font-size: var(--font-size-footnote);
   font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-footnote);
-}
-
-.custom-agent-group__header .custom-agent-group__filter {
-  width: auto;
+  line-height: 28px;
 }
 
 .custom-agent-skeleton {
@@ -206,27 +183,41 @@
   height: 16px;
 }
 
+/* ---------- 编辑页与历史版本的版面 ---------- */
+
+/*
+ * 至少占满设置内容区：系统提示词分到剩下的高度，通常整页不用滚动；
+ * 窗口矮或说明写得很长时它先缩到下限，再由设置内容区整体滚动。
+ */
+.custom-agent-subpage {
+  container-name: custom-agent-subpage;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.custom-agent-editor,
+.custom-agent-history {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
 /* ---------- 编辑页 ---------- */
-
-.custom-agent-editor__back {
-  font-size: var(--font-size-body);
-  font-weight: var(--font-weight-medium);
-  line-height: 1;
-}
-
-.custom-agent-editor__back-icon {
-  width: 14px;
-  height: 14px;
-}
 
 .custom-agent-editor__header {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin: var(--space-4) 0 var(--space-6);
+  margin-bottom: var(--space-6);
 }
 
+/* 悬停提示用一圈浅底，不描边：头像自己常有底色，外面再套线就成了框里套框。
+   选图标的浮层打开时不留这圈底，否则选了“无背景”看着却像有灰底。 */
 .custom-agent-editor__avatar-button {
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   flex: none;
   padding: 0;
@@ -234,13 +225,21 @@
   border-radius: var(--radius-2xl);
   background: transparent;
   cursor: pointer;
-  transition: box-shadow var(--duration-micro) var(--ease-standard);
 }
 
-.custom-agent-editor__avatar-button:hover,
-.custom-agent-editor__avatar-button:focus-visible,
-.custom-agent-editor__avatar-button.is-open {
-  box-shadow: 0 0 0 2px var(--color-bg-default), 0 0 0 3px var(--color-border-default);
+.custom-agent-editor__avatar-button::before {
+  position: absolute;
+  z-index: -1;
+  inset: calc(-1 * var(--space-1));
+  border-radius: calc(var(--radius-2xl) + var(--space-1));
+  background: var(--color-bg-hover);
+  opacity: 0;
+  transition: opacity var(--duration-micro) var(--ease-standard);
+  content: '';
+}
+
+.custom-agent-editor__avatar-button:not([aria-expanded='true']):hover::before {
+  opacity: 1;
 }
 
 .custom-agent-editor__identity {
@@ -283,9 +282,9 @@
 
 .custom-agent-editor__columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
-  gap: var(--space-10);
-  align-items: start;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: var(--space-6);
 }
 
 .custom-agent-editor__main {
@@ -300,6 +299,10 @@
   flex-direction: column;
   gap: var(--space-1-5);
   min-width: 0;
+}
+
+.custom-agent-editor__text-group--grow {
+  flex: 1;
 }
 
 .custom-agent-editor__label {
@@ -317,9 +320,16 @@
   line-height: var(--line-height-prose);
 }
 
-/* 至少 18 行（18 * 22px + 16px 内边距 = 412px），屏幕较高时占满剩余高度，内容超出后随页面整体滚动。 */
+.custom-agent-editor__prompt-field {
+  display: flex;
+  flex: 1;
+}
+
+/* 高度由版面分配，不跟正文走：正文再长也只在框内滚动。 */
 .custom-agent-editor .custom-agent-editor__prompt-input {
-  min-height: max(412px, calc(100vh - 380px));
+  flex: 1;
+  min-height: 220px;
+  overflow-y: auto;
   font-size: var(--font-size-prose);
   line-height: var(--line-height-prose);
 }
@@ -585,7 +595,9 @@
 }
 
 .custom-agent-history__readonly-box--prompt {
-  min-height: max(412px, calc(100vh - 380px));
+  flex: 1 1 0;
+  min-height: 220px;
+  overflow-y: auto;
 }
 
 .custom-agent-history__aside {
@@ -683,7 +695,7 @@
   overflow-wrap: anywhere;
 }
 
-@container custom-agent-editor (max-width: 720px) {
+@container custom-agent-subpage (max-width: 520px) {
   .custom-agent-editor__columns {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-6);

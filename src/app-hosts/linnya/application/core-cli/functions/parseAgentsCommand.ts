@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util';
 import {
+  CustomAgentHueSchema,
   CustomAgentIconSchema,
   CustomAgentSkillsSchema,
   type CustomAgentHue,
@@ -90,10 +91,22 @@ const SHARED_OPTIONS: SharedOptionDefs = {
   'can-delegate': { type: 'string' },
 };
 
+const ICON_FORMAT_ERROR = '--icon must be builtin:<id>, portrait:<id>[:<background color>] or text:<one or two characters>';
+
+/** `portrait:<id>` 是无背景，`portrait:<id>:<色相>` 是浅色背景。 */
+function parsePortrait(payload: string): CustomAgentIcon {
+  const [id = '', background, ...rest] = payload.split(':').map(part => part.trim());
+  if (!id || rest.length > 0) throw new Error(ICON_FORMAT_ERROR);
+  if (background === undefined) return { kind: 'portrait', id, background: null };
+  const hue = CustomAgentHueSchema.safeParse(background);
+  if (!hue.success) throw new Error(`--icon portrait background must be one of ${CustomAgentHueSchema.options.join(', ')}`);
+  return { kind: 'portrait', id, background: hue.data };
+}
+
 function parseIcon(raw: string): CustomAgentIcon {
   const value = raw.trim();
   const separator = value.indexOf(':');
-  if (separator < 1) throw new Error('--icon must be builtin:<id> or text:<one or two characters>');
+  if (separator < 1) throw new Error(ICON_FORMAT_ERROR);
   const kind = value.slice(0, separator);
   const payload = value.slice(separator + 1);
   if (kind === 'builtin') {
@@ -101,6 +114,7 @@ function parseIcon(raw: string): CustomAgentIcon {
     if (!id) throw new Error('--icon builtin: requires an id');
     return { kind: 'builtin', id };
   }
+  if (kind === 'portrait') return parsePortrait(payload);
   if (kind === 'text') {
     const parsed = CustomAgentIconSchema.safeParse({ kind: 'text', text: payload });
     if (!parsed.success) {
@@ -108,7 +122,7 @@ function parseIcon(raw: string): CustomAgentIcon {
     }
     return parsed.data;
   }
-  throw new Error('--icon must be builtin:<id> or text:<one or two characters>');
+  throw new Error(ICON_FORMAT_ERROR);
 }
 
 function parseSkills(raw: string): CustomAgentSkills {

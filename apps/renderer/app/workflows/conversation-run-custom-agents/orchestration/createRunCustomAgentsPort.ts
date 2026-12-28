@@ -2,6 +2,7 @@ import { watch } from 'vue';
 import type { ConversationRunCustomAgent } from '@app/schemas/custom-agent-requests';
 import {
   customAgentsClient,
+  openCustomAgentsSettings,
   refreshCustomAgents,
   useCustomAgentLocalization,
   useCustomAgentsStore,
@@ -16,7 +17,6 @@ import type {
   RunCustomAgentsPort,
   RunCustomAgentsRequest,
 } from '@/domains/conversation/features/run-custom-agents';
-import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
 import { formatRunCustomAgentChangedFields } from '../functions/formatRunCustomAgentChangedFields';
 import { formatRunCustomAgentDetailLine } from '../functions/formatRunCustomAgentDetailLine';
 import { resolveRunCustomAgentUndoNotice } from '../functions/resolveRunCustomAgentUndoNotice';
@@ -67,7 +67,9 @@ export function createRunCustomAgentsPort(): RunCustomAgentsPort {
         icon: item.icon,
         color: item.color,
         deleted: false,
-        summary: formatRunCustomAgentChangedFields(item.changed_fields, message),
+        summary: item.undone
+          ? message('customAgents.card.undone')
+          : formatRunCustomAgentChangedFields(item.changed_fields, message),
         detail: null,
         actions,
       };
@@ -134,7 +136,7 @@ export function createRunCustomAgentsPort(): RunCustomAgentsPort {
     },
     async act(card, actionId, request) {
       if (actionId === VIEW) {
-        await getWorkspaceNavigationPort().openCustomAgents({
+        openCustomAgentsSettings({
           projectId: useNavigationScope().currentProjectId,
           agentId: card.agentId,
         });

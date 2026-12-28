@@ -156,7 +156,7 @@ import {
   useModelPurposeBindings,
 } from '@/domains/model-configuration';
 import { useNavigationScope } from '@/app/navigation';
-import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
+import { openCustomAgentsSettings } from '@/domains/custom-agents';
 import { useChatFlowOrchestrator } from '../services/orchestration/chatFlowOrchestrator';
 import {
   useActiveAgentChoice,
@@ -484,12 +484,8 @@ const modelSelectOptions = conversationModelSelection.modelSelectOptions;
 const handlePrimaryModelChange = conversationModelSelection.selectPrimaryModelMenuValue;
 
 const openModelSettings = () => uiStore.openSettingsModal(MODEL_SETTINGS_PAGE_IDS.chatModels);
+const openCustomAgentsPage = () => openCustomAgentsSettings({ projectId: navigationScope.currentProjectId });
 const openModelSetup = (): void => openModelAddition('chat');
-const openCustomAgentsPage = () => {
-  void getWorkspaceNavigationPort().openCustomAgents({
-    projectId: navigationScope.currentProjectId,
-  });
-};
 
 /**
  * 中文说明：
@@ -512,7 +508,7 @@ const checkBeforeSend = (): boolean => {
     action: {
       label: block.actionLabel,
       onClick: () => {
-        void getWorkspaceNavigationPort().openCustomAgents({
+        openCustomAgentsSettings({
           projectId: navigationScope.currentProjectId,
           agentId: block.rawAgentId,
         });

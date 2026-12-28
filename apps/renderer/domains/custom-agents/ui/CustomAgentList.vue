@@ -1,32 +1,11 @@
-<!-- Agent 列表页：页头、“我的 Agent”（含项目筛选、空态、骨架屏、失败重试）与“内置”组。 -->
+<!-- Agent 列表：设置页页头（项目筛选与新建）、我的 Agent（空态、骨架屏、失败重试、最近删除）与“内置”组。 -->
 <template>
-  <div class="custom-agent-list" data-testid="custom-agent-list">
-    <PageSectionHeader
-      :title="customAgentMessage('customAgents.title')"
-      :subtitle="customAgentMessage('customAgents.subtitle')"
-    >
-      <template #actions>
-        <BaseButton
-          variant="outline"
-          tone="accent"
-          size="lg"
-          shape="pill"
-          block
-          data-testid="custom-agent-new"
-          @click="emit('create')"
-        >
-          <template #icon><AddIcon /></template>
-          {{ customAgentMessage('customAgents.newAgent') }}
-        </BaseButton>
-      </template>
-    </PageSectionHeader>
-
-    <section class="custom-agent-group" :aria-label="customAgentMessage('customAgents.group.mine')">
-      <div class="custom-agent-group__header">
-        <h2 class="custom-agent-group__title">{{ customAgentMessage('customAgents.group.mine') }}</h2>
+  <SettingsPage :title="customAgentMessage('customAgents.title')" data-testid="custom-agent-list">
+    <template #actions>
+      <div class="custom-agent-list__actions">
         <CustomSelect
           v-if="showProjectFilter"
-          class="custom-agent-group__filter"
+          class="custom-agent-list__filter"
           variant="minimal"
           font-size="12px"
           min-width="112px"
@@ -39,8 +18,15 @@
           data-testid="custom-agent-project-filter"
           @update:model-value="value => emit('update:projectFilter', value ?? ALL_PROJECTS_FILTER)"
         />
+        <SettingsAddButton
+          :label="customAgentMessage('customAgents.newAgent')"
+          data-testid="custom-agent-new"
+          @click="emit('create')"
+        />
       </div>
+    </template>
 
+    <section class="custom-agent-group custom-agent-group--mine" :aria-label="customAgentMessage('customAgents.title')">
       <div v-if="loadState === 'error'" class="custom-agent-state" role="alert">
         <p>{{ customAgentMessage('customAgents.loadFailed') }}</p>
         <BaseButton variant="secondary" size="md" @click="emit('retry')">
@@ -54,7 +40,7 @@
         :rows="4"
         size="lg"
         icon
-        :label="customAgentMessage('customAgents.group.mine')"
+        :label="customAgentMessage('customAgents.title')"
       />
 
       <div v-else-if="agents.length === 0" class="custom-agent-state" data-testid="custom-agent-empty">
@@ -67,6 +53,10 @@
 
       <div v-else-if="filteredAgents.length === 0" class="custom-agent-state">
         <p>{{ customAgentMessage('customAgents.empty.filtered') }}</p>
+        <!-- 从对话里打开时会先筛到当前项目，空列表容易让人以为自己的 Agent 不见了，给一步看到全部的出口。 -->
+        <BaseButton variant="secondary" size="md" @click="emit('update:projectFilter', ALL_PROJECTS_FILTER)">
+          {{ customAgentMessage('customAgents.empty.showAllProjects') }}
+        </BaseButton>
       </div>
 
       <div v-else class="custom-agent-rows">
@@ -97,9 +87,7 @@
       class="custom-agent-group"
       :aria-label="customAgentMessage('customAgents.group.builtin')"
     >
-      <div class="custom-agent-group__header">
-        <h2 class="custom-agent-group__title">{{ customAgentMessage('customAgents.group.builtin') }}</h2>
-      </div>
+      <h3 class="custom-agent-group__title">{{ customAgentMessage('customAgents.group.builtin') }}</h3>
       <div class="custom-agent-rows">
         <div
           v-for="builtin in builtinAgents"
@@ -115,7 +103,7 @@
         </div>
       </div>
     </section>
-  </div>
+  </SettingsPage>
 </template>
 
 <script setup lang="ts">
@@ -124,12 +112,12 @@ import type { CustomAgentListItem } from '@app/schemas/custom-agent-requests';
 import {
   BaseButton,
   CustomSelect,
-  PageSectionHeader,
   SkeletonRows,
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
 import { AddIcon } from '@linnya/renderer-ui/icons';
 import { EntityGlyphAvatar } from '@/domains/icon-library';
+import { SettingsAddButton, SettingsPage } from '@/domains/settings/public';
 import type { BuiltinAgentSummary } from '../definitions/customAgentDraft';
 import { ALL_PROJECTS_FILTER, filterCustomAgentsByProject } from '../functions/customAgentFilters';
 import type { CustomAgentDeletedItem } from '../orchestration/useRecentlyDeletedCustomAgents';

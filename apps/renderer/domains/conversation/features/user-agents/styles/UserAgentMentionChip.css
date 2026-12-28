@@ -1,11 +1,12 @@
-/* 行内 @ Agent 标签：用 display: inline 确保跨芯片拖选复制不插入换行，只得到“@名字”；与正文同一基线、不撑高输入框。 */
+/* 行内 @ Agent 标签：用 display: inline 确保跨芯片拖选复制不插入换行，只得到“@名字”；与正文同一基线、不撑高输入框。
+   外形与输入框里的引用标签一致：淡墨底、小圆角、不描边。输入框和气泡自己已有边界，里面不再套一层框；
+   淡墨是半透明的，叠在白底输入框和灰底气泡上都看得清，不用分别配色。 */
 .user-agent-mention-chip {
   display: inline;
-  padding: 1px var(--space-1-5) 1px var(--space-0-5);
+  padding: var(--space-0-5) var(--space-1-5) var(--space-0-5) var(--space-1);
   margin: 0 var(--space-0-5);
-  border: 1px solid var(--color-border-light);
-  border-radius: var(--radius-md);
-  background-color: var(--color-bg-default);
+  border-radius: var(--radius-sm);
+  background-color: color-mix(in srgb, var(--color-text-primary) 6%, transparent);
   color: var(--color-text-primary);
   font-size: var(--font-size-body);
   font-weight: var(--font-weight-medium);
@@ -33,11 +34,6 @@
 
 .user-agent-mention-chip__name {
   display: inline;
-}
-
-/* 输入框本身是白色/默认表面，标签用浅底区分边界；气泡里已是浅底，标签用默认表面凸出。 */
-.ai-assistant-tiptap-editor .user-agent-mention-chip {
-  background-color: var(--color-bg-subtle);
 }
 
 .agent-mention-node-view {

@@ -1,4 +1,3 @@
-import { NonEmptyStringSchema, NonNegativeIntegerSchema, TrimmedStringSchema } from './scalar-schemas';
 import * as z from 'zod';
 import {
   CustomAgentChangeActorSchema,
@@ -9,6 +8,7 @@ import {
   CustomAgentSchema,
   CustomAgentVersionSchema,
 } from './custom-agents';
+import { NonEmptyStringSchema, NonNegativeIntegerSchema, TrimmedStringSchema } from './scalar-schemas';
 
 /**
  * 界面读写自定义 Agent 的请求与结果。写操作的修改人由 App Server 记为 `{ kind: 'user' }`，
@@ -183,6 +183,8 @@ export const ConversationRunCustomAgentSchema = z.strictObject({
   changed_fields: z.array(CustomAgentFieldSchema),
   deleted: z.boolean(),
   can_undo: z.boolean(),
+  /** 这一轮的修改已经被撤回到改之前那一版；新建被撤销看 deleted。 */
+  undone: z.boolean(),
 }).strict();
 
 export const ConversationRunCustomAgentsResultSchema = z.strictObject({

@@ -16,7 +16,7 @@ const sidebarSource = fs.readFileSync(path.join(process.cwd(), 'apps/renderer/ap
 
 describe('WorkspaceSidebarSurface', () => {
   it('隐藏 Linnya 助手入口，并绑定插件页选中态', async () => {
-    const props = reactive({ activeScene: 'conversation', isCustomAgentsActive: false, isPluginStoreActive: false, isScheduledTasksActive: false, scheduledTasksUnread: 0 });
+    const props = reactive({ activeScene: 'conversation', isPluginStoreActive: false, isScheduledTasksActive: false, scheduledTasksUnread: 0 });
     const opened = vi.fn();
     const root = document.createElement('div');
     document.body.append(root);

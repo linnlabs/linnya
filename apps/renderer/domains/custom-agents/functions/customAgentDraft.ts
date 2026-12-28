@@ -101,6 +101,7 @@ function areStringArraysEqual(a: readonly string[], b: readonly string[]): boole
 function areIconsEqual(a: CustomAgentIcon, b: CustomAgentIcon): boolean {
   if (a.kind !== b.kind) return false;
   if (a.kind === 'builtin' && b.kind === 'builtin') return a.id === b.id;
+  if (a.kind === 'portrait' && b.kind === 'portrait') return a.id === b.id && a.background === b.background;
   if (a.kind === 'text' && b.kind === 'text') return a.text === b.text;
   return false;
 }

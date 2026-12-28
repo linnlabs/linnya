@@ -56,7 +56,7 @@ const COMMANDS = [
   { name: 'palette', environment: 'agent_shell', summary: 'Suggest, check and record colour palettes' },
   { name: 'image', environment: 'agent_shell', summary: 'Process images in the conversation directory' },
   { name: 'delegations', environment: 'agent_shell', summary: 'Delegate work to an independent conversation and inspect its result' },
-  { name: 'icons', environment: 'agent_shell', summary: 'List built-in agent icons' },
+  { name: 'icons', environment: 'both', summary: 'List built-in agent icons and portraits' },
   { name: 'agents', environment: 'both', summary: 'List, show, create and update custom agents' },
   { name: 'progress', environment: 'agent_shell', summary: 'Show, set or clear the current project status and progress document' },
   { name: 'needs', environment: 'both', summary: 'List pending items or request user confirmation in the Linnya window (list, confirm)' },

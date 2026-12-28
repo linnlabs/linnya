@@ -1,4 +1,4 @@
-import { isAgentIconId } from '@app/schemas/agent-icons';
+import { AGENT_PORTRAITS, isAgentIconId, isAgentPortraitId } from '@app/schemas/agent-icons';
 import {
   CUSTOM_AGENT_SYSTEM_PROMPT_MAX_LENGTH,
   customAgentNameKey,
@@ -70,7 +70,18 @@ function requireIcon(icon: CustomAgentIcon): CustomAgentIcon {
   if (icon.kind === 'builtin' && !isAgentIconId(icon.id)) {
     throw new AgentsCommandInputError(`icon_not_found Unknown built-in icon "${icon.id}". Run \`linnya icons list\`.`);
   }
+  if (icon.kind === 'portrait' && !isAgentPortraitId(icon.id)) {
+    // 用户说的是人物的名字或长相，编号只有这里能查到，所以一起列出来。
+    const available = AGENT_PORTRAITS.map(portrait => `${portrait.id}  ${portrait.title}  ${portrait.look}`).join('\n');
+    throw new AgentsCommandInputError(`icon_not_found Unknown portrait "${icon.id}". Available:\n${available}`);
+  }
   return icon;
+}
+
+/** 手绘人物不用图标配色。写了不会有任何变化，所以直接说明该怎么给人物选背景。 */
+export function requireColorOptionsApply(icon: CustomAgentIcon, fields: AgentsUpdateFields): void {
+  if (icon.kind !== 'portrait' || (fields.color === undefined && fields.iconColor === undefined)) return;
+  throw new AgentsCommandInputError(`color_not_applicable --color and --icon-color do not change a portrait. Set its background with --icon portrait:${icon.id}:<background color>.`);
 }
 
 function requireSkills(skills: CustomAgentSkills): CustomAgentSkills {

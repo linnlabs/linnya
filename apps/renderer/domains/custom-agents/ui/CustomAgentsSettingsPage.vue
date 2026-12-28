@@ -1,133 +1,127 @@
 <!--
-  Agent 管理整页：只负责衔接编辑会话、删除撤销流程与弹窗展示，列表与编辑页之间切换。
+  设置窗的“我的 Agent”页：衔接编辑会话、历史版本、删除撤销流程与弹窗，在列表和编辑页之间切换。
 -->
 <template>
-  <main class="custom-agents-view" data-testid="custom-agents-view">
-    <!-- 列表一直挂着，从编辑或历史版本返回时滚动位置不变。 -->
-    <div v-show="editor.mode.value === 'list' && !history.active.value" class="custom-agents-page" data-linnya-scrollbar="large">
-      <div class="custom-agents-page__inner">
-        <CustomAgentList
-          :agents="store.agents"
-          :deleted-agents="recentlyDeleted.deletedAgents.value"
-          :deleted-expanded="recentlyDeleted.expanded.value"
-          :restoring-deleted-id="recentlyDeleted.restoringId.value"
-          :now-ms="nowMs"
-          :load-state="store.loadState"
-          :builtin-agents="builtinAgents"
-          :projects="projects"
-          :project-filter="projectFilter"
-          @create="startNew"
-          @open="editor.openExisting"
-          @duplicate="handleDuplicateFromList"
-          @request-delete="requestDeleteFromList"
-          @toggle-deleted="recentlyDeleted.toggleExpanded"
-          @restore-deleted="recentlyDeleted.restore"
-          @retry="retryList"
-          @update:project-filter="value => { projectFilter = value; }"
-        />
+  <!-- 列表一直挂着，返回时行不用重新加载。 -->
+  <CustomAgentList
+    v-show="!isSubpage"
+    :agents="store.agents"
+    :deleted-agents="recentlyDeleted.deletedAgents.value"
+    :deleted-expanded="recentlyDeleted.expanded.value"
+    :restoring-deleted-id="recentlyDeleted.restoringId.value"
+    :now-ms="nowMs"
+    :load-state="store.loadState"
+    :builtin-agents="builtinAgents"
+    :projects="projects"
+    :project-filter="projectFilter"
+    @create="startNew"
+    @open="editor.openExisting"
+    @duplicate="handleDuplicateFromList"
+    @request-delete="requestDeleteFromList"
+    @toggle-deleted="recentlyDeleted.toggleExpanded"
+    @restore-deleted="recentlyDeleted.restore"
+    @retry="retryList"
+    @update:project-filter="value => { projectFilter = value; }"
+  />
+
+  <SettingsPage
+    v-if="isSubpage"
+    class="custom-agent-subpage"
+    :back-label="customAgentMessage(history.active.value ? 'customAgents.history.backToEdit' : 'customAgents.title')"
+    @back="goBack"
+  >
+    <CustomAgentHistoryView
+      v-if="history.active.value"
+      :versions="history.versions.value"
+      :current-version="history.currentVersion.value"
+      :selected-version-number="history.selectedVersionNumber.value"
+      :selected-version="history.selectedVersion.value"
+      :list-loading="history.listLoading.value"
+      :detail-loading="history.detailLoading.value"
+      :load-error="history.loadError.value"
+      :restoring="history.restoring.value"
+      :projects="projects"
+      @select-version="history.selectVersion"
+      @restore="history.restoreSelected"
+      @retry="history.retry"
+    />
+    <SkeletonRows
+      v-else-if="editor.editorLoading.value"
+      class="custom-agent-skeleton"
+      :rows="6"
+      :label="customAgentMessage('customAgents.title')"
+    />
+    <div v-else-if="editor.editorLoadError.value" class="custom-agent-state" role="alert">
+      <p>{{ editor.editorLoadError.value }}</p>
+      <div class="custom-agent-state__actions">
+        <BaseButton variant="secondary" size="md" @click="editor.retryLoad">
+          {{ customAgentMessage('customAgents.retry') }}
+        </BaseButton>
       </div>
     </div>
-
-    <div v-if="editor.mode.value !== 'list' || history.active.value" class="custom-agents-page" data-linnya-scrollbar="large">
-      <div class="custom-agents-page__inner custom-agents-page__inner--edit">
-        <CustomAgentHistoryView
-          v-if="history.active.value"
-          :versions="history.versions.value"
-          :current-version="history.currentVersion.value"
-          :selected-version-number="history.selectedVersionNumber.value"
-          :selected-version="history.selectedVersion.value"
-          :list-loading="history.listLoading.value"
-          :detail-loading="history.detailLoading.value"
-          :load-error="history.loadError.value"
-          :restoring="history.restoring.value"
-          :projects="projects"
-          @select-version="history.selectVersion"
-          @restore="history.restoreSelected"
-          @back-to-edit="handleBackFromHistory"
-          @retry="history.retry"
-        />
-        <SkeletonRows
-          v-else-if="editor.editorLoading.value"
-          class="custom-agent-skeleton"
-          :rows="6"
-          :label="customAgentMessage('customAgents.title')"
-        />
-        <div v-else-if="editor.editorLoadError.value" class="custom-agent-state" role="alert">
-          <p>{{ editor.editorLoadError.value }}</p>
-          <div class="custom-agent-state__actions">
-            <BaseButton variant="secondary" size="md" @click="editor.retryLoad">
-              {{ customAgentMessage('customAgents.retry') }}
-            </BaseButton>
-            <BaseButton variant="ghost" size="md" @click="editor.returnToListImmediately">
-              {{ customAgentMessage('customAgents.editor.back') }}
-            </BaseButton>
-          </div>
-        </div>
-        <CustomAgentEditor
-          v-else-if="editor.draft.value"
-          :draft="editor.draft.value"
-          :is-new="editor.mode.value === 'create'"
-          :is-dirty="editor.isDirty.value"
-          :detail="editor.editingDetail.value"
-          :saving="editor.saving.value"
-          :server-errors="editor.serverErrors.value"
-          :projects="projects"
-          @update:draft="editor.updateDraft"
-          @save="editor.save"
-          @back="editor.requestBackToList"
-          @open-history="handleOpenHistory"
-          @duplicate="handleDuplicateFromEditor"
-          @request-delete="requestDeleteFromEditor"
-          @request-try-chat="handleRequestTryChat"
-        />
-      </div>
-    </div>
-
-    <!-- 放弃修改确认框 -->
-    <AlertDialog
-      :visible="editor.discardDialogVisible.value"
-      :title="customAgentMessage('customAgents.discard.title')"
-      :message="customAgentMessage('customAgents.discard.message')"
-      :confirm-text="customAgentMessage('customAgents.discard.confirm')"
-      :cancel-text="customAgentMessage('customAgents.discard.cancel')"
-      is-confirmation
-      is-dangerous-action
-      default-action="cancel"
-      @confirm="editor.resolveDiscardDialog(true)"
-      @cancel="editor.resolveDiscardDialog(false)"
+    <CustomAgentEditor
+      v-else-if="editor.draft.value"
+      :draft="editor.draft.value"
+      :is-new="editor.mode.value === 'create'"
+      :is-dirty="editor.isDirty.value"
+      :detail="editor.editingDetail.value"
+      :saving="editor.saving.value"
+      :server-errors="editor.serverErrors.value"
+      :projects="projects"
+      :shortcuts-paused="isDialogOpen"
+      @update:draft="editor.updateDraft"
+      @save="editor.save"
+      @open-history="handleOpenHistory"
+      @duplicate="handleDuplicateFromEditor"
+      @request-delete="requestDeleteFromEditor"
+      @request-try-chat="handleRequestTryChat"
     />
+  </SettingsPage>
 
-    <!-- 保存版本冲突确认框 -->
-    <AlertDialog
-      :visible="editor.conflictState.value !== null"
-      :title="customAgentMessage('customAgents.conflict.title')"
-      :message="customAgentMessage('customAgents.conflict.message')"
-      :confirm-text="customAgentMessage('customAgents.conflict.overwrite')"
-      :cancel-text="customAgentMessage('customAgents.conflict.viewLatest')"
-      :close-is-cancel="false"
-      is-confirmation
-      @confirm="editor.resolveConflict('overwrite')"
-      @cancel="editor.resolveConflict('view_latest')"
-      @close="editor.dismissConflict"
-    />
+  <!-- 放弃修改确认框 -->
+  <AlertDialog
+    :visible="editor.discardDialogVisible.value"
+    :title="customAgentMessage('customAgents.discard.title')"
+    :message="customAgentMessage('customAgents.discard.message')"
+    :confirm-text="customAgentMessage('customAgents.discard.confirm')"
+    :cancel-text="customAgentMessage('customAgents.discard.cancel')"
+    is-confirmation
+    is-dangerous-action
+    default-action="cancel"
+    @confirm="editor.resolveDiscardDialog(true)"
+    @cancel="editor.resolveDiscardDialog(false)"
+  />
 
-    <!-- 删除确认框 -->
-    <DeleteCustomAgentDialog
-      :visible="deleteFlow.deleteTarget.value !== null"
-      :agent-name="deleteFlow.deleteTarget.value?.name ?? ''"
-      :scheduled-task-count="deleteTargetScheduledTaskCount"
-      @confirm="deleteFlow.confirmDelete"
-      @cancel="deleteFlow.cancelDelete"
-    />
+  <!-- 保存版本冲突确认框 -->
+  <AlertDialog
+    :visible="editor.conflictState.value !== null"
+    :title="customAgentMessage('customAgents.conflict.title')"
+    :message="customAgentMessage('customAgents.conflict.message')"
+    :confirm-text="customAgentMessage('customAgents.conflict.overwrite')"
+    :cancel-text="customAgentMessage('customAgents.conflict.viewLatest')"
+    :close-is-cancel="false"
+    is-confirmation
+    @confirm="editor.resolveConflict('overwrite')"
+    @cancel="editor.resolveConflict('view_latest')"
+    @close="editor.dismissConflict"
+  />
 
-    <!-- 最近删除重名改名恢复弹窗 -->
-    <RenameRestoreAgentModal
-      :modal="recentlyDeleted.renameModal.value"
-      @update:name="recentlyDeleted.updateRenameDraft"
-      @confirm="recentlyDeleted.submitRenameRestore"
-      @cancel="recentlyDeleted.closeRenameModal"
-    />
-  </main>
+  <!-- 删除确认框 -->
+  <DeleteCustomAgentDialog
+    :visible="deleteFlow.deleteTarget.value !== null"
+    :agent-name="deleteFlow.deleteTarget.value?.name ?? ''"
+    :scheduled-task-count="deleteTargetScheduledTaskCount"
+    @confirm="deleteFlow.confirmDelete"
+    @cancel="deleteFlow.cancelDelete"
+  />
+
+  <!-- 最近删除重名改名恢复弹窗 -->
+  <RenameRestoreAgentModal
+    :modal="recentlyDeleted.renameModal.value"
+    @update:name="recentlyDeleted.updateRenameDraft"
+    @confirm="recentlyDeleted.submitRenameRestore"
+    @cancel="recentlyDeleted.closeRenameModal"
+  />
 </template>
 
 <script setup lang="ts">
@@ -138,15 +132,22 @@ import { AlertDialog, BaseButton, SkeletonRows } from '@linnya/renderer-ui';
 import { useNotificationStore } from '@/app/notification';
 import { useConversationAgentChoices } from '@/app/plugins/composables';
 import { resolveConversationAgentChoiceTextPresentation } from '@/app/plugins/functions/pluginContributionPresentation';
+import {
+  SettingsPage,
+  useSettingsPageLeaveCheck,
+  useSettingsSubpageScroll,
+} from '@/domains/settings/public';
 import { useWorkspaceProjectsStore } from '@/domains/workspace/store';
-import { registerNavigationLeaveGuard } from '@/shared/ports/navigationLeaveGuardPort';
+import { useUIStore } from '@/shared/stores/ui';
 import type { BuiltinAgentSummary } from '../definitions/customAgentDraft';
+import type { CustomAgentsSettingsEntry } from '../definitions/customAgentsSettings';
 import { ALL_PROJECTS_FILTER } from '../functions/customAgentFilters';
 import { refreshCustomAgents } from '../orchestration/refreshCustomAgents';
 import { useCustomAgentDeleteFlow } from '../orchestration/useCustomAgentDeleteFlow';
 import { useCustomAgentEditorSession } from '../orchestration/useCustomAgentEditorSession';
 import { useCustomAgentVersionHistory } from '../orchestration/useCustomAgentVersionHistory';
 import { useRecentlyDeletedCustomAgents } from '../orchestration/useRecentlyDeletedCustomAgents';
+import { getCustomAgentsHostPort } from '../registry/customAgentsHostPort';
 import { useCustomAgentsStore } from '../store/customAgentsStore';
 import CustomAgentEditor from './CustomAgentEditor.vue';
 import CustomAgentHistoryView from './CustomAgentHistoryView.vue';
@@ -157,13 +158,8 @@ import { useCustomAgentLocalization } from './useCustomAgentLocalization';
 import '../styles/customAgents.css';
 
 const props = defineProps<{
-  readonly entry: { readonly projectId: string | null; readonly agentId: string | null; readonly visit: number };
-  /** 返回正在使用该 Agent 的未结束定时任务数；由 app 层注入，避免本 domain 直读定时任务 store。 */
-  readonly countScheduledTasks?: (agentId: string) => number;
-}>();
-
-const emit = defineEmits<{
-  'request-try-chat': [payload: { readonly agentId: string; readonly projectId: string | null }];
+  /** 从对话等处打开时由设置壳转交；用户自己在设置里翻到这一页时没有。 */
+  readonly entry?: CustomAgentsSettingsEntry;
 }>();
 
 const { customAgentMessage } = useCustomAgentLocalization();
@@ -173,6 +169,7 @@ const nowMs = computed(() => now.value);
 const store = useCustomAgentsStore();
 const projectsStore = useWorkspaceProjectsStore();
 const notifications = useNotificationStore();
+const hostPort = getCustomAgentsHostPort();
 const conversationAgentChoices = useConversationAgentChoices();
 
 const projects = computed(() =>
@@ -233,8 +230,7 @@ const deleteFlow = useCustomAgentDeleteFlow({
 
 const deleteTargetScheduledTaskCount = computed(() => {
   const id = deleteFlow.deleteTarget.value?.id;
-  if (!id || !props.countScheduledTasks) return 0;
-  return props.countScheduledTasks(id);
+  return id ? hostPort.countScheduledTasks(id) : 0;
 });
 
 const editor = useCustomAgentEditorSession({
@@ -281,13 +277,19 @@ function handleBackFromHistory(): void {
   }
 }
 
+/** 历史版本退回编辑页，编辑页退回列表。 */
+function goBack(): void {
+  // 恢复完成后会自动打开编辑页；这时先退回列表，用户会被重新拉进来。
+  if (history.restoring.value) return;
+  if (history.active.value) handleBackFromHistory();
+  else void editor.requestBackToList();
+}
+
 function startNew(): void {
-  const defaultProjectId = props.entry.projectId && projects.value.some(project => project.id === props.entry.projectId)
-    ? props.entry.projectId
-    : null;
   editor.startNew({
     usedColors: store.agents.map(agent => agent.color),
-    defaultProjectId,
+    // 正在看某个项目的列表时新建，默认只给这个项目用；从项目里打开时列表就停在该项目。
+    defaultProjectId: projectFilter.value === ALL_PROJECTS_FILTER ? null : projectFilter.value,
   });
 }
 
@@ -323,7 +325,8 @@ async function handleRequestTryChat(): Promise<void> {
   const agentId = editor.editingAgentId.value;
   if (!agentId) return;
   if (editor.isDirty.value && !await editor.save()) return;
-  emit('request-try-chat', { agentId, projectId: props.entry.projectId });
+  useUIStore().closeSettingsModal();
+  await hostPort.openTryChat(agentId);
 }
 
 function retryList(): void {
@@ -331,27 +334,34 @@ function retryList(): void {
   void recentlyDeleted.refresh();
 }
 
-/** 从对话卡片的“查看”进来时直接打开那个 Agent，从侧栏进来（agentId 为空）时是列表。 */
+/** 列表以外的画面：新建、编辑和历史版本。 */
+const isSubpage = computed(() => editor.mode.value !== 'list' || history.active.value);
+useSettingsSubpageScroll(() => isSubpage.value);
+useSettingsPageLeaveCheck(() => editor.confirmCanLeave());
+
+/** 盖在编辑页上的确认框开着时，⌘S 不能再保存下面的草稿。 */
+const isDialogOpen = computed(() =>
+  editor.discardDialogVisible.value
+  || editor.conflictState.value !== null
+  || deleteFlow.deleteTarget.value !== null);
+
+/** 按打开时带的参数就位：筛到那个项目；指定了 Agent 就直接进它的编辑页。 */
 function openEntry(): void {
   history.close();
-  if (props.entry.agentId) void editor.openExisting(props.entry.agentId);
+  projectFilter.value = props.entry?.projectId ?? ALL_PROJECTS_FILTER;
+  if (props.entry?.agentId) void editor.openExisting(props.entry.agentId);
   else editor.returnToListImmediately();
 }
 
-// 已经停在这一页时再次进入（已过离开拦截）。
-watch(() => props.entry.visit, openEntry);
-
-let unregisterLeaveGuard: (() => void) | null = null;
+// 已经停在这一页时别处再次请求打开；未保存的修改设置壳已经问过。
+watch(() => props.entry, openEntry);
 
 onMounted(() => {
   openEntry();
   void recentlyDeleted.refresh();
-  unregisterLeaveGuard = registerNavigationLeaveGuard(() => editor.confirmCanLeave());
 });
 
 onBeforeUnmount(() => {
-  unregisterLeaveGuard?.();
-  unregisterLeaveGuard = null;
   history.dispose();
   editor.dispose();
   recentlyDeleted.dispose();

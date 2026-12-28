@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   listForConversationRuns: vi.fn(),
   undoConversationRunChange: vi.fn(),
-  openCustomAgents: vi.fn(),
+  openCustomAgentsSettings: vi.fn(),
   show: vi.fn(),
   noteChanged: vi.fn(),
   currentProjectId: null as string | null,
@@ -16,6 +16,7 @@ vi.mock('@/domains/custom-agents', () => ({
     listForConversationRuns: mocks.listForConversationRuns,
     undoConversationRunChange: mocks.undoConversationRunChange,
   },
+  openCustomAgentsSettings: mocks.openCustomAgentsSettings,
   refreshCustomAgents: vi.fn(),
   useCustomAgentsStore: () => ({ noteChanged: mocks.noteChanged }),
   useCustomAgentLocalization: () => ({
@@ -37,9 +38,6 @@ vi.mock('@/app/navigation', () => ({
   useNavigationScope: () => ({
     get currentProjectId() { return mocks.currentProjectId; },
   }),
-}));
-vi.mock('@/shared/ports/workspaceNavigationPort', () => ({
-  getWorkspaceNavigationPort: () => ({ openCustomAgents: mocks.openCustomAgents }),
 }));
 
 import type { ConversationRunCustomAgent } from '@app/schemas/custom-agent-requests';
@@ -77,6 +75,7 @@ const updatedItem: ConversationRunCustomAgent = {
   changed_fields: ['description'],
   deleted: false,
   can_undo: true,
+  undone: false,
 };
 
 describe('createRunCustomAgentsPort', () => {
@@ -84,7 +83,7 @@ describe('createRunCustomAgentsPort', () => {
     mocks.get.mockReset();
     mocks.listForConversationRuns.mockReset();
     mocks.undoConversationRunChange.mockReset();
-    mocks.openCustomAgents.mockReset();
+    mocks.openCustomAgentsSettings.mockReset();
     mocks.show.mockReset();
     mocks.noteChanged.mockReset();
     mocks.currentProjectId = null;
@@ -109,6 +108,13 @@ describe('createRunCustomAgentsPort', () => {
     });
   });
 
+  it('修改撤销后，卡片写已撤销，不再说改了哪些字段，也不再给撤销', async () => {
+    mocks.listForConversationRuns.mockResolvedValue({ agents: [{ ...updatedItem, can_undo: false, undone: true }] });
+    const [card] = await createRunCustomAgentsPort().list({ conversationId: 'conv-1', rootRunIds: ['run-1'] });
+    expect(card).toMatchObject({ summary: 'customAgents.card.undone', deleted: false });
+    expect(card?.actions.map(action => action.id)).toEqual(['view']);
+  });
+
   it('查看 Agent 时带上当前所在范围的项目', async () => {
     const port = createRunCustomAgentsPort();
     const cards = await port.list({ conversationId: 'conv-1', rootRunIds: ['run-1'] });
@@ -117,14 +123,14 @@ describe('createRunCustomAgentsPort', () => {
 
     mocks.currentProjectId = 'project-current';
     await port.act(card, 'view', { conversationId: 'conv-1', rootRunIds: ['run-1'] });
-    expect(mocks.openCustomAgents).toHaveBeenLastCalledWith({
+    expect(mocks.openCustomAgentsSettings).toHaveBeenLastCalledWith({
       projectId: 'project-current',
       agentId: 'agent-1',
     });
 
     mocks.currentProjectId = null;
     await port.act(card, 'view', { conversationId: 'conv-1', rootRunIds: ['run-1'] });
-    expect(mocks.openCustomAgents).toHaveBeenLastCalledWith({
+    expect(mocks.openCustomAgentsSettings).toHaveBeenLastCalledWith({
       projectId: null,
       agentId: 'agent-1',
     });

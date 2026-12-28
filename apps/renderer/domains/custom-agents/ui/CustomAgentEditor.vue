@@ -1,7 +1,7 @@
 <!--
   Agent 新建与编辑页（同一个组件）。
-  顶部返回“Agent”，头部含 56px 头像、22px 标题位名称输入、创建/修改记录、“更多”和“保存”；
-  主体左宽右窄（280px），窗口窄到放不下两栏时右栏移到左栏下面。
+  返回链接由外层 SettingsPage 提供；头部含 56px 头像、22px 标题位名称输入、创建/修改记录、“更多”和“保存”；
+  主体左宽右窄（240px），窗口窄到放不下两栏时右栏移到左栏下面。系统提示词占满剩余高度，写长了在框内滚动。
 -->
 <template>
   <form
@@ -10,22 +10,11 @@
     data-testid="custom-agent-editor"
     @submit.prevent="handleSave"
   >
-    <LinkButton
-      class="custom-agent-editor__back"
-      tone="muted"
-      data-testid="custom-agent-back"
-      @click="emit('back')"
-    >
-      <template #icon><ChevronIcon direction="left" class="custom-agent-editor__back-icon" /></template>
-      {{ customAgentMessage('customAgents.editor.back') }}
-    </LinkButton>
-
     <header class="custom-agent-editor__header">
       <button
         ref="avatarButtonRef"
         type="button"
         class="custom-agent-editor__avatar-button"
-        :class="{ 'is-open': iconPickerOpen }"
         :aria-label="customAgentMessage('customAgents.editor.changeIcon')"
         :aria-expanded="iconPickerOpen"
         aria-haspopup="dialog"
@@ -140,9 +129,6 @@
             :model-value="draft.systemPrompt"
             class="custom-agent-editor__prompt-field"
             control-class="custom-agent-editor__prompt-input"
-            :rows="18"
-            :auto-grow="true"
-            :auto-grow-max-height="UNLIMITED_TEXTAREA_HEIGHT"
             :placeholder="customAgentMessage('customAgents.editor.systemPromptPlaceholder')"
             :aria-invalid="Boolean(visibleErrors.systemPrompt)"
             data-testid="custom-agent-system-prompt"
@@ -180,10 +166,8 @@ import {
   BaseButton,
   CustomTextarea,
   CustomTextInput,
-  isModalOverlayOpen,
-  LinkButton,
 } from '@linnya/renderer-ui';
-import { ChatIcon, ChevronIcon } from '@linnya/renderer-ui/icons';
+import { ChatIcon } from '@linnya/renderer-ui/icons';
 import { EntityAvatar, EntityIconPicker } from '@/domains/icon-library';
 import { isMacPlatform } from '@/shared/utils/platform';
 import type { CustomAgentDraft, CustomAgentFieldErrors } from '../definitions/customAgentDraft';
@@ -208,12 +192,13 @@ const props = defineProps<{
   readonly saving: boolean;
   readonly serverErrors: CustomAgentFieldErrors;
   readonly projects: readonly { readonly id: string; readonly name: string }[];
+  /** 上面还盖着确认框时暂停保存快捷键。 */
+  readonly shortcutsPaused?: boolean;
 }>();
 
 const emit = defineEmits<{
   'update:draft': [next: CustomAgentDraft];
   save: [];
-  back: [];
   'open-history': [];
   duplicate: [];
   'request-delete': [];
@@ -304,7 +289,7 @@ function handleMoreAction(action: CustomAgentMenuAction): void {
 // ---- ⌘S / Ctrl+S 保存快捷键 ----
 
 function handleKeydown(event: KeyboardEvent): void {
-  if (event.isComposing || isModalOverlayOpen()) return;
+  if (event.isComposing) return;
   const isMac = isMacPlatform();
   const hasPrimary = isMac ? (event.metaKey && !event.ctrlKey) : (event.ctrlKey && !event.metaKey);
   if (!hasPrimary || event.shiftKey || event.altKey) return;
@@ -312,7 +297,7 @@ function handleKeydown(event: KeyboardEvent): void {
   // 拦截并阻断冒泡，避免传到 window 上的应用全局文档保存快捷键。
   event.preventDefault();
   event.stopPropagation();
-  handleSave();
+  if (!props.shortcutsPaused) handleSave();
 }
 
 onMounted(() => {

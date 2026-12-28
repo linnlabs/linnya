@@ -66,7 +66,7 @@ export function agentSkillFileSegments(target: AgentSkillTarget, scope: AgentSki
 
 const SKILL_BODY = `---
 name: ${LINNYA_AGENT_SKILL_NAME}
-description: Create and edit documents, tables, slide decks and canvases, and manage scheduled tasks, in the user's Linnya desktop app. Use when the user asks to make, update or review something in Linnya ("用 Linnya 做……"), wants a document, table, deck or canvas kept in their Linnya workspace, or wants something there to run or update on a schedule.
+description: Create and edit documents, tables, slide decks and canvases, manage scheduled tasks and configure custom agents in the user's Linnya desktop app. Use when the user asks to make, update or review something in Linnya ("用 Linnya 做……"), wants a document, table, deck or canvas kept in their Linnya workspace, or wants something there to run or update on a schedule.
 ---
 
 # Linnya
@@ -90,6 +90,7 @@ In PowerShell, call the Windows entry as \`& "$env:USERPROFILE\\.linnya\\bin\\li
 
 - Do the work yourself, without using the user's Linnya model. Read, write and edit files with \`linnya tools call\`. Tables, slides, canvases, tags and document versions have commands of their own, such as \`linnya base\`, \`linnya slides\`, \`linnya props\` and \`linnya history\`. Before you write a document type, read Linnya's guide for it: \`linnya skills list\`, then \`linnya skills read NAME\`. The guides are written for agents inside Linnya, and the same commands work here: add \`--project ID\`, and give files by their path on this computer.
 - Hand a task to a Linnya agent with \`linnya send\`, then follow it with \`linnya status --watch\`. This uses the models configured in Linnya.
+- To create or change one of the user's own Linnya agents, read \`linnya skills read linnya-agents\`, then run \`linnya agents --help\`. Use \`linnya icons list\` for available icons and portraits. Only create or change an agent when the user asks.
 - Use \`linnya schedules --help\` to create, change, check or pause tasks. Recurring scripts can also run when files change in a project subfolder. Tell the user when the task is ready for them to enable in the app.
 - Use \`linnya inbox --help\` to check project messages or deliver selected items from a tool the user has already connected. Verify each receipt before advancing the source cursor.
 

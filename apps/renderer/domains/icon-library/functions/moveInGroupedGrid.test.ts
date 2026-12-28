@@ -16,6 +16,12 @@ describe('moveInGroupedGrid', () => {
     expect(moveInGroupedGrid(groups, 16, 'ArrowLeft')).toBe(15);
   });
 
+  it('列数由网格决定：4 列 13 个时，从第二行往下走到最后一行唯一的一个', () => {
+    expect(moveInGroupedGrid([group(13)], 5, 'ArrowUp', 4)).toBe(1);
+    expect(moveInGroupedGrid([group(13)], 5, 'ArrowDown', 4)).toBe(9);
+    expect(moveInGroupedGrid([group(13)], 9, 'ArrowDown', 4)).toBe(12);
+  });
+
   it('上下跨组时落到相邻组最近一行的同一列，那行不够长就落到该行最后一个', () => {
     const downGroups = [group(16), group(3)];
     expect(moveInGroupedGrid(downGroups, 12, 'ArrowDown')).toBe(18);

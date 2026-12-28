@@ -3,7 +3,6 @@
     <aside class="workbench-fixture-shell__sidebar">
       <SidebarListNav
         active-scene="workbench"
-        :is-custom-agents-active="false"
         :is-plugin-store-active="false"
         :is-scheduled-tasks-active="false"
         :is-workbench-active="true"
@@ -77,7 +76,6 @@ registerWorkspaceNavigationPort({
   openProjectOverview: arrived,
   openScheduledTasks: arrived,
   openWorkbench: arrived,
-  openCustomAgents: arrived,
   openPluginStore: arrived,
   returnToWorkspace: arrived,
   toggleWorkspacePanePlacement: () => undefined,

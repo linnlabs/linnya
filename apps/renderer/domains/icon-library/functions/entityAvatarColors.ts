@@ -63,6 +63,11 @@ export function resolveEntityAvatarColors(color: CustomAgentColor): EntityAvatar
   };
 }
 
+/** 手绘人物的背景：只用浅色底（深色底上深色头发看不清），null 是无背景。 */
+export function resolvePortraitBackground(background: CustomAgentHue | null): string {
+  return background === null ? 'transparent' : entityAvatarBackgroundVar(background, 'soft');
+}
+
 /** 点选图标颜色时，点到当前跟随到的色相就存 null（继续跟随），其余存明确色相。 */
 export function resolveIconColorSelection(color: CustomAgentColor, hue: CustomAgentHue): CustomAgentHue | null {
   return hue === resolveFollowGlyphHue(color) ? null : hue;

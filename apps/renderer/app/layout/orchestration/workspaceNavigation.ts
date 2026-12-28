@@ -32,10 +32,6 @@ import type {
   WorkspaceNavigationPort,
   WorkspaceNavigationScope,
 } from '@/shared/ports/workspaceNavigationPort';
-import {
-  confirmNavigationCanLeave,
-  hasNavigationLeaveGuards,
-} from '@/shared/ports/navigationLeaveGuardPort';
 import { getDocumentSurfaceRuntimePort } from '@/shared/ports/documentSurfaceRuntimePort';
 import {
   activateFileSession, deactivateFileSession, getActiveFileSession, isFileSessionOpen,
@@ -591,9 +587,10 @@ export function pendingNavigationSettled(): Promise<void> | null {
 }
 
 /**
- * 进入工作区（内部实现，不含离开拦截）。
+ * 进入工作区。返回 false 表示等待期间用户已经去了别处，调用方不能再开草稿或改侧栏。
+ * onEnter 与切换画面在同一步执行：从整页返回要等文档重新载入，换对话放到载入之后会先闪出旧对话。
  */
-async function enterWorkspaceInternal(
+export async function enterWorkspace(
   scope: WorkspaceNavigationScope,
   onEnter?: () => void,
 ): Promise<boolean> {
@@ -631,80 +628,55 @@ async function enterWorkspaceInternal(
   });
 }
 
-/** 没有离开拦截器时同步进入导航，不引入额外微任务；同步异常仍转成 rejected Promise。 */
-function runWithLeaveGuard(navigate: () => Promise<boolean>): Promise<boolean> {
-  if (!hasNavigationLeaveGuards()) {
-    try {
-      return navigate();
-    } catch (error: unknown) {
-      return Promise.reject(error);
-    }
-  }
-  return confirmNavigationCanLeave().then(allowed => (allowed ? navigate() : false));
-}
-
-/**
- * 进入工作区。返回 false 表示用户取消离开，或等待期间用户已经去了别处，调用方不能再开草稿或改侧栏。
- * onEnter 与切换画面在同一步执行：从整页返回要等文档重新载入，换对话放到载入之后会先闪出旧对话。
- */
-export function enterWorkspace(
-  scope: WorkspaceNavigationScope,
-  onEnter?: () => void,
-): Promise<boolean> {
-  return runWithLeaveGuard(() => enterWorkspaceInternal(scope, onEnter));
-}
-
 export function createWorkspaceNavigation(): WorkspaceNavigationPort {
   const port: WorkspaceNavigationPort = {
     openWorkspace: scope => enterWorkspace(scope),
 
     openEmptyProjectFiles(projectId) {
-      return runWithLeaveGuard(() => leaveDocumentRuntimeThen(() => {
+      return leaveDocumentRuntimeThen(() => {
         setWorkspaceView({ kind: 'project', projectId });
         useLayoutStore().openEmptyFilesWorkspace();
-      }));
+      });
     },
 
-    openKnowledgeBase() {
-      return runWithLeaveGuard(() => {
-        const enabled = useEnabledPluginsStore();
-        const surface = getApplicationSurface('knowledge-base', enabled.enabledPluginIds);
-        if (!surface) return Promise.reject(new Error('知识库插件当前不可用'));
-        // 首次打开要加载页面代码和数据，期间原文档仍可编辑，所以先准备好页面，再保存并收起文档。
-        const intent = beginLeavingDocument();
-        // 插件停用或换版后，旧的打开动作不能重新挂回已撤销的页面。
-        const stop = watch([useRendererPluginRegistryRevision(), () => enabled.enabledPluginIds], () => {
-          if (getApplicationSurface('knowledge-base', enabled.enabledPluginIds) !== surface) intent.controller.abort();
-        }, { flush: 'sync' });
-        return runDocumentNavigation(intent, async () => {
-          try {
-            await surface.contribution.prepare?.(intent.controller.signal);
-          } finally {
-            stop();
-          }
-          if (!isCurrentDocumentOpenIntent(intent)) return false;
-          return closeDocumentThen(intent, rememberWorkspaceThen(() => {
-            useProjectKnowledgeBaseModalStore().close();
-            useInboxModalStore().close();
-            useLayoutStore().openBypassView({ type: 'knowledge-base' });
-          }));
-        });
+    async openKnowledgeBase() {
+      const enabled = useEnabledPluginsStore();
+      const surface = getApplicationSurface('knowledge-base', enabled.enabledPluginIds);
+      if (!surface) throw new Error('知识库插件当前不可用');
+      // 首次打开要加载页面代码和数据，期间原文档仍可编辑，所以先准备好页面，再保存并收起文档。
+      const intent = beginLeavingDocument();
+      // 插件停用或换版后，旧的打开动作不能重新挂回已撤销的页面。
+      const stop = watch([useRendererPluginRegistryRevision(), () => enabled.enabledPluginIds], () => {
+        if (getApplicationSurface('knowledge-base', enabled.enabledPluginIds) !== surface) intent.controller.abort();
+      }, { flush: 'sync' });
+      return runDocumentNavigation(intent, async () => {
+        try {
+          await surface.contribution.prepare?.(intent.controller.signal);
+        } finally {
+          stop();
+        }
+        if (!isCurrentDocumentOpenIntent(intent)) return false;
+        return closeDocumentThen(intent, rememberWorkspaceThen(() => {
+          useProjectKnowledgeBaseModalStore().close();
+          useInboxModalStore().close();
+          useLayoutStore().openBypassView({ type: 'knowledge-base' });
+        }));
       });
     },
 
     openProjectOverview(projectId) {
-      return runWithLeaveGuard(() => enterFullPage(() => {
+      return enterFullPage(() => {
         const layoutStore = useLayoutStore();
         useProjectKnowledgeBaseModalStore().close();
         useInboxModalStore().close();
         setNavigationScope({ kind: 'project', projectId });
         layoutStore.setSidebarNav('project');
         layoutStore.openBypassView({ type: 'project-overview', projectId });
-      }));
+      });
     },
 
-    openScheduledTasks({ projectId, scheduledTaskId = null }) {
-      return runWithLeaveGuard(() => enterFullPage(() => {
+    async openScheduledTasks({ projectId, scheduledTaskId = null }) {
+      return enterFullPage(() => {
         const layoutStore = useLayoutStore();
         useProjectKnowledgeBaseModalStore().close();
         useInboxModalStore().close();
@@ -715,54 +687,35 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
           layoutStore.setSidebarNav('list');
         }
         layoutStore.openBypassView({ type: 'scheduled-tasks', projectId, scheduledTaskId });
-      }));
-    },
-
-    openCustomAgents(request = {}) {
-      return runWithLeaveGuard(() => {
-        const projectId = request.projectId ?? null;
-        const agentId = request.agentId ?? null;
-        return enterFullPage(() => {
-          const layoutStore = useLayoutStore();
-          useProjectKnowledgeBaseModalStore().close();
-          if (projectId) {
-            setNavigationScope({ kind: 'project', projectId });
-            layoutStore.setSidebarNav('project');
-          } else {
-            layoutStore.setSidebarNav('list');
-          }
-          layoutStore.openBypassView({ type: 'custom-agents', projectId, agentId });
-        });
       });
     },
 
     openWorkbench({ returning = false } = {}) {
-      return runWithLeaveGuard(() => enterFullPage(() => {
+      return enterFullPage(() => {
         const layoutStore = useLayoutStore();
         useProjectKnowledgeBaseModalStore().close();
+        useInboxModalStore().close();
         layoutStore.setSidebarNav('list');
         layoutStore.openBypassView({ type: 'workbench', returning });
-      }));
+      });
     },
 
     openPluginStore() {
-      return runWithLeaveGuard(() => enterFullPage(() => {
+      return enterFullPage(() => {
         const layoutStore = useLayoutStore();
         useProjectKnowledgeBaseModalStore().close();
         useInboxModalStore().close();
         layoutStore.setSidebarNav('list');
         layoutStore.openBypassView({ type: 'plugin-store' });
-      }));
+      });
     },
 
-    returnToWorkspace() {
-      return runWithLeaveGuard(() => {
-        const returnPoint = useWorkspaceReturnStore().point;
-        if (returnPoint) return restoreWorkspace(returnPoint, { restoreSidebar: true });
-        // 原来的项目已被删除，没有可以恢复的工作区。
-        const scope = { kind: 'linnya-assistant' } as const;
-        return enterWorkspaceInternal(scope, () => startDraftConversation(scope));
-      });
+    async returnToWorkspace() {
+      const returnPoint = useWorkspaceReturnStore().point;
+      if (returnPoint) return restoreWorkspace(returnPoint, { restoreSidebar: true });
+      // 原来的项目已被删除，没有可以恢复的工作区。
+      const scope = { kind: 'linnya-assistant' } as const;
+      return enterWorkspace(scope, () => startDraftConversation(scope));
     },
 
     toggleWorkspacePanePlacement() {
@@ -806,78 +759,76 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
       return port.openDocumentTarget({ ...request, type: documentType.activeDocumentType });
     },
 
-    openDocumentTarget(request) {
-      return runWithLeaveGuard(() => openWorkspaceDocument(request, 'target'));
+    async openDocumentTarget(request) {
+      return openWorkspaceDocument(request, 'target');
     },
 
-    openConversation(request) {
-      return runWithLeaveGuard(async () => {
-        const layoutStore = useLayoutStore();
-        const navigationScope = useNavigationScope();
-        const historyLoaderStore = useHistoryLoader();
-        const current = readRecoveryPoint();
-        if (isFullPage(current.layout)) {
-          const returnPoint = useWorkspaceReturnStore().point;
-          // 同一范围内先回到离开前的样子，再把点开的对话换进去；跨范围时由下面的规则关闭原来的文档。
-          if (returnPoint && areNavigationScopesEqual(returnPoint.scope, request.scope)
-            && !await restoreWorkspace(returnPoint, { restoreSidebar: false })) return false;
-        }
-        const base = readWorkspaceBase(readRecoveryPoint());
-        const hasPreviousOpening = currentDocumentOpenIntent?.previous !== undefined;
-        const plan = resolveConversationNavigationPlan(
-          base.layout,
-          areNavigationScopesEqual(base.scope, request.scope),
-          readWorkspaceStageAvailableWidth(),
-        );
-        const initialConversation = request.initialConversation
-          ? {
-              title: request.initialConversation.title,
-              created_at: request.initialConversation.createdAt,
-              last_event_at: request.initialConversation.lastEventAt,
-              user_message_count: request.initialConversation.userMessageCount,
-              project_id: request.initialConversation.projectId,
-              mode: request.initialConversation.mode,
-            }
-          : null;
-        let loadingIntent: HistoryLoadingIntent | null = null;
-        const beginHistoryLoadingIntent = () => {
-          loadingIntent = historyLoaderStore.beginConversationLoadingIntent(request.conversationId, {
-            initialConversation,
-          });
-        };
+    async openConversation(request) {
+      const layoutStore = useLayoutStore();
+      const navigationScope = useNavigationScope();
+      const historyLoaderStore = useHistoryLoader();
+      const current = readRecoveryPoint();
+      if (isFullPage(current.layout)) {
+        const returnPoint = useWorkspaceReturnStore().point;
+        // 同一范围内先回到离开前的样子，再把点开的对话换进去；跨范围时由下面的规则关闭原来的文档。
+        if (returnPoint && areNavigationScopesEqual(returnPoint.scope, request.scope)
+          && !await restoreWorkspace(returnPoint, { restoreSidebar: false })) return false;
+      }
+      const base = readWorkspaceBase(readRecoveryPoint());
+      const hasPreviousOpening = currentDocumentOpenIntent?.previous !== undefined;
+      const plan = resolveConversationNavigationPlan(
+        base.layout,
+        areNavigationScopesEqual(base.scope, request.scope),
+        readWorkspaceStageAvailableWidth(),
+      );
+      const initialConversation = request.initialConversation
+        ? {
+            title: request.initialConversation.title,
+            created_at: request.initialConversation.createdAt,
+            last_event_at: request.initialConversation.lastEventAt,
+            user_message_count: request.initialConversation.userMessageCount,
+            project_id: request.initialConversation.projectId,
+            mode: request.initialConversation.mode,
+          }
+        : null;
+      let loadingIntent: HistoryLoadingIntent | null = null;
+      const beginHistoryLoadingIntent = () => {
+        loadingIntent = historyLoaderStore.beginConversationLoadingIntent(request.conversationId, {
+          initialConversation,
+        });
+      };
 
-        if (plan.closeSecondaryPane && (layoutStore.state.activeDocument || hasPreviousOpening)) {
-          const left = await leaveDocumentRuntimeThen(() => {
-            beginHistoryLoadingIntent();
-            setWorkspaceView(request.scope);
-            placeConversation(plan);
-          });
-          if (!left) return false;
-        } else {
-          if (!await keepCurrentDocument()) return false;
+      if (plan.closeSecondaryPane && (layoutStore.state.activeDocument || hasPreviousOpening)) {
+        const left = await leaveDocumentRuntimeThen(() => {
           beginHistoryLoadingIntent();
           setWorkspaceView(request.scope);
           placeConversation(plan);
-        }
-        const loadResult = await historyLoaderStore.loadConversation(request.conversationId, {
-          initialConversation,
-          loadingIntent,
         });
-        /**
-         * 删除或更新的导航世代可能在加载等待期间取得控制权。
-         * 只有真正提交的世代才能更新持久的最近对话，否则会把已删除身份重新写回。
-         */
-        if (loadResult.status === 'committed') {
-          navigationScope.rememberLastActiveConversation(request.scope, request.conversationId);
-          if (request.decisionCardId) {
-            requestDecisionCardJump(request.conversationId, request.decisionCardId);
-          } else {
-            clearDecisionCardJump();
-          }
-        }
-        // 读取失败时对话区仍停在这条对话并显示错误，只有被后来的对话或草稿换掉才算没有到达。
-        return loadResult.status !== 'stale';
+        if (!left) return false;
+      } else {
+        if (!await keepCurrentDocument()) return false;
+        beginHistoryLoadingIntent();
+        setWorkspaceView(request.scope);
+        placeConversation(plan);
+      }
+      const loadResult = await historyLoaderStore.loadConversation(request.conversationId, {
+        initialConversation,
+        loadingIntent,
       });
+      /**
+       * 删除或更新的导航世代可能在加载等待期间取得控制权。
+       * 只有真正提交的世代才能更新持久的最近对话，否则会把已删除身份重新写回。
+       */
+      if (loadResult.status === 'committed') {
+        navigationScope.rememberLastActiveConversation(request.scope, request.conversationId);
+        if (request.decisionCardId) {
+          requestDecisionCardJump(request.conversationId, request.decisionCardId);
+        } else {
+          clearDecisionCardJump();
+        }
+      }
+      // 读取失败时对话区仍停在这条对话并显示错误，只有被后来的对话或草稿换掉才算没有到达。
+      return loadResult.status !== 'stale';
     },
 
     async openDraftConversation(scope) {
@@ -893,8 +844,8 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
       return true;
     },
 
-    openDocument(request) {
-      return runWithLeaveGuard(() => openWorkspaceDocument(request, 'document'));
+    async openDocument(request) {
+      return openWorkspaceDocument(request, 'document');
     },
   };
   return port;

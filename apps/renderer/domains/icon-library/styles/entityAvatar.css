@@ -17,6 +17,16 @@
   height: var(--entity-avatar-glyph-size);
 }
 
+.entity-avatar.is-clipped {
+  overflow: hidden;
+}
+
+.entity-avatar__portrait {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 .entity-avatar__text {
   font-size: var(--entity-avatar-font-size);
   font-weight: var(--font-weight-medium);

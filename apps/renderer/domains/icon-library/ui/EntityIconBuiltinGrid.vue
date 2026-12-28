@@ -73,7 +73,7 @@ import { CustomTextInput } from '@linnya/renderer-ui';
 import { SearchIcon } from '@linnya/renderer-ui/icons';
 import { resolveEntityAvatarColors } from '../functions/entityAvatarColors';
 import { builtinIconTitle, filterBuiltinIconGroups } from '../functions/iconSearch';
-import { moveInGroupedGrid } from '../functions/moveInGroupedGrid';
+import { isGroupedGridMoveKey, moveInGroupedGrid } from '../functions/moveInGroupedGrid';
 import {
   getLoadedAgentIconGlyphs,
   loadAgentIconGlyphs,
@@ -138,16 +138,11 @@ function handleGridKeydown(event: KeyboardEvent): void {
     return;
   }
 
-  const key = event.key;
-  if (
-    key !== 'ArrowLeft' && key !== 'ArrowRight'
-    && key !== 'ArrowUp' && key !== 'ArrowDown'
-    && key !== 'Home' && key !== 'End'
-  ) return;
+  if (!isGroupedGridMoveKey(event.key)) return;
 
   event.preventDefault();
   const groups = filteredGroups.value.map(group => group.icons);
-  focusCellAt(moveInGroupedGrid(groups, activeIndex.value, key));
+  focusCellAt(moveInGroupedGrid(groups, activeIndex.value, event.key));
 }
 
 onMounted(() => {

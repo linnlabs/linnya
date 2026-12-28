@@ -301,6 +301,20 @@ describe('custom-agents request handlers', () => {
       status: 'ok',
       agent: { version: 3, definition: { name: 'Updated In Run', description: '研究一个问题' } },
     });
+    // 撤销后又被改过，这一轮的修改仍然算已撤销；没撤销过的不受影响。
+    service.update({
+      id: updatedOnly.agent.id, expectedVersion: 3,
+      definition: definition({ name: 'Updated In Run', description: '用户自己又改了' }), changedBy: user,
+    });
+    const afterUndo = await invoke(registry, contract.CONVERSATION_RUN_CUSTOM_AGENTS_CHANNEL,
+      contract.ConversationRunCustomAgentsResultSchema, request);
+    expect(afterUndo.agents.map(agent => ({
+      id: agent.agent_id, deleted: agent.deleted, canUndo: agent.can_undo, undone: agent.undone,
+    }))).toEqual([
+      { id: createdThenEdited.agent.id, deleted: true, canUndo: false, undone: false },
+      { id: updatedOnly.agent.id, deleted: false, canUndo: false, undone: true },
+      { id: laterEdited.agent.id, deleted: false, canUndo: false, undone: false },
+    ]);
     expect(await service.readVersion(updatedOnly.agent.id, 3)).toMatchObject({
       status: 'ok', version: { restoredFrom: 1, changedBy: { kind: 'user' } },
     });
