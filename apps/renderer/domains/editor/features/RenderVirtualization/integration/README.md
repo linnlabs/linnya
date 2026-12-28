@@ -21,8 +21,7 @@
 
 - Engine hydrated window 可以同步出 runtime handle，并被 BlockChromeHost target resolver 消费。
 - Host 只为当前 hydrated runtime handle 生成 surface；离屏 active block 不应生成挂载目标。
-- 原生滚动条拖拽期间不 hydrate/dehydrate，松手后由 settled correction 更新窗口。
-- 原生滚动条被按住并反复上下拖动时，拖拽期间不能调度 hydrate/dehydrate；这是 5000 / 10000 体感“滚动条不脱离鼠标”的核心门禁。
+- 连续拖动原生滚动条时保持窗口，避免滑块逐渐脱离鼠标。停住仍按住时预览当前落点的正文，松手或失焦再做精确纠偏。
 - Engine cleanup 取消排队 refresh，并清空 runtime handle。
 - scrollHandshake 文档切换门禁：旧 editor cleanup 后，迟到的 handshake waiter / timer 不能污染使用相同 blockId 前缀的新 editor。
 - 真实 `RevisionStore` 注入大批量 canonical pending 后，只有 hydrated window 会被 Shell bridge 批量投影，滚动到新窗口后继续投影新块。

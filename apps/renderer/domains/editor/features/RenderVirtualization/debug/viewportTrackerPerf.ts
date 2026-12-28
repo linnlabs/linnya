@@ -21,7 +21,7 @@ export type ViewportTrackerDecision =
   | 'scroll-correction-preview'
   | 'scrollbar-drag-started'
   | 'scrollbar-drag-preview-suppressed'
-  | 'scrollbar-drag-settle-deferred'
+  | 'scrollbar-drag-pause-preview'
   | 'scrollbar-drag-ended'
   | 'settled-correction-scheduled'
   | 'settled-correction-fired'

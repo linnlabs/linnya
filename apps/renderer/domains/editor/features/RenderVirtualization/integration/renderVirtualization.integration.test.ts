@@ -211,7 +211,7 @@ describe('RenderVirtualization integration harness', () => {
     }
   })
 
-  it('keeps hydrated window stable while dragging the native scrollbar and refreshes after release', () => {
+  it('按住滚动条连续拖动时保持窗口，停住不松手能读到目标段，松手再纠偏', () => {
     harness = createVirtualizationIntegrationHarness({
       blockCount: 120,
       maxWindowBlockCount: 8,
@@ -228,9 +228,14 @@ describe('RenderVirtualization integration harness', () => {
     harness.setScrollTop(3600)
     harness.scrollRoot.dispatchEvent(new Event('scroll'))
     harness.flushAllFrames()
-    vi.advanceTimersByTime(SCROLL_SETTLE_CORRECTION_MS * 2)
-
     expect(harness.engine.getSnapshot().hydratedBlockIds).toEqual(initialSnapshot.hydratedBlockIds)
+
+    vi.advanceTimersByTime(SCROLL_SETTLE_CORRECTION_MS)
+    harness.flushAllFrames()
+    const preview = harness.engine.getSnapshot()
+    expect(preview.reason).toBe('scroll')
+    expect(preview.hydratedBlockIds).toContain('block-30')
+    expect(preview.scrollTop).toBe(3600)
 
     window.dispatchEvent(new MouseEvent('mouseup'))
     vi.advanceTimersByTime(SCROLL_SETTLE_CORRECTION_MS + 1)

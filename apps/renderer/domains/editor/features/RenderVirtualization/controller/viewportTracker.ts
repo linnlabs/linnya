@@ -4,9 +4,9 @@
  * RootBlock 虚拟化的滚动输入层。
  *
  * 中文说明：
- * - 这里只监听 scroll，并把滚动形态转成 typed reason；
+ * - 监听滚动和滑块按下、释放，将输入转成 typed reason；
  * - 是否 hydrate 哪些 block 由 Engine + renderWindowMath 决定；
- * - 所有滚动输入都交给 Engine rAF 合批，避免在 passive scroll 回调里同步跑 10k 级窗口计算。
+ * - 连续滚动输入交给 Engine rAF 合批，停顿后由计时器刷新，避免在 passive scroll 回调里同步跑 10k 级窗口计算。
  */
 
 import { createTimer } from '@linnya/renderer-ui'
@@ -127,18 +127,26 @@ export function createVirtualViewportTracker(
 
   function scheduleSettledCorrection(scrollRoot: HTMLElement): void {
     clearSettledCorrectionTimer()
+    // 只预览正文时沿用快速滚动的节拍。会改变页高的精确纠偏仍需等到松手并停稳。
+    const timerDelayMs = isScrollbarDragActive
+      ? IMMEDIATE_SCROLL_REFRESH_THROTTLE_MS
+      : SCROLL_SETTLE_CORRECTION_MS
     settleCorrectionTimer.start(() => {
+      const nextScrollTop = scrollRoot.scrollTop
       if (isScrollbarDragActive) {
+        hasAuthoritativeCorrection = false
         publishViewportTrackerPerf({
-          decision: 'scrollbar-drag-settle-deferred',
-          scrollTop: scrollRoot.scrollTop,
-          timerDelayMs: SCROLL_SETTLE_CORRECTION_MS,
+          decision: 'scrollbar-drag-pause-preview',
+          scrollTop: nextScrollTop,
+          timerDelayMs,
           timestamp: options.nowMs(),
         })
-        scheduleSettledCorrection(scrollRoot)
+        // 已离开滚动回调，直接预览以免下一帧滑块又在移动。记录换窗后浏览器
+        // 实际采用的位置，避免占位替换引起的滚动回声再次启动预览。
+        options.refreshNow({ type: 'scroll', source: 'native' })
+        lastObservedScrollTop = scrollRoot.scrollTop
         return
       }
-      const nextScrollTop = scrollRoot.scrollTop
       lastObservedScrollTop = nextScrollTop
       lastDomCorrectionScrollTop = nextScrollTop
       lastDomCorrectionRefreshAt = options.nowMs()
@@ -150,11 +158,11 @@ export function createVirtualViewportTracker(
         timestamp: lastDomCorrectionRefreshAt,
       })
       options.refreshNow({ type: 'scroll', source: 'native', isCorrection: true })
-    }, SCROLL_SETTLE_CORRECTION_MS)
+    }, timerDelayMs)
     publishViewportTrackerPerf({
       decision: 'settled-correction-scheduled',
       scrollTop: scrollRoot.scrollTop,
-      timerDelayMs: SCROLL_SETTLE_CORRECTION_MS,
+      timerDelayMs,
       timestamp: options.nowMs(),
     })
   }
@@ -235,9 +243,7 @@ export function createVirtualViewportTracker(
           lastDomCorrectionScrollTop,
           timestamp: now,
         })
-        // 中文说明：按住原生滚动条拖拽时，任何 hydrate/dehydrate 都可能改变 scrollHeight，
-        // 导致浏览器把滚动条拇指重新映射到鼠标下方或上方。拖拽期间只记录 scrollTop，
-        // 松手后再由 settled correction 一次性水合当前视口。
+        // 连续换窗会改变总高度，让滑块脱离鼠标。只在滑块停住后预览最后的落点。
         return
       }
 
@@ -261,7 +267,7 @@ export function createVirtualViewportTracker(
           lastDomCorrectionScrollTop,
           timestamp: now,
         })
-        // 中文说明：拖动原生滚动条时会连续产生大跳跃。拖动中只做 height-cache 预览，
+        // 中文说明：没有捕获到滑块按下的远距离滚动，先用 height-cache 预览，
         // 精确 DOM sample 交给停止后的 settled correction，避免滚动条被 hydrate 重活拖住。
         options.scheduleRefresh({ type: 'scroll', source: 'native' })
         return

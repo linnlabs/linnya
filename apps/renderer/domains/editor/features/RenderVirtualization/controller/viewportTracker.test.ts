@@ -69,12 +69,15 @@ describe('createVirtualViewportTracker', () => {
     tracker.cleanup()
   })
 
-  it('suppresses hydrate refreshes while the native scrollbar thumb is being dragged', () => {
+  it('拖动停住时每个落点只预览一次，仍按住时不做测高纠偏', () => {
     const scrollRoot = document.createElement('div')
     setElementMetric(scrollRoot, 'clientHeight', 800)
     setElementMetric(scrollRoot, 'scrollHeight', 5000)
     setElementRect(scrollRoot, { left: 0, right: 100, top: 0, bottom: 800 })
-    const refreshNow = vi.fn()
+    const refreshNow = vi.fn(() => {
+      // 占位替换使浏览器自行调整了滚动位置，下一次原生 scroll 会回报这个值。
+      scrollRoot.scrollTop += 20
+    })
     const scheduleRefresh = vi.fn()
     const tracker = createVirtualViewportTracker({
       getScrollRoot: () => scrollRoot,
@@ -89,17 +92,28 @@ describe('createVirtualViewportTracker', () => {
     scrollRoot.dispatchEvent(new Event('scroll'))
 
     expect(scheduleRefresh).not.toHaveBeenCalled()
-    vi.advanceTimersByTime(SCROLL_SETTLE_CORRECTION_MS + 1)
-    expect(refreshNow).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(SCROLL_SETTLE_CORRECTION_MS * 3)
+    expect(refreshNow).toHaveBeenCalledTimes(1)
+    expect(refreshNow).toHaveBeenCalledWith({ type: 'scroll', source: 'native' })
+    scrollRoot.dispatchEvent(new Event('scroll'))
+    vi.advanceTimersByTime(SCROLL_SETTLE_CORRECTION_MS)
+    expect(refreshNow).toHaveBeenCalledTimes(1)
+
+    scrollRoot.scrollTop = 2400
+    scrollRoot.dispatchEvent(new Event('scroll'))
+    vi.advanceTimersByTime(SCROLL_SETTLE_CORRECTION_MS * 3)
+    expect(refreshNow).toHaveBeenCalledTimes(2)
+    expect(refreshNow).toHaveBeenLastCalledWith({ type: 'scroll', source: 'native' })
+    expect(scheduleRefresh).not.toHaveBeenCalled()
 
     window.dispatchEvent(new MouseEvent('mouseup'))
     vi.advanceTimersByTime(SCROLL_SETTLE_CORRECTION_MS + 1)
 
-    expect(refreshNow).toHaveBeenCalledWith({ type: 'scroll', source: 'native', isCorrection: true })
+    expect(refreshNow).toHaveBeenLastCalledWith({ type: 'scroll', source: 'native', isCorrection: true })
     tracker.cleanup()
   })
 
-  it('keeps repeated up-and-down scrollbar thumb drags from scheduling hydrate work before release', () => {
+  it('连续上下拖动后直接松手，只纠偏一次且不再预览旧落点', () => {
     const scrollRoot = document.createElement('div')
     setElementMetric(scrollRoot, 'clientHeight', 800)
     setElementMetric(scrollRoot, 'scrollHeight', 5000)
@@ -119,17 +133,15 @@ describe('createVirtualViewportTracker', () => {
     for (const scrollTop of [1200, 2600, 900, 3200, 1400, 3600]) {
       scrollRoot.scrollTop = scrollTop
       scrollRoot.dispatchEvent(new Event('scroll'))
+      vi.advanceTimersByTime(32)
     }
 
-    // 中文说明：这条测试固化真实体感门禁。按住原生滚动条反复上下时，
-    // 不能在拖拽中途 hydrate/dehydrate，否则 scrollHeight 会变化，滚动条拇指会逐渐脱离鼠标。
-    expect(scheduleRefresh).not.toHaveBeenCalled()
-    vi.advanceTimersByTime(SCROLL_SETTLE_CORRECTION_MS * 3)
     expect(refreshNow).not.toHaveBeenCalled()
-
+    expect(scheduleRefresh).not.toHaveBeenCalled()
     window.dispatchEvent(new MouseEvent('mouseup'))
-    vi.advanceTimersByTime(SCROLL_SETTLE_CORRECTION_MS + 1)
+    vi.advanceTimersByTime(SCROLL_SETTLE_CORRECTION_MS * 3)
 
+    expect(scheduleRefresh).not.toHaveBeenCalled()
     expect(refreshNow).toHaveBeenCalledTimes(1)
     expect(refreshNow).toHaveBeenCalledWith({ type: 'scroll', source: 'native', isCorrection: true })
     tracker.cleanup()
