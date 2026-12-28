@@ -1,5 +1,5 @@
 import type { RenderNode } from '../../../types/render';
-import { resolveBoxRotation } from '@plugin/slides/shared/render-geometry';
+import { pointInRect } from './selectionGeometry';
 import type {
   RenderNodeSelectionGeometry,
   RenderNodeSelectionPoint,
@@ -8,13 +8,11 @@ import {
   applyMatrix,
   identityMatrix,
   invertMatrix,
-  multiplyMatrix,
-  pointInRect,
+  projectBoxCorners,
   polygonBounds,
-  rotateMatrix,
-  translateMatrix,
-  type RenderNodeSelectionMatrix,
-} from './selectionGeometry';
+  resolveBoxMatrix,
+  type BoxMatrix,
+} from '@plugin/slides/shared/render-geometry';
 
 export type RenderNodeSelectionPredicate<TNode extends RenderNode> = (
   node: RenderNode,
@@ -39,14 +37,14 @@ export function findRenderNodeSelectionGeometryAtPoint<TNode extends RenderNode>
 
 function collectFromNodes<TNode extends RenderNode>(
   nodes: readonly RenderNode[],
-  parentMatrix: RenderNodeSelectionMatrix,
+  parentMatrix: BoxMatrix,
   parentZPath: readonly number[],
   predicate: RenderNodeSelectionPredicate<TNode>,
   collected: RenderNodeSelectionGeometry<TNode>[],
 ): void {
   for (const node of sortByZIndex(nodes, 'asc')) {
     if (node.visible === false) continue;
-    const matrix = buildNodeMatrix(parentMatrix, node);
+    const matrix = resolveBoxMatrix(node.box, node.rotation, parentMatrix);
     const zPath = [...parentZPath, node.zIndex];
     if (predicate(node)) collected.push(buildGeometry(node, matrix, zPath));
     if (node.kind === 'group') {
@@ -58,13 +56,13 @@ function collectFromNodes<TNode extends RenderNode>(
 function findInNodes<TNode extends RenderNode>(
   nodes: readonly RenderNode[],
   point: RenderNodeSelectionPoint,
-  parentMatrix: RenderNodeSelectionMatrix,
+  parentMatrix: BoxMatrix,
   parentZPath: readonly number[],
   predicate: RenderNodeSelectionPredicate<TNode>,
 ): RenderNodeSelectionGeometry<TNode> | null {
   for (const node of sortByZIndex(nodes, 'desc')) {
     if (node.visible === false) continue;
-    const matrix = buildNodeMatrix(parentMatrix, node);
+    const matrix = resolveBoxMatrix(node.box, node.rotation, parentMatrix);
     const localPoint = toLocalPoint(matrix, point);
     if (!localPoint || !pointInRect(localPoint, { x: 0, y: 0, w: node.box.w, h: node.box.h })) {
       continue;
@@ -81,15 +79,10 @@ function findInNodes<TNode extends RenderNode>(
 
 function buildGeometry<TNode extends RenderNode>(
   node: TNode,
-  matrix: RenderNodeSelectionMatrix,
+  matrix: BoxMatrix,
   zPath: readonly number[],
 ): RenderNodeSelectionGeometry<TNode> {
-  const polygon = [
-    applyMatrix(matrix, { x: 0, y: 0 }),
-    applyMatrix(matrix, { x: node.box.w, y: 0 }),
-    applyMatrix(matrix, { x: node.box.w, y: node.box.h }),
-    applyMatrix(matrix, { x: 0, y: node.box.h }),
-  ];
+  const polygon = projectBoxCorners(matrix, node.box);
   return {
     elementId: node.id,
     nodeKind: node.kind,
@@ -100,22 +93,8 @@ function buildGeometry<TNode extends RenderNode>(
   };
 }
 
-function buildNodeMatrix(
-  parentMatrix: RenderNodeSelectionMatrix,
-  node: RenderNode,
-): RenderNodeSelectionMatrix {
-  const transform = resolveBoxRotation(node.box, node.rotation);
-  return multiplyMatrix(
-    multiplyMatrix(
-      multiplyMatrix(parentMatrix, translateMatrix(transform.x, transform.y)),
-      rotateMatrix(transform.rotation),
-    ),
-    translateMatrix(-transform.offsetX, -transform.offsetY),
-  );
-}
-
 function toLocalPoint(
-  matrix: RenderNodeSelectionMatrix,
+  matrix: BoxMatrix,
   point: RenderNodeSelectionPoint,
 ): RenderNodeSelectionPoint | null {
   const inverse = invertMatrix(matrix);

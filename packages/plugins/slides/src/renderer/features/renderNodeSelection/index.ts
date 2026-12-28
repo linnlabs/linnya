@@ -9,17 +9,13 @@ export {
   type RenderNodeSelectionPredicate,
 } from './functions/renderNodeSelectionGeometry';
 export {
-  applyMatrix,
-  identityMatrix,
-  invertMatrix,
-  multiplyMatrix,
   normalizeRect,
   pointInRect,
-  polygonBounds,
   rectFromPoints,
   rectToPolygon,
   rectsIntersect,
-  rotateMatrix,
-  translateMatrix,
-  type RenderNodeSelectionMatrix,
 } from './functions/selectionGeometry';
+export {
+  applyMatrix, identityMatrix, invertMatrix, multiplyMatrix, polygonBounds, rotateMatrix, translateMatrix,
+  type BoxMatrix as RenderNodeSelectionMatrix,
+} from '@plugin/slides/shared/render-geometry';

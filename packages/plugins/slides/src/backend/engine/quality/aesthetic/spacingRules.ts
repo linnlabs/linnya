@@ -1,6 +1,7 @@
 import type { SlideElementInfo } from '@plugin/slides/shared/presentationInfo';
 import { hasDecorativeRole } from '../SpatialSemantics.js';
 import { buildDiagnosticNodeRef } from '../functions/buildDiagnosticNodeRef.js';
+import { resolvePageBounds, resolvePageMargins } from '../functions/resolvePageBounds.js';
 import {
   EDGE_MARGIN_MIN_IN,
   FULL_BLEED_RATIO,
@@ -42,20 +43,19 @@ export function lintWhitespace(
   slideSize: { width: number; height: number },
   elements: SlideElementInfo[],
 ): AestheticLintIssue[] {
-  const positioned = elements.filter((e) => e.position);
-  if (positioned.length === 0) return [];
-
   let minX = Infinity, minY = Infinity;
   let maxX = -Infinity, maxY = -Infinity;
 
-  for (const el of positioned) {
-    const p = el.position!;
+  for (const el of elements) {
+    if (!el.position) continue;
+    const p = resolvePageBounds(el, el.position);
     minX = Math.min(minX, p.x);
     minY = Math.min(minY, p.y);
     maxX = Math.max(maxX, p.x + p.w);
     maxY = Math.max(maxY, p.y + p.h);
   }
 
+  if (minX === Infinity) return [];
   const leftMargin = minX;
   const rightMargin = slideSize.width - maxX;
   const topMargin = minY;
@@ -135,8 +135,8 @@ export function lintEdgeMargins(
   const verticalFullBleedRatio = FULL_BLEED_RATIO;
 
   for (const element of elements) {
-    const p = element.position;
-    if (!p || hasDecorativeRole(element.semanticRole)) continue;
+    if (!element.position || hasDecorativeRole(element.semanticRole)) continue;
+    const p = resolvePageBounds(element, element.position);
     // 元素超出画布或负坐标本身是 LayoutLint 关注点，这里只看真正"在画布内但贴边"的情形
     if (p.w <= 0 || p.h <= 0) continue;
     if (p.x < 0 || p.y < 0) continue;
@@ -147,12 +147,7 @@ export function lintEdgeMargins(
     const isVerticalFullBleed = p.h >= slideSize.height * verticalFullBleedRatio;
 
     const violations: Array<'left' | 'right' | 'top' | 'bottom'> = [];
-    const margins = {
-      left: p.x,
-      right: slideSize.width - (p.x + p.w),
-      top: p.y,
-      bottom: slideSize.height - (p.y + p.h),
-    };
+    const margins = resolvePageMargins(p, slideSize);
     if (!isHorizontalFullBleed) {
       if (margins.left < EDGE_MARGIN_MIN_IN) violations.push('left');
       if (margins.right < EDGE_MARGIN_MIN_IN) violations.push('right');
