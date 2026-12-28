@@ -118,16 +118,16 @@ export function selectStableWindowAroundAnchor(params: {
   const anchorIndex = params.blockIds.indexOf(params.anchorBlockId)
   if (anchorIndex < 0) return null
 
-  const currentIndices = params.currentWindowBlockIds
-    .map((blockId) => params.blockIds.indexOf(blockId))
-    .filter((index) => index >= 0)
-    .sort((left, right) => left - right)
-  if (currentIndices.length === 0) return null
-
-  const firstIndex = currentIndices[0]
-  const lastIndex = currentIndices[currentIndices.length - 1]
-  const currentSpan = lastIndex - firstIndex + 1
-  if (currentSpan <= 0 || currentSpan > safeWindowCount) return null
+  // 旧窗口可能已被重排或删块。按新顺序取仍存在的首尾，避免每个 ID 都从文首找一次。
+  const remaining = new Set(params.currentWindowBlockIds)
+  let firstIndex = -1
+  let lastIndex = -1
+  for (let index = 0; index < params.blockIds.length && remaining.size > 0; index += 1) {
+    if (!remaining.delete(params.blockIds[index])) continue
+    if (firstIndex < 0) firstIndex = index
+    lastIndex = index
+  }
+  if (firstIndex < 0 || lastIndex - firstIndex + 1 > safeWindowCount) return null
 
   // 中文说明：普通滚动不需要每次都把窗口围绕 anchor 重新居中。
   // 只要 anchor 还在当前 hydrated 窗口的安全区里，就复用旧窗口，避免 20+ 个块反复 hydrate/dehydrate。

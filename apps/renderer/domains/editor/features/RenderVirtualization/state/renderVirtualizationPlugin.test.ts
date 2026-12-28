@@ -219,6 +219,24 @@ describe('renderVirtualizationPlugin', () => {
     ])
   })
 
+  it('反向换窗后编辑变长的正文，连续块和远处保活块仍只装饰各自的完整范围', () => {
+    let state = applyMeta(createState(['a', 'bb', 'ccc', 'gap', 'tail']), {
+      setEnabled: true,
+      hydrate: ['ccc', 'gap'],
+      pin: ['tail'],
+    })
+    state = applyMeta(state, { dehydrate: ['gap'], hydrate: ['bb', 'a'] })
+    state = state.apply(state.tr.insertText('校对', findTextPosForBlockId(state, 'bb')))
+
+    const ranges = getRenderVirtualizationState(state)?.decorations.find() ?? []
+    const expected: Array<[string, number, number]> = []
+    state.doc.forEach((node, from, index) => {
+      if (index !== 3) expected.push([node.textContent, from, from + node.nodeSize])
+    })
+    expect(ranges.map(({ from, to }) => [state.doc.textBetween(from, to), from, to])).toEqual(expected)
+    expect(ranges.map(range => range.spec.blockId)).toEqual(['a', 'bb', 'ccc', 'tail'])
+  })
+
   it('lets hydrate win when a block is both hydrated and dehydrated in the same render meta', () => {
     let state = applyMeta(createState(['block-a', 'block-b']), {
       setEnabled: true,

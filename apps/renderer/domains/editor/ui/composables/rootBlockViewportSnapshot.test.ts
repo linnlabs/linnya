@@ -44,7 +44,27 @@ function createRootBlock(blockId: string): HTMLElement {
 describe('rootBlockViewportSnapshot', () => {
   afterEach(() => {
     Reflect.deleteProperty(document, 'elementsFromPoint');
+    Reflect.deleteProperty(document, 'elementFromPoint');
     vi.restoreAllMocks();
+  });
+
+  it('可见正文直接命中，浮层和其它编辑器下仍能取到本篇的块', () => {
+    const root = document.createElement('div');
+    const first = createRootBlock('first');
+    const second = createRootBlock('second');
+    const overlay = document.createElement('button');
+    const outside = createRootBlock('other');
+    root.append(first, second);
+    setRect(root, { top: 0, bottom: 200 });
+    setRect(first, { top: 0, bottom: 100 });
+    setRect(second, { top: 100, bottom: 200 });
+    Object.defineProperty(document, 'elementFromPoint', {
+      configurable: true, value: (_x: number, y: number) => y < 100 ? first.firstElementChild : overlay,
+    });
+    const layers = vi.fn(() => [overlay, outside, second]);
+    Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: layers });
+    expect(collectNearViewportRootBlockIds(root, null)).toEqual(['first', 'second']);
+    expect(layers).toHaveBeenCalledTimes(1);
   });
 
   it('collects visible root blocks by viewport sampling', () => {

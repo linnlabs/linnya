@@ -1,3 +1,4 @@
+import { findClosestRootBlockOuter } from '../../shared/rootBlockDom';
 import {
   ROOT_BLOCK_DOM_ATTRS,
   ROOT_BLOCK_DOM_CLASSES,
@@ -46,14 +47,20 @@ export function findRootBlockOuterById(
   );
 }
 
-function findRootBlockOuterFromElement(
-  target: Element,
-  editorRoot: HTMLElement
-): HTMLElement | null {
-  const blockEl = target.closest(ROOT_BLOCK_OUTER_SELECTOR);
-  if (!(blockEl instanceof HTMLElement)) return null;
-  if (!editorRoot.contains(blockEl)) return null;
-  return blockEl;
+function findViewportRoot(target: Element | null, editorRoot: HTMLElement): HTMLElement | null {
+  const root = findClosestRootBlockOuter(target);
+  return root && editorRoot.contains(root) && root.dataset.id?.trim() ? root : null;
+}
+
+/** 长文中读取全层命中栈还会遍历离屏占位。只有被浮层等遮挡时才需要穿透。 */
+export function findRootBlockOuterAtPoint(editorRoot: HTMLElement, x: number, y: number): HTMLElement | null {
+  const first = findViewportRoot(document.elementFromPoint?.(x, y) ?? null, editorRoot);
+  if (first) return first;
+  for (const element of document.elementsFromPoint(x, y)) {
+    const root = findViewportRoot(element, editorRoot);
+    if (root) return root;
+  }
+  return null;
 }
 
 function addRootBlockCandidate(
@@ -161,7 +168,7 @@ function buildSampleCoordinates(
  *
  * 中文说明：
  * - 这里不能再用 querySelectorAll + getBoundingClientRect 全量扫描，否则万行文档首开会卡死；
- * - 通过 elementsFromPoint 在视口内按行采样，复杂度跟视口高度有关，和文档总块数无关；
+ * - 在视口内按行采样，采样次数只跟视口高度和间距有关；
  * - includeBlockIds 只用于补上 hover / selection 这类少量强制关注块，不允许塞大列表。
  */
 export function collectSampledViewportRootBlocks(
@@ -206,13 +213,10 @@ export function collectSampledViewportRootBlocks(
     if (lastHitRect && point.x > lastHitRect.left && point.x < lastHitRect.right
       && point.y > lastHitRect.top && point.y < lastHitRect.bottom) continue;
 
-    for (const target of document.elementsFromPoint(point.x, point.y)) {
-      const rootBlock = findRootBlockOuterFromElement(target, editorRoot);
-      if (!rootBlock) continue;
-      lastHitRect = rootBlock.getBoundingClientRect();
-      addRootBlockCandidate(result, seen, rootBlock, maxItems);
-      break;
-    }
+    const rootBlock = findRootBlockOuterAtPoint(editorRoot, point.x, point.y);
+    if (!rootBlock) continue;
+    lastHitRect = rootBlock.getBoundingClientRect();
+    addRootBlockCandidate(result, seen, rootBlock, maxItems);
   }
 
   return result;

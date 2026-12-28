@@ -169,6 +169,29 @@ describe('renderWindowMath', () => {
     })
   })
 
+  it('重排和删除后按新文档首尾恢复窗口，旧窗口全部失效时回到当前锚点', () => {
+    const blockIds = Array.from({ length: 50 }, (_, i) => `block-${i}`)
+    const options = {
+      blockIds,
+      viewportTop: 1000,
+      viewportBottom: 1840,
+      overscanPx: 0,
+      maxWindowBlockCount: 20,
+      anchorBlockId: 'block-25',
+      allowStableWindowReuse: true,
+      preferDomSampling: false,
+    }
+    const window = selectVisibleRenderWindow({
+      ...options,
+      currentWindowBlockIds: ['block-33', 'removed', 'block-17', 'block-25'],
+    })
+    expect(window.source).toBe('dom-anchor-reuse')
+    expect(window.blockIds).toEqual(blockIds.slice(17, 34))
+    const reset = selectVisibleRenderWindow({ ...options, currentWindowBlockIds: ['removed'] })
+    expect(reset.source).toBe('dom-anchor')
+    expect(reset.blockIds).toContain('block-25')
+  })
+
   it.each([76, 23])('滚到窗口边缘 %i 时保留交集并提前覆盖下一屏', (index) => {
     const blockIds = Array.from({ length: 120 }, (_, i) => `block-${i}`)
     const currentWindowBlockIds = blockIds.slice(20, 80)

@@ -11,10 +11,10 @@
 
 import {
   collectSampledViewportRootBlocks,
+  findRootBlockOuterAtPoint,
   findRootBlockOuterById,
   readRootBlockIdFromElement,
 } from '../../../ui/composables/rootBlockViewportSnapshot'
-import { readRootBlockIdFromElement as readClosestRootBlockIdFromElement } from '../../../shared/rootBlockDom'
 import { syncPlaceholderHeight } from '../view/nodeViewDomUtils'
 import { getRootBlockNodeViewLifecycleEntry } from '../state/nodeViewLifecycle'
 import { ROOT_BLOCK_PLACEHOLDER_SELECTOR } from '../../../shared/rootBlockDomContract'
@@ -126,12 +126,8 @@ export function readViewportAnchorBlockId(params: {
   ]
 
   for (const point of samplePoints) {
-    const elements = document.elementsFromPoint(point.x, point.y)
-    for (const element of elements) {
-      if (!params.editorRoot.contains(element)) continue
-      const blockId = readClosestRootBlockIdFromElement(element)
-      if (blockId) return blockId
-    }
+    const root = findRootBlockOuterAtPoint(params.editorRoot, point.x, point.y)
+    if (root) return root.dataset.id?.trim() ?? null
   }
 
   return null

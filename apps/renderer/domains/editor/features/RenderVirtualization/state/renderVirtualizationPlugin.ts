@@ -257,21 +257,35 @@ function buildDecorations(
     return DecorationSet.empty
   }
 
-  // 中文说明：selection 变化很频繁，不能每次为了少量 hydrated/pinned 块全量扫描 10000 个 rootBlock。
-  // getBlockPosIndex 以不可变 doc 为 key 缓存 blockId -> pos，同一 doc 内后续 selection transaction 都是 O(activeBlockIds)。
+  // 反向滚动和保活会打乱集合顺序。只排序活动块，位置索引和下方读取使用同一份不可变文档。
   const blockPosIndex = getBlockPosIndex(doc)
-  const decorations: Decoration[] = []
+  const targets: Array<{ blockId: string; from: number }> = []
   for (const blockId of activeBlockIds) {
     const from = blockPosIndex.get(blockId)
-    if (typeof from !== 'number') continue
+    if (from !== undefined) targets.push({ blockId, from })
+  }
+  targets.sort((left, right) => left.from - right.from)
 
-    const node = doc.nodeAt(from)
-    if (node?.type.name !== 'rootBlock') continue
+  // nodeAt 会从父节点的第一个子项线性寻找位置。相邻根块共用一次定位，
+  // 遇到离散保活块才重新解析，避免在文末为窗口里的每个块都扫描一遍前缀。
+  const decorations: Decoration[] = []
+  let parent = doc
+  let nextIndex = 0
+  let nextPos = 0
+  for (const { blockId, from } of targets) {
+    if (from !== nextPos) {
+      const position = doc.resolve(from)
+      parent = position.parent
+      nextIndex = position.index()
+    }
+    const node = parent.child(nextIndex)
+    nextIndex += 1
+    nextPos = from + node.nodeSize
 
     decorations.push(
       Decoration.node(
         from,
-        from + node.nodeSize,
+        nextPos,
         {
           [ROOT_BLOCK_RENDER_MODE_DATA_ATTR]: 'hydrated',
         },
@@ -282,8 +296,6 @@ function buildDecorations(
       )
     )
   }
-
-  decorations.sort((left, right) => left.from - right.from)
 
   const decorationSet = DecorationSet.create(doc, decorations)
   recordDecorationSetPerfSample({
