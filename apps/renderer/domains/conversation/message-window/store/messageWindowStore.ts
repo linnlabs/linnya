@@ -193,7 +193,8 @@ export const useMessageWindowStore = defineStore('messageWindow', {
     ),
     isBackgroundPaging: state => (
       state.status === 'loading'
-      && (state.loadingMode === 'before' || state.loadingMode === 'after' || state.loadingMode === 'scope')
+      && (state.loadingMode === 'before' || state.loadingMode === 'after'
+        || state.loadingMode === 'scope' || state.loadingMode === 'reconcile')
     ),
     isNavigationLoading: state => (
       state.status === 'loading' && state.loadingMode === 'around'

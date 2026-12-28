@@ -10,8 +10,8 @@ import type { Raw } from 'vue';
 
 export const WINDOW_MAX_ROWS = CONVERSATION_UI_WINDOW_MAX_ROWS;
 
-/** scope：收起范围变了，按新范围重读当前这一段；和翻页一样保留已读的行。 */
-export type MessageWindowLoadMode = 'tail' | 'before' | 'after' | 'around' | 'scope';
+/** scope 重读折叠范围，reconcile 核对已显示的尾页，两者都保留当前画布。 */
+export type MessageWindowLoadMode = 'tail' | 'before' | 'after' | 'around' | 'scope' | 'reconcile';
 
 /** 只描述当前读取失败；成功接纳或开始新请求时清除，不进入对话历史。 */
 export interface MessageWindowFailure {

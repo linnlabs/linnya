@@ -74,7 +74,6 @@ import { useConversationScrollController } from './conversationView/composables/
 import { useConversationTimelinePositions } from './conversationView/composables/useConversationTimelinePositions';
 import { useStreamingScrollGlide } from './conversationView/composables/useStreamingScrollGlide';
 import { useAppendOnlyConversationVisualRows } from './conversationView/composables/useAppendOnlyConversationVisualRows';
-import { useMessageEntryAnimation } from './conversationView/composables/useMessageEntryAnimation';
 import { useTimelineLayoutReserveAnimation } from './conversationView/composables/useTimelineLayoutReserveAnimation';
 import { useSettledConversationContentWidth } from './conversationView/composables/useSettledConversationContentWidth';
 import VirtualConversationCanvas from './conversationView/components/VirtualConversationCanvas.vue';
@@ -93,7 +92,7 @@ import {
   shouldTriggerLoadAfter,
   type LoadBeforeRequest,
 } from './conversationView/functions/historyBackfillPolicy';
-import { MESSAGE_ENTRY_ANIMATION_PORT_KEY } from '../definitions/messageEntryAnimation';
+import { MESSAGE_ENTRY_ANIMATION_PORT_KEY, type MessageEntryAnimationPort } from '../definitions/messageEntryAnimation';
 import { CONVERSATION_RENDER_SCOPE_KEY } from '../definitions/conversationRenderScope';
 import { CONVERSATION_RENDER_SCHEDULING_PORT_KEY } from '../definitions/conversationRenderScheduling';
 import type { ConversationUiWindowLeadingTurn, ConversationUiWindowTurnAgents } from '@app/schemas';
@@ -113,6 +112,7 @@ import { readToolMessageActivity, readToolMessageStatusFacts } from './tools/reg
 // Props
 interface Props {
   conversationId: string;
+  messageEntryAnimation: MessageEntryAnimationPort;
   messages?: BaseMessage[];
   isLoading?: boolean;
   isTimelineCollapsed?: boolean;
@@ -212,12 +212,7 @@ const messages = computed(() => {
   return props.messages;
 });
 
-const { port: messageEntryAnimationPort } = useMessageEntryAnimation({
-  conversationId: computed(() => props.conversationId),
-  messages,
-});
-
-provide(MESSAGE_ENTRY_ANIMATION_PORT_KEY, messageEntryAnimationPort);
+provide(MESSAGE_ENTRY_ANIMATION_PORT_KEY, props.messageEntryAnimation);
 
 const estimationRegistry = cloneEstimationRegistry();
 const resetKey = computed(() => props.conversationId);

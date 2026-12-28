@@ -205,13 +205,13 @@ export async function reloadWindowScope(
 
 export async function loadTail(
   conversationId: string,
-  options: LoadMessageWindowOptions,
+  options: LoadMessageWindowOptions & { readonly mode?: 'tail' | 'reconcile' },
   deps: MessageWindowLoaderDeps,
 ): Promise<void> {
   const store = deps.store ?? useMessageWindowStore();
   const api = deps.api ?? messageWindowApi;
   const limit = options.limit ?? readDefaultMessageWindowLimit();
-  const request = beginWindowRequest(store, conversationId, 'tail', options.signal);
+  const request = beginWindowRequest(store, conversationId, options.mode ?? 'tail', options.signal);
 
   try {
     const dto = await api.readTail(conversationId, limit);
