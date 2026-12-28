@@ -28,6 +28,8 @@ export const DataEntryResultSchema = z.discriminatedUnion('status', [
   summary.extend({
     status: z.literal('preview'),
     canCommit: z.boolean(),
+    /** 接收方标识本次预览的目标规则与版本。无此依据的动作只接受原有手动批次。 */
+    binding: id.optional(),
     /** 没通过检查的问题数。为 0 而 canCommit 是 false，说明数据可用，只是规则尚未启用。 */
     issuesTotal: NonNegativeIntegerSchema,
     message: z.string().optional(),
