@@ -25,12 +25,19 @@ composition.add(createChart({
   valueAxis: { majorUnit: 0.25, numberFormat: '0%' },
   showDataLabels: true, dataLabelContent: 'value', dataLabelFormat: '0', legendPosition: 'bottom'
 }));
-compose({ title: 'Generated chart raster admission', layout: '16x9', slides: [trend, composition] });
+const points = createSlide();
+points.add(createChart({
+  chartType: 'scatter', position: { x: 0.5, y: 0.5, w: 9, h: 4.5 },
+  categories: [1, 10, 30], legendPosition: 'none',
+  series: [{ name: 'Sales', values: [2, 5, 8] }, { name: 'Cost', values: [7, 3, 4] }]
+}));
+compose({ title: 'Generated chart raster admission', layout: '16x9', slides: [trend, composition, points],
+  theme: { chart: { palette: ['#4472C4', '#ED7D31'] } } });
 `;
 
 /** 真实 generated mapper 输出直接跨 backend/preload codec，不用手写 RenderModel 绕过映射。 */
 export async function assertGeneratedChartRenders(model: PresentationRenderModel): Promise<void> {
-  if (model.slides.length !== 2) throw new Error('Generated chart smoke requires both source pages');
+  if (model.slides.length !== 3) throw new Error('Generated chart smoke requires all source pages');
   for (const slide of model.slides) {
     const raster = parseSlideRasterResult(await invokeHiddenWorker('slides-raster', {
       requestId: `generated-chart-${slide.index}`,
@@ -41,6 +48,25 @@ export async function assertGeneratedChartRenders(model: PresentationRenderModel
     if (raster.status === 'failure') throw new Error(`${raster.error.code}: ${raster.error.message}`);
     const decoded = await sharp(raster.bytes).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     if (decoded.info.width !== 960 || decoded.info.height !== 540) throw new Error('Generated chart PNG size drift');
+    const node = slide.elements.find(item => item.kind === 'chart');
+    if (node?.kind === 'chart' && node.chartType === 'scatter') {
+      // 没有图例。两个系列各应出现三组独立、等距的着色列，连线会把这些列连成一组。
+      // 散点有透明度，在白底与网格线上颜色不同。按蓝、橙的通道差区分系列。
+      for (const direction of [1, -1]) {
+        const columns = new Set<number>();
+        for (let i = 0; i < decoded.data.length; i += 4) {
+          if ((decoded.data[i + 2] - decoded.data[i]) * direction > 80) {
+            columns.add((i / 4) % decoded.info.width);
+          }
+        }
+        const sorted = [...columns].sort((a, b) => a - b);
+        const starts = sorted.filter((x, i) => !i || x > sorted[i - 1] + 1);
+        if (starts.length !== 3 || Math.abs(starts[0] + starts[2] - 2 * starts[1]) > 2) {
+          throw new Error(`Expected three equidistant category points, got columns ${starts.join(',')}`);
+        }
+      }
+      continue;
+    }
     let bluePixels = 0;
     for (let offset = 0; offset < decoded.data.length; offset += 4) {
       if (Math.abs(decoded.data[offset] - 68) < 15
@@ -50,7 +76,7 @@ export async function assertGeneratedChartRenders(model: PresentationRenderModel
     }
     if (bluePixels < 100) throw new Error('Generated chart is blank or lost its series');
   }
-  console.log('generated line/percent bar -> RenderModel -> worker codec -> PNG passed');
+  console.log('generated line/percent bar/category points -> RenderModel -> worker codec -> PNG passed');
 }
 
 export async function assertTransparentChartRenders(): Promise<void> {

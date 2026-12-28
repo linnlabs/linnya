@@ -11,17 +11,11 @@ import type {
   TablePptxHints,
   TableRenderNode,
 } from '@plugin/slides/shared';
-import {
-  resolveGeneratedRenderChartType,
-} from '../../visual/presentationVisualDefaults';
+import { resolveGeneratedChartData } from '../../chart/resolveGeneratedChartData';
 import { resolveGeneratedTableLayout, resolveTableDefaultFills, resolveTableTextColor, scaleTableFontSize } from '../../table';
-import {
-  resolveChartLegend,
-  resolveChartType,
-} from './RenderModelShared.js';
+import { resolveChartLegend } from './RenderModelShared.js';
 import { resolveTextStyleLineSpacing, textStyleToRuns } from './RenderModelText.js';
 import type { RenderBaseNode, RenderDefaultsContext } from './RenderModelShared.js';
-import { resolveChartOptions } from '../../chart/chartOptions';
 import { resolveGeneratedChartLayout } from '../../chart/resolveGeneratedChartLayout';
 
 export function resolveTextStyle(
@@ -52,13 +46,9 @@ export function mapStructuredChartNode(
   element: Extract<StructuredElement, { type: 'chart' }>,
   defaults: RenderDefaultsContext,
 ): ChartRenderNode {
-  const options = resolveChartOptions(element);
-  const opts: Record<string, unknown> = { ...options };
-  // barDir 决定横向/纵向：'bar' = 横向，'col'/默认 = 纵向
-  const rawType = resolveGeneratedRenderChartType(element.chartType);
-  const chartType = (rawType === 'column' && opts.barDir === 'bar')
-    ? 'bar' as const
-    : resolveChartType(rawType);
+  const data = resolveGeneratedChartData(element, defaults.chartPalette);
+  const opts: Record<string, unknown> = { ...data.options };
+  const { chartType } = data;
   const baseLabelStyle = resolveChartTextStyle(
     opts,
     'catAxisLabelFontFace',
@@ -72,13 +62,13 @@ export function mapStructuredChartNode(
     ...base,
     kind: 'chart',
     chartType,
-    categories: element.data.categories,
-    series: element.data.series.map((series, index) => ({
+    categories: data.categories,
+    series: data.series.map(({ source: series, color }) => ({
       // DeckSpec 的 labels 等作者/导出字段不属于 RenderModel；跨端只投影正式消费合同。
       name: series.name,
       values: series.values,
       chartType: series.chartType === 'bar' ? 'column' : series.chartType,
-      color: series.color ?? (chartType === 'pie' || chartType === 'doughnut' ? undefined : defaults.chartPalette[index % defaults.chartPalette.length]),
+      color: data.isPieOrDoughnut ? series.color : color,
       axis: series.axis,
       lineWidth: series.lineWidth,
       lineDash: series.lineDash,
@@ -91,7 +81,7 @@ export function mapStructuredChartNode(
     legend: resolveChartLegendStyle(opts, element.chartStyle?.legendColor, defaults.minorFontFamily),
     plotBackgroundColor: element.chartStyle?.plotBackgroundColor,
     seriesLineWidth: element.chartStyle?.seriesLineWidth,
-    layout: resolveGeneratedChartLayout(element, options),
+    layout: resolveGeneratedChartLayout(element, data),
     stacking: resolveChartStacking(opts),
     axes: resolveChartAxes(opts, chartType, baseLabelStyle, element.chartStyle),
     dataLabels: resolveChartDataLabels(opts, element.chartStyle?.dataLabelColor, element.data.series.some(s => s.showDataLabels === true)),

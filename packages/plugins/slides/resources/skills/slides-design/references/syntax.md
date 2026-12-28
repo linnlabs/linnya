@@ -313,6 +313,8 @@ arc radius 和 flowLine length 按元素短边百分比解释。需要重复花�
 
 ## 9. Chart
 
+`scatter` 按类目等距画点。横轴写 1、10、30 时，三个标签之间仍是相同间距。原生导出保留所有系列和可编辑数据，PowerPoint 图表类型显示为带圆点、无连线的折线图。需要按实际数值间距展示 X 轴时，当前合同不支持这种 XY 图。
+
 可用 `createChart(preset)` 选择图表基线，或直接声明 `chartType`；preset 见生成的 [`chart-presets.md`](./chart-presets.md)。正式数据结构仍是 `categories: (string|number|boolean)[]` 与 `series: [{ name, values, labels? }]`，数值必须有限并与 categories 等长；可选 labels 必须与 categories 一致，不是另一套 X 轴。精确类型见 [`layoutPrimitives.d.ts`](./layoutPrimitives.d.ts)。
 
 | 位置 | 正式字段 | 含义与边界 |

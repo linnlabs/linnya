@@ -160,6 +160,10 @@
     {
       "version": 12,
       "description": "Record what each revision changed"
+    },
+    {
+      "version": 13,
+      "description": "Regenerate native chart workbooks on the next PPTX request"
     }
   ],
   "ownedFileTypes": [

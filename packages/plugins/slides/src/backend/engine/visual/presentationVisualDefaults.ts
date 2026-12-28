@@ -99,13 +99,6 @@ export function estimateTableDensity(
   return headerChars + rowChars + rows.length * Math.max(1, headers?.length ?? rows[0]?.length ?? 1) * 8;
 }
 
-export function resolveGeneratedRenderChartType(chartType: string | undefined): string {
-  if (chartType === 'bar') {
-    return 'column';
-  }
-  return chartType ?? 'column';
-}
-
 /** 将 ImageVisualShadow 领域模型转换为 PptxGenJS 阴影属性 */
 export function mapImageShadowToProps(shadow: ImageVisualShadow): PptxGenJS.ShadowProps {
   return {

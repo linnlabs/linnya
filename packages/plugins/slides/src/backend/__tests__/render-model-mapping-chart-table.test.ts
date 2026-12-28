@@ -95,9 +95,7 @@ describe('图表映射完整性', () => {
       const node = getNode<'chart'>([baseChartElement({
         chartType: 'bar',
       })], 'chart');
-      // bar 在 resolveGeneratedRenderChartType 中会映射为 column，
-      // 除非 barDir='bar' 显式指定横向
-      expect(['bar', 'column']).toContain(node.chartType);
+      expect(node.chartType).toBe('column');
     });
 
     const supportedTypes = ['line', 'pie', 'doughnut', 'scatter', 'area', 'radar'] as const;

@@ -6,8 +6,9 @@ import { resolvePptxLabelPosition } from './chartOptions';
 import type { ChartPptxPatch } from './chartPptx';
 import { resolvePptxPartTarget } from '../pptx/pptxPartPath';
 import { applyChartPptxLayout } from './applyChartPptxLayout';
+import { materializeChartWorkbook } from './materializeChartWorkbook';
 
-/** 物化共享布局并补 SDK 缺少的系列样式，保留原生图表和工作簿。 */
+/** 原生图表和它的内嵌工作簿必须绑定同一组系列，不能按 ZIP 文件序号配对。 */
 export async function applyChartPptxStyle(
   zip: JSZip, slidePath: string, slide: Document, rels: Document, patch: ChartPptxPatch,
 ): Promise<void> {
@@ -92,6 +93,7 @@ export async function applyChartPptxStyle(
       }
     }
   });
+  await materializeChartWorkbook(zip, chartPath, chart, patch);
   getElementByTag(frames[0], 'p:cNvPr')?.setAttribute('name', 'Chart');
   zip.file(chartPath, new XMLSerializer().serializeToString(chart));
 }
