@@ -1,5 +1,5 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { MarkdownRootEditSchema, type MarkdownRootEdit } from '@app/schemas';
+import { MarkdownRootEditSchema, type MarkdownRevisionCommit, type MarkdownRevisionSubmission, type MarkdownRootEdit } from '@app/schemas';
 import { parseEditorDocumentJson } from '../../../functions/parseEditorDocumentJson';
 import { replaceRevisionRoots } from '../../Revision/runtime';
 import type { MarkdownSessionSnapshot } from '../definitions/documentSession';
@@ -38,6 +38,30 @@ export function readRootEdit(
     expectedVersionNumber: expected.versionNumber,
     edits,
   });
+}
+
+/** 只检查合并与批注回写后的结果。旧版本上没有对应位置的输入必须交付完整正文。 */
+export function readStoredDecision(
+  expectation: Pick<MarkdownRevisionCommit, 'documentId' | 'expectedVersionNumber' | 'expectedPending'>,
+  expected: MarkdownSessionSnapshot,
+  baseline: ProseMirrorNode,
+  decision: MarkdownRevisionCommit['decision'],
+): MarkdownRevisionSubmission | null {
+  if (!decision || decision.mode === 'resolve' || decision.blockId !== undefined) return null;
+  const merged = decision.mode === 'accept' ? decision.mergedBlockIds : undefined;
+  if (!merged && baseline.eq(expected.baseline)) {
+    return { ...expectation, useStoredBaseline: true, acceptJsonBytes: true, decision: { mode: decision.mode } };
+  }
+  const edit = readRootEdit(expectation.documentId, expected, baseline);
+  if (!edit) return null;
+  if (merged) {
+    const changed = new Set<string>(edit.edits.map(({ rootIndex }) => baseline.child(rootIndex).attrs.id));
+    if (!merged.every(id => changed.has(id))) return null;
+  }
+  return {
+    ...expectation, useStoredBaseline: true, acceptJsonBytes: true, baselineEdits: edit.edits,
+    decision: merged ? { mode: 'accept', mergedBlockIds: merged } : { mode: decision.mode },
+  };
 }
 
 /** 校验并应用落库后的规范根块；全部等价时保留 local 原引用，仅在规范化不同时替换一次。 */

@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { MarkdownRevisionCommit, MarkdownRevisionSubmission } from '@app/schemas';
 import { parseMarkdownDocJson, validateMarkdownDocJson, type MarkdownDocJson, type ProseMirrorJsonNode } from '../../normalization/runtime';
+import { applyEditorRootEdits } from '../../document-storage';
 import type { PendingRevision } from '../definitions/pendingRevision';
 import { isEmptyPendingPlaceholder, parsePendingMetadata, resolvePendingOperation } from './pendingRevisionApplyRules';
 
@@ -23,13 +24,27 @@ export function assertRevisionFreeBaseline(node: ProseMirrorJsonNode): void {
   node.content?.forEach(assertRevisionFreeBaseline);
 }
 
-export function prepareEditorRevisionCommit(request: MarkdownRevisionSubmission, stored: MarkdownDocJson, pendings: PendingRevision[]) {
-  // 整篇决定显式指定已核对版本的库存正文。其余提交只能在整棵树严格相等时复用，
+function readSubmissionBaseline(request: MarkdownRevisionSubmission, stored: MarkdownDocJson) {
+  if ('baselineEdits' in request) {
+    const draft = applyEditorRootEdits(stored, request.baselineEdits);
+    if (!draft) throw new Error('本地编辑的原文已变更，请刷新后重试。');
+    // 合并块将跳过提议替换。不得只声明合并而不携带该块的实际结果。
+    if (request.decision.mode === 'accept' && request.decision.mergedBlockIds) {
+      const changed = new Set(request.baselineEdits.map(({ rootIndex }) => draft.content[rootIndex].attrs?.id));
+      if (request.decision.mergedBlockIds.some(id => !changed.has(id))) {
+        throw new Error('缺少已合并的修订正文，请刷新后重试。');
+      }
+    }
+    return draft;
+  }
   // 不得把缺少或损坏的 baseline 当作用户放弃本地输入。
+  if ('useStoredBaseline' in request || (request.decision && isDeepStrictEqual(request.baseline, stored))) return stored;
+  return validateMarkdownDocJson(parseMarkdownDocJson(request.baseline));
+}
+
+export function prepareEditorRevisionCommit(request: MarkdownRevisionSubmission, stored: MarkdownDocJson, pendings: PendingRevision[]) {
   const decision: MarkdownRevisionCommit['decision'] = request.decision;
-  const baseline = 'useStoredBaseline' in request || (decision && isDeepStrictEqual(request.baseline, stored))
-    ? stored
-    : validateMarkdownDocJson(parseMarkdownDocJson(request.baseline));
+  const baseline = readSubmissionBaseline(request, stored);
   assertRevisionFreeBaseline(baseline);
   const selected = decision ? pendings.filter(pending => !decision.blockId || pending.target_block_id === decision.blockId) : [];
   if (decision?.blockId && selected.length !== 1) throw new Error('待处理修订已不存在，请刷新后重试。');

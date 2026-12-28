@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { createMarkdownAnnotation, type MarkdownRevisionSubmission } from '@app/schemas';
 import { describe, expect, it, vi } from 'vitest';
 import { CORE_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/core.schema';
 import { ASSET_LEDGER_SCHEMAS } from 'src/domains/assets/features/asset-ledger/infrastructure/sqlite/schemas/assetLedger.schema';
@@ -802,6 +803,31 @@ it('审阅期间用户改过并已保存的块，接受时保留用户输入：�
     baseline: doc([rootBlock('b1', 'new 本地'), rootBlock('b2', 'second')]), decision: { mode: 'accept', mergedBlockIds: ['b1'] } });
   expect(snapshot.pendingRevisions).toEqual([]);
   expect(readDoc(store, documentId).content.map(firstText)).toEqual(['new 本地', 'second accepted']);
+});
+
+it('按已读版本合并提议内输入与批注，回执超限时一并回滚，再提交只新增一个版本', async () => {
+  const { markdownService: store, applyService, documentId } = setup(doc([rootBlock('b1', '原文'), rootBlock('b2', '乙')]));
+  pending(store, documentId, 'b1', '提议', 'update');
+  pending(store, documentId, 'b2', '第二处', 'update');
+  const { baseline, ...expected } = editorRequest(store, documentId);
+  const annotation = createMarkdownAnnotation({
+    id: 'review', content: '校对', author: '我', timestamp: '2026-12-01T00:00:00Z', meta: { source: 'manual' },
+  });
+  const request: MarkdownRevisionSubmission = {
+    ...expected, useStoredBaseline: true, acceptJsonBytes: true,
+    baselineEdits: [{ rootIndex: 0, before: { ...baseline.content[0] },
+      after: { ...rootBlock('b1', '提议与输入', { annotations: [annotation] }) } }],
+    decision: { mode: 'accept', mergedBlockIds: ['b1'] },
+  };
+  const submit = (checkSnapshot?: () => void) => applyService.commitEditorRevision(request, undefined, { checkSnapshot });
+  await expect(submit(() => { throw new Error('回执超限'); })).rejects.toThrow('回执超限');
+  expect(editorRequest(store, documentId)).toEqual({ ...expected, baseline });
+  const saved = await submit();
+  expect(saved.versionNumber).toBe(expected.expectedVersionNumber + 1);
+  expect(saved.pendingRevisions).toEqual([]);
+  const rows = readDoc(store, documentId).content;
+  expect(rows.map(firstText)).toEqual(['提议与输入', '第二处']);
+  expect(rows[0].attrs?.annotations).toEqual([annotation]);
 });
 
 it('合并接受只能针对本次选中的非删除提议，失败保留正文与 Pending', async () => {

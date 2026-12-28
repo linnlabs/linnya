@@ -34,6 +34,7 @@ export const MarkdownRevisionSnapshotSchema = z.object({
 }).strict();
 export type MarkdownRevisionSnapshot = z.infer<typeof MarkdownRevisionSnapshotSchema>;
 
+const mergedBlockIds = z.array(NonEmptyStringSchema).min(1).optional();
 export const MarkdownRevisionCommitSchema = z.object({
   documentId: NonEmptyStringSchema,
   expectedVersionNumber: PositiveIntegerSchema,
@@ -46,7 +47,7 @@ export const MarkdownRevisionCommitSchema = z.object({
       blockId: NonEmptyStringSchema.optional(),
       // 审阅期间用户改过的块：提议是按改之前的正文生成的，整块替换会丢掉用户输入。
       // 这些块由 Editor 按屏幕所见（提议改动 + 用户输入）合进 baseline，后端只清 Pending、不再按提议替换。
-      mergedBlockIds: z.array(NonEmptyStringSchema).min(1).optional(),
+      mergedBlockIds,
     }).strict(),
     z.object({ mode: z.literal('reject'), blockId: NonEmptyStringSchema.optional() }).strict(),
     // 行内部分接受/拒绝后，基线和剩余提议都必须落库；null 表示该块已完全处理。
@@ -84,7 +85,15 @@ const storedDecision = MarkdownRevisionCommitSchema.pick({
   acceptJsonBytes: z.literal(true),
   decision: z.object({ mode: z.enum(['accept', 'reject']) }).strict(),
 }).strict();
-const submission = z.union([storedDecision, MarkdownRevisionCommitSchema]);
+// 同次决定携带原位输入时仍校验整份待审。独立的 edits 请求只用于无待审的普通保存。
+const editedDecision = storedDecision.extend({
+  baselineEdits: MarkdownRootEditSchema.shape.edits,
+  decision: z.union([
+    z.object({ mode: z.literal('accept'), mergedBlockIds }).strict(),
+    z.object({ mode: z.literal('reject') }).strict(),
+  ]),
+});
+const submission = z.union([editedDecision, storedDecision, MarkdownRevisionCommitSchema]);
 export type MarkdownRevisionSubmission = z.infer<typeof submission>;
 export const MarkdownRevisionRequestSchema = z.union([MarkdownRootEditSchema, submission]);
 export type MarkdownRevisionRequest = z.infer<typeof MarkdownRevisionRequestSchema>;

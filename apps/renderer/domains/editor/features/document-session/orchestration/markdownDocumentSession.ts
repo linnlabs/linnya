@@ -11,7 +11,7 @@ import {
 } from '../../Annotation/runtime';
 import { readAcceptedDocument, replaceRevisionRoots, useRevisionStore } from '../../Revision/runtime';
 import { DEFAULT_VIRTUAL_ROOT_BLOCK_THRESHOLD, initializePlaceholderHeight } from '../../RenderVirtualization';
-import { applySavedRoots, readRootEdit } from '../functions/readRootEdit';
+import { applySavedRoots, readRootEdit, readStoredDecision } from '../functions/readRootEdit';
 import { serializeEditorMutation } from '../../../shared/orchestration/serializeEditorMutation';
 import { parseEditorDocumentJson } from '../../../functions/parseEditorDocumentJson';
 import { DocumentRebaseConflictError } from '../../../functions/rebaseEditorDocument';
@@ -298,13 +298,10 @@ async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentS
         expectedPending: snapshot.pendingRevisions.map(({ id, revision }) => ({ id, revision })),
       };
       // 以完成本地合并和批注回写的正文为准，脏标志或版本号都不足以证明没有未存的输入。
-      const useStored = decision && decision.mode !== 'resolve' && !decision.blockId
-        && !(decision.mode === 'accept' && decision.mergedBlockIds)
-        && !session.saveFailed && baseline.childCount >= DEFAULT_VIRTUAL_ROOT_BLOCK_THRESHOLD
-        && baseline.eq(expected.baseline);
-      const response = await workspaceGateway['commit-markdown-revision'](useStored
-        ? { ...expectation, useStoredBaseline: true, acceptJsonBytes: true, decision: { mode: decision.mode } }
-        : { ...expectation, baseline: baseline.toJSON(), ...(decision ? { decision } : {}) });
+      const stored = !session.saveFailed && baseline.childCount >= DEFAULT_VIRTUAL_ROOT_BLOCK_THRESHOLD
+        ? readStoredDecision(expectation, expected, baseline, decision) : null;
+      const response = await workspaceGateway['commit-markdown-revision'](
+        stored ?? { ...expectation, baseline: baseline.toJSON(), ...(decision ? { decision } : {}) });
       // 保留后端给出的用户消息：如正文里有指向已删除或其他项目文档的引用，保存入口据此告诉用户怎么修。
       if (!response.success) throw new DocumentOperationFailedError(response.error, response.userMessage, response.code);
       if (!isCurrent(editor, session)) return;

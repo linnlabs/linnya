@@ -128,7 +128,20 @@ it('万段正文通过真实 mailbox 读写、接受修订并重开，多块原�
     { ...decision, baseline },
   ]) await expect(save(invalid)).resolves.toMatchObject({ success: false });
   expect(store.getPendingRevisions(documentId)).toHaveLength(1);
-  const reply = await save(decision);
+  // 原位输入与整篇修订只能一起生效。前值不符、换身份或覆盖未合并的提议都要回滚。
+  const title = replace(1, '本地校对');
+  const suggestion = replace(4096, '提议内未合并的输入');
+  for (const baselineEdits of [
+    [title, { ...suggestion, before: title.before }],
+    [title, { ...suggestion, after: title.after }],
+    [title, suggestion],
+    [title, title],
+  ]) await expect(save({ ...decision, baselineEdits })).resolves.toMatchObject({ success: false });
+  await expect(save({ ...decision, baselineEdits: [title],
+    decision: { mode: 'accept', mergedBlockIds: ['root-4096'] } })).resolves.toMatchObject({ success: false });
+  expect(store.getLatestVersion(documentId)?.version_number).toBe(3);
+  expect(store.getPendingRevisions(documentId)).toHaveLength(1);
+  const reply = await save({ ...decision, baselineEdits: [title] });
   if (!isRecord(reply) || !reply.success || !(reply.data instanceof Uint8Array)) throw new Error('未收到决定后的字节快照');
   const accepted = { success: true, data: MarkdownRevisionSnapshotSchema.parse(
     JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(reply.data))) };
@@ -137,7 +150,7 @@ it('万段正文通过真实 mailbox 读写、接受修订并重开，多块原�
   expect(reopened.pendingRevisions).toEqual([]);
   const stored = store.getEditorSnapshot(documentId).content;
   expect(stored.content).toHaveLength(10_000);
-  for (const [index, text] of [[0, '第一段'], [1024, '跨页首块📚é'], [4096, '保留修订'], [9998, '跨页尾块'], [9999, '末段']] as const) {
+  for (const [index, text] of [[0, '第一段'], [1, '本地校对'], [1024, '跨页首块📚é'], [4096, '保留修订'], [9998, '跨页尾块'], [9999, '末段']] as const) {
     expect(JSON.stringify(stored.content[index])).toContain(text);
   }
   expect(JSON.stringify(reopened.content)).toBe(JSON.stringify(stored));

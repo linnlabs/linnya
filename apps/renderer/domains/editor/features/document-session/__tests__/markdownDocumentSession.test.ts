@@ -519,22 +519,46 @@ it('长文整篇决定只有基线完全一致才引用库存正文，失败后�
 
 it('全部接受与本地未保存正文一起提交，失败不清除视图或草稿', async () => {
   const editor = createEditor();
-  // 长文满足复用条件中的规模要求，但首次提交就有本地改动，不能引用旧正文。
+  // 首次提交用前后值核对原位输入，失败重试则携带完整草稿。
   const lines = Array.from({ length: 1500 }, (_, i) => '正文' + i);
   await open(editor, snapshot(lines));
   editBlock(editor, 1, 'local draft');
   mocks.commit.mockResolvedValueOnce({ success: false, error: 'stale revision' });
   await expect(useRevisionStore(editor).acceptAllRevisionsInDocument()).rejects.toThrow('stale revision');
-  const request: MarkdownRevisionCommit = mocks.commit.mock.calls[0]?.[0];
-  expect(JSON.stringify(request.baseline)).toContain('local draft');
-  expect(request.expectedPending).toEqual([{ id: 'p0', revision: 1 }]);
+  const request = mocks.commit.mock.calls[0]?.[0];
+  expect(request).not.toHaveProperty('baseline');
+  expect(request).toMatchObject({
+    useStoredBaseline: true, acceptJsonBytes: true, expectedPending: [{ id: 'p0', revision: 1 }],
+    baselineEdits: [{ rootIndex: 1,
+      before: { content: [{ content: [{ text: '正文1' }] }] },
+      after: { content: [{ content: [{ text: 'local draft' }] }] } }],
+  });
   expect(editor.state.doc.textContent).toContain('local draft');
   expect(useRevisionStore(editor).canonicalPendingBlockCount.value).toBe(1);
   expect(editor.isEditable).toBe(true);
   expect(mocks.recovered).not.toHaveBeenCalled();
   mocks.commit.mockResolvedValueOnce({ success: true, data: snapshot(['accepted', 'local draft', ...lines.slice(2)], [], 2) });
   await useRevisionStore(editor).acceptAllRevisionsInDocument();
+  expect(JSON.stringify(mocks.commit.mock.calls[1]?.[0].baseline)).toContain('local draft');
   expect(mocks.recovered).toHaveBeenCalledWith('commit');
+});
+
+it('长文拒绝全部修订同时保留不在提议内的两处新输入', async () => {
+  const editor = createEditor();
+  const lines = Array.from({ length: 1500 }, (_, i) => '原稿' + i);
+  await open(editor, snapshot(lines));
+  editBlock(editor, 1499, '文末补充');
+  editBlock(editor, 1, '开头补充');
+  lines[1] = '开头补充';
+  lines[1499] = '文末补充';
+  mocks.commit.mockResolvedValueOnce({ success: true, data: snapshot(lines, [], 2) });
+  await useRevisionStore(editor).rejectAllRevisionsInDocument();
+  expect(mocks.commit).toHaveBeenCalledOnce();
+  expect(mocks.commit.mock.calls[0]?.[0]).toMatchObject({
+    useStoredBaseline: true, decision: { mode: 'reject' }, baselineEdits: [{ rootIndex: 1 }, { rootIndex: 1499 }],
+  });
+  expect(editor.state.doc.textContent).toEqual(lines.join(''));
+  expect(useRevisionStore(editor).canonicalPendingBlockCount.value).toBe(0);
 });
 
 it('保存被后端以用户可读原因拒绝（如正文里有无法保存的引用）时，原因随错误交给保存入口，草稿保留', async () => {

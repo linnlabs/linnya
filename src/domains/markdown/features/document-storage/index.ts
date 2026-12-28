@@ -1,6 +1,7 @@
 export {
   MarkdownDocumentService,
 } from './infrastructure/sqlite/markdownDocumentService';
+export { applyEditorRootEdits } from './functions/prepareDocumentVersion';
 export { listMarkdownVersions } from './infrastructure/sqlite/markdownDocumentVersionRepository';
 export { MarkdownDocumentVersionReader } from './infrastructure/sqlite/markdownDocumentVersionReader';
 export type { MarkdownRevisionBatch, MarkdownRevisionWrite } from './definitions/markdownRevisionBatch';
