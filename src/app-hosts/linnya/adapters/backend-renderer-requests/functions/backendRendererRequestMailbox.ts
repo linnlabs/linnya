@@ -214,7 +214,7 @@ async function decodeTopLevel(
   if (!channel || value.channel !== channel || !Array.isArray(pages)) throw new Error('Markdown 分片清单不合法');
   let bytes = 0;
   let file = 0;
-  async function readPart(entry: JsonValue): Promise<unknown> {
+  async function readPart(entry: JsonValue): Promise<Buffer> {
     signal?.throwIfAborted();
     if (!isJsonRecord(entry)) throw new Error('Markdown 分片记录不合法');
     requireExactKeys(entry, ['bytes', 'digest']);
@@ -225,14 +225,19 @@ async function decodeTopLevel(
     const name = externalFileName(prefix, ++file, 'json');
     const buffer = await readExternalFile(path.join(directory, name), length);
     if (createHash('sha256').update(buffer).digest('hex') !== entry.digest) throw new Error('Markdown 分片摘要不匹配');
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buffer));
+    return buffer;
   }
-  const result = restoreMarkdownHeader(channel, prefix, await readPart(header), pages.length);
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const parse = (bytes: Buffer): unknown => JSON.parse(decoder.decode(bytes));
+  const result = restoreMarkdownHeader(channel, prefix, parse(await readPart(header)), pages.length, acceptJsonBytes);
   let total = 0;
-  for (const page of pages) total = result.append(await readPart(page));
+  for (const page of pages) {
+    const bytes = await readPart(page);
+    total = result.append(parse(bytes), bytes);
+  }
   signal?.throwIfAborted();
   if (total !== roots) throw new Error('Markdown 分片块数不匹配');
-  return result.finish(acceptJsonBytes);
+  return result.finish();
 }
 
 function externalFileName(prefix: string, file: number, extension: string) {

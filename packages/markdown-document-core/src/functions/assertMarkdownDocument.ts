@@ -1,30 +1,31 @@
 import { isRecord } from '@linnya/foundation';
-import type { Schema, Node as ProseMirrorNode } from '@tiptap/pm/model';
+import type { MarkType, NodeType, Schema, Node as ProseMirrorNode } from '@tiptap/pm/model';
 
-type SchemaTypeWithAttributes = {
-  readonly spec: {
-    readonly attrs?: Readonly<Record<string, unknown>>;
-  };
-};
+// 只在失败时拼诊断路径。成功打开万段文档时，整次同步校验只需要一个深度栈。
+function location(indices: readonly number[], markIndex?: number): string {
+  let path = 'doc';
+  for (const index of indices) path += `.content[${index}]`;
+  return markIndex === undefined ? path : `${path}.marks[${markIndex}]`;
+}
 
-
-function assertKnownAttributes(params: {
-  value: unknown;
-  schemaType: SchemaTypeWithAttributes;
-  path: string;
-  owner: string;
-  diagnosticOwner: string;
-}): void {
-  const { value, schemaType, path, owner, diagnosticOwner } = params;
+function assertKnownAttributes(
+  value: unknown,
+  type: NodeType | MarkType,
+  indices: readonly number[],
+  diagnosticOwner: string,
+  markIndex?: number,
+): void {
   if (value === undefined) return;
   if (!isRecord(value)) {
-    throw new Error(`[${diagnosticOwner}] ${path}.attrs 必须是对象`);
+    throw new Error(`[${diagnosticOwner}] ${location(indices, markIndex)}.attrs 必须是对象`);
   }
 
-  const knownAttributes = schemaType.spec.attrs ?? {};
-  for (const attributeName of Object.keys(value)) {
-    if (!Object.prototype.hasOwnProperty.call(knownAttributes, attributeName)) {
-      throw new Error(`[${diagnosticOwner}] ${path} 的 ${owner} 包含未知属性 "${attributeName}"`);
+  const known = type.spec.attrs;
+  for (const name in value) {
+    if (Object.prototype.hasOwnProperty.call(value, name)
+      && (!known || !Object.prototype.hasOwnProperty.call(known, name))) {
+      const owner = markIndex === undefined ? 'node' : 'mark';
+      throw new Error(`[${diagnosticOwner}] ${location(indices, markIndex)} 的 ${owner} "${type.name}" 包含未知属性 "${name}"`);
     }
   }
 }
@@ -32,77 +33,68 @@ function assertKnownAttributes(params: {
 function assertMarkJson(
   value: unknown,
   schema: Schema,
-  path: string,
+  indices: readonly number[],
+  markIndex: number,
   diagnosticOwner: string
 ): void {
   if (!isRecord(value) || typeof value.type !== 'string') {
-    throw new Error(`[${diagnosticOwner}] ${path} 必须是带 type 的 mark 对象`);
+    throw new Error(`[${diagnosticOwner}] ${location(indices, markIndex)} 必须是带 type 的 mark 对象`);
   }
 
   const markType = schema.marks[value.type];
   if (!markType) {
-    throw new Error(`[${diagnosticOwner}] ${path} 包含未知 mark "${value.type}"`);
+    throw new Error(`[${diagnosticOwner}] ${location(indices, markIndex)} 包含未知 mark "${value.type}"`);
   }
 
-  assertKnownAttributes({
-    value: value.attrs,
-    schemaType: markType,
-    diagnosticOwner,
-    path,
-    owner: `mark "${value.type}"`,
-  });
+  assertKnownAttributes(value.attrs, markType, indices, diagnosticOwner, markIndex);
 }
 
 function assertNodeJson(
   value: unknown,
   schema: Schema,
-  path: string,
+  indices: number[],
   diagnosticOwner: string
 ): void {
   if (!isRecord(value) || typeof value.type !== 'string') {
-    throw new Error(`[${diagnosticOwner}] ${path} 必须是带 type 的 node 对象`);
+    throw new Error(`[${diagnosticOwner}] ${location(indices)} 必须是带 type 的 node 对象`);
   }
 
   const nodeType = schema.nodes[value.type];
   if (!nodeType) {
-    throw new Error(`[${diagnosticOwner}] ${path} 包含未知 node "${value.type}"`);
+    throw new Error(`[${diagnosticOwner}] ${location(indices)} 包含未知 node "${value.type}"`);
   }
 
-  assertKnownAttributes({
-    value: value.attrs,
-    schemaType: nodeType,
-    diagnosticOwner,
-    path,
-    owner: `node "${value.type}"`,
-  });
+  assertKnownAttributes(value.attrs, nodeType, indices, diagnosticOwner);
 
   if (value.marks !== undefined) {
     if (!Array.isArray(value.marks)) {
-      throw new Error(`[${diagnosticOwner}] ${path}.marks 必须是数组`);
+      throw new Error(`[${diagnosticOwner}] ${location(indices)}.marks 必须是数组`);
     }
-    value.marks.forEach((mark, index) => {
-      assertMarkJson(mark, schema, `${path}.marks[${index}]`, diagnosticOwner);
-    });
+    for (let i = 0; i < value.marks.length; i++) {
+      assertMarkJson(value.marks[i], schema, indices, i, diagnosticOwner);
+    }
   }
 
   if (value.content !== undefined) {
     if (!Array.isArray(value.content)) {
-      throw new Error(`[${diagnosticOwner}] ${path}.content 必须是数组`);
+      throw new Error(`[${diagnosticOwner}] ${location(indices)}.content 必须是数组`);
     }
-    value.content.forEach((child, index) => {
-      assertNodeJson(child, schema, `${path}.content[${index}]`, diagnosticOwner);
-    });
+    for (let i = 0; i < value.content.length; i++) {
+      indices.push(i);
+      assertNodeJson(value.content[i], schema, indices, diagnosticOwner);
+      indices.pop();
+    }
   }
 
   if (value.type === 'text') {
     if (typeof value.text !== 'string' || value.text.length === 0) {
-      throw new Error(`[${diagnosticOwner}] ${path}.text 必须是非空字符串`);
+      throw new Error(`[${diagnosticOwner}] ${location(indices)}.text 必须是非空字符串`);
     }
     if (value.content !== undefined) {
-      throw new Error(`[${diagnosticOwner}] 文本节点 ${path} 不允许包含 content`);
+      throw new Error(`[${diagnosticOwner}] 文本节点 ${location(indices)} 不允许包含 content`);
     }
   } else if (value.text !== undefined) {
-    throw new Error(`[${diagnosticOwner}] 非文本节点 ${path} 不允许包含 text`);
+    throw new Error(`[${diagnosticOwner}] 非文本节点 ${location(indices)} 不允许包含 text`);
   }
 }
 
@@ -115,7 +107,7 @@ export function assertMarkdownDocument(
   schema: Schema,
   diagnosticOwner = 'MarkdownSchema'
 ): ProseMirrorNode {
-  assertNodeJson(docJson, schema, 'doc', diagnosticOwner);
+  assertNodeJson(docJson, schema, [], diagnosticOwner);
   const documentNode = schema.nodeFromJSON(docJson);
   documentNode.check();
   return documentNode;

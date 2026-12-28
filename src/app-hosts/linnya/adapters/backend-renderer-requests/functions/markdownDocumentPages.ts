@@ -105,26 +105,54 @@ export function checkMarkdownSnapshot(snapshot: MarkdownRevisionSnapshot, conten
   }
 }
 
-export function restoreMarkdownHeader(channel: string, direction: 'request' | 'response', header: unknown, count: number) {
+// 只有正式快照在此位置有唯一的空 content 数组时才能直接接页。额外属性中也有
+// 同名空数组时仍按对象装配，不能误把文档内容填入另一个字段。字符串内的引号已由 JSON 转义。
+function snapshotByteParts(fields: Record<string, unknown>) {
+  const header = Buffer.from(JSON.stringify(fields));
+  const slot = '"content":[]';
+  const index = header.indexOf(slot);
+  if (index < 0 || header.lastIndexOf(slot) !== index) return null;
+  const split = index + slot.length - 1;
+  const chunks: Buffer[] = [header.subarray(0, split)];
+  const comma = Buffer.from(',');
+  return {
+    append(bytes: Buffer) {
+      // 写入端由 JSON.stringify 生成紧凑数组。每页已通过摘要、UTF-8、JSON 和节点预算核验。
+      if (bytes[0] !== 0x5b || bytes[bytes.length - 1] !== 0x5d) throw new Error('Markdown 分片数组边界不合法');
+      if (chunks.length > 1) chunks.push(comma);
+      chunks.push(bytes.subarray(1, -1));
+    },
+    finish() {
+      chunks.push(header.subarray(split));
+      return Buffer.concat(chunks);
+    },
+  };
+}
+
+export function restoreMarkdownHeader(
+  channel: string, direction: 'request' | 'response', header: unknown, count: number, acceptJsonBytes = false,
+) {
   const transfer = markdownTransferFor(channel, direction, header);
   if (!transfer || count < 1 || count > MAX_PAGES) throw new Error('Markdown 分片头不合法');
   const parts = separateRoots(header, transfer);
   if (!parts || parts.roots.length) throw new Error('Markdown 分片头不能包含正文');
+  const sendBytes = acceptJsonBytes && transfer === 'snapshot';
+  const bytes = sendBytes ? snapshotByteParts(parts.fields) : null;
+  let total = 0;
   return {
-    // 在所有页都验完之后才编码。避免让每个正文节点再经 Electron 和 contextBridge 克隆。
-    finish(acceptJsonBytes = false) {
-      if (acceptJsonBytes && transfer === 'snapshot') {
-        return { ...parts.header, data: Buffer.from(JSON.stringify(parts.fields)) };
-      }
-      return parts.header;
+    finish() {
+      if (!sendBytes) return parts.header;
+      return { ...parts.header, data: bytes ? bytes.finish() : Buffer.from(JSON.stringify(parts.fields)) };
     },
-    append(page: unknown) {
+    append(page: unknown, encoded: Buffer) {
       if (!Array.isArray(page) || !page.length || page.length > ROOTS_PER_PAGE
         || createJsonNodeCounter()(page, transfer === 'snapshot' ? 3 : 2) === null) {
         throw new Error('Markdown 分片内容不合法');
       }
-      parts.target.push(...page);
-      return parts.target.length;
+      if (bytes) bytes.append(encoded);
+      else parts.target.push(...page);
+      total += page.length;
+      return total;
     },
   };
 }

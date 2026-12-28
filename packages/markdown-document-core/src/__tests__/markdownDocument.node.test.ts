@@ -27,6 +27,19 @@ describe('portable Markdown document conversion', () => {
     expect(parseMarkdownDocument(rendered)).toEqual(content);
   });
 
+  it('定位到后续段落中损坏的行内样式，修正后可重新读取', () => {
+    const italic = { type: 'italic', attrs: { unexpected: true } };
+    const marks = [{ type: 'bold' }, italic];
+    const doc = { type: 'doc', content: [
+      { type: 'paragraph' },
+      { type: 'paragraph', content: [{ type: 'text', text: '前' }, { type: 'text', text: '后', marks }] },
+    ] };
+    expect(() => assertPortableMarkdownDocument(doc))
+      .toThrow('doc.content[1].content[1].marks[1] 的 mark "italic" 包含未知属性 "unexpected"');
+    marks.pop();
+    expect(() => assertPortableMarkdownDocument(doc)).not.toThrow();
+  });
+
   it('正文转 Markdown 不静默丢掉未知属性或未解析的文档身份', () => {
     expect(() => serializeMarkdownDocument({ type: 'doc', content: [{ type: 'paragraph', attrs: { impossible: true } }] })).toThrow('未知属性');
     expect(() => serializeMarkdownDocument({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'documentReference', attrs: { documentId: 'doc', referenceId: 'ref' } }] }] })).toThrow('document_reference_projection_required');

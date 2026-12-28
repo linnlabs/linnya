@@ -160,6 +160,28 @@ it('万段正文通过真实 mailbox 读写、接受修订并重开，多块原�
   expect(await readdir(root)).toEqual([]);
 }, 30_000);
 
+it('多字节文档属性与同名空数组不改变跨页快照的内容和顺序', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'markdown-bytes-'));
+  const content = Array.from({ length: 2200 }, (_, index) => ({
+    type: 'rootBlock', content: Array(100).fill(index),
+  }));
+  const note = '校对📚 "content":[]';
+  const doc = { type: 'doc', attrs: { note }, content };
+  const data = { content: doc, versionNumber: 2, pendingRevisions: [] };
+  const pair = createPair(root, registry => {
+    registry.handle('workspace:read-document', () => ({ success: true, data }));
+  }, async (side, directory) => {
+    if (side === 'response') expect(await readdir(directory)).toContain('response-0004.json');
+  });
+  onTestFinished(async () => { pair.dispose(); await rm(root, { recursive: true, force: true }); });
+  for (const attrs of [{ note }, { note, content: [] }]) {
+    doc.attrs = attrs;
+    const reply = await pair.gateway.invoke('workspace:read-document', [{ documentId: 'doc', acceptJsonBytes: true }]);
+    if (!isRecord(reply) || !reply.success || !(reply.data instanceof Uint8Array)) throw new Error('未收到字节快照');
+    expect(Buffer.from(reply.data).equals(Buffer.from(JSON.stringify(data)))).toBe(true);
+  }
+});
+
 it('切换会话取消分片请求时不调用保存，扩展值仍按原通道往返', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'markdown-cancel-'));
   const controller = new AbortController();
