@@ -29,6 +29,7 @@ App Server 只枚举一次目录。无可用缓存且需要解码时，按 Host 
 - FontCatalog 以 `idle -> scanning -> ready | failed` 表达扫描生命周期。查询必须等待 `ready/failed` 真实终态；`failed` 或尚未启动扫描时抛出稳定的 `FontCatalogUnavailableError`，不能返回假的空目录。
 - Backend runtime effect 退出时须 dispose 当前目录并等待正在读取的文件完成；`disposed` 后不再遍历或解析下一份字体，不发布部分索引、不覆盖成功缓存。后台扫描不能越过 Backend owner 的退出屏障继续运行。
 - FontResolutionService 是唯一的字体解析入口：目录未就绪时返回 `catalogReady=false` 并沿用原始字体名；目录就绪后用 OS/2 Unicode range 建立主导脚本粗候选池，再用字体 cmap 对当前 run 的实际 code point 做全覆盖判断。精确 family 已安装但 cmap 不覆盖正文时同样不能强行命中；OS/2 漏报某个 block 时不能否定 cmap 的真实字形。
+- 同一次替代选型只整理一次请求字体名和参考数据。候选仍在实际字形覆盖和样式筛选后按原顺序比较，分数相同保留首个。规范化名字不跨请求保存，避免目录更新后沿用旧的匹配事实。
 - FontCatalogQueryService 是面向插件的只读事实入口：`checkFamily` 按规范化 family 精确检查，`listFamilies` 按脚本稳定排序、去重、过滤点号前缀的系统内部 UI 字体、限制 1–100 项并以 offset 分页。查询结果只包含 family、脚本候选、regular/bold/italic 和 monospace，不暴露 file path、PostScript name、face index 或缓存信息。
 - 完整应用由 platform runtime effect 配置默认字体解析与查询；独立 backend 进程必须持有 `SystemFontResolutionRuntime`，等待同一份 catalog 扫描完成后再执行业务，并在进程生命周期结束时 dispose。只创建 `SystemFontCatalogQueryRuntime` 不能让默认排版解析器就绪。
 - `resolvedFamily` 是渲染/测量应使用的字体声明，`fontFamily/request.family` 是 PPTX 导出必须保留的原始声明。

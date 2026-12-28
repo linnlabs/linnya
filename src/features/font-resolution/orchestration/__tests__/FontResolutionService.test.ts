@@ -27,6 +27,17 @@ describe('FontResolutionService', () => {
     expect(resolved.resolved).toBeUndefined();
   });
 
+  it('缺失字体按 PostScript 名匹配，保留目录中第一个同分字面', () => {
+    const first = makeMeta({ family: '探测甲', postscriptName: 'Study-Notes-Regular' });
+    const second = makeMeta({ family: '探测乙', postscriptName: 'StudyNotes' });
+    const other = makeMeta({ family: 'Study', postscriptName: 'Study' });
+    const service = new FontResolutionService({ catalog: new FakeCatalog([other, first, second]) });
+    const request = makeRequest({ family: 'Study Notes', script: 'latin' });
+    expect(service.resolve(request)).toMatchObject({ resolvedFamily: first.family, penalty: 0 });
+    service.configureCatalog(new FakeCatalog([other, second, first]));
+    expect(service.resolve(request)).toMatchObject({ resolvedFamily: second.family, penalty: 0 });
+  });
+
   it('精确 family 命中时返回原字体 face，并保持 exactMatch=true', () => {
     const notoSans = makeMeta({
       family: 'Noto Sans',

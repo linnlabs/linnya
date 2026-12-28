@@ -97,38 +97,36 @@ export function scoreSubstitution(
   requestedMeta?: FontMetadata,
   weights: PenaltyWeights = DEFAULT_PENALTY_WEIGHTS,
 ): number {
-  if (namesEqual(request.family, candidate.family) || namesEqual(request.family, candidate.postscriptName)) {
-    return stylePenalty(request, candidate, weights);
-  }
-
-  const reference = referenceProfile(request, requestedMeta);
-  let penalty = weights.nameMismatch * (1 - nameSimilarity(request.family, candidate.family, candidate.postscriptName));
-  penalty += scriptCoveragePenalty(request.script, candidate, weights);
-  penalty += panosePenalty(reference.panose, candidate.panose, weights);
-  penalty += fixedPitchPenalty(reference.isFixedPitch, candidate, weights);
-  penalty += avgWidthPenalty(reference.avgCharWidth, candidate, weights);
-  penalty += stylePenalty(request, candidate, weights);
-  return penalty;
+  return prepareSubstitutionScorer(request, requestedMeta, weights)(candidate);
 }
 
-function referenceProfile(request: FontRequest, requestedMeta: FontMetadata | undefined): ReferenceFontProfile {
-  if (requestedMeta != null) {
-    return {
-      panose: requestedMeta.panose,
-      avgCharWidth: requestedMeta.avgCharWidth,
-      isFixedPitch: requestedMeta.isFixedPitch,
-    };
-  }
-
-  const knownProfile = KNOWN_FONT_PROFILES[normalizeFontName(request.family)];
-  if (knownProfile != null) {
-    return knownProfile;
-  }
-
-  return {
+/** 缺字时一次可能比较数百个字面。请求与参考数据只算一次，不增加目录级缓存。 */
+export function prepareSubstitutionScorer(
+  request: FontRequest,
+  requestedMeta?: FontMetadata,
+  weights: PenaltyWeights = DEFAULT_PENALTY_WEIGHTS,
+): (candidate: FontMetadata) => number {
+  const requested = normalizeFontName(request.family);
+  const reference = requestedMeta ?? KNOWN_FONT_PROFILES[requested] ?? {
     panose: [],
     avgCharWidth: SCRIPT_BASELINE_AVG_WIDTH[request.script],
     isFixedPitch: false,
+  };
+
+  return candidate => {
+    const style = stylePenalty(request, candidate, weights);
+    const family = normalizeFontName(candidate.family);
+    if (family === requested) return style;
+    const postscript = normalizeFontName(candidate.postscriptName);
+    if (postscript === requested) return style;
+
+    const similarity = Math.max(prefixSimilarity(requested, family), prefixSimilarity(requested, postscript));
+    let penalty = weights.nameMismatch * (1 - similarity);
+    penalty += scriptCoveragePenalty(request.script, candidate, weights);
+    penalty += panosePenalty(reference.panose, candidate.panose, weights);
+    penalty += fixedPitchPenalty(reference.isFixedPitch, candidate, weights);
+    penalty += avgWidthPenalty(reference.avgCharWidth, candidate, weights);
+    return penalty + style;
   };
 }
 
@@ -188,17 +186,6 @@ function stylePenalty(request: FontRequest, candidate: FontMetadata, weights: Pe
     penalty += weights.styleMismatch;
   }
   return penalty;
-}
-
-function nameSimilarity(requestedFamily: string, candidateFamily: string, candidatePostscriptName?: string): number {
-  const requested = normalizeFontName(requestedFamily);
-  const candidate = normalizeFontName(candidateFamily);
-  const postscript = candidatePostscriptName == null ? '' : normalizeFontName(candidatePostscriptName);
-  return Math.max(prefixSimilarity(requested, candidate), prefixSimilarity(requested, postscript));
-}
-
-function namesEqual(first: string, second: string): boolean {
-  return normalizeFontName(first) === normalizeFontName(second);
 }
 
 function prefixSimilarity(first: string, second: string): number {

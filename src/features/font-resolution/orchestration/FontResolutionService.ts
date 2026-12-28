@@ -7,7 +7,7 @@ import type {
 } from '../definitions/types.js';
 import { crossPlatformEquivalentFamilies } from '../functions/crossPlatformEquivalents.js';
 import { hasRequiredGlyphCoverage } from '../functions/glyphCoverage.js';
-import { scoreSubstitution as defaultScoreSubstitution } from '../functions/substitutionPenalty.js';
+import { prepareSubstitutionScorer } from '../functions/substitutionPenalty.js';
 
 export interface FontResolutionCatalog {
   isReady(): boolean;
@@ -28,12 +28,12 @@ export interface FontResolutionServiceOptions {
 
 export class FontResolutionService {
   private catalog: FontResolutionCatalog;
-  private readonly scoreSubstitution: FontSubstitutionScorer;
+  private readonly scoreSubstitution: FontSubstitutionScorer | undefined;
   private readonly cache = new Map<string, ResolvedFont>();
 
   constructor(options: FontResolutionServiceOptions) {
     this.catalog = options.catalog;
-    this.scoreSubstitution = options.scoreSubstitution ?? defaultScoreSubstitution;
+    this.scoreSubstitution = options.scoreSubstitution;
   }
 
   resolve(request: FontRequest): ResolvedFont {
@@ -130,7 +130,7 @@ export class FontResolutionService {
 function chooseLowestPenalty(
   request: FontRequest,
   candidates: readonly FontMetadata[],
-  scoreSubstitution: FontSubstitutionScorer,
+  scoreSubstitution: FontSubstitutionScorer | undefined,
   requestedMeta?: FontMetadata,
 ): {
   font: FontMetadata;
@@ -147,19 +147,14 @@ function chooseLowestPenalty(
     throw new Error('FontResolutionService requires at least one candidate when scoring fonts');
   }
 
-  let best = {
-    font: first,
-    penalty: scoreSubstitution(request, first, requestedMeta),
-  };
-
-  for (const candidate of eligibleCandidates.slice(1)) {
-    const penalty = scoreSubstitution(request, candidate, requestedMeta);
-    if (penalty < best.penalty) {
-      best = {
-        font: candidate,
-        penalty,
-      };
-    }
+  const score = scoreSubstitution
+    ? (candidate: FontMetadata) => scoreSubstitution(request, candidate, requestedMeta)
+    : prepareSubstitutionScorer(request, requestedMeta);
+  let best = { font: first, penalty: score(first) };
+  for (let index = 1; index < eligibleCandidates.length; index++) {
+    const candidate = eligibleCandidates[index];
+    const penalty = score(candidate);
+    if (penalty < best.penalty) best = { font: candidate, penalty };
   }
 
   return best;
