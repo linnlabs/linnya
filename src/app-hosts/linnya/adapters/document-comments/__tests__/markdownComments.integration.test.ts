@@ -50,6 +50,22 @@ afterEach(async () => {
 });
 
 describe('Markdown 文档的评论', () => {
+  it('列表按正文实际内容核对无批注结论，不能因版本号未变或转存表为空而漏报', async () => {
+    await comment('on-p1', 'p1');
+    const annotated = store().getLatestVersion(documentId);
+    if (!annotated) throw new Error('缺少带批注的版本');
+    save(paragraph('p1', '先做访谈。'));
+    const clean = store().getLatestVersion(documentId);
+    if (!clean) throw new Error('缺少无批注的版本');
+    await store().openEditorSnapshot(documentId);
+    expect(await host.list(documentId)).toEqual([]);
+    const replace = host.db().prepare('UPDATE document_versions SET content_json = ? WHERE id = ?');
+    replace.run(annotated.content_json, clean.id);
+    expect(await host.list(documentId)).toMatchObject([{ id: 'on-p1', anchor: 'current' }]);
+    replace.run(clean.content_json, clean.id);
+    expect(await host.list(documentId)).toEqual([]);
+  });
+
   it('整段、几个字和没有文字的块都能评论，同一处可以多条，按内容先后列出；存进正文并跟着正文通知', async () => {
     await comment('on-code', 'code');
     await comment('words', 'p1', quoteOf('先做访谈，再写方案。', '再写方案'));

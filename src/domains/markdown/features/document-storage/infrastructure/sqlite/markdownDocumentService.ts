@@ -37,7 +37,7 @@ import type { MarkdownDocumentVersion } from '../../definitions/documentVersion'
 import { countDocumentTextUnits } from '@linnya/markdown-document-core/document-text-units';
 import { parseMarkdownDocJson, type MarkdownDocJson } from '../../../normalization/runtime';
 import { MarkdownDocumentNotFoundError } from '../../definitions/markdownDocumentNotFoundError';
-import { ROOTS_PER_TURN, readStoredEditorContent, readStoredMarkdownContent, rememberSavedEditorContent } from './readStoredMarkdownContent';
+import { ROOTS_PER_TURN, readStoredCommentContent, readStoredEditorContent, readStoredMarkdownContent, rememberSavedEditorContent } from './readStoredMarkdownContent';
 import type { MarkdownRootEdit } from '@app/schemas';
 import { openDocumentCommentTable } from 'src/domains/comments';
 import { carryCurrentAnnotations } from '../../../document-comments/functions/carryCurrentAnnotations';
@@ -251,6 +251,11 @@ export class MarkdownDocumentService {
     return { content: readStoredMarkdownContent(version, this.db).content, versionNumber: version.version_number, pendings };
   }
 
+  getCommentSnapshot(documentId: string) {
+    const { version, pendings } = this.readEditorRows(documentId);
+    return { content: readStoredCommentContent(version, this.db), pendings };
+  }
+
   async openEditorSnapshot(documentId: string) {
     const { version, pendings } = this.readEditorRows(documentId);
     return { content: await readStoredEditorContent(version, this.db), versionNumber: version.version_number, pendings };
@@ -376,7 +381,7 @@ export class MarkdownDocumentService {
     }
     // 取回评论时存下的正文会比传入的多，回给编辑器的必须是存下的那一份。
     const { version, documentContent } = this.updateDocumentInternal(documentId, prepared);
-    rememberSavedEditorContent(this.db, version);
+    rememberSavedEditorContent(this.db, version, documentContent);
     return { version, previous, changed: true, documentContent };
   }
 

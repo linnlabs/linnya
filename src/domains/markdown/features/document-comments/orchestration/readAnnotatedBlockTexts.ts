@@ -25,7 +25,27 @@ export async function readAnnotatedBlockTexts(input: {
   readonly hydrateReferences: (content: MarkdownDocJson, metadata: unknown) => MarkdownDocJson;
 }): Promise<(blockId: string) => MarkdownBlockTexts & { readonly index: number }> {
   const { document, pendings } = input;
-  const indexById = new Map(document.content.map((root, index) => [root.attrs?.id, index]));
+  const indexById = new Map<string, number>();
+  document.content.forEach((root, index) => {
+    if (typeof root.attrs?.id === 'string') indexById.set(root.attrs.id, index);
+  });
+  // 没有待审提议时，两种读法完全相同，避免复制整篇根数组和建立替换、删除及位置索引。
+  const accepted = pendings.length ? await prepareAcceptedTexts(input) : null;
+  return blockId => {
+    const index = indexById.get(blockId) ?? -1;
+    return {
+      index,
+      baseline: block => {
+        const root = document.content[index + block];
+        return root ? readBlockText(root) : null;
+      },
+      accepted: accepted?.(blockId) ?? null,
+    };
+  };
+}
+
+async function prepareAcceptedTexts(input: Parameters<typeof readAnnotatedBlockTexts>[0]) {
+  const { document, pendings } = input;
   // 与预览、接受修订一致，替换内容按目标块编号查找。同一段的提议编号可能随编辑变化。
   const replacements = await preparePendingReplacements(input);
   const deleted = new Set(pendings
@@ -35,19 +55,12 @@ export async function readAnnotatedBlockTexts(input: {
   const accepted = document.content.filter(root => !deleted.has(String(root.attrs?.id)));
   const acceptedIndexById = new Map(accepted.map((root, index) => [root.attrs?.id, index]));
 
-  return blockId => {
-    const index = indexById.get(blockId) ?? -1;
-    const acceptedIndex = acceptedIndexById.get(blockId);
-    return {
-      index,
-      baseline: block => {
-        const root = document.content[index + block];
-        return root ? readBlockText(root) : null;
-      },
-      accepted: pendings.length === 0 || acceptedIndex === undefined ? null : block => {
-        const root = accepted[acceptedIndex + block];
-        return root ? readBlockText(replacements.get(String(root.attrs?.id))?.rootBlock ?? root) : null;
-      },
+  return (blockId: string): MarkdownBlockTexts['accepted'] => {
+    const index = acceptedIndexById.get(blockId);
+    if (index === undefined) return null;
+    return block => {
+      const root = accepted[index + block];
+      return root ? readBlockText(replacements.get(String(root.attrs?.id))?.rootBlock ?? root) : null;
     };
   };
 }

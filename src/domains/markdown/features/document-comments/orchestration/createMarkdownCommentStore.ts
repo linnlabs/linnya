@@ -32,6 +32,8 @@ import { createMarkdownCommentLocator } from './createMarkdownCommentLocator';
 import { readAnnotatedBlockTexts, type MarkdownBlockTexts } from './readAnnotatedBlockTexts';
 
 export interface MarkdownCommentDocumentStore extends MarkdownAnnotationMutationStore {
+  /** null 表示已确认正文没有批注。转存的评论仍在表里。 */
+  getCommentSnapshot(documentId: string): { readonly content: MarkdownDocJson | null; readonly pendings: PendingRevision[] };
   getEditorSnapshot(documentId: string): {
     readonly content: MarkdownDocJson;
     readonly versionNumber: number;
@@ -82,12 +84,14 @@ export function createMarkdownCommentStore(params: {
 
   return {
     async list(threadIds) {
-      const { content, pendings } = store.getEditorSnapshot(documentId);
-      const wanted = threadIds && new Set(threadIds);
-      const placed = collectMarkdownAnnotations(content).filter(item => !wanted || wanted.has(item.annotation.id));
+      const { content, pendings } = store.getCommentSnapshot(documentId);
       const removed = table.threads(threadIds).map((thread): PlacedCommentThread => ({
         thread: { ...thread, anchor: 'deleted' }, order: 0, start: 0,
       }));
+      if (!content) return sortPlacedCommentThreads(removed);
+      const annotations = collectMarkdownAnnotations(content);
+      const wanted = threadIds && new Set(threadIds);
+      const placed = wanted ? annotations.filter(item => wanted.has(item.annotation.id)) : annotations;
       // 多数文档没有批注，不为它们解析待审修订。
       if (placed.length === 0) return sortPlacedCommentThreads(removed);
       const textsOf = await readTexts(content, pendings);

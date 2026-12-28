@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { MarkdownRevisionCommit } from '@app/schemas';
+import { MarkdownRootEditSchema, type MarkdownRevisionCommit } from '@app/schemas';
 import type { WorkspaceMarkdownNode } from '@linnya/markdown-document-core/workspace-schema';
 import { createWorkspaceDocumentHistoryOperations } from 'src/app-hosts/linnya/adapters/document-history/createWorkspaceDocumentHistoryOperations';
 import { createMarkdownDocumentStore } from 'src/app-hosts/linnya/application/markdown-image-assets';
@@ -91,10 +91,10 @@ describe('段落没了，上面的评论还在', () => {
     const first = body().content[0];
     await commit(without(body(), 'p1'));
     const { content, versionNumber } = store().getEditorSnapshot(documentId);
-    const edit = {
+    const edit = MarkdownRootEditSchema.parse({
       documentId, expectedVersionNumber: versionNumber,
       edits: [{ rootIndex: 0, before: content.content[0], after: paragraph('p2', '预算已定。') }],
-    };
+    });
     await expect(store().saveEditorRootEdit(edit, () => { throw new Error('回滚本次编辑'); }))
       .rejects.toThrow('回滚本次编辑');
     expect(await states()).toEqual([['on-p2', 'current'], ['on-p3', 'current'], ['on-p1', 'deleted']]);
