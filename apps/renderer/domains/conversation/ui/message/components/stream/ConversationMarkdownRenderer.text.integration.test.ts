@@ -88,8 +88,8 @@ describe('ConversationMarkdownRenderer text fidelity', () => {
     return root;
   }
 
-  // stream-markdown-parser 1.2.36 额外识别了这四处强调。仍按共用表断言，上游修正时由 fails 提醒移除对应记录。
-  const upstreamDifferences = new Set(['**“好”**ok', '**“好”\ufe0e**ok', 'foo**🙂**bar', 'foo~~bar:~~baz']);
+  // stream-markdown-parser 1.2.40 额外识别了这三处强调。仍按共用表断言，上游修正时由 fails 提醒移除对应记录。
+  const upstreamDifferences = new Set(['**“好”**ok', '**“好”\ufe0e**ok', 'foo**🙂**bar']);
   for (const { markdown, text, ranges } of emphasisCases) {
     it(`强调范围 ${markdown}`, { fails: upstreamDifferences.has(markdown) }, async () => {
       const root = await renderFinished(markdown);

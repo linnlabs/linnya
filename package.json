@@ -713,7 +713,7 @@
     "prosemirror-transform": "^1.9.0",
     "prosemirror-view": "^1.40.1",
     "sharp": "^0.35.5",
-    "stream-markdown-parser": "1.2.36",
+    "stream-markdown-parser": "1.2.40",
     "tldts": "7.0.19",
     "turndown": "7.2.4",
     "undici": "6.29.1",
