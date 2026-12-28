@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CORE_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/core.schema';
 import { ASSET_LEDGER_SCHEMAS } from 'src/domains/assets/features/asset-ledger/infrastructure/sqlite/schemas/assetLedger.schema';
 import { MARKDOWN_DOCUMENT_SCHEMAS } from 'src/domains/markdown/features/document-storage/infrastructure/sqlite/schemas/document.schema';
@@ -526,19 +526,37 @@ describe('PendingRevisionApplyService', () => {
     const blocks = Array.from({ length: 1000 }, (_, index) =>
       rootBlock(`b${index}`, `old ${index}`)
     );
-    const { db, markdownService, applyService, documentId } = setup(doc(blocks));
+    const { db, markdownService, documentId } = setup(doc(blocks));
+    const applyService = new PendingRevisionApplyService(markdownService);
+    const hydrate = vi.spyOn(markdownService, 'hydratePendingDocumentReferences');
     // 本例验证一次性接受真实 SQLite 中的千条 Pending；准备数据不重复执行千次全文块存在校验。
     // 单条写入仍由其余业务用例覆盖，接受入口和默认超时保持不变。
     const pendingStore = new PendingRevisionsService(db);
     for (let index = 0; index < 1000; index += 1) {
       pendingStore.setPendingRevision({ documentId, blockId: `b${index}`, newMarkdown: `new ${index}`,
-        source: 'tool', meta: { operation: 'update' } });
+        source: 'tool', meta: { operation: 'update', toolName: 'write_file', listSeparatorBefore: null } });
     }
 
     const result = await applyService.commitEditorRevision({ ...editorRequest(markdownService, documentId), decision: { mode: 'accept' } });
 
+    expect(hydrate).not.toHaveBeenCalled();
     expect(firstText(result.content.content[999])).toBe('new 999');
     expect(markdownService.getPendingRevisions(documentId)).toHaveLength(0);
+  });
+
+  it('批量接受中有损坏的引用绑定时，不提交前面的普通提议，也不清理待审', async () => {
+    const { db, markdownService, documentId } = setup(doc([rootBlock('a', '甲'), rootBlock('b', '乙')]));
+    const store = new PendingRevisionsService(db);
+    store.setPendingRevision({ documentId, blockId: 'a', newMarkdown: '新甲', source: 'tool', meta: { operation: 'update' } });
+    store.setPendingRevision({ documentId, blockId: 'b', newMarkdown: '新乙', source: 'tool',
+      meta: { operation: 'update', document_reference_bindings: null } });
+    const before = editorRequest(markdownService, documentId);
+    const service = new PendingRevisionApplyService(markdownService);
+
+    await expect(service.commitEditorRevision({ ...before, decision: { mode: 'accept' } }))
+      .rejects.toThrow('Pending document reference bindings must be an array');
+    expect(editorRequest(markdownService, documentId)).toEqual(before);
+    expect(markdownService.getPendingRevisions(documentId)).toHaveLength(2);
   });
 
   it('reject insert 会删除占位块', async () => {

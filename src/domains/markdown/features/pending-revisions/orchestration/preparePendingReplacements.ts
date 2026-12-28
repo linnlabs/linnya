@@ -15,6 +15,7 @@ import type {
 } from '../definitions/pendingRevisionApply';
 import {
   buildRootBlockIndex,
+  declaresPendingReferenceBindings,
   isRecord,
   isRootBlock,
   mergeRootBlockAttrs,
@@ -84,10 +85,10 @@ export async function preparePendingReplacements(input: {
     input.signal?.throwIfAborted();
     if (!imported)
       throw new Error(`Pending Markdown 解析未返回正文: blockId=${pending.target_block_id}`);
-    // 默认导入已经过完整 schema 校验。没有提议元数据时不可能有引用绑定；
+    // 默认导入已经过完整 schema 校验。仅记录工具来源、操作或排版时无需重复还原引用；
     // 自定义导入器的输出仍交给原来的准入链路。
     const parsed: MarkdownDocJson = { type: 'doc', content: [imported] };
-    let content = metadata || (input.importer && input.importer !== importMarkdownToDocJson)
+    let content = declaresPendingReferenceBindings(metadata) || (input.importer && input.importer !== importMarkdownToDocJson)
       ? input.hydrateReferences(parsed, metadata)
       : parsed;
     const image = readPendingMarkdownImage(metadata);

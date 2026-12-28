@@ -2,9 +2,12 @@ import { JsonValueSchema } from '@app/schemas';
 import type { MarkdownDocJson } from '../../normalization/runtime';
 import { attachCitationNodesToDocJson } from '../../normalization/runtime';
 import { flattenMarkdownDocumentBlocks, serializeMarkdownBlocks } from '../../../shared';
-import { parsePendingMetadata } from '../../pending-revisions/functions/pendingRevisionApplyRules';
-import { extractPendingCitationHydration, extractPendingCitationLinkHydration } from '../../pending-revisions/functions/admitPendingCitationHydration';
-import type { PendingRevision, PendingRevisionMetadata } from '../../pending-revisions/definitions/pendingRevision';
+import {
+  extractPendingCitationHydration,
+  extractPendingCitationLinkHydration,
+  parsePendingMetadata,
+} from '../../pending-revisions/metadata';
+import type { PendingRevision, PendingRevisionMetadata } from '../../pending-revisions';
 import type { MarkdownDocumentReferencesPort } from '../definitions/markdownDocumentReferences';
 import { collectMarkdownDocumentReferences, readPendingDocumentReferenceBindings, referenceBaselineContent, projectMarkdownReferenceContent } from './markdownReferenceContent';
 

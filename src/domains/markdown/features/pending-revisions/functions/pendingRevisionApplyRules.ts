@@ -42,6 +42,13 @@ export function parsePendingMetadata(metaJson: string | null): PendingRevisionMe
   }
 }
 
+/** 只判断字段是否存在。空值或损坏的绑定也必须交给文档引用模块完整校验。 */
+export function declaresPendingReferenceBindings(
+  metadata: unknown,
+): metadata is { readonly document_reference_bindings: unknown } {
+  return metadata !== null && typeof metadata === 'object' && 'document_reference_bindings' in metadata;
+}
+
 export function resolvePendingOperation(
   revision: { readonly operation?: PendingRevisionOperation | null },
   metadata: PendingRevisionMetadata | null

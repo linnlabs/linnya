@@ -4,7 +4,7 @@ import { readReferenceSectionTitle, readWorkspaceReferenceRoots } from '@linnya/
 import type { MarkdownPendingRevisionLike } from '../../pending-revisions';
 import { importMarkdownToDocJsonSync } from '../../normalization/runtime';
 import type { MarkdownDocJson } from '../../normalization/types';
-import { parsePendingMetadata } from '../../pending-revisions/functions/pendingRevisionApplyRules';
+import { parsePendingMetadata } from '../../pending-revisions/metadata';
 import { readPendingDocumentReferenceBindings } from './markdownReferenceContent';
 
 export interface MarkdownBacklinkOccurrence {

@@ -1,9 +1,13 @@
 import { DocumentReferenceMarkdownBindingSchema, InlineDocumentReferenceAttrsSchema, JsonValueSchema, type DocumentReferenceInput, type DocumentReferenceMarkdownBinding, type JsonValue } from '@app/schemas';
+import {
+  declaresPendingReferenceBindings,
+  extractPendingCitationHydration,
+  extractPendingCitationLinkHydration,
+  parsePendingMetadata,
+} from '../../pending-revisions/metadata';
 import type { MarkdownPendingRevisionLike } from '../../pending-revisions';
 import { importMarkdownToDocJsonSync, validateMarkdownDocJson, parseMarkdownDocJson, attachCitationNodesToDocJson } from '../../normalization/runtime';
 import { flattenMarkdownDocumentBlocks, serializeMarkdownBlocks } from '../../../shared';
-import { parsePendingMetadata } from '../../pending-revisions/functions/pendingRevisionApplyRules';
-import { extractPendingCitationHydration, extractPendingCitationLinkHydration } from '../../pending-revisions/functions/admitPendingCitationHydration';
 import type { MarkdownDocumentReferencesPort } from '../definitions/markdownDocumentReferences';
 
 export function collectMarkdownDocumentReferences(content: unknown): DocumentReferenceInput[] {
@@ -23,7 +27,7 @@ export function assertMarkdownDocumentReferenceIdentities(content: unknown): Doc
   return references;
 }
 export function readPendingDocumentReferenceBindings(metadata: unknown): DocumentReferenceMarkdownBinding[] {
-  if (!metadata || typeof metadata !== 'object' || !('document_reference_bindings' in metadata)) return [];
+  if (!declaresPendingReferenceBindings(metadata)) return [];
   const value = metadata.document_reference_bindings;
   if (!Array.isArray(value)) throw new Error('Pending document reference bindings must be an array.');
   return value.map(binding => DocumentReferenceMarkdownBindingSchema.parse(binding));

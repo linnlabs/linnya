@@ -4,13 +4,9 @@ export {
   normalizeToolPendingIntent,
   type NormalizedToolPendingIntent,
 } from './functions/normalizeToolPendingIntent';
-export { parsePendingMetadata } from './functions/pendingRevisionApplyRules';
+export * from './metadata';
 export { pendingListAttributes } from './functions/pendingListAttributes';
 export { buildMarkdownPreviewBlocks } from './functions/markdownPreviewBlocks';
-export {
-  extractPendingCitationHydration,
-  extractPendingCitationLinkHydration,
-} from './functions/admitPendingCitationHydration';
 export {
   insertPendingRootBlock,
   removePendingRootBlock,
