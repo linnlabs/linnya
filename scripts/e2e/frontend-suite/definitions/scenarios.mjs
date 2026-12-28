@@ -59,6 +59,7 @@ export const extended = [
   desktop('scheduled-tasks', 'scheduled-tasks/ui', []),
   desktop('scheduled-command', 'scheduled-tasks/command', []),
   desktop('scheduled-folder', 'scheduled-tasks/folder', [], { cli: true }),
+  desktop('inbox-registration', 'scheduled-tasks/registration', [], { cli: true }),
   desktop('project-inbox', 'scheduled-tasks/inbox', [], { cli: true }),
   desktop('base-grid', 'base-plugin/grid-flicker', ['base']),
   desktop('canvas-lifecycle', 'canvas-plugin/bundled-lifecycle', ['canvas'], { bundled: true }),
