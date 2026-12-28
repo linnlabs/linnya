@@ -90,7 +90,7 @@ export class MarkdownDocumentVersionRepository extends MarkdownDocumentVersionRe
   }
 
   /**
-   * 最新一版的正文，没有批注时返回 null。每次保存都要问一遍，多数文档没有批注：
+   * 最新一版的正文，没有批注时返回 null。可能移除段落时查询，多数文档没有批注：
    * 在 SQLite 里查，不为它们把整篇正文读进来再解析。正文是 JSON，正文文字里的引号会转义，不会误认。
    */
   readLatestAnnotatedJson(nodeId: string): string | null {

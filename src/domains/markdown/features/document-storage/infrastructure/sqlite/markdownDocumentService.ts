@@ -46,6 +46,11 @@ import {
   prepareDocumentVersion, prepareEditorRootEdit, serializeVersion,
 } from '../../functions/prepareDocumentVersion';
 
+type PreparedVersion = ReturnType<typeof prepareDocumentVersion> & {
+  /** 仅当事务内核实原位替换的整版前值后，才知道没有段落被删除。 */
+  readonly preservesRootIds?: true;
+};
+
 export class MarkdownDocumentService {
   private db: Database.Database;
   private readonly versionRepository: MarkdownDocumentVersionRepository;
@@ -143,8 +148,9 @@ export class MarkdownDocumentService {
   }
 
   /** 所有正文写入都经过这里，评论跟着段落去留只在这一处处理，见评论 README。 */
-  private settleComments(nodeId: string, prepared: ReturnType<typeof prepareDocumentVersion>) {
-    const previousJson = this.versionRepository.readLatestAnnotatedJson(nodeId);
+  private settleComments(nodeId: string, prepared: PreparedVersion) {
+    // 转存只看被移除的根块。即使一个根块都没少，也仍须从评论表取回跟随正文恢复的评论。
+    const previousJson = prepared.preservesRootIds ? null : this.versionRepository.readLatestAnnotatedJson(nodeId);
     const documentContent = settleMarkdownComments({
       previous: previousJson === null ? null : parseMarkdownDocJson(JSON.parse(previousJson)),
       next: prepared.documentContent,
@@ -157,7 +163,7 @@ export class MarkdownDocumentService {
 
   private saveNewVersionInternal(
     nodeId: string,
-    prepared: ReturnType<typeof prepareDocumentVersion>,
+    prepared: PreparedVersion,
     authorId: string | null = null,
     options?: { readonly deferReconcile?: boolean },
   ): {
@@ -261,7 +267,7 @@ export class MarkdownDocumentService {
    */
   private updateDocumentInternal(
     documentNodeId: string,
-    content: ReturnType<typeof prepareDocumentVersion>,
+    content: PreparedVersion,
     options?: { readonly deferReconcile?: boolean },
   ): {
     readonly version: MarkdownDocumentVersion;
@@ -356,14 +362,14 @@ export class MarkdownDocumentService {
       const latest = this.getLatestVersion(documentId);
       if (latest?.id !== version.id || latest.version_number !== version.version_number
         || latest.content_json !== version.content_json || this.getPendingRevisions(documentId).length) return null;
-      const saved = this.persistEditorVersion(documentId, latest, prepared);
+      const saved = this.persistEditorVersion(documentId, latest, { ...prepared, preservesRootIds: true });
       beforeCommit(saved.documentContent, saved.version, saved.changed ? latest.version_number : undefined);
       return saved;
     });
   }
 
   private persistEditorVersion<T extends MarkdownDocumentVersion | null>(
-    documentId: string, previous: T, prepared: ReturnType<typeof prepareDocumentVersion>,
+    documentId: string, previous: T, prepared: PreparedVersion,
   ) {
     if (previous?.content_json === prepared.normalizedContentJson) {
       return { version: previous, previous, changed: false, documentContent: prepared.documentContent };

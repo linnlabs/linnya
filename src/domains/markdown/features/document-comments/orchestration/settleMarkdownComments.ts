@@ -38,7 +38,7 @@ function takeBackComments(document: MarkdownDocJson, table: DocumentCommentTable
  * 返回要存的正文，没有取回评论时就是传进来的那一份。
  */
 export function settleMarkdownComments(input: {
-  /** 上一版正文；没有上一版，或上一版没有批注时为 null。 */
+  /** 上一版正文；没有上一版、没有批注或已确认没有移除段落时为 null。 */
   readonly previous: MarkdownDocJson | null;
   readonly next: MarkdownDocJson;
   readonly table: DocumentCommentTable;

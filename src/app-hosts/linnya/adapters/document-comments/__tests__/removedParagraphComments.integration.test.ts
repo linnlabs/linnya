@@ -84,6 +84,30 @@ afterEach(async () => {
 });
 
 describe('段落没了，上面的评论还在', () => {
+  it('原位编辑删掉的批注不转存，之前删段转存的评论仍能随段落恢复', async () => {
+    await comment('on-p1', 'p1');
+    await comment('on-p2', 'p2');
+    await comment('on-p3', 'p3');
+    const first = body().content[0];
+    await commit(without(body(), 'p1'));
+    const { content, versionNumber } = store().getEditorSnapshot(documentId);
+    const edit = {
+      documentId, expectedVersionNumber: versionNumber,
+      edits: [{ rootIndex: 0, before: content.content[0], after: paragraph('p2', '预算已定。') }],
+    };
+    await expect(store().saveEditorRootEdit(edit, () => { throw new Error('回滚本次编辑'); }))
+      .rejects.toThrow('回滚本次编辑');
+    expect(await states()).toEqual([['on-p2', 'current'], ['on-p3', 'current'], ['on-p1', 'deleted']]);
+
+    const saved = await store().saveEditorRootEdit(edit, () => {});
+    expect(saved?.changed).toBe(true);
+    expect(await states()).toEqual([['on-p3', 'current'], ['on-p1', 'deleted']]);
+    expect(storedInTable()).toEqual(['on-p1']);
+    await commit({ ...body(), content: [first, ...body().content] });
+    expect(await states()).toEqual([['on-p1', 'current'], ['on-p3', 'current']]);
+    expect(storedInTable()).toEqual([]);
+  });
+
   it('用户删掉段落并保存：排在最后，写明当时评论的是什么，回复和已解决都在', async () => {
     await comment('on-p1', 'p1');
     await host.apply(documentId, { type: 'reply', threadId: 'on-p1', commentId: 'r1', body: '已改' }, AGENT);
