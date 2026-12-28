@@ -170,7 +170,7 @@ plugin 或已打包 App 副本。
   `deck_source + DeckSpec + title`；inspect、原生导出、截图及需要 package bytes 的内部能力才读取
   PPTX。generated preview 与 RenderModel 都从同一 revision 的 DeckSpec 派生，不把刚保存的 PPTX
   再 parse 一次。
-- 原生图表按[图表合同](./src/backend/engine/chart/README.md)写出可编辑工作簿。`scatter` 的横轴是等距类目，PowerPoint 里显示为只带圆点的折线图。v13 升级只为含图表的生成稿解除旧成品关联，下次需要 PPTX 时按当前修订重建，详情见[成品复用](./src/backend/features/presentationPptxArtifact/README.md)。
+- 原生图表按[图表合同](./src/backend/engine/chart/README.md)写出可编辑工作簿。`scatter` 的横轴是等距类目，PowerPoint 里显示为只带圆点的折线图。[表格](./src/backend/engine/table/README.md)预览与原生写入共用格线和单元格样式。v13 升级只为含图表或表格的生成稿解除旧成品关联，下次需要 PPTX 时按当前修订重建，详情见[成品复用](./src/backend/features/presentationPptxArtifact/README.md)。
 - `presentation_revisions` 只保存 source
   checkpoint/patch、hash 和审计 metadata。每 25 个 revision、累计 patch 达到完整源码大小或单 patch 不小于完整源码时写 checkpoint。
 - 恢复历史 revision 时先重建源码并校验 hash，再重新编译，并把恢复结果作为新的

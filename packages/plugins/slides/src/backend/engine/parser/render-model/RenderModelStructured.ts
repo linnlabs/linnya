@@ -12,7 +12,7 @@ import type {
   TableRenderNode,
 } from '@plugin/slides/shared';
 import { resolveGeneratedChartData } from '../../chart/resolveGeneratedChartData';
-import { resolveGeneratedTableLayout, resolveTableDefaultFills, resolveTableTextColor, scaleTableFontSize } from '../../table';
+import { resolveGeneratedTable } from '../../table';
 import { resolveChartLegend } from './RenderModelShared.js';
 import { resolveTextStyleLineSpacing, textStyleToRuns } from './RenderModelText.js';
 import type { RenderBaseNode, RenderDefaultsContext } from './RenderModelShared.js';
@@ -223,12 +223,7 @@ export function mapStructuredTableNode(
   element: Extract<StructuredElement, { type: 'table' }>,
   defaults: RenderDefaultsContext,
 ): TableRenderNode {
-  const layout = resolveGeneratedTableLayout({
-    width: base.box.w, height: base.box.h, headers: element.headers, rows: element.rows,
-    fontSize: typeof element.options?.fontSize === 'number' ? element.options.fontSize : undefined,
-    columnWidths: element.columnWidths,
-    cellPadding: element.cellPadding,
-  });
+  const layout = resolveGeneratedTable(element, base.box, defaults.themeColors, defaults.pageColor);
   const cells: TableRenderNode['cells'] = [];
   const tableBorder = element.border ? toRenderStroke(element.border) : undefined;
   const cellBorders = tableBorder ? {
@@ -238,31 +233,22 @@ export function mapStructuredTableNode(
     left: tableBorder,
   } : undefined;
 
-  const fills = resolveTableDefaultFills(defaults.themeColors, defaults.pageColor);
   for (const placement of layout.cells) {
-    const cell = placement.cell;
-    const fill = placement.isHeader ? fills.header : cell.fill ?? fills.body;
-    const style = placement.isHeader
-      ? { bold: true, fontSize: layout.headerFontSize }
-      : cell.style?.fontSize != null
-        ? { ...cell.style, fontSize: scaleTableFontSize(cell.style.fontSize, layout.fontScale) }
-        : cell.style;
+    const { cell, fill, style } = placement;
     cells.push({
       row: placement.row,
       col: placement.column,
       rowSpan: cell.rowspan,
       colSpan: cell.colspan,
       paragraphs: [{
-        runs: textStyleToRuns(cell.text, {
-          ...style,
-          color: style?.color ?? resolveTableTextColor(fill, defaults.themeColors),
-        }, defaults.minorFontFamily, layout.fontSize),
-        lineSpacing: resolveTextStyleLineSpacing(cell.style?.lineSpacing),
+        runs: textStyleToRuns(cell.text, style, defaults.minorFontFamily, layout.fontSize),
+        align: style.align,
+        lineSpacing: resolveTextStyleLineSpacing(style.lineSpacing),
       }],
       fill,
       ...(cellBorders ? { borders: cellBorders } : {}),
       padding: { top: layout.padding.y, right: layout.padding.x, bottom: layout.padding.y, left: layout.padding.x },
-      verticalAlign: 'middle',
+      verticalAlign: style.valign,
     });
   }
 

@@ -163,7 +163,7 @@
     },
     {
       "version": 13,
-      "description": "Regenerate native chart workbooks on the next PPTX request"
+      "description": "Regenerate native charts and tables on the next PPTX request"
     }
   ],
   "ownedFileTypes": [

@@ -359,6 +359,8 @@ createTable({
 
 `width` 单位为 pt；当前语义是整张表的外框和内部网格线，前端预览与 PPTX 导出使用同一描边事实。不开放逐单元格边框、`tableOptions`、`colW` 或 `rowH`，也不把底层 PptxGenJS/ECharts 参数泄漏到 deck.js。用逐格 `fill` 与 `style` 表达表头、强调列和结论行，比在表格外另加色块更可靠。不写 `fill` 时，正文用表格所在页的底色（页底是图片或渐变时用主题 `colors.background`），表头用主题 `accent1` 往这层底色里淡淡染一层；没写字色的格子按自己的底色自动用主题文字色、深灰或白色里看得清的一种，深色 `fill` 不必再配反白字。强调表头、强调列和结论行仍逐格写 `fill` 与 `style`（做法见 [`design.md`](./design.md) 高频问题第 8 条）。
 
+单元格的 `style.align` 控制水平对齐，默认靠左。`style.valign` 控制垂直对齐，默认居中。表头和正文都可以用 `style.underline` 给文字加下划线。合并单元格按合并后的完整区域对齐。
+
 列宽和单元格内边距用 `columnWidths` 与 `cellPadding` 指定：
 
 ```typescript

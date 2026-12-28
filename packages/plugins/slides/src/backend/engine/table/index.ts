@@ -1,7 +1,7 @@
+export { resolveGeneratedTable } from './functions/resolveGeneratedTable';
 export {
   countGeneratedTableColumns,
   resolveGeneratedTableLayout,
-  scaleTableFontSize,
 } from './functions/resolveGeneratedTableLayout';
 export {
   readTableCellPadding,
