@@ -50,7 +50,7 @@
       "pptxgenjs@4.0.1>image-size": "-",
       "prosemirror-model": "1.25.13",
       "prosemirror-transform": "1.13.0",
-      "prosemirror-view": "1.44.4",
+      "prosemirror-view": "1.46.0",
       "proxy-addr": "2.0.8",
       "qs": "6.16.1",
       "rimraf@3>glob": "14.0.6",

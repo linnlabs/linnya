@@ -85,7 +85,7 @@ export function createMarkdownTableCellClipboardExtension(
               notifications.notifyPaste();
               return true;
             },
-            handleDrop(view: EditorView, event: DragEvent, slice: Slice, moved: boolean): boolean {
+            handleDrop(view, event, slice, moved): boolean {
               const eventPosition = view.posAtCoords({ left: event.clientX, top: event.clientY });
               if (!eventPosition) return false;
               const targetInCell = isPositionInMarkdownTableCell(
