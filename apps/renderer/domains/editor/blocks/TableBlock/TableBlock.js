@@ -51,6 +51,7 @@
  */
 
 import { Table } from '@tiptap/extension-table';
+import { adaptTableEditing } from './functions/adaptTableEditing';
 import { generateBlockId, generateUUID } from '../../../../shared/utils/idUtils'; // 确认路径是否正确
 import { KeyboardRegistry } from '../../extensions/keyboard/KeyboardRegistry';
 import { CrossBlockNavigatorRegistry } from '../../extensions/keyboard/CrossBlockNavigatorRegistry';
@@ -82,6 +83,10 @@ export const TableBlock = Table.extend({
   // 并且其拖拽逻辑由外部的 BlockView.vue 处理，这里 draggable 应为 false。
   // 如果 TableBlock 自身处理拖拽，则可以设为 true，但这通常不与 RootBlock 结构兼容。
   draggable: false, 
+
+  addProseMirrorPlugins() {
+    return this.parent().map(adaptTableEditing);
+  },
 
   onCreate() {
     // 确保调用父级的 onCreate

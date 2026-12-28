@@ -9,6 +9,10 @@ TableBlock 是基于 Tiptap 实现的表格编辑功能，为编辑器提供轻�
 
 `TableSimpleToolbar` 的分组、按钮与“对齐”下拉都来自 `@linnya/renderer-ui`（`ToolbarGroup`、`ToolbarButton`、`ToolbarMenuButton`），不再保留本地按钮、下拉组件和分隔线 CSS：按钮高度、菜单离按钮 8px、按实际落点从对应角长出的动效都与正文选区浮条和各插件工具条一致。表格菜单项、命令、选区与 AI 模式仍归 TableBlock；菜单开关由共享按钮自己持有，菜单移到 body，正文浮条靠按钮的 `aria-controls` 认出它，点菜单不会收起浮条。
 
+## 多段正文对齐
+
+TableBlock 沿用 Tiptap 的插件顺序、列宽调整、表格粘贴与选区处理。远端文档对齐一次闭合替换多个块时，大量旧节点引用连续失配，会让表格增量检查重复扫描同一前缀。此时若最终是折叠文字光标，`functions/adaptTableEditing.ts` 用上游 `fixTables` 完整检查新文档。确认没有需要修复的表格才结束。检测到问题、节点或范围选区以及普通用户输入仍交给原插件处理。表格修复和选区语义以 prosemirror-tables 为准。
+
 ## 表格外观与分级退让
 
 表格外观不在本模块定义：格线、表头、字号、内边距、短格不断行与分级退让统一归 `@linnya/markdown-document-core/workspace-table.css`，与只读预览、画布卡片和 PDF 共用。`styles/table.css` 只保留交互层（定位参考、整行浅底、选区、AI 模式、列宽调整与横向滚动渐隐），`TableCellContentBlock.css` 只保留编辑行为。
