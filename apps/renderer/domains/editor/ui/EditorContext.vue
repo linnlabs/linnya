@@ -12,7 +12,7 @@
 // ================================================================================
 
 // --- Vue 核心库导入 ---
-import { nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, provide, ref, toRaw, watch } from 'vue'
 
 // --- Tiptap 和 ProseMirror 相关导入 ---
 // [REMOVED] - 大部分 Tiptap 扩展导入已被移至 editorFactory.js
@@ -223,56 +223,29 @@ onMounted(async () => {
   console.log('--- [EditorContext] 6. onMounted finished.');
 })
 
-// --- 组件卸载前钩子 ---
 onBeforeUnmount(async () => {
-  console.log('[EditorContext] Component onBeforeUnmount hook triggered. Attempting to save current file if needed.');
-  
-  // +++ 在组件卸载前尝试保存 +++
-  // 这可以捕获例如切换视图（如果 EditorContext 被卸载的话）导致的"页面切换"
-  const shouldSave =
-    !!(editor.value && !editor.value.isDestroyed && fileStore.currentFilePath) &&
-    fileStore.isDirty
-
-  if (shouldSave) {
-    console.log('[EditorContext] onBeforeUnmount: 文件已修改，尝试保存...');
-    await requestSave('view-switch');
-    // 注意：这里的 await 可能不会完全阻塞组件卸载，取决于保存操作的异步性
-    // 但它会尽力在卸载前完成或启动保存操作。
-  }
-  
-  // 移除全局键盘事件监听
+  // Vue 不会等待异步卸载。先解除视图监听，否则延迟的快照会用新文档 ID 登记旧块。
   document.removeEventListener('keydown', handleGlobalKeyDown, { capture: true })
+  cleanupBlockRefSnapshotSync.value?.()
+  cleanupBlockRefSnapshotSync.value = null
 
-  editorVirtualizationRuntime.cleanup();
-
-  // 销毁编辑器并释放挂载在编辑器实例/全局对象上的引用，避免钉死整棵文档与撤销历史
-  if (editor.value) {
-    const destroyingEditor = editor.value;
-    if (typeof destroyingEditor._tableBlockCleanup === 'function') {
-      destroyingEditor._tableBlockCleanup();
-      destroyingEditor._tableBlockCleanup = null;
+  const destroyingEditor = toRaw(editor.value)
+  try {
+    if (destroyingEditor && !destroyingEditor.isDestroyed && fileStore.currentFilePath && fileStore.isDirty) {
+      await requestSave('view-switch')
     }
-    destroyingEditor.destroy()
-    // ProseMirror 会暂存最近的插件和状态。销毁视图后再解除 Tiptap 对挂载元素的引用。
-    destroyingEditor.setOptions({ element: null })
-    if (typeof window !== 'undefined' && window.__TIPTAP_EDITOR__ === destroyingEditor) {
-      window.__TIPTAP_EDITOR__ = null;
+  } finally {
+    editorVirtualizationRuntime.cleanup()
+    if (destroyingEditor) {
+      // 表格和调试入口由 editorFactory 的 onDestroy 按实例释放。
+      destroyingEditor.destroy()
+      // ProseMirror 会暂存最近的插件和状态。销毁视图后再解除 Tiptap 对挂载元素的引用。
+      destroyingEditor.setOptions({ element: null })
+      editor.value = null
+      // 保存返回时下一实例可能已发布，不能清除新页面的编辑入口。
+      if (uiStore.getEditor() === destroyingEditor) uiStore.setEditorInstance(null)
     }
-    editor.value = null
   }
-  uiStore.setEditorInstance(null);
-
-  // 清理 ref 快照同步
-  if (cleanupBlockRefSnapshotSync.value && typeof cleanupBlockRefSnapshotSync.value === 'function') {
-    try {
-      cleanupBlockRefSnapshotSync.value()
-    } catch (e) {
-      console.warn('[EditorContext] 清理 blockRefSnapshotSync 失败：', e);
-    }
-    cleanupBlockRefSnapshotSync.value = null
-  }
-
-  // 清理自动保存
 })
 
 // ================================================================================
