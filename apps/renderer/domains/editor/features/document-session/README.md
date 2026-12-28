@@ -43,7 +43,9 @@ Agent、CLI 或另一个入口写入，以及接受、拒绝修改建议之后�
 
 ## 提交合同
 
-保存、块决策、全部决策和行内部分决策统一使用 `workspace:commit-markdown-revision`。请求与响应由 `@app/schemas` 校验，正文结构由生产 Markdown/Editor schema 校验。正文版本与 Pending revision 同时作为并发校验条件，防止对旧显示执行新提议。
+非手动保存进入会话队列并写回批注原文后，若没有待审修订且当前树与最近确认的基线完全相同，撤销已经消除了本地改动，只清除未保存标记，不重新读取或提交正文。比较包括块身份、样式和批注。队列里在先的保存可能刚推进基线，已落库的改动被撤销后仍须保存。显式保存仍核对远端。
+
+长文原位编辑可走根块提交。其余保存、块决策、全部决策和行内部分决策统一使用 `workspace:commit-markdown-revision`。请求与响应由 `@app/schemas` 校验，正文结构由生产 Markdown/Editor schema 校验。正文版本与 Pending revision 同时作为并发校验条件，防止对旧显示执行新提议。
 
 决策期间暂时停用输入，提交完成后恢复；提交失败保留草稿和 Pending。读取或提交失败抛出 `DocumentOperationFailedError`：`message` 是后端原文，只供日志；后端给出稳定错误码（`code`，文档已不存在时为 `DOCUMENT_NOT_FOUND`）和用户可读原因（`userMessage`，如正文损坏、正文里有无法保存的引用）时随错误带出，打开与保存入口据此判断失败类别并优先显示可读原因；文档合并冲突则抛出带 `userMessage` 的 `DocumentRebaseConflictError`，两条提示路径共用同一解析函数显示产品文案。文档已不存在时保存按取消收尾，不把它当普通保存失败提示。后端已提交但前端装载失败时，前端不得标记 clean 或把旧视图再次写回。后续刷新必须先解决草稿冲突。数据库提交后的恢复使用正式文档历史，不能靠扫描 mark 重建 Pending。
 

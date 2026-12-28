@@ -71,7 +71,7 @@ export function beginMarkdownDocumentSession(editor: Editor, documentId: string,
   withdrawEditorComments(editor);
   bindDocumentSession(editor, session);
   useRevisionStore(editor).bindCommit(async (decision, draft, acceptedRoots) => {
-    try { await commitMarkdownDocument(editor, session, decision, draft, acceptedRoots); }
+    try { await commitMarkdownDocument(editor, session, 'explicit', decision, draft, acceptedRoots); }
     catch (error) { session.reportError(error, 'commit'); throw error; }
   });
   return session;
@@ -197,12 +197,21 @@ export async function refreshMarkdownDocumentSession(editor: Editor, documentId:
   });
 }
 
+type MarkdownSaveIntent = 'explicit' | 'if-changed';
+
 /** 只有过期回执允许转入完整合并。请求失败时不能猜测是否已经写入。 */
-async function saveRootEdit(editor: Editor, session: MarkdownDocumentSession): Promise<boolean> {
+async function saveRootEdit(editor: Editor, session: MarkdownDocumentSession, intent: MarkdownSaveIntent): Promise<boolean> {
   const expected = session.snapshot;
-  if (!expected || expected.pendingRevisions.length || expected.baseline.childCount < DEFAULT_VIRTUAL_ROOT_BLOCK_THRESHOLD) return false;
+  if (!expected || expected.pendingRevisions.length) return false;
   const revision = useRevisionStore(editor);
   const local = revision.readBaseline();
+  // 前一个排队的保存可能刚写入了已撤销的改动。只与此刻的基线比较，不能用入队时的快照。
+  if (intent === 'if-changed' && local.eq(expected.baseline)) {
+    session.setDirty(false);
+    session.onOperationSucceeded?.('save');
+    return true;
+  }
+  if (expected.baseline.childCount < DEFAULT_VIRTUAL_ROOT_BLOCK_THRESHOLD) return false;
   const edit = readRootEdit(session.documentId, expected, local);
   if (!edit) return false;
   const response = await workspaceGateway.commitMarkdownRootEdit(edit);
@@ -224,7 +233,7 @@ async function saveRootEdit(editor: Editor, session: MarkdownDocumentSession): P
   return true;
 }
 
-async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentSession,
+async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentSession, intent: MarkdownSaveIntent,
   decision?: MarkdownRevisionCommit['decision'], draft?: ProseMirrorNode,
   acceptedRoots?: ReadonlyMap<string, ProseMirrorNode>): Promise<void> {
   const expected = session.snapshot;
@@ -238,7 +247,7 @@ async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentS
     if (decision) editor.setEditable(false, false);
     try {
       if (!decision) writeBackAnnotationQuotes(editor, useRevisionStore(editor).readBaseline());
-      if (!decision && !draft && !acceptedRoots && await saveRootEdit(editor, session)) return;
+      if (!decision && !draft && !acceptedRoots && await saveRootEdit(editor, session, intent)) return;
       // 保存可以合并尚未显示的独立远端编辑；决策必须严格针对用户看见的那份 Pending。
       const latest = decision ? null : await readSnapshot(session.documentId);
       if (!isCurrent(editor, session)) throw new Error('当前文档会话已关闭');
@@ -290,10 +299,12 @@ async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentS
   });
 }
 
-export async function saveMarkdownDocumentSession(editor: Editor, documentId: string): Promise<void> {
+export async function saveMarkdownDocumentSession(
+  editor: Editor, documentId: string, intent: MarkdownSaveIntent = 'explicit',
+): Promise<void> {
   const session = getDocumentSession(editor);
   if (!session || session.documentId !== documentId) throw new Error('文档会话不匹配，无法保存');
-  await commitMarkdownDocument(editor, session);
+  await commitMarkdownDocument(editor, session, intent);
 }
 
 export async function closeMarkdownDocumentSession(editor: Editor, documentId: string): Promise<void> {

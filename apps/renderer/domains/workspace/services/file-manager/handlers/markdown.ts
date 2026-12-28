@@ -149,7 +149,7 @@ export const markdownHandler: FileTypeLifecycleHandler = {
       await import('../../../../editor/features/document-session');
     fileStore.setSaving(true);
     try {
-      await saveMarkdownDocumentSession(editor, session.documentId);
+      await saveMarkdownDocumentSession(editor, session.documentId, reason === 'manual' ? 'explicit' : 'if-changed');
       return true;
     } catch (error) {
       console.error(`[MarkdownHandler] IPC save failed (${reason}):`, error);

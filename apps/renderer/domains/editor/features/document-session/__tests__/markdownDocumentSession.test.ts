@@ -456,6 +456,50 @@ it('保存被后端以用户可读原因拒绝（如正文里有无法保存的�
   expect(editor.state.doc.textContent).toBe('local draft');
 });
 
+it('输入再还原到等价正文时，自动保存不读写整篇，显式保存仍核对远端', async () => {
+  const editor = createEditor();
+  await open(editor, snapshot(['原稿'], []));
+  const original = editor.state.doc;
+  editBlock(editor, 0, '改过');
+  editBlock(editor, 0, '原稿');
+  expect(editor.state.doc).not.toBe(original);
+  mocks.read.mockClear();
+  mocks.recovered.mockClear();
+  await saveMarkdownDocumentSession(editor, 'doc-a', 'if-changed');
+  expect(mocks.read).not.toHaveBeenCalled();
+  expect(mocks.commit).not.toHaveBeenCalled();
+  expect(mocks.edit).not.toHaveBeenCalled();
+  expect(mocks.dirty).toHaveBeenLastCalledWith(false);
+  expect(mocks.recovered).toHaveBeenCalledWith('save');
+
+  mocks.read.mockResolvedValueOnce({ success: true, data: snapshot(['远端新版'], [], 2) });
+  mocks.commit.mockResolvedValueOnce({ success: true, data: snapshot(['远端新版'], [], 2) });
+  await saveMarkdownDocumentSession(editor, 'doc-a');
+  expect(editor.state.doc.textContent).toBe('远端新版');
+});
+
+it('保存进行中撤销后排队的自动保存，按前一次回执推进后的基线提交原稿', async () => {
+  const editor = createEditor();
+  await open(editor, snapshot(['原稿'], []));
+  editBlock(editor, 0, '改过');
+  mocks.read.mockResolvedValueOnce({ success: true, data: snapshot(['原稿'], []) })
+    .mockResolvedValueOnce({ success: true, data: snapshot(['改过'], [], 2) });
+  let finish: (data: unknown) => void = () => {};
+  mocks.commit.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValueOnce({ success: true, data: snapshot(['原稿'], [], 3) });
+  const saving = saveMarkdownDocumentSession(editor, 'doc-a', 'if-changed');
+  await vi.waitFor(() => expect(mocks.commit).toHaveBeenCalledOnce());
+  editBlock(editor, 0, '原稿');
+  const undoing = saveMarkdownDocumentSession(editor, 'doc-a', 'if-changed');
+  finish({ success: true, data: snapshot(['改过'], [], 2) });
+  await Promise.all([saving, undoing]);
+  expect(mocks.commit).toHaveBeenLastCalledWith(expect.objectContaining({
+    expectedVersionNumber: 2, baseline: editor.state.doc.toJSON(),
+  }));
+  expect(editor.state.doc.textContent).toBe('原稿');
+  expect(mocks.dirty).toHaveBeenLastCalledWith(false);
+});
+
 it('保存期间新输入继续保留，且不会被错误标记为已保存', async () => {
   const editor = createEditor();
   await open(editor, snapshot(['baseline'], []));
