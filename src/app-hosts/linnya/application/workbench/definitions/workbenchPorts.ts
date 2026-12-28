@@ -106,6 +106,7 @@ export interface WorkbenchPorts {
   readonly readMessageTail: (conversationId: string) => Promise<ConversationControlMessageWindow>;
   readonly readInteractionReplies: (before: number, limit: number) => readonly InteractionReply[];
   readonly readDecisionAnswers: (before: number, limit: number) => readonly UserDecisionAnswer[];
+  readonly pendingInboxCount: () => number;
   readonly listSchedules: () => readonly ScheduledTaskRecord[];
   /** 每次读取或审核都重查已启用的插件，避免把操作转交给已停用的来源。 */
   readonly workItems: () => readonly ProjectWorkItemContribution[];

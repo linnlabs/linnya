@@ -1,4 +1,6 @@
-import { createProjectInbox, InboxRequestError } from 'src/app-hosts/linnya/application/inbox';
+import { createInboxRegistration } from 'src/app-hosts/linnya/application/inbox-automation';
+import { createSqliteRegistrations } from 'src/app-hosts/linnya/adapters/persistence/inbox-automation/sqliteRegistrations';
+import { createProjectInbox, InboxRequestError, type ProjectInbox } from 'src/app-hosts/linnya/application/inbox';
 import { createSqliteInbox } from 'src/app-hosts/linnya/adapters/persistence/inbox/sqliteInbox';
 import { InboxReceiveSchema } from '@app/schemas/inbox';
 import { createGenerationReadinessReader } from 'src/app-hosts/linnya/application/plugin-generation/orchestration/readGenerationReadiness';
@@ -303,6 +305,7 @@ export interface RouteDependencies {
   readonly scheduledTaskSchedulerLifecycleRegistration?: {
     register(tasks: ScheduledTasks, lifecycle: ScheduledTaskSchedulerLifecycle): void;
   };
+  readonly registerInbox: (inbox: ProjectInbox, stop: () => void) => void;
   readonly commentAgentRunsRegistration: {
     register(runs: CommentAgentRuns, subscribe: (listener: () => void) => () => void): void;
   };
@@ -647,6 +650,14 @@ export async function configureRoutes(
   let projectConversationMeasurer: ProjectConversationStorageMeasurer | null = null;
   let conversationControlUseCase: ConversationControlUseCase | null = null;
   let auditControl: AuditControlPort | null = null;
+  // 桌面、收件命令和计划脚本共享同一个入口；只有接收端就绪后才领取已登记的工作。
+  const inboxDb = getDatabaseService().getDb();
+  const originals = createSqliteInbox(inboxDb);
+  const registration = createInboxRegistration(createSqliteRegistrations(inboxDb), originals,
+    project_id => dependencies.rendererIntegration.publishInboxChanged({ project_id }),
+    error => logger.error('来件登记中断，重启后按原批次核对', { error }));
+  const inbox = createProjectInbox(originals, signal => dependencies.rendererIntegration.publishInboxChanged(signal), registration);
+  dependencies.registerInbox(inbox, registration.stop);
   let conversationInitError: unknown = null;
 
   try {
@@ -841,8 +852,6 @@ export async function configureRoutes(
         managedImageIngress,
       })
     );
-    const inbox = createProjectInbox(createSqliteInbox(db),
-      signal => dependencies.rendererIntegration.publishInboxChanged(signal));
     const executionRuntime = await dependencies.conversationExecutionRuntimeFactory.create({
       inbox,
       db,
@@ -1349,12 +1358,11 @@ export async function configureRoutes(
       installSandboxRunner: installDefaultSandboxRunner,
     });
     const { submitDataEntry } = commandProductionScope;
+    registration.start(submitDataEntry);
     commandProductionScope = null;
     sandboxProductionScope = null;
 
     // 沿用本机控制连接的鉴权，命令提交不需要启动对话。项目由 URL 指定，接收方核对目标归属。
-    const inbox = createProjectInbox(createSqliteInbox(db),
-      signal => dependencies.rendererIntegration.publishInboxChanged(signal));
     app.post(CONVERSATION_CONTROL_BRIDGE_PATH + '/inbox/:projectId', json({ limit: '10mb' }), (request, response) => {
       response.setHeader('cache-control', 'no-store');
       const body = InboxReceiveSchema.safeParse(request.body);

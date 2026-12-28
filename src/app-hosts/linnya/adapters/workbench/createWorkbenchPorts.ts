@@ -3,6 +3,7 @@ import { countRecentProjectOutputs, readRecentProjectOutputs, readRunOutputEntri
 import { createProjectLifecycle } from 'src/domains/projects';
 import { createMarkdownReadDatabase, MarkdownPendingRevisionReader } from 'src/domains/markdown';
 import { createSqliteProgressDocumentStore, createSqliteProjectStatusStore, createSqliteWorkbenchReader } from '../persistence/workbench';
+import { createSqliteInbox } from '../persistence/inbox/sqliteInbox';
 import { readInteractionReplies } from '../persistence/event-store';
 import { readUserDecisionAnswers } from '../persistence/conversation-decisions';
 import { SQLiteRunRegistryStore } from '../persistence/run-registry';
@@ -22,6 +23,7 @@ export function createWorkbenchPorts(
   return {
     ...input,
     now: Date.now,
+    pendingInboxCount: createSqliteInbox(db).pendingTotal,
     listProjects: reader.listProjects,
     listProjectIds: () => projects.list().map(project => project.id),
     runs: reader,

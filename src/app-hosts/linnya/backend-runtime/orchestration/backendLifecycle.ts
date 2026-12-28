@@ -82,6 +82,7 @@ export async function initializeAppServerBackend(
         scheduledTaskSchedulerLifecycleRegistration: {
           register: (tasks, lifecycle) => runtimeOwner.registerScheduledTasks(tasks, lifecycle),
         },
+        registerInbox: (inbox, stop) => runtimeOwner.registerInbox(inbox, stop),
         commentAgentRunsRegistration: {
           register: (runs, subscribe) => runtimeOwner.registerCommentAgentRuns(runs, subscribe),
         },

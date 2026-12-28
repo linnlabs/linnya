@@ -17,6 +17,7 @@ import { createCommandApprovalHost } from '../../../adapters/commands/approval-h
 import { SqliteExecutionCommit } from '../../../adapters/persistence/execution-commit';
 import { SQLiteEventStore } from '../../../adapters/persistence/event-store';
 import { createConversationActivityPorts, SQLiteRunRegistryStore } from '../../../adapters/persistence/run-registry';
+import { createSqliteInbox } from '../../../adapters/persistence/inbox/sqliteInbox';
 import { createSqliteScheduledTasks } from '../../../adapters/persistence/scheduled-tasks/sqliteScheduledTasks';
 import { connectWorkbenchSources, createWorkbenchPorts } from '../../../adapters/workbench';
 import { changeProjectStatus, designateProgressDocument, ProgressDocumentUnavailableError, readWorkbenchSummary, type WorkbenchPorts } from '..';
@@ -256,7 +257,7 @@ describe('需要你', () => {
       expect.objectContaining({ kind: 'approval', id: approvalId, run_id: 'child', description: '清理旧草稿', reason: 'delete' }),
       expect.objectContaining({ kind: 'question', id: 'question-1', title: '报告写给谁看？', question_count: 2 }),
     ]));
-    expect(summary.needs_user_count).toBe(2);
+    expect(summary.attention_count).toBe(2);
     expect(JSON.stringify(summary)).not.toContain('secret-folder');
     expect(project.running.every(run => run.step === null)).toBe(true);
 
@@ -280,7 +281,7 @@ describe('需要你', () => {
     expect(project.needs.map(need => need.kind)).toEqual(['question', 'decision', 'task']);
     expect(project.tasks).toEqual({ state: 'ready', table_count: 1, counts: COUNTS, overdue_count: 1, due_soon_count: 2, completed_count: 3 });
     expect(summary.projects[0]?.project_id).toBe(projectId);
-    expect(summary.needs_user_count).toBe(summary.projects.reduce((total, item) => total + item.needs.length, 0));
+    expect(summary.attention_count).toBe(summary.projects.reduce((total, item) => total + item.needs.length, 0));
   });
 });
 
@@ -592,10 +593,25 @@ it('两个插件的任务相加，其中一个读取失败时保留另一个的�
   workItems = () => [first, { read: async () => [source('b')], readHandled: () => [], review: noReview }];
   const both = await read();
   expect(both.project.tasks).toMatchObject({ table_count: 2, overdue_count: 2, due_soon_count: 4, completed_count: 6 });
-  expect(both.summary.needs_user_count).toBe(2);
+  expect(both.summary.attention_count).toBe(2);
   workItems = () => [first, { read() { throw new Error('broken'); }, readHandled: () => [], review: noReview }];
   const partial = await read();
   expect(partial.summary.unavailable).toEqual(['tasks']);
   expect(partial.project.tasks).toMatchObject({ table_count: 1, completed_count: 3 });
   expect(partial.project.needs.map(need => need.id)).toEqual(['a']);
+});
+
+it('来件只改变总览数量，阅读不清除待办，来源异常不伪装为零', async () => {
+  const inbox = createSqliteInbox(service.getDb());
+  const { id } = inbox.insert(projectId, {
+    source: 'mail', account: 'research', external_id: 'q', direction: 'incoming', title: '报价', notify: false,
+  }, null);
+  const request = { project_id: projectId, item_id: id };
+  inbox.update({ ...request, action: 'read' });
+  const { summary } = await read();
+  expect(summary.attention_count).toBe(1);
+  expect(summary.projects.flatMap(entry => entry.needs)).toEqual([]);
+  expect((await read({ pendingInboxCount: () => { throw new Error('offline'); } })).summary.unavailable).toContain('inbox');
+  inbox.update({ ...request, action: 'handle' });
+  expect((await read()).summary.attention_count).toBe(0);
 });

@@ -88,17 +88,27 @@ it('总览跨项目稳定翻页；处理仍受原项目限制，项目删除后�
   const fromB = first.items[1];
   if (!first.next_cursor) throw Error('missing next page');
   inbox.receive('b', { entries: [{ ...message, external_id: 'fourth' }] });
-  expect(inbox.overview({ cursor: first.next_cursor }).items.map(row => row.project_id)).toEqual(['a']);
-  expect(inbox.pendingTotal()).toBe(4);
+  expect(inbox.overview({ status: 'pending', cursor: first.next_cursor }).items.map(row => row.project_id)).toEqual(['a']);
+  expect(createSqliteInbox(db).pendingTotal()).toBe(4);
   expect(() => inbox.update({ project_id: 'a', item_id: fromB.id, action: 'handle' })).toThrow('item_unavailable');
   inbox.update({ project_id: 'b', item_id: fromB.id, action: 'read' });
-  expect(inbox.pendingTotal()).toBe(4);
+  expect(createSqliteInbox(db).pendingTotal()).toBe(4);
   inbox.update({ project_id: 'b', item_id: fromB.id, action: 'handle' });
   expect(inbox.overview({ status: 'handled', project_id: 'b' }).items.map(row => row.id)).toEqual([fromB.id]);
   expect(inbox.list({ project_id: 'b' }).pending_count).toBe(1);
-  expect(inbox.pendingTotal()).toBe(3);
+  expect(createSqliteInbox(db).pendingTotal()).toBe(3);
   db.prepare("UPDATE projects SET deleted_at = 1001 WHERE id = 'b'").run();
   expect(inbox.overview({ status: 'all' }).items.map(row => row.project_id)).toEqual(['a', 'a']);
-  expect(inbox.pendingTotal()).toBe(2);
+  expect(createSqliteInbox(db).pendingTotal()).toBe(2);
   expect(() => inbox.overview({ project_id: 'b' })).toThrow('project_unavailable');
+});
+
+it('清除上一页末项的项目后仍能翻页，切换筛选不能误用旧游标', () => {
+  inbox.receive('a', { entries: [message] });
+  inbox.receive('b', { entries: [message] });
+  const { next_cursor } = inbox.overview({ limit: 1, status: 'pending' });
+  if (!next_cursor) throw Error('missing next page');
+  db.prepare("DELETE FROM projects WHERE id = 'b'").run();
+  expect(inbox.overview({ cursor: next_cursor, status: 'pending' }).items.map(row => row.project_id)).toEqual(['a']);
+  expect(() => inbox.overview({ cursor: next_cursor, status: 'handled' })).toThrow('invalid_cursor');
 });

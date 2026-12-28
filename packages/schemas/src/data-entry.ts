@@ -9,7 +9,7 @@ const target = z.strictObject({ pluginId: id, targetId: id, ruleId: id, batchId:
 /** 项目和运行身份由宿主绑定。写入行为只能由已配置的规则决定。 */
 export const DataEntryRequestSchema = z.discriminatedUnion('action', [
   target.extend({ action: z.literal('preview'), rows: DataEntryRowsSchema }),
-  target.extend({ action: z.literal('commit'), rows: DataEntryRowsSchema }),
+  target.extend({ action: z.literal('commit'), rows: DataEntryRowsSchema, expectedBinding: id.optional() }),
   target.extend({ action: z.literal('receipt') }),
 ]);
 export type DataEntryRequest = z.infer<typeof DataEntryRequestSchema>;

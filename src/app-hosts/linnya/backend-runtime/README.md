@@ -71,3 +71,7 @@ Host 的相邻 `backendRuntimeOwner.*.test.ts` 通过正式插件向量工厂与
 知识库三队列的 owner 地址、历史 schema 和项目关联保护属于跨 owner 集成，位于 `packages/plugins/__tests__`。其中真实 Worker 通过插件 SDK 和 Host bootstrap 启动，不以旧 Host QueueManager 的知识库方法代替插件链。停止后的活动必须归零；Audio 的真实线程关闭回归仍由 `src/infra/task-queue/__tests__` 持有。
 
 `BackendRuntimeOwner` 持有[后台送达与派活运行装配](../adapters/conversation-delegation/index.ts)。对其他能力只提供 `getConversationDelivery` 和 `getConversationDelegationReader`。关闭时先解除运行、审批与模型订阅，等已进入接纳的工作退出，再释放数据库。
+
+## 项目收件和登记
+
+路由装配单一项目收件入口，由 BackendRuntimeOwner 持有。命令、Renderer、脚本和本机控制连接使用同一份项目事实。命令接收方就绪后才恢复待登记工作，停止时取消尚未执行的调度。没有长期轮询，也没有额外常驻进程。参见[登记与恢复](../application/inbox-automation/README.md)。
