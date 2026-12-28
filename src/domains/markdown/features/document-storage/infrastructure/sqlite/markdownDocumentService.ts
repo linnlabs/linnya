@@ -490,6 +490,8 @@ export class MarkdownDocumentService {
         });
         committedDoc = updated.documentContent;
         latestVersion = updated.version;
+        // 与原位保存一样，评论及编辑器回读按实际入库正文的摘要复用刚完成的整篇校验。
+        rememberSavedEditorContent(this.db, latestVersion, committedDoc);
         references = updated.references;
         anyIncomingImageAssets = updated.hasIncomingImageAssets;
         docMutated = true;

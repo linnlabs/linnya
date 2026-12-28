@@ -18,6 +18,21 @@ import type { MarkdownDocJson, ProseMirrorJsonNode } from 'src/domains/markdown'
 import { bindMarkdownDocumentReferences } from 'src/domains/markdown/features/document-references';
 import { bindMarkdownImageOwnership } from 'src/domains/markdown/features/image-content';
 import { PendingRevisionsService } from '../../persistence';
+import { importMarkdownToDocJson } from '../../../normalization/runtime';
+import { importPendingMarkdownRootBlock } from '../importPendingMarkdownRootBlock';
+
+it('逐段提议和正式 WASM 导入产生相同的文字、结构、标记与默认属性', async () => {
+  const ids = { nextRootBlockId: () => 'root-id', nextBlockId: () => 'block-id', reserveImage() {} };
+  for (const text of [
+    '00012 浅滩 · 再次复核', '春江花月夜，第一章。', 'Chapter 2', '第３卷：校读（草稿）', 'abc  def',
+    '  行首空格', '    四列缩进', '尾随空格  ', '12. 一项', '# 标题', '甲\n乙', 'A &amp; B',
+    '[引用](https://example.org)', '**重点**', '==标记==', 'a\tb', '文字🙂',
+  ]) {
+    const expected = await importMarkdownToDocJson(text, undefined, undefined, ids);
+    expect(await importPendingMarkdownRootBlock(text, undefined, null, ids), text).toEqual(expected.docJson?.content[0]);
+  }
+});
+
 
 function rootBlock(
   id: string,

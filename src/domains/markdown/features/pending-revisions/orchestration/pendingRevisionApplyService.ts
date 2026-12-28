@@ -5,11 +5,12 @@ import { projectRemainingListMarkdown } from '../functions/markdownPreviewBlocks
 import {
   assertRevisionFreeBaseline,
   prepareEditorRevisionCommit,
+  revisionChangesDocument,
   remainingRevisionMetadata,
   finalizeResolvedRevisionBaseline,
   promotePendingInserts,
 } from '../functions/prepareEditorRevisionCommit';
-import type { MarkdownRevisionCommit, MarkdownRevisionSnapshot, MarkdownRootEdit } from '@app/schemas';
+import type { MarkdownRevisionCommit, MarkdownRevisionSnapshot, MarkdownRevisionSubmission, MarkdownRootEdit } from '@app/schemas';
 import { projectMarkdownEditorPendingRevisions } from '../functions/projectMarkdownEditorPendingRevisions';
 import { assertMarkdownRevisionExpectation } from '../functions/assertMarkdownRevisionExpectation';
 /**
@@ -74,7 +75,7 @@ export class PendingRevisionApplyService {
 
   /** Editor 保存、块决策和文档决策共用一个带版本校验的提交入口。 */
   async commitEditorRevision(
-    request: MarkdownRevisionCommit,
+    request: MarkdownRevisionSubmission,
     onChange?: (before: number, after: number) => void,
     options?: {
       readonly signal?: AbortSignal;
@@ -185,7 +186,7 @@ export class PendingRevisionApplyService {
         version.content_json === initialVersion.content_json
           ? initialDoc
           : this.readMarkdownDoc(request.documentId);
-      const needsDocumentUpdate = JSON.stringify(applied) !== JSON.stringify(currentDoc);
+      const needsDocumentUpdate = revisionChangesDocument(currentDoc, applied);
 
       const clearBlockIds: string[] = [];
       const setRevisions: Array<{

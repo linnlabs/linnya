@@ -1,8 +1,21 @@
-import { importMarkdownToDocJson, type MarkdownImportIds } from '../../normalization/runtime';
+import { importMarkdownToDocJson, type MarkdownBlockParser, type MarkdownImportIds } from '../../normalization/runtime';
 import type { PendingRevisionMetadata } from '../definitions/pendingRevision';
 import type { MarkdownImporter, MarkdownRootBlockJson } from '../definitions/pendingRevisionApply';
 import { isRootBlock } from '../functions/pendingRevisionApplyRules';
 import { pendingListAttributes } from '../functions/pendingListAttributes';
+
+// 只识别不含语法分隔符的单行正文，不从文件名或操作类型推断块类型。
+// 边界空白、缩进、列表、链接、实体和任何可能的行内标记仍由正式解析器解释。
+const literalParagraph: MarkdownBlockParser = async text => [{
+  block_type: 'BaseBlock',
+  structured_content: [{ type: 'text', text }],
+  raw_content_fallback: text,
+}];
+
+function pendingParser(markdown: string, metadata?: PendingRevisionMetadata | null): MarkdownBlockParser | undefined {
+  if (metadata?.blockType === 'html') return async source => [{ block_type: 'HtmlBlock', raw_content_fallback: source }];
+  if (markdown.trim() === markdown && /^[\p{L}\p{N} ·，。！？、；：“”‘’（）]+$/u.test(markdown)) return literalParagraph;
+}
 
 /** 写入准入与接受共用正式导入链；空字符串表示空块/删除意图，不在这里伪造块身份。 */
 export async function importPendingMarkdownRootBlock(
@@ -12,15 +25,9 @@ export async function importPendingMarkdownRootBlock(
   ids?: MarkdownImportIds,
 ): Promise<MarkdownRootBlockJson | null> {
   if (!markdown.trim()) return null;
-  // 全文已确定范围，重放同一个事件走正式物化和 schema 校验，避免单块分词丢失列表上下文。
-  const html = metadata?.blockType === 'html';
-  const { docJson } = html || importer === importMarkdownToDocJson
-    ? await importMarkdownToDocJson(
-      markdown,
-      html ? async source => [{ block_type: 'HtmlBlock', raw_content_fallback: source }] : undefined,
-      undefined,
-      ids,
-    )
+  // 仅替换可确定的事件生成步骤，节点物化、身份分配和严格 schema 准入保持一致。
+  const { docJson } = metadata?.blockType === 'html' || importer === importMarkdownToDocJson
+    ? await importMarkdownToDocJson(markdown, pendingParser(markdown, metadata), undefined, ids)
     : await importer(markdown);
   if (!docJson) throw new Error('Pending Markdown 解析未返回正文');
   const roots = docJson.content.filter(isRootBlock);

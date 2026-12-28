@@ -6,7 +6,7 @@ import {
   type MarkdownRootEditResult,
   WorkspaceNodeTransferResultSchema,
   type MarkdownPendingRevisionDTO,
-  type MarkdownRevisionCommit,
+  type MarkdownRevisionSubmission,
   type MarkdownRevisionSnapshot,
   type OperationResult,
   type WorkspaceNodeTransferRequest,
@@ -219,7 +219,7 @@ export interface IWorkspaceGateway {
   // 文档操作
   'read-document'(args: { documentId: string; acceptJsonBytes?: true }): Promise<OperationResult<{ content: unknown; pendingRevisions: PendingRevisionDTO[]; versionNumber?: number }>>;
   commitMarkdownRootEdit(args: MarkdownRootEdit): Promise<OperationResult<MarkdownRootEditResult>>;
-  'commit-markdown-revision'(args: MarkdownRevisionCommit): Promise<OperationResult<MarkdownRevisionSnapshot>>;
+  'commit-markdown-revision'(args: MarkdownRevisionSubmission): Promise<OperationResult<MarkdownRevisionSnapshot>>;
   'save-document'(args: { documentId: string; content: unknown }): Promise<OperationResult<void>>;
 
   // Pending Revisions（AI 修订意图）操作
@@ -242,10 +242,11 @@ function operation<K extends keyof IWorkspaceGateway, Data>(channel: K, data: Zo
 }
 
 // 保留原对象回执和扩展值。UTF-8 快照解码失败沿用同一操作失败入口，正文仍由编辑器按 schema 读取。
-const documentSnapshot = z.preprocess((data): unknown => {
+function decodeDocumentSnapshot(data: unknown): unknown {
   if (!ArrayBuffer.isView(data)) return data;
   return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(data));
-}, z.looseObject({
+}
+const documentSnapshot = z.preprocess(decodeDocumentSnapshot, z.looseObject({
   content: z.unknown(),
   pendingRevisions: z.array(MarkdownPendingRevisionSchema),
   versionNumber: z.number().optional(),
@@ -277,7 +278,7 @@ export const workspaceGateway: IWorkspaceGateway = {
   })),
   'read-document': operation('read-document', documentSnapshot),
   commitMarkdownRootEdit: invoke<[MarkdownRootEdit], MarkdownRootEditResult>('commit-markdown-revision', MarkdownRootEditResultSchema),
-  'commit-markdown-revision': operation('commit-markdown-revision', MarkdownRevisionSnapshotSchema),
+  'commit-markdown-revision': operation('commit-markdown-revision', z.preprocess(decodeDocumentSnapshot, MarkdownRevisionSnapshotSchema)),
   'save-document': operation('save-document', z.void().optional()),
   'set-pending-revisions-batch': operation('set-pending-revisions-batch', z.looseObject({
     writtenCount: z.number(), totalRequested: z.number(), errors: z.array(z.string()),

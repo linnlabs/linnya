@@ -113,7 +113,7 @@ export function restoreMarkdownHeader(channel: string, direction: 'request' | 'r
   return {
     // 在所有页都验完之后才编码。避免让每个正文节点再经 Electron 和 contextBridge 克隆。
     finish(acceptJsonBytes = false) {
-      if (acceptJsonBytes && transfer === 'snapshot' && channel === 'workspace:read-document') {
+      if (acceptJsonBytes && transfer === 'snapshot') {
         return { ...parts.header, data: Buffer.from(JSON.stringify(parts.fields)) };
       }
       return parts.header;

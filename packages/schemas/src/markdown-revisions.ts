@@ -76,5 +76,15 @@ export const MarkdownRootEditResultSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('saved'), mutationId: NonEmptyStringSchema, versionNumber: PositiveIntegerSchema, roots: z.array(z.unknown()).min(1) }).strict(),
 ]);
 export type MarkdownRootEditResult = z.infer<typeof MarkdownRootEditResultSchema>;
-export const MarkdownRevisionRequestSchema = z.union([MarkdownRootEditSchema, MarkdownRevisionCommitSchema]);
+// 整篇决定可显式引用已读版本。严格互斥，不能同时携带正文、局部范围或合并块。
+const storedDecision = MarkdownRevisionCommitSchema.pick({
+  documentId: true, expectedVersionNumber: true, expectedPending: true,
+}).extend({
+  useStoredBaseline: z.literal(true),
+  acceptJsonBytes: z.literal(true),
+  decision: z.object({ mode: z.enum(['accept', 'reject']) }).strict(),
+}).strict();
+const submission = z.union([storedDecision, MarkdownRevisionCommitSchema]);
+export type MarkdownRevisionSubmission = z.infer<typeof submission>;
+export const MarkdownRevisionRequestSchema = z.union([MarkdownRootEditSchema, submission]);
 export type MarkdownRevisionRequest = z.infer<typeof MarkdownRevisionRequestSchema>;

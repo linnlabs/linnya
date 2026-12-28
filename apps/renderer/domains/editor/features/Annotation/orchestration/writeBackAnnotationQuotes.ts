@@ -10,7 +10,7 @@ import { applyQuotes, createQuoteTransaction, readCurrentQuotes } from '../funct
  */
 export function writeBackAnnotationQuotes(editor: Editor, baseline: ProseMirrorNode): void {
   const { state } = editor
-  const transaction = createQuoteTransaction(state, readCurrentQuotes(state.doc, readAnnotationAnchors(state), baseline))
+  const transaction = createQuoteTransaction(state, readCurrentQuotes(state.doc, readAnnotationAnchors(state), () => baseline))
   if (transaction) editor.view.dispatch(transaction.setMeta('internal', true).setMeta('addToHistory', false))
 }
 
@@ -18,7 +18,7 @@ export function writeBackAnnotationQuotes(editor: Editor, baseline: ProseMirrorN
  * 接受、拒绝修订时，正文与原文必须在同一个版本里变：提交的正文 `baseline` 直接带上按决定后的
  * 正文 `decided` 算出的原文，不先写进编辑器，决定失败时屏幕上什么都不变。
  */
-export function withDecidedAnnotationQuotes(editor: Editor, baseline: ProseMirrorNode, decided: ProseMirrorNode): ProseMirrorNode {
+export function withDecidedAnnotationQuotes(editor: Editor, baseline: ProseMirrorNode, decided: () => ProseMirrorNode): ProseMirrorNode {
   const { state } = editor
   return applyQuotes(baseline, readCurrentQuotes(state.doc, readAnnotationAnchors(state), decided))
 }
@@ -29,5 +29,5 @@ export function withDecidedAnnotationQuotes(editor: Editor, baseline: ProseMirro
  */
 export function withCurrentAnnotationQuotes(editor: Editor, roots: readonly ProseMirrorNode[]): readonly ProseMirrorNode[] {
   const copied = editor.schema.topNodeType.create(null, roots)
-  return withDecidedAnnotationQuotes(editor, copied, copied).content.content
+  return withDecidedAnnotationQuotes(editor, copied, () => copied).content.content
 }

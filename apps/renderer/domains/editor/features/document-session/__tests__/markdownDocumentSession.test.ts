@@ -475,9 +475,29 @@ it('远端清空 Pending 后，普通编辑和保存不会使旧 Pending 复活'
   expect(useRevisionStore(editor).canonicalPendingBlockCount.value).toBe(0);
 });
 
+it('长文整篇决定只有基线完全一致才引用库存正文，失败后的输入仍随重试提交', async () => {
+  const editor = createEditor();
+  const lines = Array.from({ length: 1500 }, (_, i) => '原文' + i);
+  await open(editor, snapshot(lines));
+  mocks.commit.mockResolvedValueOnce({ success: false, error: 'stale revision' });
+  await expect(useRevisionStore(editor).acceptAllRevisionsInDocument()).rejects.toThrow('stale revision');
+  expect(mocks.commit.mock.calls[0]?.[0]).toEqual({
+    documentId: 'doc-a', expectedVersionNumber: 1, expectedPending: [{ id: 'p0', revision: 1 }],
+    useStoredBaseline: true, acceptJsonBytes: true, decision: { mode: 'accept' },
+  });
+  expect(editor.isEditable).toBe(true);
+  editBlock(editor, 1, '本地新文字');
+  mocks.commit.mockResolvedValueOnce({ success: false, error: 'failed again' });
+  await expect(useRevisionStore(editor).acceptAllRevisionsInDocument()).rejects.toThrow('failed again');
+  expect(JSON.stringify(mocks.commit.mock.calls[1]?.[0].baseline)).toContain('本地新文字');
+  expect(useRevisionStore(editor).canonicalPendingBlockCount.value).toBe(1);
+});
+
 it('全部接受与本地未保存正文一起提交，失败不清除视图或草稿', async () => {
   const editor = createEditor();
-  await open(editor, snapshot(['baseline', 'second']));
+  // 长文满足复用条件中的规模要求，但首次提交就有本地改动，不能引用旧正文。
+  const lines = Array.from({ length: 1500 }, (_, i) => '正文' + i);
+  await open(editor, snapshot(lines));
   editBlock(editor, 1, 'local draft');
   mocks.commit.mockResolvedValueOnce({ success: false, error: 'stale revision' });
   await expect(useRevisionStore(editor).acceptAllRevisionsInDocument()).rejects.toThrow('stale revision');
@@ -488,7 +508,7 @@ it('全部接受与本地未保存正文一起提交，失败不清除视图或�
   expect(useRevisionStore(editor).canonicalPendingBlockCount.value).toBe(1);
   expect(editor.isEditable).toBe(true);
   expect(mocks.recovered).not.toHaveBeenCalled();
-  mocks.commit.mockResolvedValueOnce({ success: true, data: snapshot(['accepted', 'local draft'], [], 2) });
+  mocks.commit.mockResolvedValueOnce({ success: true, data: snapshot(['accepted', 'local draft', ...lines.slice(2)], [], 2) });
   await useRevisionStore(editor).acceptAllRevisionsInDocument();
   expect(mocks.recovered).toHaveBeenCalledWith('commit');
 });

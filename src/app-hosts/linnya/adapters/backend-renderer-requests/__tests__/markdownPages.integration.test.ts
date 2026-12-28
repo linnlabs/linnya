@@ -118,7 +118,20 @@ it('万段正文通过真实 mailbox 读写、接受修订并重开，多块原�
   const saved = await save(request);
   expect(saved).toMatchObject({ success: true, data: { versionNumber: 3, pendingRevisions: current.pendingRevisions } });
   await expect(save(request)).resolves.toMatchObject({ success: false });
-  const accepted = await save({ ...request, baseline: (await read()).content, expectedVersionNumber: 3, decision: { mode: 'accept' } });
+  const decision = { documentId, expectedVersionNumber: 3, expectedPending: request.expectedPending,
+    useStoredBaseline: true, acceptJsonBytes: true, decision: { mode: 'accept' } };
+  // 版本、待审、合并结果或额外正文有任一歧义，都不能在后端直接采用库存正文。
+  for (const invalid of [
+    { ...decision, expectedVersionNumber: 2 },
+    { ...decision, expectedPending: [] },
+    { ...decision, decision: { mode: 'accept', mergedBlockIds: ['root-4096'] } },
+    { ...decision, baseline },
+  ]) await expect(save(invalid)).resolves.toMatchObject({ success: false });
+  expect(store.getPendingRevisions(documentId)).toHaveLength(1);
+  const reply = await save(decision);
+  if (!isRecord(reply) || !reply.success || !(reply.data instanceof Uint8Array)) throw new Error('未收到决定后的字节快照');
+  const accepted = { success: true, data: MarkdownRevisionSnapshotSchema.parse(
+    JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(reply.data))) };
   const reopened = await read();
   expect(reopened.versionNumber).toBe(4);
   expect(reopened.pendingRevisions).toEqual([]);

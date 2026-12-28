@@ -287,17 +287,24 @@ async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentS
       const merged = await rebaseDraft(session, local, remote,
         async () => { if (latest) await syncCommentsBesideConflict(editor, session, latest, remote, true); });
       const baseline = decision ? withDecidedAnnotationQuotes(editor, merged.document,
-        decision.mode === 'accept' ? readAcceptedDocument(editor, local, decision.blockId) : local) : merged.document;
+        () => decision.mode === 'accept' ? readAcceptedDocument(editor, local, decision.blockId) : local) : merged.document;
       // 远端已有别的变化时，提交后要装上新快照。装不了就不要先提交，免得只完成一半。
       // 处理修订不用查：这一块的输入随决定保存或放弃，其他建议没有变，原样留在屏幕上。
       if (!decision && (session.snapshot.versionNumber !== snapshot.versionNumber || !samePending(session.snapshot, snapshot))) {
         revision.assertInsertionsUnedited(baseline, snapshot.pendingRevisions);
       }
-      const response = await workspaceGateway['commit-markdown-revision']({
+      const expectation = {
         documentId: session.documentId, expectedVersionNumber: snapshot.versionNumber,
         expectedPending: snapshot.pendingRevisions.map(({ id, revision }) => ({ id, revision })),
-        baseline: baseline.toJSON(), ...(decision ? { decision } : {}),
-      });
+      };
+      // 以完成本地合并和批注回写的正文为准，脏标志或版本号都不足以证明没有未存的输入。
+      const useStored = decision && decision.mode !== 'resolve' && !decision.blockId
+        && !(decision.mode === 'accept' && decision.mergedBlockIds)
+        && !session.saveFailed && baseline.childCount >= DEFAULT_VIRTUAL_ROOT_BLOCK_THRESHOLD
+        && baseline.eq(expected.baseline);
+      const response = await workspaceGateway['commit-markdown-revision'](useStored
+        ? { ...expectation, useStoredBaseline: true, acceptJsonBytes: true, decision: { mode: decision.mode } }
+        : { ...expectation, baseline: baseline.toJSON(), ...(decision ? { decision } : {}) });
       // 保留后端给出的用户消息：如正文里有指向已删除或其他项目文档的引用，保存入口据此告诉用户怎么修。
       if (!response.success) throw new DocumentOperationFailedError(response.error, response.userMessage, response.code);
       if (!isCurrent(editor, session)) return;

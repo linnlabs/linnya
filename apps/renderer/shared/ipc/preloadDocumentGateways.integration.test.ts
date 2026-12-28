@@ -42,13 +42,21 @@ describe('文档操作通过已发布的 preload 方法', () => {
       .mockResolvedValueOnce({ success: true, data: encode(data) })
       .mockResolvedValueOnce({ success: true, data: Uint8Array.of(0xff) })
       .mockResolvedValueOnce({ success: true, data: encode({ ...data, pendingRevisions: [{}] }) });
-    vi.stubGlobal('electronAPI', { 'workspace:read-document': read });
+    const commit = vi.fn().mockResolvedValueOnce({ success: true, data: encode(data) })
+      .mockResolvedValueOnce({ success: true, data: encode({ ...data, versionNumber: undefined }) });
+    vi.stubGlobal('electronAPI', { 'workspace:read-document': read, 'workspace:commit-markdown-revision': commit });
     const { workspaceGateway } = await import('./workspaceGateway');
     const open = () => workspaceGateway['read-document']({ documentId: 'doc', acceptJsonBytes: true });
     const original = await workspaceGateway['read-document']({ documentId: 'doc' });
     expect(original).toEqual({ success: true, data });
     expect(await open()).toStrictEqual(original);
+    const accept = () => workspaceGateway['commit-markdown-revision']({
+      documentId: 'doc', useStoredBaseline: true, acceptJsonBytes: true, expectedVersionNumber: 3,
+      expectedPending: [{ id: 'suggestion', revision: 1 }], decision: { mode: 'accept' },
+    });
+    expect(await accept()).toStrictEqual(original);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(await accept()).toMatchObject({ success: false });
     expect(await open()).toMatchObject({ success: false });
     expect(await open()).toMatchObject({ success: false });
   });
