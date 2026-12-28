@@ -86,6 +86,9 @@ function describeFinding(finding: DiagnosticFinding): string {
     case 'data_page_missing_source':
       return `有 ${e.triggeringNodeIds.length} 个图表或表格，页底 ${display(e.inspectedRegion.h)} 英寸内检测到 ${e.observedCount} 个文本框，可能缺少来源标注`;
     case 'font_size_below_floor':
+      if (e.node?.kind === 'formula') {
+        return `公式${objectName(e.node)}在预览中的有效字号为 ${display(e.actual)} pt，低于下限 ${display(e.threshold)} pt`;
+      }
       return `${e.node ? objectName(e.node) : '文本'}的最小字号为 ${display(e.actual)} pt，`
         + `低于下限 ${display(e.threshold)} pt`;
     case 'font_size_tier_overload':

@@ -19,7 +19,7 @@ import type { PreparedTextLayout } from '../textLayout/definitions/preparedTextL
 
 import type { PresentationSourceKind } from '../documentSource';
 import type { GeneratedLayoutConstraintEvidence } from '../generatedLayoutConstraints';
-import type { MathFormulaMetrics, MathFormulaRenderProjection } from '../mathFormula';
+import type { MathFormulaRenderProjection } from '../mathFormula';
 import type { ImageAdjust, RenderSlideSizeInches } from '../deckSpec';
 import type { RenderImageMaskShape, ResolvedShapeGeometry } from '../shapeGeometry';
 import type { SvgGraphicFit, SvgGraphicViewBox } from '../svgGraphic';
@@ -395,15 +395,10 @@ export interface SvgGraphicRenderNode extends RenderNodeBase {
 }
 
 /** 公式前端投影；canonical AST 不进入 RenderModel。 */
-export interface MathFormulaRenderNode extends RenderNodeBase {
+export interface MathFormulaRenderNode extends RenderNodeBase, MathFormulaRenderProjection {
   kind: 'formula';
-  canonicalSvg: string;
-  contentHash: string;
-  viewBox: { x: number; y: number; width: number; height: number };
-  contentViewBox: { x: number; y: number; width: number; height: number };
-  metrics: MathFormulaMetrics;
-  altText: string;
-  align: 'left' | 'center' | 'right';
+  /** 原始字号，不能从经过舍入的 SVG 几何反推。 */
+  fontSize: number;
 }
 
 export interface ManagedRenderImage extends DocumentImageIdentity {

@@ -5,7 +5,7 @@
 ## 边界
 
 - 只消费 `MathFormulaRenderProjection`，不解析 LaTeX、AST 或 OMML。
-- block 公式按最终元素 box 与对齐方式放置；inline 公式按 `TextLayoutResult` 中的 atomic slice 放置。
+- block 公式用 shared/mathFormula 的 `resolveBlockFormulaPlacement` 取得和质量检查相同的缩放结果，适配层只指定像素比例。inline 公式按 `TextLayoutResult` 中的 atomic slice 放置。
 - 缩放只使用 projection 的 `viewBox + contentViewBox + metrics`，禁止复制 backend padding 常量或重新测量。MathJax `viewBox` 允许负坐标，实际放置必须使用 `contentViewBox - viewBox` 的相对偏移。
 - 资源缺失时沿现有图片资源错误合同失败，不显示 raw LaTeX fallback。
 

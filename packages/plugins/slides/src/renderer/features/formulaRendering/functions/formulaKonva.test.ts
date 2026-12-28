@@ -5,6 +5,7 @@ import { formulaDataUri, resolveFormulaPlacement } from './formulaKonva';
 const node: MathFormulaRenderNode = {
   id: 'formula-1',
   kind: 'formula',
+  fontSize: 24,
   box: { x: 1, y: 1, w: 4, h: 1.5, unit: 'in' },
   zIndex: 0,
   canonicalSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 216 116"></svg>',

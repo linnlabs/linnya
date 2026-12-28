@@ -666,7 +666,8 @@ function isSvgGraphicRenderNode(value: Record<string, unknown>): boolean {
 
 function isMathFormulaRenderNode(value: Record<string, unknown>): boolean {
   return value.kind === 'formula'
-    && hasNodeKeys(value, ['canonicalSvg', 'contentHash', 'viewBox', 'contentViewBox', 'metrics', 'altText', 'align'])
+    && hasNodeKeys(value, ['canonicalSvg', 'contentHash', 'viewBox', 'contentViewBox', 'metrics', 'altText', 'align', 'fontSize'])
+    && isFiniteNumber(value.fontSize) && value.fontSize > 0
     && hasMathFormulaRenderProjectionValues(value);
 }
 

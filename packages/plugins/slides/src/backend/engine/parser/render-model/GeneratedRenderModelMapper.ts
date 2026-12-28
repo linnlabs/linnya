@@ -230,6 +230,7 @@ function mapStructuredElement(
       return {
         ...base,
         kind: 'formula',
+        fontSize: element.source.fontSize,
         ...projection,
       };
     }
@@ -313,6 +314,7 @@ function mapFreeformElement(
       return [{
         ...base,
         kind: 'formula',
+        fontSize: element.source.fontSize,
         ...projection,
       }];
     }

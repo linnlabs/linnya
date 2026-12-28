@@ -1,3 +1,4 @@
+import { resolveBlockFormulaPlacement } from '@plugin/slides/shared/mathFormula';
 import { resolveBoxRotation } from '@plugin/slides/shared/render-geometry';
 import type { MathFormulaRenderNode } from '../../../types/render';
 import type { TextRenderNode } from '../../../types/render';
@@ -78,29 +79,5 @@ export function buildInlineFormulaImageConfigs(
 }
 
 export function resolveFormulaPlacement(node: MathFormulaRenderNode) {
-  const boxWidth = node.box.w * INCHES_TO_PX;
-  const boxHeight = node.box.h * INCHES_TO_PX;
-  const layoutWidth = Math.max(1, node.contentViewBox.width);
-  const nativeScale = node.metrics.advanceWidth * INCHES_TO_PX / layoutWidth;
-  const naturalWidth = node.viewBox.width * nativeScale;
-  const naturalHeight = node.viewBox.height * nativeScale;
-  const scale = Math.min(1, boxWidth / naturalWidth, boxHeight / naturalHeight);
-  const width = naturalWidth * scale;
-  const height = naturalHeight * scale;
-  const renderScale = nativeScale * scale;
-  const contentWidth = node.contentViewBox.width * renderScale;
-  const contentHeight = node.contentViewBox.height * renderScale;
-  const contentOffsetX = (node.contentViewBox.x - node.viewBox.x) * renderScale;
-  const contentOffsetY = (node.contentViewBox.y - node.viewBox.y) * renderScale;
-  const contentX = node.align === 'left'
-    ? 0
-    : node.align === 'right'
-      ? boxWidth - contentWidth
-      : (boxWidth - contentWidth) / 2;
-  return {
-    x: contentX - contentOffsetX,
-    y: (boxHeight - contentHeight) / 2 - contentOffsetY,
-    width,
-    height,
-  };
+  return resolveBlockFormulaPlacement(node, INCHES_TO_PX).image;
 }

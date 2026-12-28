@@ -154,6 +154,8 @@ const equation = createFormula({
 });
 ```
 
+独立公式会按可用宽高等比缩小。inspect 报公式字号过小时，先加宽或加高公式框，再检查预览。检查给出的是预览缩放后的有效字号，PowerPoint 会自行排版可编辑公式。
+
 段内公式必须写成明确的 formula run，不扫描 `$...$`：
 
 ```text

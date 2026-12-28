@@ -1,5 +1,5 @@
 import { EMU_PER_INCH } from '@plugin/slides/shared/deckSpec';
-import type { LayoutLintIssue, PositionedElement } from './definitions/layoutLint.js';
+import { ZERO_AXIS_INCHES, type LayoutLintIssue, type PositionedElement } from './definitions/layoutLint.js';
 import { hasDecorativeRole } from './SpatialSemantics.js';
 import { buildDiagnosticNodeRef, toRenderableBasis } from './functions/buildDiagnosticNodeRef.js';
 import { resolvePageBounds, resolvePageMargins } from './functions/resolvePageBounds.js';
@@ -28,8 +28,8 @@ export function lintBounds(
   const margins = resolvePageMargins(bounds, slideSize);
 
   const zeroAxes: Array<'horizontal' | 'vertical'> = [];
-  if (element.position.w <= 0.001) zeroAxes.push('horizontal');
-  if (element.position.h <= 0.001) zeroAxes.push('vertical');
+  if (element.position.w <= ZERO_AXIS_INCHES) zeroAxes.push('horizontal');
+  if (element.position.h <= ZERO_AXIS_INCHES) zeroAxes.push('vertical');
   if (zeroAxes.length > 0 && element.type !== 'other') {
     issues.push({
       code: 'zero_sized_renderable',
@@ -41,7 +41,7 @@ export function lintBounds(
         node,
         zeroAxes,
         renderableBasis: toRenderableBasis(element.type),
-        thresholdInches: 0.001,
+        thresholdInches: ZERO_AXIS_INCHES,
       },
     });
   }

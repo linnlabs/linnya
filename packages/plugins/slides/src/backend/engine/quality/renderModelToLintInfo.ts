@@ -27,6 +27,8 @@ import {
 } from '@plugin/slides/shared/renderModel';
 import { resolveSlidesAuthoringFrameNodeId } from '@plugin/slides/shared/authoringEditing';
 import { applyMatrix, resolveBoxMatrix, type BoxMatrix } from '@plugin/slides/shared/render-geometry';
+import { resolveBlockFormulaPlacement } from '@plugin/slides/shared/mathFormula';
+import { ZERO_AXIS_INCHES } from './definitions/layoutLint';
 
 export function renderModelToLintInfo(model: PresentationRenderModel): PresentationInfo {
   return {
@@ -124,6 +126,11 @@ function renderNodeToElementInfo(node: RenderNode, parentNodeId?: string): Slide
       const textColor = extractFirstRunColor(node.innerText.paragraphs);
       if (textColor) info.textColor = textColor;
     }
+  }
+
+  if (node.kind === 'formula' && Math.min(node.box.w, node.box.h) > ZERO_AXIS_INCHES) {
+    const { scale } = resolveBlockFormulaPlacement(node);
+    info.fontSize = node.fontSize * scale;
   }
 
   if (node.kind === 'image') {

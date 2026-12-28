@@ -17,6 +17,7 @@ authoring input
 - `isMathFormulaSource()` 是 persistence / Worker 边界对 canonical source 的唯一 admission；各调用方不得复制一套字段猜测。
 - `MathFormulaError` 是 text finalizer、公式 compiler 与 Worker 共用的领域错误载体；宽度、行高、语法、资源预算、投影与 PPTX patch 必须保留稳定 `slides.formula.*` code，不能退化为普通 `Error` 后再从 message 猜分类。
 - `MathFormulaRenderProjection` 的 `contentViewBox` 是 renderer 缩放公式墨迹的唯一依据，前端不得猜 compiler padding。
+- 独立公式由 `resolveBlockFormulaPlacement` 根据天然尺寸、内容视框、最终可用宽高与对齐，给出等比缩小系数和图像位置。独立节点随投影携带原始字号，检查用原字号乘缩小系数。只传原始字号，不保存另一份可能过期的实际字号。行内公式仍交给文字布局。
 - SVG 是自包含路径投影，不依赖 CDN 或本机字体；内部 MathML 与 canonical AST 都不得越过 backend 边界。
 - block 公式是独立节点；inline 公式作为不可拆分 atomic box 进入 [`textLayout`](../textLayout/README.md)。
 - 只接受当前 profile 的闭集 LaTeX；未知命令、资源超限和投影失败必须明确失败，不得降级为图片、普通文本或 raw LaTeX。
