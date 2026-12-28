@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { MarkdownRevisionCommit } from '@app/schemas';
 import { parseMarkdownDocJson, validateMarkdownDocJson, type MarkdownDocJson, type ProseMirrorJsonNode } from '../../normalization/runtime';
 import type { PendingRevision } from '../definitions/pendingRevision';
@@ -12,7 +13,11 @@ export function assertRevisionFreeBaseline(node: ProseMirrorJsonNode): void {
 }
 
 export function prepareEditorRevisionCommit(request: MarkdownRevisionCommit, stored: MarkdownDocJson, pendings: PendingRevision[]) {
-  const baseline = validateMarkdownDocJson(parseMarkdownDocJson(request.baseline));
+  // 批量决策常带回完全未改的正文。只在整棵树严格相等时使用已校验的存储快照，
+  // 不根据版本号或编辑器的脏标志推断本地没有修改。
+  const baseline = request.decision && isDeepStrictEqual(request.baseline, stored)
+    ? stored
+    : validateMarkdownDocJson(parseMarkdownDocJson(request.baseline));
   assertRevisionFreeBaseline(baseline);
   const decision = request.decision;
   const selected = decision ? pendings.filter(pending => !decision.blockId || pending.target_block_id === decision.blockId) : [];
@@ -20,8 +25,10 @@ export function prepareEditorRevisionCommit(request: MarkdownRevisionCommit, sto
   if (decision?.mode !== 'accept') return { baseline, selected, decision, replaced: selected };
   const merged = new Set(decision.mergedBlockIds ?? []);
   const draftById = new Map(baseline.content.map(root => [root.attrs?.id, root]));
+  // 多处已编辑的提议也只能合并当前选择中的块，逐项扫描整个清单会形成平方开销。
+  const selectedById = merged.size ? new Map(selected.map(item => [item.target_block_id, item])) : null;
   for (const blockId of merged) {
-    const pending = selected.find(item => item.target_block_id === blockId);
+    const pending = selectedById?.get(blockId);
     if (!pending) throw new Error('待处理修订已不存在，请刷新后重试。');
     // 删除提议没有“提议加用户输入”的合并结果，仍按整块删除处理。
     if (resolvePendingOperation(pending, parsePendingMetadata(pending.meta_json)) === 'delete') {
@@ -30,11 +37,11 @@ export function prepareEditorRevisionCommit(request: MarkdownRevisionCommit, sto
     if (!draftById.has(blockId)) throw new Error(`待处理修订的目标块不存在: ${blockId}`);
   }
   const replaced = selected.filter(pending => !merged.has(pending.target_block_id));
-  const storedById = new Map(stored.content.map(root => [root.attrs?.id, root]));
+  const storedById = stored === baseline ? draftById : new Map(stored.content.map(root => [root.attrs?.id, root]));
   for (const pending of replaced) {
     const before = storedById.get(pending.target_block_id), draft = draftById.get(pending.target_block_id);
     if (!before) throw new Error(`待处理修订的目标块不存在: ${pending.target_block_id}`);
-    if (!draft || JSON.stringify(before.content) !== JSON.stringify(draft.content)) {
+    if (!draft || (before !== draft && JSON.stringify(before.content) !== JSON.stringify(draft.content))) {
       throw new Error('本地编辑与待接受的修订在同一块重叠，请先保存本地编辑或处理冲突。');
     }
   }

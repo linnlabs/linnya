@@ -25,7 +25,6 @@ import { assertMarkdownRevisionExpectation } from '../functions/assertMarkdownRe
 import {
   importMarkdownToDocJson,
   type MarkdownDocJson,
-  validateMarkdownDocJson,
 } from '../../normalization/runtime';
 import { MarkdownDocumentNotFoundError, type MarkdownDocumentService } from '../../document-storage';
 import type { PendingRevision, PendingRevisionMetadata } from '../definitions/pendingRevision';
@@ -144,11 +143,9 @@ export class PendingRevisionApplyService {
   }
 
   private readInitial(request: Pick<MarkdownRevisionCommit, 'documentId' | 'expectedVersionNumber' | 'expectedPending'>): InitialRevisionState {
-    const pendings = this.markdownService.getPendingRevisions(request.documentId);
-    const version = this.markdownService.getLatestVersion(request.documentId);
-    if (!version) throw new MarkdownDocumentNotFoundError(request.documentId);
-    assertMarkdownRevisionExpectation(request, version.version_number, pendings);
-    return { pendings, version, document: this.readMarkdownDoc(request.documentId) };
+    const initial = this.markdownService.getRevisionBase(request.documentId);
+    assertMarkdownRevisionExpectation(request, initial.version.version_number, initial.pendings);
+    return initial;
   }
 
   /** 事务内只做同步校验与落库；异步准备（解析提议的 Markdown）已在调用方完成。 */
@@ -182,7 +179,8 @@ export class PendingRevisionApplyService {
             : finalizeResolvedRevisionBaseline(baseline, selected, decision);
       // Markdown 必须保留一个可编辑空块；最后一块被删除时生成新的正文身份。
       const applied = merged.content.length > 0 ? merged : createDefaultMarkdownDocument();
-      validateMarkdownDocJson(applied);
+      // 有变化时由 commitEditorRevisionBatch 在同一事务内通过 prepareDocumentVersion
+      // 完成整篇校验和身份检查；无变化则始终使用读回的已校验正文。
       const currentDoc =
         version.content_json === initialVersion.content_json
           ? initialDoc

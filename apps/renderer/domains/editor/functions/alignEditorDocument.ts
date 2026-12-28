@@ -9,7 +9,7 @@ interface PlacedRoot {
 }
 
 /** 两边都在的根块里，不用挪动的最多能留下哪些（最长递增子序列）；挪了位置的按删除再插入处理。 */
-function keepInOrder(roots: readonly PlacedRoot[]): PlacedRoot[] {
+function keptRootsFromEnd(roots: readonly PlacedRoot[]): PlacedRoot[] {
   const tails: number[] = [];
   const previous: number[] = [];
   roots.forEach((root, index) => {
@@ -25,7 +25,7 @@ function keepInOrder(roots: readonly PlacedRoot[]): PlacedRoot[] {
   });
   const kept: PlacedRoot[] = [];
   for (let index = tails.length > 0 ? tails[tails.length - 1] : -1; index >= 0; index = previous[index]) {
-    kept.unshift(roots[index]);
+    kept.push(roots[index]);
   }
   return kept;
 }
@@ -43,14 +43,26 @@ const isInsertedByRevision = (node: ProseMirrorNode): boolean =>
 const withoutMarks = (nodes: readonly ProseMirrorNode[]): Fragment =>
   Fragment.fromArray(nodes.map(node => node.mark(Mark.none)));
 
+function sameInlineText(current: ProseMirrorNode, target: ProseMirrorNode): boolean {
+  const kept: ProseMirrorNode[] = [];
+  current.forEach(node => { if (!isInsertedByRevision(node)) kept.push(node); });
+  return withoutMarks(kept).eq(withoutMarks(childrenBetween(target, 0, target.childCount)));
+}
+
+/** 与 alignInline 共用文字判定。仅格式变化和拒绝新增文字都必须保留段内的撤销映射。 */
+function replacesParagraph(current: ProseMirrorNode, target: ProseMirrorNode): boolean {
+  if (current === target || current.childCount !== 1 || target.childCount !== 1) return false;
+  const before = current.child(0), after = target.child(0);
+  return before.type.name === 'baseBlock' && before.type === after.type && before.inlineContent
+    && !before.content.eq(after.content) && !sameInlineText(before, after);
+}
+
 /**
  * 文字没变时只加减标记，并去掉修订显示里标为新增的字（拒绝一条建议就是这种情况），用户之前的输入仍能撤销。
  * 文字变了返回 false，由上层整块替换。
  */
 function alignInline(tr: Transaction, start: number, current: ProseMirrorNode, target: ProseMirrorNode): boolean {
-  const kept: ProseMirrorNode[] = [];
-  current.forEach(node => { if (!isInsertedByRevision(node)) kept.push(node); });
-  if (!withoutMarks(kept).eq(withoutMarks(childrenBetween(target, 0, target.childCount)))) return false;
+  if (!sameInlineText(current, target)) return false;
 
   const changes: Array<() => void> = [];
   let targetOffset = 0;
@@ -177,11 +189,31 @@ export function alignEditorDocument(tr: Transaction, target: ProseMirrorNode): T
   // 从后往前写，前面根块的位置始终有效。
   let end = tr.doc.content.size;
   let targetEnd = target.childCount;
-  for (const root of keepInOrder(shared).reverse()) {
-    replaceNodes(tr, root.position + root.node.nodeSize, end, childrenBetween(target, root.targetIndex + 1, targetEnd));
-    alignNode(tr, root.position, root.node, target.child(root.targetIndex));
-    end = root.position;
-    targetEnd = root.targetIndex;
+  const roots = keptRootsFromEnd(shared);
+  for (let index = 0; index < roots.length; index++) {
+    const root = roots[index];
+    const rootEnd = root.position + root.node.nodeSize;
+    replaceNodes(tr, rootEnd, end, childrenBetween(target, root.targetIndex + 1, targetEnd));
+    const wanted = target.child(root.targetIndex);
+    if (selection instanceof TextSelection && replacesParagraph(root.node, wanted)) {
+      // 每一步替换都会保留一版中间文档和一张位置映射。只合并两边都相邻的整段替换，
+      // 不跨越插入、删除、挪动或仍需保留段内历史的块。文字选区由 keepSelection 按根 ID 还原。
+      let first = root;
+      while (index + 1 < roots.length) {
+        const left = roots[index + 1];
+        if (left.position + left.node.nodeSize !== first.position || left.targetIndex + 1 !== first.targetIndex
+          || !replacesParagraph(left.node, target.child(left.targetIndex))) break;
+        first = left;
+        index++;
+      }
+      replaceNodes(tr, first.position, rootEnd, childrenBetween(target, first.targetIndex, root.targetIndex + 1));
+      end = first.position;
+      targetEnd = first.targetIndex;
+    } else {
+      alignNode(tr, root.position, root.node, wanted);
+      end = root.position;
+      targetEnd = root.targetIndex;
+    }
   }
   replaceNodes(tr, 0, end, childrenBetween(target, 0, targetEnd));
   if (tr.docChanged) keepSelection(tr, selection);

@@ -84,7 +84,12 @@ export async function preparePendingReplacements(input: {
     input.signal?.throwIfAborted();
     if (!imported)
       throw new Error(`Pending Markdown 解析未返回正文: blockId=${pending.target_block_id}`);
-    let content = input.hydrateReferences({ type: 'doc', content: [imported] }, metadata);
+    // 默认导入已经过完整 schema 校验。没有提议元数据时不可能有引用绑定；
+    // 自定义导入器的输出仍交给原来的准入链路。
+    const parsed: MarkdownDocJson = { type: 'doc', content: [imported] };
+    let content = metadata || (input.importer && input.importer !== importMarkdownToDocJson)
+      ? input.hydrateReferences(parsed, metadata)
+      : parsed;
     const image = readPendingMarkdownImage(metadata);
     content = hydrateMarkdownDocumentImages(content, new Map(image ? [[image.id, image]] : []));
     const citations = extractPendingCitationHydration(metadata, pending.target_block_id);

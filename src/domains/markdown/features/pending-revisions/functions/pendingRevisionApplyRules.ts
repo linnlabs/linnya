@@ -148,6 +148,14 @@ export function applyAcceptedPendingsToDocument(input: {
     if (!replacement) {
       throw new Error(`[PendingRevisionApplyService] 缺少预解析结果: blockId=${pending.target_block_id}`);
     }
+    // 非空提议在准备阶段已经继承同一基线的根属性和段落排版。
+    // 普通段落没有任何行内标记时，不必为颜色和高亮再建两棵 PM 树。
+    const paragraph = root.content?.[0];
+    if (paragraph?.type === 'baseBlock' && replacement.rootBlock.content?.[0]?.type === 'baseBlock'
+      && pending.new_markdown.trim() && !paragraph.content?.some(child => child.marks?.length)) {
+      slots[position] = replacement.rootBlock;
+      continue;
+    }
     const restored = preserveUserPresentation(
       workspaceMarkdownSchemaLite.nodeFromJSON(root),
       workspaceMarkdownSchemaLite.nodeFromJSON(replacement.rootBlock),

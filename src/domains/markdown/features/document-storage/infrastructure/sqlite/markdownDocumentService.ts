@@ -256,9 +256,15 @@ export class MarkdownDocumentService {
     }).deferred();
   }
 
-  getEditorSnapshot(documentId: string) {
+  /** 审阅时既要用同一快照判定冲突，又要在异步准备结束后核对版本原文。 */
+  getRevisionBase(documentId: string) {
     const { version, pendings } = this.readEditorRows(documentId);
-    return { content: readStoredMarkdownContent(version, this.db).content, versionNumber: version.version_number, pendings };
+    return { version, pendings, document: readStoredMarkdownContent(version, this.db).content };
+  }
+
+  getEditorSnapshot(documentId: string) {
+    const { version, pendings, document } = this.getRevisionBase(documentId);
+    return { content: document, versionNumber: version.version_number, pendings };
   }
 
   getCommentSnapshot(documentId: string) {

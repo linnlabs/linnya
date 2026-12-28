@@ -98,6 +98,27 @@ beforeEach(() => {
 afterEach(() => { editors.splice(0).forEach(editor => editor.destroy()); document.body.replaceChildren(); });
 
 describe('文档在别处更新后，撤销和重做只管用户自己的输入', () => {
+  it('连续整段替换按区间映射，跨区间的选区和中间一段的输入历史都保留', async () => {
+    const source = Array.from({ length: 101 }, (_, i): Block => [String(i), '海岸调查']);
+    const editor = await open(documentOf(source));
+    type(editor, '50', '手写');
+    editor.commands.setTextSelection({ from: endOf(editor, '20') - 1, to: endOf(editor, '80') });
+    const changed = source.map(([id, text]): Block => [id, id === '50' ? text : '东湾' + text]);
+    const steps: number[] = [];
+    editor.on('transaction', ({ transaction }) => {
+      if (transaction.docChanged) steps.push(transaction.steps.length);
+    });
+    await updateElsewhere(editor, documentOf(changed));
+    expect(editor.state.selection.from).toBe(endOf(editor, '20') - 1);
+    expect(editor.state.selection.to).toBe(endOf(editor, '80'));
+    expect(texts(editor)[50]).toBe('海岸调查手写');
+    expect(steps).toEqual([2]);
+    editor.commands.undo();
+    expect(texts(editor)).toEqual(changed.map(([, text]) => text));
+    editor.commands.redo();
+    expect(texts(editor)[50]).toBe('海岸调查手写');
+  });
+
   it('别处改了另一段、又在前面插入一段：撤销只去掉自己打的字，重做恢复', async () => {
     const editor = await open(documentOf(start));
     type(editor, 'b', '手写');
@@ -255,8 +276,8 @@ describe('修改建议到达、接受、拒绝之后，用户之前打的字仍�
     expect(texts(editor)).toEqual(['第一段', '第二段手写', '第三段新写法']);
   });
 
-  it('拒绝自己打字那一段的建议后撤销：正文没变，自己的字照样能去掉', async () => {
-    const { editor, blocks, revision } = await typedThenSuggested('b', '换个说法的第二段手写');
+  it.each(['换个说法的第二段手写', '第二段新插入手写'])('拒绝建议「%s」后撤销，自己的字照样能去掉', async markdown => {
+    const { editor, blocks, revision } = await typedThenSuggested('b', markdown);
     mocks.commit.mockImplementationOnce(async () => ({ success: true, data: { content: blocks, pendingRevisions: [], versionNumber: ++version } }));
     await revision.rejectAllRevisionsInDocument();
     expect(texts(editor)).toEqual(['第一段', '第二段手写', '第三段']);
