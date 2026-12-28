@@ -79,7 +79,12 @@
       </div>
       <div>
         <dt>{{ registrationMessage('inboxRegistration.works.item') }}</dt>
-        <dd class="inbox-registration-mono">{{ work.item_id }}</dd>
+        <dd>
+          <LinkButton tone="accent" underline="hover" :title="work.item_id"
+            data-testid="inbox-registration-open-original" @click="emit('open-original', work)">
+            {{ work.title }}
+          </LinkButton>
+        </dd>
       </div>
       <div>
         <dt>{{ registrationMessage('inboxRegistration.works.batchId') }}</dt>
@@ -140,7 +145,7 @@
 import { computed } from 'vue';
 import { useHistoryTime } from '@app/localization';
 import type { InboxRule, InboxWork } from '@app/schemas/inbox';
-import { BaseButton } from '@linnya/renderer-ui';
+import { BaseButton, LinkButton } from '@linnya/renderer-ui';
 import type { InboxRegistrationWorkAction } from '../definitions/inboxRegistration';
 import { presentDataEntryResult, presentWorkState } from '../functions/inboxRegistrationPresentation';
 import { getAllowedWorkActions } from '../functions/inboxRegistrationRules';
@@ -155,6 +160,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  'open-original': [work: InboxWork];
   check: [work: InboxWork];
   retry: [work: InboxWork];
   'request-verify': [work: InboxWork];

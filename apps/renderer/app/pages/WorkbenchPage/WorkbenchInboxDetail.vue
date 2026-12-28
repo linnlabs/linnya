@@ -16,7 +16,6 @@
     :show-settings-action="projectVisible"
     @close="emit('close')"
     @handled="emit('handled')"
-    @mutated="handleMutated"
     @open-conversation="handleOpenConversation"
     @open-settings="handleOpenSettings"
     @retry-conversations="loadProjectConversations"
@@ -34,7 +33,6 @@ import {
   useInboxSettingsModalStore,
   type InboxConversationOption,
 } from '@/domains/inbox';
-import { refreshWorkbench } from '@/domains/workbench';
 import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
 
 const props = defineProps<{
@@ -92,12 +90,6 @@ watch(
   },
   { immediate: true },
 );
-
-function handleMutated(action: 'read' | 'handle' | 'reopen' | 'deliver'): void {
-  if (action === 'handle' || action === 'reopen') {
-    void refreshWorkbench();
-  }
-}
 
 function handleOpenConversation(conversationId: string): void {
   returnStore.markDeparture();

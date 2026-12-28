@@ -37,6 +37,7 @@ export interface OverviewIncomingEntry {
   readonly summary: string | null;
   readonly direction: 'incoming' | 'outgoing';
   readonly receivedAt: number;
+  readonly handledAt?: number | null;
   readonly unread: boolean;
   readonly handled: boolean;
 }
@@ -75,6 +76,7 @@ export interface OverviewIncomingRowItem {
   readonly groupLabel: string;
   readonly supplement: string | null;
   readonly receivedAt: number;
+  readonly handledAt?: number | null;
   readonly unread: boolean;
   readonly handled: boolean;
   readonly outgoing: boolean;
@@ -82,12 +84,6 @@ export interface OverviewIncomingRowItem {
 }
 
 export type OverviewQueueItem = OverviewNativeNeedRowItem | OverviewIncomingRowItem;
-
-export interface OverviewNeedGroup {
-  readonly key: string;
-  readonly title: string | null;
-  readonly items: readonly OverviewNeedItem[];
-}
 
 export interface OverviewQueueGroup {
   readonly key: string;

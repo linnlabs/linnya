@@ -26,7 +26,11 @@
         </div>
         <div>
           <dt>{{ registrationMessage('inboxRegistration.rules.destination') }}</dt>
-          <dd class="inbox-registration-mono">{{ rule.plugin_id }} / {{ rule.target_id }} / {{ rule.rule_id }}</dd>
+          <dd :title="[rule.plugin_id, rule.target_id, rule.rule_id].join(' / ')">
+            {{ receiptPresentation?.destination ?? registrationMessage('inboxRegistration.receipt.destination', {
+              target: rule.destination?.target ?? rule.plugin_id, rule: rule.destination?.rule ?? rule.rule_id,
+            }) }}
+          </dd>
         </div>
       </dl>
 

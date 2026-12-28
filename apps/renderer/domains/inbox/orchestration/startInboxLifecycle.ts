@@ -9,7 +9,7 @@ export interface StartInboxLifecycleOptions {
 
 /**
  * 订阅后端来件变更与通知事件，不建立轮询，也不发起独立的项目计数读取。
- * 待处理总数统一由总览 summary 的 `needs_user_count` 提供，此处仅递增项目变更序号供已挂载视图重读。
+ * 待处理总数统一由总览 summary 的 `attention_count` 提供，此处仅递增项目变更序号供已挂载视图重读。
  */
 export function startInboxLifecycle(options: StartInboxLifecycleOptions): () => void {
   if (!inboxClient.isAvailable()) return () => undefined;

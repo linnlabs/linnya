@@ -58,6 +58,7 @@ export const WORKBENCH_MESSAGE_FALLBACKS = {
   'workbench.source.tasks': '任务',
   'workbench.source.progress': '项目进展',
   'workbench.source.schedules': '定时任务',
+  'workbench.source.inbox': '来件',
   'workbench.listSeparator': '、',
 
   'workbench.empty.noProject': '还没有项目。',
@@ -215,6 +216,7 @@ export const WORKBENCH_MESSAGE_FALLBACKS = {
   'workbench.needs.filter.statusPending': '待处理',
   'workbench.needs.filter.statusHandled': '已处理',
   'workbench.needs.filter.statusAll': '全部',
+  'workbench.needs.updates': '有 {count} 件更新',
   'workbench.needs.filter.count': '筛选后 {count} 件',
   'workbench.needs.filter.clear': '清除筛选',
   'workbench.needs.filter.empty': '没有符合条件的事项',
@@ -360,6 +362,7 @@ const EN: Record<WorkbenchMessageKey, string> = {
   'workbench.source.tasks': 'tasks',
   'workbench.source.progress': 'project progress',
   'workbench.source.schedules': 'scheduled tasks',
+  'workbench.source.inbox': 'incoming messages',
   'workbench.listSeparator': ', ',
 
   'workbench.empty.noProject': 'No projects yet.',
@@ -517,6 +520,7 @@ const EN: Record<WorkbenchMessageKey, string> = {
   'workbench.needs.filter.statusPending': 'Pending',
   'workbench.needs.filter.statusHandled': 'Handled',
   'workbench.needs.filter.statusAll': 'All',
+  'workbench.needs.updates': '{count} updates',
   'workbench.needs.filter.count': '{count} matching',
   'workbench.needs.filter.clear': 'Clear filters',
   'workbench.needs.filter.empty': 'No matching items.',

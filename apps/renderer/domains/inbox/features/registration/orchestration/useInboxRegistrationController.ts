@@ -37,6 +37,7 @@ export interface InboxRegistrationControllerOptions {
   /** 仅在界面打开/可见时订阅 `onChanged`，关闭或卸载后立即释放监听。 */
   readonly active: Readonly<Ref<boolean>>;
   readonly message: InboxRegistrationMessageResolver;
+  readonly itemId?: string;
   /** 可选客户端注入，默认使用真实 Electron preload 客户端，供单测注入替身。 */
   readonly client?: InboxRegistrationClient;
 }
@@ -162,6 +163,11 @@ export function useInboxRegistrationController(options: InboxRegistrationControl
     manualProjectId.value = nextProjectId;
   }
 
+  function readPage(project_id: string, cursor?: string) {
+    return client.automation({ action: 'list', project_id,
+      ...(options.itemId ? { item_id: options.itemId } : {}), ...(cursor ? { cursor } : {}) });
+  }
+
   async function reload(silent = false): Promise<void> {
     const projectId = selectedProjectId.value;
     if (!projectId || !options.active.value || !client.isAvailable()) return;
@@ -183,7 +189,7 @@ export function useInboxRegistrationController(options: InboxRegistrationControl
     }
 
     try {
-      const response = await client.automation({ action: 'list', project_id: projectId });
+      const response = await readPage(projectId);
       if (!isCurrent(generation, projectId)) return;
       if (response.kind === 'error') {
         const text = presentAutomationErrorCode(response.code, options.message);
@@ -232,11 +238,7 @@ export function useInboxRegistrationController(options: InboxRegistrationControl
     loadingMoreWorks.value = true;
     loadMoreError.value = '';
     try {
-      const response = await client.automation({
-        action: 'list',
-        project_id: projectId,
-        cursor,
-      });
+      const response = await readPage(projectId, cursor);
       if (!isCurrent(generation, projectId)) return;
       if (response.kind === 'error') {
         loadMoreError.value = presentAutomationErrorCode(response.code, options.message);
@@ -285,7 +287,8 @@ export function useInboxRegistrationController(options: InboxRegistrationControl
         ...(cursor ? { cursor } : {}),
       });
       if (generation !== sampleGeneration || selectedProjectId.value !== projectId) return;
-      samples.value = append ? mergeUniqueInboxSamples(samples.value, page.items) : page.items;
+      const incoming = page.items.filter(item => item.direction === 'incoming');
+      samples.value = append ? mergeUniqueInboxSamples(samples.value, incoming) : incoming;
       samplesNextCursor.value = page.next_cursor;
       samplesLoadState.value = 'ready';
     } catch (error: unknown) {

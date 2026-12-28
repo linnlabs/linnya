@@ -17,7 +17,11 @@ export const InboxRuleSpecSchema = z.strictObject({
   mappings: z.array(mapping).min(1).max(24).refine(rows => new Set(rows.map(row => row.to)).size === rows.length),
 });
 export type InboxRuleSpec = z.infer<typeof InboxRuleSpecSchema>;
-export const InboxRuleSchema = InboxRuleSpecSchema.extend({
+// 显示名称取自接收方已确认的预览，提议草稿时不能由调用方冒填。
+export const InboxRuleDetailsSchema = InboxRuleSpecSchema.extend({
+  destination: z.strictObject({ target: z.string().optional(), rule: id }).optional(),
+});
+export const InboxRuleSchema = InboxRuleDetailsSchema.extend({
   id, project_id: id, state: z.enum(['draft', 'enabled', 'paused', 'removed']),
   version: NonNegativeIntegerSchema, created_at: NonNegativeIntegerSchema,
 });

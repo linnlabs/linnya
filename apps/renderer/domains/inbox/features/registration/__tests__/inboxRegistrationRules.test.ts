@@ -1,3 +1,4 @@
+import { interpolateMessage } from '@app/localization';
 import { describe, expect, it } from 'vitest';
 import type { DataEntryResult } from '@app/schemas';
 import type { InboxItem, InboxRule, InboxWork } from '@app/schemas/inbox';
@@ -27,14 +28,8 @@ import {
   isStateConflictErrorCode,
 } from '../functions/inboxRegistrationRules';
 
-const message: InboxRegistrationMessageResolver = (key, params) => {
-  let template: string = INBOX_REGISTRATION_MESSAGE_FALLBACKS[key];
-  if (!params) return template;
-  for (const [paramKey, value] of Object.entries(params)) {
-    template = template.replaceAll(`{${paramKey}}`, String(value));
-  }
-  return template;
-};
+const message: InboxRegistrationMessageResolver = (key, params) =>
+  interpolateMessage(INBOX_REGISTRATION_MESSAGE_FALLBACKS[key], params);
 
 const SAMPLE_ITEM: InboxItem = {
   id: 'item-1',

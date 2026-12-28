@@ -4,7 +4,10 @@
 
 ## 合同与边界
 
-- **跨进程适配**（`adapters/inboxClient.ts`）：经 `window.electronAPI.inbox` 调用 `overview`、`list`、`update`、`configure`，并订阅 `onChanged(projectId)` 与 `onNotify(event, open)`。每次返回均以 `InboxOverviewPageSchema`、`InboxPageSchema`、`InboxItemSchema`、`InboxSettingsSchema` 严格解析；通知事件使用 `InboxNoticeSchema.safeParse` 接纳，无效载荷只记诊断日志。不再暴露独立 `pendingTotal` 接口，待处理总数统一读总览汇总的 `needs_user_count`。
+[来件登记](./features/registration/README.md) 复用样本原件和接收回执。定时任务页提供插槽，页面装配层传项目选项并负责返回原件。登记变动只通知当前打开的相关视图，原件变化由同一份项目变更序号驱动。
+
+
+- **跨进程适配**（`adapters/inboxClient.ts`）：经 `window.electronAPI.inbox` 调用 `overview`、`list`、`update`、`configure`，并订阅 `onChanged(projectId)` 与 `onNotify(event, open)`。每次返回均以 `InboxOverviewPageSchema`、`InboxPageSchema`、`InboxItemSchema`、`InboxSettingsSchema` 严格解析；通知事件使用 `InboxNoticeSchema.safeParse` 接纳，无效载荷只记诊断日志。不再暴露独立 `pendingTotal` 接口，待处理总数统一读总览汇总的 `attention_count`。
 - **状态存储**（`store/`）：
   - `useInboxStore`：按 `projectId` 隔离保存变更序号 `changeSeqByProject`，供已挂载视图感知后台来件变化，不再维护第二套项目待处理数。
   - `useInboxSettingsModalStore`：持有项目来件设置弹窗的开关与初始目标 `projectId`。
@@ -12,7 +15,7 @@
   - `inboxUrl.ts`：严格校验原文外链，仅允许 `http:` / `https:` 协议；打开原文走现有 `@/shared/utils/openExternalUrl` 端口。
   - `inboxPresentation.ts`：通知文案格式化（不包含任何来件正文）、跨项目分页合并去重（按 `(project_id, id)` 键）、方向（发出项标为“已发送”）/处理/送达状态呈现、项目对话选择器选项投影。
 - **编排**（`orchestration/`）：
-  - `useInboxOverviewFeed`：供总览页面调用 `inboxClient.overview({ project_id?, status?, limit, cursor? })` 分页读取来件，游标视为不透明令牌；收到变更或项目列表变化时按当前代次重读并保留已展开深度。
+  - `useInboxOverviewFeed`：供总览页面调用 `inboxClient.overview({ project_id?, status?, order?, limit, cursor? })` 分页读取来件，游标视为不透明令牌；收到变更或项目列表变化时按当前代次重读并保留已展开深度。
   - `useInboxItemDetail`：按 `(projectId, itemId)` 直接经 `inboxClient.list({ project_id, item_id })` 读取原件详情，不依赖当前分页或筛选；严格校验当前定位与项目可见性，仅在成功展示后自动上报已读，并托管标为已处理、恢复待处理和送到已有对话动作。
   - `useProjectInboxSettings`：读取并更新单个项目的静音提醒与默认送达对话配置。
   - `startInboxLifecycle`：订阅 `onChanged` 与 `onNotify`，变更时仅递增项目变更序号；汇总刷新由应用层 `startWorkbenchAppLifecycle` 接到共用的 `refreshWorkbench`。

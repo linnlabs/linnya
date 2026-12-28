@@ -44,11 +44,12 @@ export function createInboxRegistration(
       return { kind: 'preview', result, binding: authorized,
         also_delivers: linked !== null && originals.canDeliver(rule.project_id, linked) };
     }
-    if (!authorized || input.binding !== authorized) return previewRequired;
+    if (result.status !== 'preview' || !authorized || input.binding !== authorized) return previewRequired;
+    const names = { target: result.targetName, rule: result.ruleName };
     return originals.write(() => {
       if (store.rule(rule.project_id, rule.id)?.rule.version !== rule.version) return conflict;
       if (store.duplicate(rule, authorized)) return { kind: 'error', code: 'duplicate' };
-      return { kind: 'rule', rule: store.change(rule, 'enabled', authorized) };
+      return { kind: 'rule', rule: store.change({ ...rule, destination: names }, 'enabled', authorized) };
     });
   }
 

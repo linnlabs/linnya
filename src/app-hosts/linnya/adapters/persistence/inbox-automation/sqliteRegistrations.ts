@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { DataEntryResultSchema } from '@app/schemas';
-import { InboxRuleSpecSchema, type InboxRule, type InboxWork } from '@app/schemas/inbox';
+import { InboxRuleDetailsSchema, type InboxRule, type InboxWork } from '@app/schemas/inbox';
 import type { RegistrationStore, StoredRule } from '../../../application/inbox-automation';
 
 type RuleRow = Pick<InboxRule, 'id' | 'project_id' | 'version' | 'state' | 'created_at'> & {
@@ -12,7 +12,7 @@ const selectRule = 'SELECT id,project_id,spec,state,version,binding,created_at F
 const selectJob = `SELECT j.*, i.title FROM inbox_registrations j
   JOIN project_inbox i ON i.id = j.item_id AND i.project_id = j.project_id`;
 function decodeRule({ spec, binding, ...meta }: RuleRow): StoredRule {
-  return { rule: { ...InboxRuleSpecSchema.parse(JSON.parse(spec)), ...meta }, binding };
+  return { rule: { ...InboxRuleDetailsSchema.parse(JSON.parse(spec)), ...meta }, binding };
 }
 function decodeJob({ ordinal: _ordinal, result, ...job }: Row): InboxWork {
   return { ...job, result: result ? DataEntryResultSchema.parse(JSON.parse(result)) : null };
@@ -48,8 +48,8 @@ export function createSqliteRegistrations(db: Database.Database): RegistrationSt
     },
     change(rule, state, binding) {
       const version = rule.version + 1;
-      db.prepare('UPDATE inbox_registration_rules SET state=?, version=?, binding=? WHERE project_id=? AND id=?')
-        .run(state, version, binding, rule.project_id, rule.id);
+      db.prepare('UPDATE inbox_registration_rules SET state=?, version=?, binding=?, spec=? WHERE project_id=? AND id=?')
+        .run(state, version, binding, JSON.stringify(InboxRuleDetailsSchema.strip().parse(rule)), rule.project_id, rule.id);
       if (state === 'removed') {
         db.prepare("UPDATE inbox_registrations SET state='cancelled',updated_at=? WHERE subscription_id=? AND state='queued'")
           .run(Date.now(), rule.id);
@@ -77,8 +77,10 @@ export function createSqliteRegistrations(db: Database.Database): RegistrationSt
       const rows = db.prepare<(string | number)[], Row>(selectJob + ' WHERE j.project_id=?' + filter +
         (anchor ? ' AND j.ordinal<?' : '') + ' ORDER BY j.ordinal DESC LIMIT 51')
         .all(...params, ...(anchor ? [anchor.ordinal] : []));
-      const rules = db.prepare<[string], RuleRow>(selectRule + ' WHERE project_id=? ORDER BY created_at DESC,id')
-        .all(project_id).map(row => decodeRule(row).rule);
+      // 原件详情只取涉及该件的规则，空结果无需装载项目全部配置。
+      const match = item_id ? ' AND id IN (SELECT subscription_id FROM inbox_registrations WHERE item_id=?)' : '';
+      const rules = db.prepare<string[], RuleRow>(selectRule + ' WHERE project_id=?' + match + ' ORDER BY created_at DESC,id')
+        .all(...params).map(row => decodeRule(row).rule);
       return { kind: 'list', rules, jobs: rows.slice(0, 50).map(decodeJob), next_cursor: rows.length > 50 ? rows[49].id : null };
     },
     claim() {

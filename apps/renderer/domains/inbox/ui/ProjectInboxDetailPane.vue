@@ -130,6 +130,12 @@
         </p>
       </section>
 
+      <InboxRegistrationTrace
+        v-if="item.direction === 'incoming'"
+        :key="item.id"
+        :project-id="item.project_id"
+        :item-id="item.id"
+      />
       <section
         v-if="item.delivery !== 'none'"
         :class="DETAIL_PANE_CLASSES.section"
@@ -210,6 +216,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { InboxRegistrationTrace } from '../features/registration';
 import { useHistoryTime } from '@app/localization';
 import type { InboxItem } from '@app/schemas/inbox';
 import { BaseButton, DETAIL_PANE_CLASSES, LinkButton } from '@linnya/renderer-ui';

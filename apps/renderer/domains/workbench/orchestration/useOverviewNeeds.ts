@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import type { WorkbenchSummary } from '@app/schemas/workbench';
 import { isModalOverlayOpen } from '@linnya/renderer-ui';
 import type {
@@ -51,11 +51,41 @@ export function useOverviewNeeds(
     presentation,
     message,
     sort: display.value.sort,
+    handledOnly: view.needsType === 'incoming' && view.incomingStatus === 'handled',
     projectId: view.needsProjectId,
     type: view.needsType,
   }));
 
-  const groups = computed(() => groupOverviewQueueItems(sortedItems.value, display.value.group, {
+  // 阅读中只固定行顺序，内容与权限仍取最新快照。失效的行立即消失，不能继续操作旧状态。
+  const atTop = ref(true);
+  const pinnedOrder = shallowRef<readonly string[] | null>(null);
+  const scope = computed(() => JSON.stringify([
+    view.needsProjectId, view.needsType, view.incomingStatus, display.value.sort, display.value.group,
+  ]));
+  function showUpdates() { pinnedOrder.value = null; }
+  function setAtTop(top: boolean) {
+    atTop.value = top;
+    if (top) showUpdates();
+  }
+  watch(scope, showUpdates);
+  watch(() => view.activePanel, panel => {
+    if (!panel && atTop.value) showUpdates();
+  });
+  watch([sortedItems, () => incomingFeed()?.loadingMore], ([rows, loading], [previous, wasLoading]) => {
+    // 主动翻页的结果直接追加。完成信号与行数据会在同一次 Vue 更新里到达。
+    if (loading || wasLoading || (atTop.value && !view.activePanel) || !rows.length) return showUpdates();
+    if (!previous.length || pinnedOrder.value) return;
+    const prior = new Set(previous.map(row => row.key));
+    if (rows.some(row => !prior.has(row.key))) pinnedOrder.value = [...prior];
+  });
+  const visibleRows = computed(() => {
+    if (!pinnedOrder.value) return sortedItems.value;
+    const latest = new Map(sortedItems.value.map(row => [row.key, row]));
+    return pinnedOrder.value.flatMap(key => latest.get(key) ?? []);
+  });
+  const updateCount = computed(() => sortedItems.value.length - visibleRows.value.length);
+
+  const groups = computed(() => groupOverviewQueueItems(visibleRows.value, display.value.group, {
     hasMoreIncoming: hasMoreIncoming.value,
     projectFilter: view.needsProjectId,
   }));
@@ -178,5 +208,5 @@ export function useOverviewNeeds(
   onMounted(() => window.addEventListener('keydown', handleKeyDown));
   onBeforeUnmount(() => window.removeEventListener('keydown', handleKeyDown));
 
-  return { active, groups, items, display, hasMoreIncoming, openQueueItem, step, advance };
+  return { active, groups, items, display, updateCount, showUpdates, setAtTop, hasMoreIncoming, openQueueItem, step, advance };
 }

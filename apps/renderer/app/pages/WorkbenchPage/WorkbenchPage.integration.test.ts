@@ -5,7 +5,7 @@ import { createPersistedState } from 'pinia-plugin-persistedstate';
 import { getRendererPersistStorage } from '@/shared/persistence/rendererPersistStorage';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DecisionAnswerResponse, DecisionCard } from '@app/schemas/conversation-decisions';
-import type { InboxItem, InboxOverviewItem, InboxOverviewPage, InboxPage } from '@app/schemas/inbox';
+import { InboxListRequestSchema, InboxOverviewRequestSchema, InboxUpdateRequestSchema, type InboxItem, type InboxOverviewItem, type InboxOverviewPage, type InboxPage } from '@app/schemas/inbox';
 import type {
   WorkbenchProjectStatusInput,
   WorkbenchQuestionAnswer,
@@ -546,11 +546,11 @@ describe('总览页面', () => {
     const root = await open(off);
     const note = '[data-testid="workbench-tasks-off"]';
     expect(element(note).textContent).toContain('任务待办未计入，需要启用多维表格插件。');
-    expect(root.querySelectorAll('[data-testid="workbench-need"]')).toHaveLength(off.needs_user_count);
+    expect(root.querySelectorAll('[data-testid="workbench-need"]')).toHaveLength(off.attention_count);
     await click(`${note} button`);
     expect(navigation.openPluginStore).toHaveBeenCalledOnce();
 
-    const cleared = { ...off, projects: off.projects.map(project => ({ ...project, needs: [] })), needs_user_count: 0 };
+    const cleared = { ...off, projects: off.projects.map(project => ({ ...project, needs: [] })), attention_count: 0 };
     useWorkbenchStore().applySummary(cleared);
     await nextTick();
     expect(element('[data-testid="workbench-needs-empty"]').textContent).toContain('没有其他等你处理的事');
@@ -576,7 +576,7 @@ describe('总览页面', () => {
     useWorkbenchStore().applySummary({ ...partial, unavailable: [], projects: partial.projects.map(project => (
       { ...project, tasks: { state: 'plugin_off' as const, plugin_name: '多维表格', installed: false } })) });
     await nextTick();
-    expect(element(needsTab).textContent).toContain(String(partial.needs_user_count));
+    expect(element(needsTab).textContent).toContain(String(partial.attention_count));
     expect(taskStateText()).not.toBe(unavailableText);
     await click(needsTab);
     expect(root.querySelector('[data-testid="workbench-partial"]')).toBeNull();
@@ -585,7 +585,7 @@ describe('总览页面', () => {
     const noNeeds: WorkbenchSummary = {
       ...partial,
       projects: partial.projects.map(project => ({ ...project, needs: [] })),
-      needs_user_count: 0,
+      attention_count: 0,
       unavailable: [],
     };
     useWorkbenchStore().applySummary(noNeeds);
@@ -827,7 +827,7 @@ describe('总览页面', () => {
       };
     }
 
-    it('仅保留三页签，页签总数只读 summary.needs_user_count，支持项目/类型/状态筛选、未读点、已发送标记和来件详情就地处理', async () => {
+    it('仅保留三页签，页签总数只读 summary.attention_count，支持项目/类型/状态筛选、未读点、已发送标记和来件详情就地处理', async () => {
       const busy = workbenchScenarios.busy(NOW);
       const item1 = sampleOverviewItem({ id: 'mail-1', project_id: 'project-launch', title: '样品报价已更新', read_at: null });
       const item2 = sampleOverviewItem({
@@ -848,7 +848,7 @@ describe('总览页面', () => {
       const fullItem1 = sampleFullItem({ id: 'mail-1', project_id: 'project-launch' });
       const bridge = installMockInboxBridge({
         overview: async rawReq => {
-          const req = rawReq as { project_id?: string; status?: string };
+          const req = InboxOverviewRequestSchema.parse(rawReq);
           if (req.status === 'handled') return { items: [handledItem], next_cursor: null };
           const all = [item1, item2];
           return {
@@ -864,14 +864,14 @@ describe('总览页面', () => {
           settings: { muted: false, conversation_id: null },
         }),
         update: async rawReq => {
-          const req = rawReq as { action: string };
+          const req = InboxUpdateRequestSchema.parse(rawReq);
           if (req.action === 'read') return { ...fullItem1, read_at: NOW };
           return { ...fullItem1, read_at: NOW, handled_at: NOW };
         },
       });
 
-      // summary.needs_user_count 是唯一总数（后端已合并），Renderer 不得把来件条数手动相加。
-      const summaryWithMergedCount: WorkbenchSummary = { ...busy, needs_user_count: 8 };
+      // summary.attention_count 是唯一总数（后端已合并），Renderer 不得把来件条数手动相加。
+      const summaryWithMergedCount: WorkbenchSummary = { ...busy, attention_count: 8 };
       const root = await open(summaryWithMergedCount);
 
       // 只有 3 个页签：等你处理、项目、工作记录；没有第 4 个收件箱页签。
@@ -925,7 +925,7 @@ describe('总览页面', () => {
       installMockInboxBridge({
         overview: async () => ({ items: [], next_cursor: 'opaque-cursor-2' }),
         list: async rawReq => {
-          const req = rawReq as { project_id: string; item_id?: string };
+          const req = InboxListRequestSchema.parse(rawReq);
           if (req.project_id === 'project-portal' && req.item_id === 'mail-off-page') {
             return {
               items: [offPageItem],

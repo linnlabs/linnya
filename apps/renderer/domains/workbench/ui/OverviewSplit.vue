@@ -5,7 +5,7 @@
     :aria-label="workbenchMessage(`workbench.section.${page}`)"
     :class="{ 'is-open': selected !== null }"
   >
-    <div ref="list" tabindex="-1" class="workbench-split__list" data-testid="workbench-list" data-linnya-scrollbar="large">
+    <div ref="list" @scroll.passive="reportPosition" tabindex="-1" class="workbench-split__list" data-testid="workbench-list" data-linnya-scrollbar="large">
       <slot />
     </div>
     <div
@@ -27,6 +27,11 @@ import { useEscapeLayer } from '@linnya/renderer-ui';
 import { useWorkbenchViewStore } from '../store/workbenchViewStore';
 import { useScrollRestore } from './useScrollRestore';
 import { useWorkbenchLocalization } from './useWorkbenchLocalization';
+
+const emit = defineEmits<{ 'at-top': [atTop: boolean] }>();
+function reportPosition(): void {
+  emit('at-top', list.value?.scrollTop === 0);
+}
 
 const props = defineProps<{ selected: string | null }>();
 const { workbenchMessage } = useWorkbenchLocalization();

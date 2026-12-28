@@ -102,6 +102,7 @@ import {
   refreshWorkbench,
   setProgressDocument,
   useWorkbenchLocalization,
+  useOverviewDisplayStore,
   useWorkbenchStore,
   useWorkbenchViewStore,
   watchWorkbench,
@@ -133,6 +134,7 @@ const THUMBNAIL_PAGE_WIDTH_PX = 480;
 const MARKDOWN_NODE_TYPE = 'document';
 
 const store = useWorkbenchStore();
+const preferences = useOverviewDisplayStore();
 const view = useWorkbenchViewStore();
 const inboxSettingsModal = useInboxSettingsModalStore();
 const notifications = useNotificationStore();
@@ -159,6 +161,7 @@ const rawIncomingFeed = useInboxOverviewFeed({
   projectId: computed(() => view.needsProjectId),
   status: computed(() => (view.needsType === 'incoming' ? view.incomingStatus : 'pending')),
   enabled: incomingFeedEnabled,
+  order: computed(() => preferences.display.needs.sort === 'oldest' ? 'oldest' : 'newest'),
 });
 
 const incomingFeed = computed<OverviewIncomingFeed>(() => ({
@@ -173,6 +176,7 @@ const incomingFeed = computed<OverviewIncomingFeed>(() => ({
     summary: item.summary,
     direction: item.direction,
     receivedAt: item.received_at,
+    handledAt: item.handled_at,
     unread: item.read_at === null,
     handled: item.handled_at !== null,
   })),

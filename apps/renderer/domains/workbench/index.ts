@@ -7,6 +7,7 @@ export const WorkbenchBatchDialog = defineAsyncComponent(() => import('./ui/Work
 export { useWorkbenchBatchStore } from './store/workbenchBatchStore';
 export { submitWorkbenchBatch } from './orchestration/workbenchBatch';
 export { useWorkbenchStore } from './store/workbenchStore';
+export { useOverviewDisplayStore } from './store/overviewDisplayStore';
 export { useWorkbenchViewStore } from './store/workbenchViewStore';
 export { useWorkbenchLocalization } from './ui/useWorkbenchLocalization';
 export {

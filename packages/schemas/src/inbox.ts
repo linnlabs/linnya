@@ -6,6 +6,7 @@ export const INBOX_OVERVIEW = 'inbox:overview';
 export const INBOX_LIST = 'inbox:list';
 export const INBOX_UPDATE = 'inbox:update';
 export const INBOX_CONFIGURE = 'inbox:configure';
+export const INBOX_REGISTRATION_CHANGED = 'inbox:registration-changed';
 export const INBOX_CHANGED = 'inbox:changed';
 export const INBOX_NOTIFY = 'inbox:notify';
 
@@ -78,5 +79,5 @@ export const InboxConfigureRequestSchema = z.strictObject({
 export type InboxConfigureRequest = z.infer<typeof InboxConfigureRequestSchema>;
 export const InboxNoticeSchema = z.strictObject({ project_id: id, item_id: id.nullable(), count: PositiveIntegerSchema });
 export type InboxNotice = z.infer<typeof InboxNoticeSchema>;
-export const InboxSignalSchema = z.strictObject({ project_id: id, notice: InboxNoticeSchema.optional() });
+export const InboxSignalSchema = z.strictObject({ project_id: id, registration: z.literal(true).optional(), notice: InboxNoticeSchema.optional() });
 export type InboxSignal = z.infer<typeof InboxSignalSchema>;

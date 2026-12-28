@@ -1,3 +1,4 @@
+import { interpolateMessage } from '@app/localization';
 import { effectScope, nextTick, ref } from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -20,14 +21,8 @@ import {
 import type { InboxRegistrationProjectOption } from '../definitions/inboxRegistration';
 import { useInboxRegistrationController } from '../orchestration/useInboxRegistrationController';
 
-const message: InboxRegistrationMessageResolver = (key, params) => {
-  let template: string = INBOX_REGISTRATION_MESSAGE_FALLBACKS[key];
-  if (!params) return template;
-  for (const [paramKey, value] of Object.entries(params)) {
-    template = template.replaceAll(`{${paramKey}}`, String(value));
-  }
-  return template;
-};
+const message: InboxRegistrationMessageResolver = (key, params) =>
+  interpolateMessage(INBOX_REGISTRATION_MESSAGE_FALLBACKS[key], params);
 
 const PROJECTS: readonly InboxRegistrationProjectOption[] = [
   { id: 'proj-1', name: '项目甲' },
@@ -339,9 +334,9 @@ describe('useInboxRegistrationController', () => {
     const rejectedWork = makeWork({ id: 'work-rejected', state: 'rejected', attempt: 2 });
     const committedWork = makeWork({ id: 'work-done', state: 'committed', attempt: 1 });
 
-    let resolveCheck: ((value: InboxAutomationResponse) => void) | null = null;
+    const pending: { resolve?: (value: InboxAutomationResponse) => void } = {};
     const pendingCheck = new Promise<InboxAutomationResponse>(resolve => {
-      resolveCheck = resolve;
+      pending.resolve = resolve;
     });
 
     mock.automationSpy
@@ -384,7 +379,7 @@ describe('useInboxRegistrationController', () => {
     const duplicateCheck = controller.runWorkAction(uncertainWork, 'check');
     expect((await duplicateCheck).ok).toBe(false);
     expect(mock.automationSpy).toHaveBeenCalledTimes(2);
-    resolveCheck?.({ kind: 'job', job: { ...uncertainWork, state: 'committed' } });
+    pending.resolve?.({ kind: 'job', job: { ...uncertainWork, state: 'committed' } });
     expect((await firstCheck).ok).toBe(true);
 
     // 状态冲突自动触发列表刷新。

@@ -24,7 +24,7 @@ export function startWorkbenchAppLifecycle(): () => void {
     window.electronAPI.plugins.onChanged(() => void refreshWorkbench()),
   ];
   if (inboxClient.isAvailable()) {
-    // 来件变更直接驱动共用的总览汇总刷新（needs_user_count 由后端统一合并计算），不再发起独立计数请求。
+    // 来件变更直接驱动共用的总览汇总刷新（attention_count 由后端统一合并计算），不再发起独立计数请求。
     stops.push(inboxClient.onChanged(() => void refreshWorkbench()));
   }
   return () => stops.forEach(stop => stop());

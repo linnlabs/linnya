@@ -108,7 +108,7 @@ function summary(
     generated_at: now,
     since: activityMidnight(now, -1),
     projects,
-    needs_user_count: projects.reduce((sum, project) => sum + project.needs.length, 0),
+    attention_count: projects.reduce((sum, project) => sum + project.needs.length, 0),
     unavailable,
   });
 }

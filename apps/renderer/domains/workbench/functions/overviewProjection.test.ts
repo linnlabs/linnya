@@ -7,10 +7,8 @@ import {
   buildProjectFilterOptions,
   buildProjectProgress,
   collectProjectOverview,
-  collectSortedNeeds,
   collectSortedQueueItems,
   computeStaleStatusDays,
-  groupOverviewNeeds,
   groupOverviewQueueItems,
   nextAfterCompletion,
 } from './overviewProjection';
@@ -70,25 +68,28 @@ describe('overviewProjection', () => {
 
   it('默认停下的在前，同类等得久的在前，按类型分组不截断验收清单', () => {
     const busy = workbenchScenarios.thirtyNeeds(NOW);
-    const sorted = collectSortedNeeds(busy, presentation, message, 'priority');
-    const groups = groupOverviewNeeds(sorted, 'kind');
+    const sorted = collectSortedQueueItems({ summary: busy, presentation, message, sort: 'priority',
+      projectId: null, type: 'all', incomingEntries: [] });
+    const groups = groupOverviewQueueItems(sorted, 'kind', { hasMoreIncoming: false, projectFilter: null });
     expect(groups.map(group => group.key)).toEqual(['blocking', 'decision', 'todo', 'review']);
     expect(groups.flatMap(group => group.items)).toEqual(sorted);
     expect(sorted).toHaveLength(30);
-    expect(sorted[0]?.need.kind).toBe('question');
-    expect(sorted[1]?.supplement).toBe(presentation.describeApprovalReason('download_and_execute'));
-    const review = sorted.find(item => item.need.id === 'task-1');
+    const needs = sorted.flatMap(item => item.source === 'need' ? [item.needItem] : []);
+    expect(needs[0]?.need.kind).toBe('question');
+    expect(needs[1]?.supplement).toBe(presentation.describeApprovalReason('download_and_execute'));
+    const review = needs.find(item => item.need.id === 'task-1');
     expect(review?.supplement).toBe(review?.need.kind === 'task' ? review.need.note : null);
   });
 
   it('同名项目分开，按等待时间决定首组；交付后跨组前进，末件退回上一件', () => {
     const busy = workbenchScenarios.busy(NOW);
     const summary = { ...busy, projects: busy.projects.map(project => ({ ...project, name: '同名项目' })) };
-    const oldest = collectSortedNeeds(summary, presentation, message, 'oldest');
-    const newest = collectSortedNeeds(summary, presentation, message, 'newest');
-    expect(oldest[0]?.need.id).toBe('task-2');
-    expect(newest[0]?.need.kind).toBe('approval');
-    const groups = groupOverviewNeeds(oldest, 'project');
+    const input = { summary, presentation, message, incomingEntries: [], projectId: null, type: 'all' } as const;
+    const oldest = collectSortedQueueItems({ ...input, sort: 'oldest' });
+    const newest = collectSortedQueueItems({ ...input, sort: 'newest' });
+    expect(oldest[0]).toMatchObject({ needItem: { need: { id: 'task-2' } } });
+    expect(newest[0]).toMatchObject({ needItem: { need: { kind: 'approval' } } });
+    const groups = groupOverviewQueueItems(oldest, 'project', { hasMoreIncoming: false, projectFilter: null });
     expect(groups.map(group => group.key)).toEqual(['project-launch', 'project-portal']);
     const ordered = groups.flatMap(group => group.items);
     const boundary = ordered.findIndex(item => item.key === 'project-launch:approval:approval-1');

@@ -35,7 +35,7 @@ const { workbenchMessage } = useWorkbenchLocalization();
 const store = useWorkbenchStore();
 const title = computed(() => workbenchMessage('workbench.title'));
 
-// 与侧栏读同一份汇总 `needs_user_count`（后端已合并来件），绝不手动把多个来源相加。
+// 与侧栏读同一份汇总 `attention_count`（后端已合并来件），绝不手动把多个来源相加。
 const tabs = computed(() => {
   const counts: Record<OverviewPage, number | undefined> = {
     needs: (store.isNeedsCountPartial || props.needsCountUnavailable) ? undefined : store.needsUserCount,

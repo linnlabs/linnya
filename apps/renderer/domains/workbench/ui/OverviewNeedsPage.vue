@@ -70,7 +70,16 @@
       </BaseButton>
     </div>
 
-    <OverviewSplit :selected="active?.key ?? null">
+    <BaseButton
+      v-if="updateCount"
+      variant="plain"
+      size="sm"
+      data-testid="workbench-apply-updates"
+      @click="showUpdates"
+    >
+      {{ workbenchMessage('workbench.needs.updates', { count: updateCount }) }}
+    </BaseButton>
+    <OverviewSplit :selected="active?.key ?? null" @at-top="setAtTop">
       <OverviewTaskPluginNote
         v-if="view.needsType !== 'incoming'"
         :tasks="inactiveTasks"
@@ -265,7 +274,7 @@ watch(
   },
 );
 
-const { active, groups, items, display, hasMoreIncoming, openQueueItem, step, advance } = useOverviewNeeds(
+const { active, groups, items, display, updateCount, showUpdates, setAtTop, hasMoreIncoming, openQueueItem, step, advance } = useOverviewNeeds(
   () => props.summary,
   () => props.incomingFeed,
   useWorkbenchPresentation(),

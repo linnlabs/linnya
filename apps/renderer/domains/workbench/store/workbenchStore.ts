@@ -13,11 +13,11 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   }
 
   const loadState = ref<WorkbenchLoadState>('idle');
-  const needsUserCount = computed(() => summary.value?.needs_user_count ?? 0);
+  const needsUserCount = computed(() => summary.value?.attention_count ?? 0);
   /** 数字只是已知的部分：角标不能把没读到的来源当成没有。 */
   const isNeedsCountPartial = computed(() => areNeedsUncertain(
     summary.value?.unavailable ?? [],
-    loadState.value === 'error' || loadState.value === 'stale'
+    summary.value?.unavailable.includes('inbox') || loadState.value === 'error' || loadState.value === 'stale'
   ));
 
   function applySummary(next: WorkbenchSummary): void {

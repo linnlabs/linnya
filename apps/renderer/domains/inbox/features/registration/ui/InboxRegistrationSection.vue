@@ -196,7 +196,11 @@
                 </div>
                 <div>
                   <dt>{{ registrationMessage('inboxRegistration.rules.destination') }}</dt>
-                  <dd class="inbox-registration-mono">{{ rule.plugin_id }} / {{ rule.target_id }} / {{ rule.rule_id }}</dd>
+                  <dd :title="[rule.plugin_id, rule.target_id, rule.rule_id].join(' / ')">
+                    {{ registrationMessage('inboxRegistration.receipt.destination', {
+                      target: rule.destination?.target ?? rule.plugin_id, rule: rule.destination?.rule ?? rule.rule_id,
+                    }) }}
+                  </dd>
                 </div>
                 <div>
                   <dt>{{ registrationMessage('inboxRegistration.rules.createdAt') }}</dt>
@@ -213,7 +217,7 @@
                     v-for="row in rule.mappings"
                     :key="`${row.from}-${row.to}`"
                     class="inbox-registration-chip"
-                  >{{ row.from }} → {{ row.to }}</code>
+                  >{{ presentInboxFieldLabel(row.from, registrationMessage) }} → {{ row.to }}</code>
                 </span>
               </div>
             </article>
@@ -245,6 +249,7 @@
               :rule-name="resolveRuleDisplayName(work.subscription_id, controller.allRules.value)"
               :rule="findRuleById(work.subscription_id)"
               :busy="isWorkBusy(work.id)"
+              @open-original="emit('open-original', $event.project_id, $event.item_id)"
               @check="handleWorkAction($event, 'check')"
               @retry="handleWorkAction($event, 'retry')"
               @request-verify="verifyConfirmWork = $event"
@@ -379,6 +384,7 @@ import type {
   InboxRegistrationWorkAction,
 } from '../definitions/inboxRegistration';
 import {
+  presentInboxFieldLabel,
   presentRuleState,
   resolveProjectDisplayName,
   resolveRuleDisplayName,
@@ -394,6 +400,7 @@ import InboxRegistrationWorkRow from './InboxRegistrationWorkRow.vue';
 import { useInboxRegistrationLocalization } from './useInboxRegistrationLocalization';
 import '../styles/inboxRegistration.css';
 
+const emit = defineEmits<{ 'open-original': [projectId: string, itemId: string] }>();
 const props = withDefaults(defineProps<{
   readonly projectId: string | null;
   readonly projects: readonly InboxRegistrationProjectOption[];

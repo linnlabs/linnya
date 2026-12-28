@@ -3,7 +3,7 @@ import { ref } from 'vue';
 
 /**
  * 按项目隔离的收件箱变更序号快照。
- * 待处理总数统一由 workbench summary 的 `needs_user_count` 提供，本 store 不再维护第二套计数。
+ * 待处理总数统一由 workbench summary 的 `attention_count` 提供，本 store 不再维护第二套计数。
  */
 export const useInboxStore = defineStore('inbox', () => {
   const changeSeqByProject = ref<Readonly<Record<string, number>>>({});

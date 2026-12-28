@@ -654,7 +654,7 @@ export async function configureRoutes(
   const inboxDb = getDatabaseService().getDb();
   const originals = createSqliteInbox(inboxDb);
   const registration = createInboxRegistration(createSqliteRegistrations(inboxDb), originals,
-    project_id => dependencies.rendererIntegration.publishInboxChanged({ project_id }),
+    project_id => dependencies.rendererIntegration.publishInboxChanged({ project_id, registration: true }),
     error => logger.error('来件登记中断，重启后按原批次核对', { error }));
   const inbox = createProjectInbox(originals, signal => dependencies.rendererIntegration.publishInboxChanged(signal), registration);
   dependencies.registerInbox(inbox, registration.stop);

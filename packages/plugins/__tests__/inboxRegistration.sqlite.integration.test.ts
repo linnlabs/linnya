@@ -74,6 +74,7 @@ it('授权只管新来件，登记失败整批回滚，暂停后恢复原工作�
   onTestFinished(f.close);
   const { request, next, receive, list, db } = f;
   expect(list()).toEqual([]);
+  expect(f.enabled.destination).toMatchObject({ rule: '登记来件' });
   expect(request({ action: 'enable', ...f.grant })).toMatchObject({ code: 'conflict' });
   expect(request({ action: 'enable', ...f.preview(f.propose()) })).toMatchObject({ code: 'duplicate' });
   expect(request({ action: 'list', project_id: 'other' })).toMatchObject({ code: 'project_unavailable' });

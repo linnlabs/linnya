@@ -1,11 +1,12 @@
 import {
   InboxAutomationResponseSchema,
-  InboxPageSchema,
   type InboxAutomationRequest,
   type InboxAutomationResponse,
   type InboxListRequest,
   type InboxPage,
 } from '@app/schemas/inbox';
+
+import { inboxClient } from '../../../adapters/inboxClient';
 
 /** 来件登记特性与 Preload 的最小契约，便于单测注入替身而不改动既有 inbox 模块。 */
 export interface InboxRegistrationClient {
@@ -13,10 +14,6 @@ export interface InboxRegistrationClient {
   automation(request: InboxAutomationRequest): Promise<InboxAutomationResponse>;
   listItems(request: InboxListRequest): Promise<InboxPage>;
   onChanged(callback: (projectId: string) => void): () => void;
-}
-
-function getInboxApi() {
-  return window.electronAPI.inbox;
 }
 
 /**
@@ -30,14 +27,9 @@ export const inboxRegistrationClient: InboxRegistrationClient = {
   },
 
   async automation(request: InboxAutomationRequest): Promise<InboxAutomationResponse> {
-    return InboxAutomationResponseSchema.parse(await getInboxApi().automation(request));
+    return InboxAutomationResponseSchema.parse(await window.electronAPI.inbox.automation(request));
   },
 
-  async listItems(request: InboxListRequest): Promise<InboxPage> {
-    return InboxPageSchema.parse(await getInboxApi().list(request));
-  },
-
-  onChanged(callback: (projectId: string) => void): () => void {
-    return getInboxApi().onChanged(callback);
-  },
+  listItems: inboxClient.list,
+  onChanged: callback => window.electronAPI.inbox.onRegistrationChanged(callback),
 };

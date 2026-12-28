@@ -14,6 +14,7 @@
         :project-id="scene.projectId"
         :projects="projectOptions"
         :active="active"
+        @open-original="openOriginal"
       />
     </template>
   </ScheduledTasksView>
@@ -42,6 +43,10 @@ const projectOptions = computed<readonly InboxRegistrationProjectOption[]>(() =>
     name: project.name,
   })),
 );
+
+function openOriginal(projectId: string, inboxItemId: string): void {
+  void getWorkspaceNavigationPort().openWorkbench({ projectId, inboxItemId, needKind: null });
+}
 
 function handleOpenConversation(projectId: string, conversationId: string): void {
   void getWorkspaceNavigationPort().openConversation({

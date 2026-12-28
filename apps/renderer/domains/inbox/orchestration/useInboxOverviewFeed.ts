@@ -9,6 +9,7 @@ export interface UseInboxOverviewFeedOptions {
   readonly projects: Readonly<Ref<readonly InboxOverviewProject[]>>;
   readonly projectId: Readonly<Ref<string | null>>;
   readonly status: Readonly<Ref<InboxStatusFilter>>;
+  readonly order: Readonly<Ref<'newest' | 'oldest'>>;
   readonly enabled: Readonly<Ref<boolean>>;
 }
 
@@ -55,6 +56,7 @@ export function useInboxOverviewFeed(options: UseInboxOverviewFeedOptions) {
     const filter = {
       project_id: options.projectId.value ?? undefined,
       status: options.status.value,
+      order: options.order.value,
     };
     const existing = append ? items.value : [];
     const preserveCount = !append ? items.value.length : 0;
@@ -98,12 +100,12 @@ export function useInboxOverviewFeed(options: UseInboxOverviewFeedOptions) {
 
   // 合并监听筛选条件、开关、项目集合与后端变更序号，避免首次 summary 就绪时 enabled 与项目列表同时变化导致双发请求。
   watch(
-    [options.projectId, options.status, options.enabled, projectMembership, () => store.changeSeqByProject],
-    ([projectId, status, enabled], previous) => {
+    [options.projectId, options.status, options.enabled, options.order, projectMembership, () => store.changeSeqByProject],
+    ([projectId, status, enabled, order], previous) => {
       const prevProjectId = previous?.[0];
       const prevStatus = previous?.[1];
       const prevEnabled = previous?.[2];
-      const filterChanged = !previous || projectId !== prevProjectId || status !== prevStatus || enabled !== prevEnabled;
+      const filterChanged = !previous || projectId !== prevProjectId || status !== prevStatus || enabled !== prevEnabled || order !== previous[3];
       if (filterChanged) {
         revision += 1;
         items.value = [];

@@ -8,11 +8,9 @@ import type { LinnyaLocale } from '@app/localization';
 import type { CustomSelectOption } from '@linnya/renderer-ui';
 import type { OverviewDisplay } from '../definitions/overviewDisplay';
 import {
-  NEED_TYPES,
   OVERVIEW_NEED_GROUPS,
   type OverviewIncomingEntry,
   type OverviewIncomingRowItem,
-  type OverviewNeedGroup,
   type OverviewNeedItem,
   type OverviewNeedTypeFilter,
   type OverviewProjectItem,
@@ -190,6 +188,7 @@ export function projectIncomingRowItem(
     groupLabel,
     supplement: summary || origin || null,
     receivedAt: entry.receivedAt,
+    handledAt: entry.handledAt,
     unread: entry.unread,
     handled: entry.handled,
     outgoing: entry.direction === 'outgoing',
@@ -197,29 +196,9 @@ export function projectIncomingRowItem(
   };
 }
 
-export function collectSortedNeeds(
-  summary: WorkbenchSummary,
-  presentation: WorkbenchPresentation,
-  message: WorkbenchMessageResolver,
-  sort: OverviewDisplay['needs']['sort'],
-): readonly OverviewNeedItem[] {
-  const items: OverviewNeedItem[] = [];
-  for (const project of summary.projects) {
-    for (const need of project.needs) {
-      items.push(
-        projectNeedItem(project.project_id, project.name, need, summary.generated_at, presentation, message),
-      );
-    }
-  }
-  items.sort((a, b) => {
-    if (sort === 'priority' && a.group !== b.group) return NEED_TYPES.indexOf(a.group) - NEED_TYPES.indexOf(b.group);
-    return sort === 'newest' ? b.need.since - a.need.since : a.need.since - b.need.since;
-  });
-  return items;
-}
-
-function queueItemTimestamp(item: OverviewQueueItem): number {
-  return item.source === 'need' ? item.needItem.need.since : item.receivedAt;
+function queueItemTimestamp(item: OverviewQueueItem, handled: boolean): number {
+  if (item.source === 'need') return item.needItem.need.since;
+  return handled && item.handledAt !== null && item.handledAt !== undefined ? item.handledAt : item.receivedAt;
 }
 
 /**
@@ -230,6 +209,7 @@ function queueItemTimestamp(item: OverviewQueueItem): number {
 export function collectSortedQueueItems(params: {
   readonly summary: WorkbenchSummary;
   readonly incomingEntries: readonly OverviewIncomingEntry[];
+  readonly handledOnly?: boolean;
   readonly presentation: WorkbenchPresentation;
   readonly message: WorkbenchMessageResolver;
   readonly sort: OverviewDisplay['needs']['sort'];
@@ -281,32 +261,16 @@ export function collectSortedQueueItems(params: {
         return OVERVIEW_NEED_GROUPS.indexOf(a.group) - OVERVIEW_NEED_GROUPS.indexOf(b.group);
       }
       if (a.group === 'incoming' && b.group === 'incoming') {
-        return queueItemTimestamp(b) - queueItemTimestamp(a);
+        return queueItemTimestamp(b, params.handledOnly === true) - queueItemTimestamp(a, params.handledOnly === true);
       }
-      return queueItemTimestamp(a) - queueItemTimestamp(b);
+      return queueItemTimestamp(a, params.handledOnly === true) - queueItemTimestamp(b, params.handledOnly === true);
     }
     return params.sort === 'newest'
-      ? queueItemTimestamp(b) - queueItemTimestamp(a)
-      : queueItemTimestamp(a) - queueItemTimestamp(b);
+      ? queueItemTimestamp(b, params.handledOnly === true) - queueItemTimestamp(a, params.handledOnly === true)
+      : queueItemTimestamp(a, params.handledOnly === true) - queueItemTimestamp(b, params.handledOnly === true);
   });
 
   return items;
-}
-
-/** 先排序，组按第一件出现的顺序排列。同名项目仍按身份分开。 */
-export function groupOverviewNeeds(
-  items: readonly OverviewNeedItem[],
-  group: OverviewDisplay['needs']['group'],
-): readonly OverviewNeedGroup[] {
-  if (group === 'none') return [{ key: 'all', title: null, items }];
-  const groups = new Map<string, { key: string; title: string; items: OverviewNeedItem[] }>();
-  for (const item of items) {
-    const key = group === 'project' ? item.projectId : item.group;
-    const existing = groups.get(key);
-    if (existing) existing.items.push(item);
-    else groups.set(key, { key, title: group === 'project' ? item.projectName : item.groupLabel, items: [item] });
-  }
-  return [...groups.values()];
 }
 
 /** 统一队列分组：每组只出现一次、组序由第一件决定；按类型分组或单项目筛选时把「再看本组」挂在对应组尾。 */
