@@ -22,11 +22,11 @@ describe('projectMenuModel', () => {
     });
   });
 
-  it('普通项目允许删除', () => {
+  it('普通项目允许删除并包含来件设置入口', () => {
     const project = { canDelete: true, systemRole: null };
     const options = buildProjectMenuOptions(project, message);
 
-    expect(options.map(option => option.value)).toEqual(['overview', 'edit', 'delete']);
+    expect(options.map(option => option.value)).toEqual(['overview', 'edit', 'inbox-settings', 'delete']);
     expect(isDefaultWorkspaceProject(project)).toBe(false);
     expect(isProjectDeleteDisabled(project)).toBe(false);
     expect(options.find(option => option.value === 'delete')).toMatchObject({

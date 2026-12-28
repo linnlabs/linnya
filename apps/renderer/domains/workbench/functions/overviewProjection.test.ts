@@ -3,13 +3,18 @@ import type { WorkbenchMessageResolver } from '../definitions/workbenchMessages'
 import { WORKBENCH_MESSAGE_FALLBACKS } from '../definitions/workbenchMessageCatalog';
 import type { WorkbenchPresentation } from '../definitions/workbenchPresentation';
 import {
+  buildIncomingRowKey,
+  buildProjectFilterOptions,
   buildProjectProgress,
   collectProjectOverview,
   collectSortedNeeds,
+  collectSortedQueueItems,
   computeStaleStatusDays,
   groupOverviewNeeds,
+  groupOverviewQueueItems,
   nextAfterCompletion,
 } from './overviewProjection';
+import { normalizeOverviewDisplay, resolveInitialOverviewEntry } from './overviewDisplay';
 import { isQuietUncertain } from './workbenchProjects';
 import { workbenchScenarios } from '../testing/workbenchScenarios';
 
@@ -109,5 +114,124 @@ describe('overviewProjection', () => {
     expect(first('due')).toBe('Project 10');
     expect(first('recent')).toBe('Project 2');
     expect(first('name')).toBe('Project 2');
+  });
+
+  it('合并队列默认阻塞与原待办等得久的在前、来件最新收到的在前，并支持项目重名区分与组尾续读标记', () => {
+    const busy = workbenchScenarios.busy(NOW);
+    const incoming = [
+      {
+        key: buildIncomingRowKey('project-launch', 'mail-old'),
+        projectId: 'project-launch',
+        itemId: 'mail-old',
+        title: '较早的报价',
+        source: 'email',
+        sender: '甲',
+        summary: '旧报价',
+        direction: 'incoming' as const,
+        receivedAt: NOW - 600_000,
+        unread: false,
+        handled: false,
+      },
+      {
+        key: buildIncomingRowKey('project-launch', 'mail-new'),
+        projectId: 'project-launch',
+        itemId: 'mail-new',
+        title: '   ',
+        source: 'email',
+        sender: null,
+        summary: null,
+        direction: 'outgoing' as const,
+        receivedAt: NOW - 60_000,
+        unread: true,
+        handled: false,
+      },
+      {
+        key: buildIncomingRowKey('deleted-project', 'mail-hidden'),
+        projectId: 'deleted-project',
+        itemId: 'mail-hidden',
+        title: '不可见项目的来件',
+        source: 'email',
+        sender: null,
+        summary: null,
+        direction: 'incoming' as const,
+        receivedAt: NOW,
+        unread: true,
+        handled: false,
+      },
+    ];
+
+    const queue = collectSortedQueueItems({
+      summary: busy,
+      incomingEntries: incoming,
+      presentation,
+      message,
+      sort: 'priority',
+      projectId: null,
+      type: 'all',
+    });
+
+    // 不可见项目的来件不进入列表；来件排在原生待办之后，且最新收到的在前。
+    expect(queue.some(item => item.projectId === 'deleted-project')).toBe(false);
+    const incomingRows = queue.filter(item => item.source === 'incoming');
+    expect(incomingRows.map(item => item.itemId)).toEqual(['mail-new', 'mail-old']);
+    expect(incomingRows[0]?.title).toBe('来件 · email');
+    expect(incomingRows[0]?.outgoing).toBe(true);
+    expect(queue[0]?.group).toBe('blocking');
+    expect(queue[queue.length - 1]?.group).toBe('incoming');
+
+    const byKind = groupOverviewQueueItems(queue, 'kind', { hasMoreIncoming: true, projectFilter: null });
+    expect(byKind.find(group => group.key === 'incoming')?.hasMoreInGroup).toBe(true);
+    expect(byKind.find(group => group.key === 'blocking')?.hasMoreInGroup).toBe(false);
+
+    // 项目下拉对同名项目附加项目标识以供区分。
+    const options = buildProjectFilterOptions(
+      [
+        { project_id: 'p-1', name: '采购' },
+        { project_id: 'p-2', name: '采购' },
+        { project_id: 'p-3', name: '调研' },
+      ],
+      'zh-CN',
+      '全部项目',
+    );
+    expect(options.find(opt => opt.value === 'p-1')?.description).toBe('p-1');
+    expect(options.find(opt => opt.value === 'p-2')?.description).toBe('p-2');
+    expect(options.find(opt => opt.value === 'p-3')?.description).toBeUndefined();
+  });
+
+  it('旧偏好 inbox 在解析新三页枚举前迁入「等你处理 · 来件」，并保留原有排序和项目视图偏好', () => {
+    const fromStartInbox = {
+      start: 'inbox',
+      last: 'projects',
+      needs: { sort: 'oldest', group: 'project', fields: { note: false, project: true, kind: true, wait: true } },
+      projects: { view: 'cards', sort: 'due', fields: { headline: true, count: true, due: true, updated: true, running: false, needs: false } },
+    };
+    expect(resolveInitialOverviewEntry(fromStartInbox)).toEqual({
+      page: 'needs',
+      filterIncoming: true,
+      migratedLegacyInbox: true,
+    });
+    const normalizedStart = normalizeOverviewDisplay(fromStartInbox);
+    expect(normalizedStart.start).toBe('needs');
+    expect(normalizedStart.last).toBe('projects');
+    expect(normalizedStart.needs.sort).toBe('oldest');
+    expect(normalizedStart.projects.view).toBe('cards');
+
+    const fromLastInbox = { start: 'last', last: 'inbox', projects: { view: 'cards' } };
+    expect(resolveInitialOverviewEntry(fromLastInbox)).toEqual({
+      page: 'needs',
+      filterIncoming: true,
+      migratedLegacyInbox: true,
+    });
+    const normalizedLast = normalizeOverviewDisplay(fromLastInbox);
+    expect(normalizedLast.start).toBe('last');
+    expect(normalizedLast.last).toBe('needs');
+    expect(normalizedLast.projects.view).toBe('cards');
+
+    // 启动页明确为 projects 时，即使 last 是旧值 inbox 也不应强切到来件。
+    expect(resolveInitialOverviewEntry({ start: 'projects', last: 'inbox' })).toEqual({
+      page: 'projects',
+      filterIncoming: false,
+      migratedLegacyInbox: true,
+    });
   });
 });

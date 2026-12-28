@@ -30,3 +30,8 @@
   background: var(--color-success-bg);
   color: var(--color-success-text);
 }
+
+.workbench-need-icon--incoming {
+  background: var(--color-accent-bg);
+  color: var(--color-accent-text);
+}

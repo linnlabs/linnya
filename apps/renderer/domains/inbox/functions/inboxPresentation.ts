@@ -1,11 +1,9 @@
-import type { InboxItem, InboxNotice } from '@app/schemas/inbox';
+import type { InboxNotice, InboxOverviewItem } from '@app/schemas/inbox';
 import type { CustomSelectOption } from '@linnya/renderer-ui';
 import type {
   InboxConversationOption,
   InboxItemDelivery,
   InboxItemDirection,
-  InboxProjectCounts,
-  InboxStatusFilter,
   InboxTone,
 } from '../definitions/inbox';
 import type { InboxMessageResolver } from '../definitions/inboxMessages';
@@ -36,6 +34,7 @@ export function formatInboxNotice(
     : message('inbox.notify.multiple', { count: safeCount });
 }
 
+/** 发出项明确标为“已发送”，不自动等同于无需处理或对方已回复。 */
 export function presentInboxDirection(
   direction: InboxItemDirection,
   message: InboxMessageResolver,
@@ -68,94 +67,32 @@ export function presentInboxDelivery(
   }
 }
 
-/** 追加分页结果并按 id 去重，后续页出现已存在条目时用较新数据原地替换。 */
-export function mergeInboxPageItems(
-  existing: readonly InboxItem[],
-  incoming: readonly InboxItem[],
-): readonly InboxItem[] {
+/**
+ * 合并跨项目来件分页结果并按 `(project_id, id)` 去重。
+ * 跨项目不依赖单靠 item id 唯一，后续页出现重复条目时用较新数据原地替换，不挪走已有顺序。
+ */
+export function mergeInboxOverviewItems(
+  existing: readonly InboxOverviewItem[],
+  incoming: readonly InboxOverviewItem[],
+): readonly InboxOverviewItem[] {
   if (incoming.length === 0) return existing;
-  const indexById = new Map<string, number>();
+  const indexByKey = new Map<string, number>();
   const result = [...existing];
   for (let i = 0; i < result.length; i += 1) {
-    indexById.set(result[i].id, i);
+    const item = result[i];
+    if (item) indexByKey.set(`${item.project_id}:${item.id}`, i);
   }
   for (const item of incoming) {
-    const existingIndex = indexById.get(item.id);
+    const key = `${item.project_id}:${item.id}`;
+    const existingIndex = indexByKey.get(key);
     if (existingIndex === undefined) {
-      indexById.set(item.id, result.length);
+      indexByKey.set(key, result.length);
       result.push(item);
     } else {
       result[existingIndex] = item;
     }
   }
   return result;
-}
-
-/** 判断条目是否满足当前列表筛选条件。 */
-export function matchesInboxStatusFilter(
-  item: Pick<InboxItem, 'handled_at'>,
-  filter: InboxStatusFilter,
-): boolean {
-  if (filter === 'all') return true;
-  return filter === 'pending' ? item.handled_at === null : item.handled_at !== null;
-}
-
-/**
- * 将单条更新写回当前列表：仍符合筛选条件时原地更新，否则移出当前列表。
- * 例如在「待处理」列表点击「标为已处理」后立刻移出待处理列表，保持所见即所得。
- */
-export function applyUpdatedInboxItem(
-  items: readonly InboxItem[],
-  updated: InboxItem,
-  filter: InboxStatusFilter,
-): readonly InboxItem[] {
-  const shouldKeep = matchesInboxStatusFilter(updated, filter);
-  if (!shouldKeep) {
-    return items.filter(item => item.id !== updated.id);
-  }
-  const index = items.findIndex(item => item.id === updated.id);
-  if (index === -1) return items;
-  return items.map(item => (item.id === updated.id ? updated : item));
-}
-
-/** 根据更新前后的单条变化推导新的待处理数与未读数，并在下限 0 处钳制。 */
-export function applyUpdatedInboxCounts(
-  counts: InboxProjectCounts,
-  previous: Pick<InboxItem, 'handled_at' | 'read_at'> | null,
-  updated: Pick<InboxItem, 'handled_at' | 'read_at'>,
-): InboxProjectCounts {
-  if (!previous) return counts;
-  let pendingDelta = 0;
-  if (previous.handled_at === null && updated.handled_at !== null) pendingDelta = -1;
-  else if (previous.handled_at !== null && updated.handled_at === null) pendingDelta = 1;
-
-  let unreadDelta = 0;
-  if (previous.read_at === null && updated.read_at !== null) unreadDelta = -1;
-  else if (previous.read_at !== null && updated.read_at === null) unreadDelta = 1;
-
-  return {
-    pendingCount: Math.max(0, counts.pendingCount + pendingDelta),
-    unreadCount: Math.max(0, counts.unreadCount + unreadDelta),
-  };
-}
-
-/**
- * 计算列表更新后的选中条目 ID：
- * - 当前选中项仍在列表或固定聚焦项中时保持不变；
- * - 否则回退到固定聚焦项或列表第一项。
- */
-export function pickSelectedInboxItemId(
-  items: readonly InboxItem[],
-  currentSelectedId: string | null,
-  pinnedItemId: string | null,
-): string | null {
-  if (currentSelectedId !== null) {
-    if (items.some(item => item.id === currentSelectedId) || currentSelectedId === pinnedItemId) {
-      return currentSelectedId;
-    }
-  }
-  if (pinnedItemId !== null) return pinnedItemId;
-  return items[0]?.id ?? null;
 }
 
 /** 构建项目对话选择器选项，允许清除选项与已删除/不可用当前值的兜底回显。 */

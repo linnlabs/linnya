@@ -15,12 +15,6 @@ export interface InboxConversationOption {
   readonly title: string;
 }
 
-/** 单个项目的收件箱计数快照。 */
-export interface InboxProjectCounts {
-  readonly pendingCount: number;
-  readonly unreadCount: number;
-}
-
 /** 默认每页加载条数。 */
 export const INBOX_DEFAULT_PAGE_LIMIT = 30;
 

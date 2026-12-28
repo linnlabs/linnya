@@ -5,9 +5,20 @@ import type {
   WorkbenchSummary,
 } from '@app/schemas/workbench';
 import type { LinnyaLocale } from '@app/localization';
+import type { CustomSelectOption } from '@linnya/renderer-ui';
 import type { OverviewDisplay } from '../definitions/overviewDisplay';
 import {
-  NEED_TYPES, type OverviewNeedGroup, type OverviewNeedItem, type OverviewProjectItem, type OverviewProjectProgress,
+  NEED_TYPES,
+  OVERVIEW_NEED_GROUPS,
+  type OverviewIncomingEntry,
+  type OverviewIncomingRowItem,
+  type OverviewNeedGroup,
+  type OverviewNeedItem,
+  type OverviewNeedTypeFilter,
+  type OverviewProjectItem,
+  type OverviewProjectProgress,
+  type OverviewQueueGroup,
+  type OverviewQueueItem,
 } from '../definitions/overviewProjection';
 import type { WorkbenchMessageResolver } from '../definitions/workbenchMessages';
 import type { WorkbenchPresentation, WorkbenchTarget } from '../definitions/workbenchPresentation';
@@ -27,6 +38,11 @@ const HEALTH_SEVERITY: Readonly<Record<WorkbenchProjectHealth, number>> = {
 
 function buildNeedKey(projectId: string, need: Pick<WorkbenchNeed, 'kind' | 'id'>): string {
   return `${projectId}:${need.kind}:${need.id}`;
+}
+
+/** 跨项目来件的稳定行键，按项目与原件编号隔离，不与原生待办冲突。 */
+export function buildIncomingRowKey(projectId: string, itemId: string): string {
+  return `${projectId}:incoming:${itemId}`;
 }
 
 export function stripDocumentExtension(title: string): string {
@@ -152,6 +168,35 @@ export function projectNeedItem(
   };
 }
 
+/** 将应用层传入的外部来件摘要投影为「等你处理」的统一行模型；无标题时回退为业务类型与来源。 */
+export function projectIncomingRowItem(
+  entry: OverviewIncomingEntry,
+  projectName: string,
+  message: WorkbenchMessageResolver,
+): OverviewIncomingRowItem {
+  const groupLabel = message('workbench.needs.group.incoming');
+  const trimmedTitle = entry.title.trim();
+  const title = trimmedTitle.length > 0 ? trimmedTitle : `${groupLabel} · ${entry.source}`;
+  const origin = [entry.sender?.trim(), entry.source.trim()].filter(Boolean).join(' · ');
+  const summary = entry.summary?.trim() ?? '';
+  return {
+    source: 'incoming',
+    key: entry.key,
+    projectId: entry.projectId,
+    projectName,
+    itemId: entry.itemId,
+    title,
+    group: 'incoming',
+    groupLabel,
+    supplement: summary || origin || null,
+    receivedAt: entry.receivedAt,
+    unread: entry.unread,
+    handled: entry.handled,
+    outgoing: entry.direction === 'outgoing',
+    entry,
+  };
+}
+
 export function collectSortedNeeds(
   summary: WorkbenchSummary,
   presentation: WorkbenchPresentation,
@@ -173,6 +218,81 @@ export function collectSortedNeeds(
   return items;
 }
 
+function queueItemTimestamp(item: OverviewQueueItem): number {
+  return item.source === 'need' ? item.needItem.need.since : item.receivedAt;
+}
+
+/**
+ * 合并原生待办与外部来件并应用项目/类型筛选与排序：
+ * - 默认优先列阻塞运行的审批与提问，其次决策、待办和验收，最后是来件；
+ * - 原生待办同级先等得久的，来件默认最新收到的在前；外部来件不能插队到审批前。
+ */
+export function collectSortedQueueItems(params: {
+  readonly summary: WorkbenchSummary;
+  readonly incomingEntries: readonly OverviewIncomingEntry[];
+  readonly presentation: WorkbenchPresentation;
+  readonly message: WorkbenchMessageResolver;
+  readonly sort: OverviewDisplay['needs']['sort'];
+  readonly projectId: string | null;
+  readonly type: OverviewNeedTypeFilter;
+}): readonly OverviewQueueItem[] {
+  const projectNames = new Map<string, string>();
+  const items: OverviewQueueItem[] = [];
+
+  for (const project of params.summary.projects) {
+    projectNames.set(project.project_id, project.name);
+    if (params.projectId !== null && project.project_id !== params.projectId) continue;
+    if (params.type === 'incoming') continue;
+    for (const need of project.needs) {
+      const projected = projectNeedItem(
+        project.project_id,
+        project.name,
+        need,
+        params.summary.generated_at,
+        params.presentation,
+        params.message,
+      );
+      if (params.type !== 'all' && projected.group !== params.type) continue;
+      items.push({
+        source: 'need',
+        key: projected.key,
+        projectId: projected.projectId,
+        projectName: projected.projectName,
+        group: projected.group,
+        groupLabel: projected.groupLabel,
+        needItem: projected,
+      });
+    }
+  }
+
+  if (params.type === 'all' || params.type === 'incoming') {
+    for (const entry of params.incomingEntries) {
+      if (params.projectId !== null && entry.projectId !== params.projectId) continue;
+      // 不可见或已删除项目的来件不进入列表，避免把已删除项目残留条混入当前视图。
+      const projectName = projectNames.get(entry.projectId);
+      if (projectName === undefined) continue;
+      items.push(projectIncomingRowItem(entry, projectName, params.message));
+    }
+  }
+
+  items.sort((a, b) => {
+    if (params.sort === 'priority') {
+      if (a.group !== b.group) {
+        return OVERVIEW_NEED_GROUPS.indexOf(a.group) - OVERVIEW_NEED_GROUPS.indexOf(b.group);
+      }
+      if (a.group === 'incoming' && b.group === 'incoming') {
+        return queueItemTimestamp(b) - queueItemTimestamp(a);
+      }
+      return queueItemTimestamp(a) - queueItemTimestamp(b);
+    }
+    return params.sort === 'newest'
+      ? queueItemTimestamp(b) - queueItemTimestamp(a)
+      : queueItemTimestamp(a) - queueItemTimestamp(b);
+  });
+
+  return items;
+}
+
 /** 先排序，组按第一件出现的顺序排列。同名项目仍按身份分开。 */
 export function groupOverviewNeeds(
   items: readonly OverviewNeedItem[],
@@ -189,12 +309,62 @@ export function groupOverviewNeeds(
   return [...groups.values()];
 }
 
+/** 统一队列分组：每组只出现一次、组序由第一件决定；按类型分组或单项目筛选时把「再看本组」挂在对应组尾。 */
+export function groupOverviewQueueItems(
+  items: readonly OverviewQueueItem[],
+  group: OverviewDisplay['needs']['group'],
+  options: { readonly hasMoreIncoming: boolean; readonly projectFilter: string | null },
+): readonly OverviewQueueGroup[] {
+  if (group === 'none') {
+    return [{ key: 'all', title: null, items, hasMoreInGroup: false }];
+  }
+  const groups = new Map<string, { key: string; title: string; items: OverviewQueueItem[] }>();
+  for (const item of items) {
+    const key = group === 'project' ? item.projectId : item.group;
+    const existing = groups.get(key);
+    if (existing) existing.items.push(item);
+    else groups.set(key, { key, title: group === 'project' ? item.projectName : item.groupLabel, items: [item] });
+  }
+  return [...groups.values()].map(entry => ({
+    ...entry,
+    hasMoreInGroup: options.hasMoreIncoming && (
+      (group === 'kind' && entry.key === 'incoming')
+      || (group === 'project' && options.projectFilter !== null && entry.key === options.projectFilter)
+    ),
+  }));
+}
+
 /** 汇总先到时下一件已补到原位。原位已超出列表时，退到剩余的最后一件。 */
-export function nextAfterCompletion(
-  items: readonly OverviewNeedItem[], index: number, lastVisibleIndex: number,
-): OverviewNeedItem | undefined {
+export function nextAfterCompletion<T>(
+  items: readonly T[], index: number, lastVisibleIndex: number,
+): T | undefined {
   if (index < 0) return items[Math.min(lastVisibleIndex, items.length - 1)];
   return items[index + 1] ?? items[index - 1];
+}
+
+export const ALL_PROJECTS_FILTER_VALUE = '__all_projects__';
+
+/** 生成项目筛选下拉选项：按当前语言排序，重名项目附带项目标识便于区分和搜索。 */
+export function buildProjectFilterOptions(
+  projects: readonly Pick<WorkbenchProject, 'project_id' | 'name'>[],
+  locale: LinnyaLocale,
+  allLabel: string,
+): readonly CustomSelectOption<string>[] {
+  const nameCounts = new Map<string, number>();
+  for (const project of projects) {
+    nameCounts.set(project.name, (nameCounts.get(project.name) ?? 0) + 1);
+  }
+  const sorted = [...projects].sort((a, b) => a.name.localeCompare(b.name, locale, { numeric: true }));
+  return [
+    { value: ALL_PROJECTS_FILTER_VALUE, text: allLabel },
+    ...sorted.map(project => ({
+      value: project.project_id,
+      text: project.name,
+      ...((nameCounts.get(project.name) ?? 0) > 1
+        ? { description: project.project_id, keywords: [project.project_id] }
+        : {}),
+    })),
+  ];
 }
 
 /** 进度总数沿用 counts 各项相加（已不含已取消）。 */

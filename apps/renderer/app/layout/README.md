@@ -438,7 +438,7 @@ margin 过渡接替旧的，并对旧的派发 `transitioncancel`；这时新过
 具体 UI 片段拆到 `sidebar/components/`：
 
 - `SidebarListNav.vue`：列表态顶部导航入口；“新对话”固定在最上，其余入口按 `sidebarNavLayoutStore` 本机持久化的显隐和顺序清单渲染并支持直接拖动换位，隐藏项收进“更多”入口并汇总未读数；右键菜单和“更多”菜单拆在 `SidebarListNavMenus.vue`，自定义排序面板拆在 `SidebarCustomizePanel.vue`（复用 `shared/visibility-order-panel`）；
-- `SidebarProjectNav.vue`：项目态顶部返回、分段切换、项目概览、定时任务、项目收件箱入口（含待处理角标）、搜索与新建菜单；
+- `SidebarProjectNav.vue`：项目态顶部返回、分段切换、项目概览、定时任务、项目「等你处理」快捷入口（进入总览并带项目筛选）、搜索与新建菜单；
 - `SidebarProjectList.vue`：列表态的「项目」分区，标题右侧新建项目，标题固定在滚动区顶部；
 - `SidebarContent.vue`：列表态/项目态内容区拼装，会同时组合 workspace 文件树和 conversation 对话列表；
 - `SidebarAssetPreview.vue`：文件树资源预览弹窗。

@@ -106,7 +106,7 @@
       @close="projectKnowledgeBaseModalStore.close"
     />
 
-    <ProjectInboxModalHost v-if="hasOpenedProjectInbox" />
+    <ProjectInboxSettingsModalHost v-if="hasOpenedInboxSettings" />
   </Teleport>
 </template>
 
@@ -125,9 +125,9 @@ import { ExportSettingsModal } from '@/domains/workspace/features/import-export'
 import { useProjectKnowledgeBaseModalStore } from '@/domains/workspace/features/project-overview/store/projectKnowledgeBaseModalStore';
 import ProjectKnowledgeBaseModal from '@/domains/workspace/features/project-overview/ui/ProjectKnowledgeBaseModal.vue';
 import WorkbenchBatchConfirmation from '@/app/workflows/workbench/ui/WorkbenchBatchConfirmation.vue';
-import { useInboxModalStore } from '@/domains/inbox';
-const ProjectInboxModalHost = defineAsyncComponent(
-  () => import('@/app/workflows/inbox/ui/ProjectInboxModalHost.vue'),
+import { useInboxSettingsModalStore } from '@/domains/inbox';
+const ProjectInboxSettingsModalHost = defineAsyncComponent(
+  () => import('@/app/workflows/inbox/ui/ProjectInboxSettingsModalHost.vue'),
 );
 import UpdateRestartConfirmDialog from '@/app/update/ui/UpdateRestartConfirmDialog.vue';
 import { useFindReplaceStore } from '@/domains/editor/features/FindReplace/store/useFindReplaceStore';
@@ -165,9 +165,9 @@ watch(() => citationStore.visible, (visible) => { if (visible) hasOpenedCitation
 watch(() => citationStore.popoverVisible, (visible) => { if (visible) hasOpenedCitationPopover.value = true; }, { immediate: true });
 watch(() => citationStore.editPanelVisible, (visible) => { if (visible) hasOpenedCitationEditPanel.value = true; }, { immediate: true });
 const projectKnowledgeBaseModalStore = useProjectKnowledgeBaseModalStore();
-const inboxModalStore = useInboxModalStore();
-const hasOpenedProjectInbox = ref(false);
-watch(() => inboxModalStore.visible, (visible) => { if (visible) hasOpenedProjectInbox.value = true; }, { immediate: true });
+const inboxSettingsModalStore = useInboxSettingsModalStore();
+const hasOpenedInboxSettings = ref(false);
+watch(() => inboxSettingsModalStore.visible, (visible) => { if (visible) hasOpenedInboxSettings.value = true; }, { immediate: true });
 const navigationScope = useNavigationScope();
 const navigation = getWorkspaceNavigationPort();
 const applicationSurface = useApplicationSurface('knowledge-base');

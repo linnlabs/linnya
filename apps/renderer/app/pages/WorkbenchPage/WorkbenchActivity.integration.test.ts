@@ -49,7 +49,7 @@ const now = new Date(2026, 11, 20, 18, 30).getTime();
 const today = new Date(2026, 11, 20).getTime();
 const yesterday = new Date(2026, 11, 19).getTime();
 const day = (month: number, date: number, year = 2026) => new Date(year, month - 1, date).getTime();
-const activityTab = '[role=tab]:nth-child(4)';
+const activityTab = '[role=tab]:nth-child(3)';
 const settings = '[data-testid=workbench-display]';
 const previous = '[data-testid=activity-prev]';
 const next = '[data-testid=activity-next]';
@@ -364,7 +364,7 @@ describe('总览工作记录', () => {
     await click('[data-field=ended]');
     await click('[data-setting=start] button');
     const id = element('[data-setting=start] button').getAttribute('aria-controls');
-    const option = `[id="${id}"] [role=option]:nth-child(4)`;
+    const option = `[id="${id}"] [role=option]:nth-child(3)`;
     await waitFor(option);
     await click(option);
     restart();

@@ -25,22 +25,27 @@ import { useWorkbenchStore } from '../store/workbenchStore';
 import OverviewDisplaySettings from './OverviewDisplaySettings.vue';
 import { useWorkbenchLocalization } from './useWorkbenchLocalization';
 
-const props = defineProps<{ page: OverviewPage; inboxCount?: number }>();
+const props = defineProps<{
+  page: OverviewPage;
+  /** 外部来件读取失败时总数不完整，不展示可能误导用户的数字。 */
+  needsCountUnavailable?: boolean;
+}>();
 const emit = defineEmits<{ select: [page: OverviewPage] }>();
 const { workbenchMessage } = useWorkbenchLocalization();
 const store = useWorkbenchStore();
 const title = computed(() => workbenchMessage('workbench.title'));
 
-// 与侧栏读同一份汇总。分组结果只包含读到的条目，不能拿它的长度作总数。
+// 与侧栏读同一份汇总 `needs_user_count`（后端已合并来件），绝不手动把多个来源相加。
 const tabs = computed(() => {
   const counts: Record<OverviewPage, number | undefined> = {
-    needs: store.isNeedsCountPartial ? undefined : store.needsUserCount,
+    needs: (store.isNeedsCountPartial || props.needsCountUnavailable) ? undefined : store.needsUserCount,
     projects: store.summary?.projects.length,
-    inbox: props.inboxCount,
     activity: undefined,
   };
   return OVERVIEW_PAGES.map(id => ({
-    id, label: workbenchMessage(`workbench.section.${id}`), count: counts[id] === 0 ? undefined : counts[id],
+    id,
+    label: workbenchMessage(`workbench.section.${id}`),
+    count: counts[id] === 0 ? undefined : counts[id],
   }));
 });
 

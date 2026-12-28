@@ -1,6 +1,6 @@
 import type { WorkspaceMessageResolver } from '@/domains/workspace/definitions/workspaceMessages';
 
-export type ProjectMenuAction = 'overview' | 'edit' | 'delete';
+export type ProjectMenuAction = 'overview' | 'edit' | 'inbox-settings' | 'delete';
 
 export interface ProjectMenuProject {
   canDelete: boolean;
@@ -29,6 +29,7 @@ export function buildProjectMenuOptions(
   return [
     { value: 'overview', text: message('workspace.sidebar.project.menu.overview') },
     { value: 'edit', text: message('workspace.sidebar.project.menu.edit') },
+    { value: 'inbox-settings', text: message('workspace.sidebar.project.menu.inboxSettings') },
     {
       value: 'delete',
       text: message('workspace.sidebar.project.menu.delete'),

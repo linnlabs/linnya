@@ -1,4 +1,4 @@
-/* 项目收件箱弹层：遵循 Renderer UI 设计规范，左列表右详情，仅用语义色、间距与字阶 token。 */
+/* 来件嵌入详情栏、项目来件设置弹窗与对话引用确认框：遵循 Renderer UI 设计规范，仅用语义色、间距与字阶 token。 */
 
 .project-inbox-scope {
   color: var(--color-text-tertiary);
@@ -6,36 +6,66 @@
   line-height: var(--line-height-footnote);
 }
 
-.project-inbox {
+/* ---------- 嵌入总览分栏的来件详情 ---------- */
+
+.inbox-embedded-detail {
   display: flex;
-  flex: 1;
   flex-direction: column;
-  box-sizing: border-box;
-  width: 100%;
-  height: 100%;
   min-width: 0;
-  min-height: 0;
-  padding: 0 var(--modal-inset) var(--modal-inset);
-  color: var(--color-text-primary);
 }
 
-.project-inbox__bar {
+.inbox-embedded-detail__state {
   display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: flex-start;
   gap: var(--space-3);
-  padding-bottom: var(--space-2);
+  padding-block: var(--space-3);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+.inbox-embedded-detail__state p {
+  margin: 0;
+}
+
+.inbox-embedded-detail__state-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* ---------- 项目来件设置 ---------- */
+
+.project-inbox-settings-modal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.project-inbox-settings-modal__project {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.project-inbox-settings-modal__state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
 }
 
 .project-inbox-settings {
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: var(--space-1-5);
+  gap: var(--space-2);
   padding: var(--space-2-5) 0;
   border-top: var(--border-width-hairline) solid var(--color-border-light);
-  border-bottom: var(--border-width-hairline) solid var(--color-border-light);
 }
 
 .project-inbox-settings__row {
@@ -94,213 +124,6 @@
   line-height: var(--line-height-footnote);
 }
 
-.project-inbox__notice {
-  flex: none;
-  margin: var(--space-2) 0 0;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--color-bg-subtle);
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
-}
-
-.project-inbox__split {
-  display: grid;
-  flex: 1;
-  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
-  min-height: 0;
-  padding-top: var(--space-3);
-}
-
-/* ---------- 左侧列表 ---------- */
-
-.project-inbox-list {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  padding-right: var(--space-3);
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-}
-
-.project-inbox-list::-webkit-scrollbar,
-.project-inbox-detail::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-
-.project-inbox-list::-webkit-scrollbar-track,
-.project-inbox-detail::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.project-inbox-list::-webkit-scrollbar-thumb,
-.project-inbox-detail::-webkit-scrollbar-thumb {
-  border: 2px solid transparent;
-  border-radius: var(--radius-full);
-  background-color: var(--scrollbar-thumb-color);
-  background-clip: content-box;
-}
-
-.project-inbox-list::-webkit-scrollbar-thumb:hover,
-.project-inbox-detail::-webkit-scrollbar-thumb:hover {
-  background-color: var(--scrollbar-thumb-hover-color);
-}
-
-.project-inbox-list::-webkit-scrollbar-corner,
-.project-inbox-detail::-webkit-scrollbar-corner {
-  background: transparent;
-}
-
-.project-inbox-list__skeleton {
-  padding: var(--space-1) 0;
-}
-
-.project-inbox-list__state {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  padding: var(--space-8) var(--space-4);
-  color: var(--color-text-tertiary);
-  text-align: center;
-}
-
-.project-inbox-list__state-icon {
-  width: 24px;
-  height: 24px;
-  color: var(--color-text-placeholder);
-}
-
-.project-inbox-list__state-icon.is-error {
-  color: var(--color-error);
-}
-
-.project-inbox-list__state-title {
-  margin: 0;
-  color: var(--color-text-primary);
-  font-size: var(--font-size-body);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-body);
-}
-
-.project-inbox-list__state-hint {
-  margin: 0;
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
-}
-
-.project-inbox-list__items {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.project-inbox-row {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  box-sizing: border-box;
-  width: 100%;
-  padding: var(--space-2) var(--space-2-5) var(--space-2) var(--space-4);
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-text-primary);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--duration-micro) var(--ease-standard);
-}
-
-.project-inbox-row:hover {
-  background: var(--color-bg-hover);
-}
-
-.project-inbox-row.is-selected {
-  background: var(--color-bg-selection);
-}
-
-.project-inbox-row.is-selected:hover {
-  background: var(--color-accent-bg-hover);
-}
-
-.project-inbox-row.is-unread::before {
-  position: absolute;
-  top: 15px;
-  left: var(--space-1-5);
-  width: 6px;
-  height: 6px;
-  border-radius: var(--radius-full);
-  background: var(--color-accent);
-  content: '';
-}
-
-.project-inbox-row__top,
-.project-inbox-row__bottom {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.project-inbox-row__title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--color-text-primary);
-  font-size: var(--font-size-body);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-body);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.project-inbox-row.is-handled .project-inbox-row__title {
-  color: var(--color-text-secondary);
-  font-weight: var(--font-weight-regular);
-}
-
-.project-inbox-row__time {
-  flex: none;
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-caption);
-  font-variant-numeric: tabular-nums;
-  line-height: var(--line-height-caption);
-  white-space: nowrap;
-}
-
-.project-inbox-row__source {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.project-inbox-list__more-error {
-  margin: var(--space-2) 0 0;
-  color: var(--color-error-text);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
-}
-
-.project-inbox-list__footer {
-  display: flex;
-  justify-content: center;
-  padding: var(--space-2-5) 0 var(--space-1);
-}
-
 /* ---------- 徽标 ---------- */
 
 .project-inbox-pill {
@@ -342,25 +165,14 @@
   color: var(--color-text-tertiary);
 }
 
-/* ---------- 右侧详情 ---------- */
+/* ---------- 详情内容（嵌入总览分栏右面板，不重复绘制左侧分隔线和外滚动） ---------- */
 
 .project-inbox-detail {
   min-width: 0;
   min-height: 0;
-  padding: 0 0 var(--space-2) var(--space-5);
-  border-left: var(--border-width-hairline) solid var(--color-border-light);
-}
-
-.project-inbox-detail__empty {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-8) var(--space-4);
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-body);
-  line-height: var(--line-height-body);
-  text-align: center;
+  padding: 0;
+  overflow: visible;
+  border-left: 0;
 }
 
 .project-inbox-detail__head {
@@ -400,6 +212,13 @@
 
 .project-inbox-detail__external-link {
   margin-left: auto;
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.project-inbox-detail__pending-warning {
+  margin: var(--space-2) 0 0;
+  color: var(--color-warning-text);
   font-size: var(--font-size-footnote);
   line-height: var(--line-height-footnote);
 }
@@ -471,7 +290,7 @@
   overflow-clip-margin: var(--space-1);
 }
 
-/* ---------- 引用到已有对话的确认弹窗 ---------- */
+/* ---------- 送到已有对话的确认弹窗 ---------- */
 
 .project-inbox-deliver {
   display: flex;
@@ -529,23 +348,7 @@
   justify-content: flex-end;
 }
 
-@media (max-width: 720px) {
-  .project-inbox__split {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3);
-  }
-
-  .project-inbox-list {
-    max-height: 220px;
-    padding-right: 0;
-  }
-
-  .project-inbox-detail {
-    padding: var(--space-3) 0 0;
-    border-top: var(--border-width-hairline) solid var(--color-border-light);
-    border-left: 0;
-  }
-
+@container workbench-overview (width < 720px) {
   .project-inbox-detail__meta-grid {
     grid-template-columns: minmax(0, 1fr);
   }
