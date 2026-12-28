@@ -1,8 +1,8 @@
 import { NonNegativeIntegerSchema, PositiveIntegerSchema, TrimmedStringSchema } from './scalar-schemas';
 import { z } from 'zod';
+export * from './inbox-automation';
 
 export const INBOX_OVERVIEW = 'inbox:overview';
-export const INBOX_PENDING_TOTAL = 'inbox:pending-total';
 export const INBOX_LIST = 'inbox:list';
 export const INBOX_UPDATE = 'inbox:update';
 export const INBOX_CONFIGURE = 'inbox:configure';
