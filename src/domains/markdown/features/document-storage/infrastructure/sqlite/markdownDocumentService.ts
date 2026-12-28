@@ -46,6 +46,11 @@ import {
   prepareDocumentVersion, prepareEditorRootEdit, serializeVersion,
 } from '../../functions/prepareDocumentVersion';
 
+interface VersionReferences {
+  readonly current: readonly import('@app/schemas').DocumentReferenceInput[];
+  readonly retained: readonly import('@app/schemas').DocumentReferenceInput[];
+}
+
 type PreparedVersion = ReturnType<typeof prepareDocumentVersion> & {
   /** 仅当事务内核实原位替换的整版前值后，才知道没有段落被删除。 */
   readonly preservesRootIds?: true;
@@ -169,21 +174,26 @@ export class MarkdownDocumentService {
   ): {
     readonly saved: MarkdownDocumentVersion;
     readonly documentContent: MarkdownDocJson;
-    readonly retainedReferences: readonly import('@app/schemas').DocumentReferenceInput[];
+    readonly references: VersionReferences;
     readonly hasIncomingImageAssets: boolean;
   } {
     return this.runInTransaction(() => {
       const { documentContent, normalizedContentJson } = this.settleComments(nodeId, prepared);
-      assertMarkdownImagesMaterialized(documentContent);
+      // 只有规范化序列化的文本能排除节点类型；命中字符串仍要按实际节点做完整校验。
+      if (normalizedContentJson.includes('"imageBlock"')) assertMarkdownImagesMaterialized(documentContent);
       // 正文刚由 JSON.stringify 生成，没有 assetId 键就无需遍历所有属性。
       // 只用这个条件排除，有命中时仍以图片快照的正式字段规则为准。
       const hasIncomingImageAssets = normalizedContentJson.includes('"assetId"') && collectImageAssetIds(documentContent).length > 0;
       if (hasIncomingImageAssets && !getMarkdownImageOwnership(this.db)) {
         throw new Error('Markdown image ownership port is not bound to this database.');
       }
-      const incomingReferences = assertMarkdownDocumentReferenceIdentities(documentContent);
+      const incomingReferences = normalizedContentJson.includes('"documentReference"')
+        ? assertMarkdownDocumentReferenceIdentities(documentContent) : [];
       if (incomingReferences.length && !getMarkdownDocumentReferences(this.db)) throw new Error('Markdown document reference port is not bound to this database.');
-      const retainedReferences = this.readRetainedDocumentReferences(nodeId, incomingReferences);
+      const references = {
+        current: incomingReferences,
+        retained: this.readRetainedDocumentReferences(nodeId, incomingReferences),
+      };
       const now = Date.now();
       const saved = this.versionRepository.save({
         nodeId,
@@ -194,10 +204,10 @@ export class MarkdownDocumentService {
       });
       this.touchWorkspaceNodeUpdatedAt(nodeId, now);
       if (!options?.deferReconcile) {
-        this.reconcileDocumentReferences(nodeId, retainedReferences, documentContent);
+        this.reconcileDocumentReferences(nodeId, references);
         this.reconcileImageOwnership(nodeId, hasIncomingImageAssets);
       }
-      return { saved, documentContent, retainedReferences, hasIncomingImageAssets };
+      return { saved, documentContent, references, hasIncomingImageAssets };
     });
   }
 
@@ -277,11 +287,11 @@ export class MarkdownDocumentService {
   ): {
     readonly version: MarkdownDocumentVersion;
     readonly documentContent: MarkdownDocJson;
-    readonly retainedReferences: readonly import('@app/schemas').DocumentReferenceInput[];
+    readonly references: VersionReferences;
     readonly hasIncomingImageAssets: boolean;
   } {
     return this.runInTransaction(() => {
-      const { saved, documentContent, retainedReferences, hasIncomingImageAssets } =
+      const { saved, documentContent, references, hasIncomingImageAssets } =
         this.saveNewVersionInternal(documentNodeId, content, null, { deferReconcile: true });
 
       const projectionResult = this.imageBlockProjection.syncDocumentProjection(
@@ -311,11 +321,11 @@ export class MarkdownDocumentService {
       }
 
       if (!options?.deferReconcile) {
-        this.reconcileDocumentReferences(documentNodeId, retainedReferences, documentContent);
+        this.reconcileDocumentReferences(documentNodeId, references);
         this.reconcileImageOwnership(documentNodeId, hasIncomingImageAssets);
       }
 
-      return { version: saved, documentContent, retainedReferences, hasIncomingImageAssets };
+      return { version: saved, documentContent, references, hasIncomingImageAssets };
     });
   }
 
@@ -464,7 +474,7 @@ export class MarkdownDocumentService {
     return this.runInTransaction(() => {
       let committedDoc: MarkdownDocJson;
       let latestVersion: MarkdownDocumentVersion | null = null;
-      let retainedReferences: readonly import('@app/schemas').DocumentReferenceInput[] = [];
+      let references: VersionReferences | undefined;
       let anyIncomingImageAssets = false;
       let docMutated = false;
 
@@ -474,7 +484,7 @@ export class MarkdownDocumentService {
         });
         committedDoc = updated.documentContent;
         latestVersion = updated.version;
-        retainedReferences = updated.retainedReferences;
+        references = updated.references;
         anyIncomingImageAssets = updated.hasIncomingImageAssets;
         docMutated = true;
       } else {
@@ -531,7 +541,9 @@ export class MarkdownDocumentService {
       }
 
       if (docMutated || pendingMutated) {
-        this.reconcileDocumentReferences(documentId, retainedReferences, committedDoc, finalPendings);
+        this.reconcileDocumentReferences(documentId, references ?? {
+          current: collectMarkdownDocumentReferences(committedDoc), retained: [],
+        }, finalPendings);
         this.reconcileImageOwnership(documentId, anyIncomingImageAssets);
       }
 
@@ -608,19 +620,19 @@ export class MarkdownDocumentService {
     return snapshots.flatMap(row => collectMarkdownDocumentReferences(JSON.parse(row.json)));
   }
 
-  reconcileDocumentReferences(
+  private reconcileDocumentReferences(
     documentId: string,
-    retained: readonly import('@app/schemas').DocumentReferenceInput[] = [],
-    preloadedDoc?: MarkdownDocJson,
+    checked?: VersionReferences,
     preloadedPendings?: readonly PendingRevision[],
   ): void {
     const port = getMarkdownDocumentReferences(this.db); if (!port) return;
-    const current = collectMarkdownDocumentReferences(preloadedDoc ?? this.getDocument(documentId));
+    // 正文没改时没有本次写入的清单。修订仍按事务末尾的真实待审记录重新合并。
+    const current = checked?.current ?? collectMarkdownDocumentReferences(this.getDocument(documentId));
     const pending = pendingDocumentReferenceBindings(
       preloadedPendings ? [...preloadedPendings] : this.getPendingRevisions(documentId),
     ).map(binding => ({ referenceId: binding.referenceId, targetDocumentId: binding.targetDocumentId, kind: 'inline' as const }));
     const references = [...new Map([...current, ...pending].map(reference => [reference.referenceId, reference])).values()];
-    port.replace(documentId, references, retained);
+    port.replace(documentId, references, checked?.retained ?? []);
   }
 
   prepareRemainingReferenceRevision(documentId: string, baseline: MarkdownDocJson, pending: PendingRevision, remainingContent: MarkdownDocJson, remainingMarkdown: string) {

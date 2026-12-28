@@ -62,6 +62,27 @@ describe('Markdown stable document reference read/write/proposal lifecycle', () 
     expect(listDocumentBacklinks(f.db, replacement)).toEqual([]);
     expect(f.read().text).toContain('changed'); expect(f.store.getPendingRevisions(documentId)).toEqual([]);
   });
+  it('删除正文中最后一个引用时只保留待审引用，拒绝后清除剩余反链', async () => {
+    const f = await source();
+    const documentId = f.identity.documentId;
+    const second = f.workspace.createDocument(f.projectId, 'Second.md', null, 'document');
+    const before = f.read();
+    await f.writer.write({ identity: f.identity, operation: 'write', content: before.text + '\n\n[Second.md](workspace:/Second.md)' });
+    const original = f.store.getDocument(documentId);
+    const plain = {
+      ...original,
+      content: original.content.map(root => ({
+        ...root, content: [{ type: 'baseBlock', attrs: { id: 'block-12345678' }, content: [{ type: 'text', text: '已删除旧链接' }] }],
+      })),
+    };
+    f.store.commitEditorRevisionBatch({ documentId, updatedDocument: plain });
+    expect(listDocumentBacklinks(f.db, f.targetId)).toEqual([]);
+    expect(listDocumentBacklinks(f.db, second)).toHaveLength(1);
+    await f.decide('reject');
+    expect(listDocumentBacklinks(f.db, second)).toEqual([]);
+    expect(f.read().text).toContain('已删除旧链接');
+  });
+
   it('requires a delivered read and rejects stale observed paths without creating pending rows', async () => {
     const f = await source(); const before = f.read(false);
     await expect(f.writer.write({ identity: f.identity, operation: 'write', content: before.text + ' changed' })).rejects.toMatchObject({ code: 'reference_read_required' });

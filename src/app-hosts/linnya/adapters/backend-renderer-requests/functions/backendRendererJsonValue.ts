@@ -28,8 +28,7 @@ export function createJsonNodeCounter(mode: 'strict' | 'probe' = 'strict') {
     if (typeof item === 'number') return Number.isFinite(item);
     if (typeof item !== 'object') return false;
     if (ancestors.includes(item)) throw new Error('Backend Renderer request value 不接受循环引用');
-    const prototype: unknown = Object.getPrototypeOf(item);
-    if (!Array.isArray(item) && prototype !== Object.prototype && prototype !== null) return false;
+    if (!Array.isArray(item) && !isPlainRecord(item)) return false;
     ancestors.push(item);
     try {
       if (Array.isArray(item)) {
@@ -37,7 +36,7 @@ export function createJsonNodeCounter(mode: 'strict' | 'probe' = 'strict') {
         return true;
       }
       for (const key in item) {
-        if (Object.prototype.hasOwnProperty.call(item, key) && !visit(Reflect.get(item, key), depth + 1)) return false;
+        if (Object.prototype.hasOwnProperty.call(item, key) && !visit(item[key], depth + 1)) return false;
       }
       return true;
     } finally { ancestors.pop(); }

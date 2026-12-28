@@ -1,17 +1,18 @@
 /* src/renderer/app/styles/global.css */
 
-/* 全局字体栈：后续 i18n 只需切换 <html lang> 即可触发语言字体顺序。 */
+/* 只在语言边界选择字体栈，其余元素继承。长文的每个占位块无需重复匹配语言并声明相同变量。
+ * :where 保持与原 :lang 规则相同的优先级，显式 lang 仍可改变子树字体顺序。 */
 :root {
   --font-family-active: var(--font-family-default);
 }
 
-:lang(zh),
-:lang(zh-CN),
-:lang(zh-Hans) {
+:root:where(:lang(zh)),
+[lang]:where(:lang(zh)) {
   --font-family-active: var(--font-family-cjk), var(--font-family-latin);
 }
 
-:lang(en) {
+:root:where(:lang(en)),
+[lang]:where(:lang(en)) {
   --font-family-active: var(--font-family-latin), var(--font-family-cjk);
 }
 
