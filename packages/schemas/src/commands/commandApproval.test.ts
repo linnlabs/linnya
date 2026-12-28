@@ -4,6 +4,7 @@ import {
   CommandApprovalReplyV1Schema,
   CommandApprovalRequestV1Schema,
   CommandApprovalSettlementV1Schema,
+  CommandConversationApprovalCandidateSchema,
   CommandPermissionSnapshotV1Schema,
   ShellCommandProposalV1Schema,
 } from './index';
@@ -130,6 +131,18 @@ describe('command permission and proposal contracts', () => {
 });
 
 describe('command approval wire contracts', () => {
+  it('拒绝没有可执行项的前缀，且不能通过对话级审批请求', () => {
+    const candidate = { token_prefix: [], matching_context: matchingContext };
+    expect(CommandConversationApprovalCandidateSchema.safeParse(candidate)).toMatchObject({
+      success: false,
+      error: { issues: [{ code: 'too_small', path: ['token_prefix'] }] },
+    });
+    expect(CommandApprovalRequestV1Schema.safeParse(createRequest({
+      available_choices: ['allow_once', 'allow_for_conversation', 'deny'],
+      conversation_candidate: candidate,
+    })).success).toBe(false);
+  });
+
   it('only offers conversation memory when a visible simple-command prefix exists', () => {
     expect(CommandApprovalRequestV1Schema.safeParse(createRequest({
       available_choices: ['allow_once', 'allow_for_conversation', 'deny'],
