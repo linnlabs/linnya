@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DataEntryResult } from '@app/schemas/data-entry';
+import type { DataEntryResult } from '@app/schemas';
 import type { InboxItem, InboxRule, InboxWork } from '@app/schemas/inbox';
 import {
   INBOX_REGISTRATION_MESSAGE_CATALOG,

@@ -1,4 +1,4 @@
-import type { DataEntryResult } from '@app/schemas/data-entry';
+import type { DataEntryResult } from '@app/schemas';
 import type {
   InboxAutomationResponse,
   InboxField,

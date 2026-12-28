@@ -1,4 +1,4 @@
-import type { DataEntryResult } from '@app/schemas/data-entry';
+import type { DataEntryResult } from '@app/schemas';
 import type { InboxField, InboxRule, InboxWork } from '@app/schemas/inbox';
 import type {
   InboxRegistrationErrorCode,
