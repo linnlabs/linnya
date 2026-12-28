@@ -19,7 +19,6 @@ describe('reconcileStreamingMarkdownNodes', () => {
       nextMarkdown: 'stable paragraph\n\ntail grows',
       previousNodes: [stable, active],
       nextNodes: [nextStable, nextActive],
-      contentJustCompleted: false,
     });
 
     expect(result[0]).toBe(stable);
@@ -35,7 +34,6 @@ describe('reconcileStreamingMarkdownNodes', () => {
       nextMarkdown: 'new prefix\n\nsame visible block',
       previousNodes: [previous],
       nextNodes: [replacement],
-      contentJustCompleted: false,
     });
 
     expect(result[0]).toBe(replacement);
@@ -54,7 +52,6 @@ describe('reconcileStreamingMarkdownNodes', () => {
       nextMarkdown: 'same raw plus',
       previousNodes: [previous],
       nextNodes: [differentType],
-      contentJustCompleted: false,
     });
 
     expect(result[0]).toBe(differentType);
@@ -75,7 +72,6 @@ describe('reconcileStreamingMarkdownNodes', () => {
       nextMarkdown: 'stable paragraph\n\nlimit 2**32',
       previousNodes: [stable, streamingTail],
       nextNodes: [text('stable paragraph'), completeTail],
-      contentJustCompleted: true,
     });
 
     expect(result[0]).toBe(stable);
@@ -90,7 +86,6 @@ describe('reconcileStreamingMarkdownNodes', () => {
       nextMarkdown: 'finished sentence',
       previousNodes: [tail],
       nextNodes: [text('finished sentence')],
-      contentJustCompleted: true,
     });
 
     expect(result[0]).toBe(tail);

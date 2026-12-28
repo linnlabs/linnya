@@ -592,6 +592,8 @@ export default defineComponent({
     const parseMarkdown = (markdown: string, contentComplete: boolean) => parseMarkdownWithBlockFallback(
       markdown,
       (block, isLastBlock) => parseMarkdownToStructure(block, md, {
+        // 由上游维护流式语法的依赖与稳定前缀，不能自行按空行截断列表和引用。
+        reuseStableTopLevelNodes: true,
         customHtmlTags: ['details', 'summary', 'u'],
         final: contentComplete || !isLastBlock,
       }),
@@ -616,7 +618,6 @@ export default defineComponent({
       next: 1,
     }
     let parsedMarkdown = ''
-    let parsedContentComplete = false
     /**
      * 渲染器首次提交并渲染完之后才长出来的文字节点才需要整段淡入；
      * 挂载时已有的内容（虚拟列表重挂载、刷新恢复）直接显示，不做动画。
@@ -692,14 +693,12 @@ export default defineComponent({
         nextMarkdown: markdown,
         previousNodes: nodes.value,
         nextNodes,
-        contentJustCompleted: contentComplete && !parsedContentComplete,
       })
       // 写完时的重解析多半与流式最后一版逐块相同：保持原数组，不让整组块重新渲染。
       const unchanged = reconciled.length === nodes.value.length
         && reconciled.every((node, index) => node === nodes.value[index])
       if (!unchanged) nodes.value = reconciled
       parsedMarkdown = markdown
-      parsedContentComplete = contentComplete
       if (!initialCommitSeen) {
         initialCommitSeen = true
         void nextTick().then(() => { revealInitialText = true })

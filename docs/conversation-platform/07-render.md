@@ -181,8 +181,9 @@ render-scheduling port。宽度连续变化时，Markdown 调度器只能缓存�
 新 AST；quiet window 后立即追平一次。该机制必须对 Sidebar、窗口、pane 和 timeline 一视同仁，
 不得监听 App Sidebar 事件。
 
-流式 AST 使用顶层 block 作为稳定渲染边界。append-only 更新中 `type + raw` 未变的 block
-必须复用节点 identity，让已封口子树跳过 Vue patch；非追加替换不得复用。该优化不改变完整
+流式 AST 使用顶层 block 作为稳定渲染边界。追加正文时由上游解析器识别可复用的前缀。
+已返回同一对象的块直接复用。新对象即使 `type + raw` 不变，也要确认结构相同才能保留旧引用，
+因为后文的链接定义和完成态会影响前文。非追加替换不沿用旧节点。该优化不改变完整
 Markdown 语义，也不能通过把 Thought 改成纯文本或给普通回答加内部滚动条来掩盖布局成本。
 
 ---

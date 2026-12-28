@@ -88,6 +88,31 @@ describe('ConversationMarkdownRenderer text fidelity', () => {
     return root;
   }
 
+  it.each([false, true])('晚到的链接定义能更新前文且保留无关段落，分批显示 %s', async (streamed) => {
+    vi.useFakeTimers();
+    const before = '查阅[实地记录][lake]。\n\n下周复核。\n\n';
+    const after = before + '[lake]: https://example.org/field';
+    const { content, isStreaming, root } = mountRenderer(streamed ? before : after, streamed);
+    await settle();
+    if (streamed) {
+      vi.advanceTimersByTime(100);
+      await settle();
+      const stable = root.querySelectorAll('.md-paragraph')[1];
+      expect(stable?.textContent).toBe('下周复核。');
+      expect(root.querySelector('a.md-link')).toBeNull();
+      content.value = after;
+      await nextTick();
+      vi.advanceTimersByTime(120);
+      await settle();
+      expect(root.querySelector('a.md-link')?.getAttribute('href')).toBe('https://example.org/field');
+      expect(root.querySelectorAll('.md-paragraph')[1]).toBe(stable);
+      isStreaming.value = false;
+      await settle();
+    }
+    expect(root.textContent).toBe('查阅实地记录。下周复核。');
+    expect(root.querySelector('a.md-link')?.getAttribute('href')).toBe('https://example.org/field');
+  });
+
   // stream-markdown-parser 1.2.40 额外识别了这三处强调。仍按共用表断言，上游修正时由 fails 提醒移除对应记录。
   const upstreamDifferences = new Set(['**“好”**ok', '**“好”\ufe0e**ok', 'foo**🙂**bar']);
   for (const { markdown, text, ranges } of emphasisCases) {
