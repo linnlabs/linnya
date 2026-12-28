@@ -69,6 +69,26 @@ describe('表格短格 decoration', () => {
     expect(compactTexts(state)).toEqual(['名称', '桌面端', '状态', '完成']);
   });
 
+  it('多段正文前后的短格都落在原单元格上，跨段编辑仍跟随原表', () => {
+    const prose = (id: string, count: number) => Array.from({ length: count }, (_, i) =>
+      paragraphRoot(id + i, id + '观测记录🌊'.repeat(i + 1)));
+    let state = createState([
+      ...prose('开头', 5),
+      tableRoot('a', [['日期'], ['五月']]),
+      ...prose('中段', 9),
+      tableRoot('b', [['地点'], ['北岸']]),
+      tableRoot('c', [['天气'], ['晴天']]),
+      ...prose('末尾', 4),
+    ]);
+    expect(compactTexts(state)).toEqual(['日期', '五月', '地点', '北岸', '天气', '晴天']);
+
+    const change = state.tr.insertText('（晴转多云，傍晚出现阵雨）', positionOfText(state, '晴天') + 2);
+    change.insertText('补记', positionOfText(state, '中段观测记录🌊') + 2);
+    change.insert(0, schema.nodeFromJSON(paragraphRoot('new', '潮汐简报')));
+    state = state.apply(change);
+    expect(compactTexts(state)).toEqual(['日期', '五月', '地点', '北岸', '天气']);
+  });
+
   it('改动表外正文不重建表格 decoration', () => {
     let state = createState([tableRoot('a', [['名称'], ['桌面端']]), paragraphRoot('p', '正文')]);
     const before = tableCellCompactPluginKey.getState(state);

@@ -1,5 +1,6 @@
 import { Extension } from '@tiptap/core';
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { Mapping, StepMap } from '@tiptap/pm/transform';
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import {
@@ -41,12 +42,56 @@ function collectTables(doc: ProseMirrorNode, from: number, to: number): Map<numb
   return tables;
 }
 
+/**
+ * DecorationSet.create 会为每个非叶根扫描整份标记。长文里的普通段落只需保留长度，
+ * 临时缩短建树范围，再把所有标记一次映回原文。编辑器与后续事务始终使用完整文档。
+ */
 export function buildCompactDecorationSet(doc: ProseMirrorNode): DecorationSet {
+  const tables = collectTables(doc, 0, doc.content.size).entries();
+  let next = tables.next();
+  if (next.done) return DecorationSet.empty;
+
+  const roots: ProseMirrorNode[] = [];
   const decorations: Decoration[] = [];
-  for (const [pos, table] of collectTables(doc, 0, doc.content.size)) {
-    decorations.push(...buildTableCompactDecorations(table, pos));
+  const insertions: number[] = [];
+  let cursor = 0;
+  let gapStart = 0;
+  let gapPosition = 0;
+
+  // 无表区间两端各留一根，避免插入点碰到有标记的根边界而触发重新建树。
+  function appendGap(end: number, position: number): void {
+    if (gapStart === end) return;
+    const first = doc.child(gapStart);
+    roots.push(first);
+    cursor += first.nodeSize;
+    if (end === gapStart + 1) return;
+    const last = doc.child(end - 1);
+    if (end > gapStart + 2) insertions.push(cursor, 0, position - last.nodeSize - gapPosition - first.nodeSize);
+    roots.push(last);
+    cursor += last.nodeSize;
   }
-  return DecorationSet.create(doc, decorations);
+
+  doc.forEach((root, pos, index) => {
+    const end = pos + root.nodeSize;
+    if (next.done || next.value[0] >= end) return;
+
+    appendGap(index, pos);
+    while (!next.done && next.value[0] < end) {
+      const [tablePos, table] = next.value;
+      decorations.push(...buildTableCompactDecorations(table, cursor + (tablePos - pos)));
+      next = tables.next();
+    }
+    roots.push(root);
+    cursor += root.nodeSize;
+    gapStart = index + 1;
+    gapPosition = end;
+  });
+
+  if (!decorations.length) return DecorationSet.empty;
+  appendGap(doc.childCount, doc.content.size);
+  if (!insertions.length) return DecorationSet.create(doc, decorations);
+  const compact = doc.copy(Fragment.fromArray(roots));
+  return DecorationSet.create(compact, decorations).map(new Mapping([new StepMap(insertions)]), doc);
 }
 
 /** 文档变化只重算被改动的表，其余 decoration 跟随映射。 */
