@@ -374,8 +374,11 @@ function scrollDomIntoView(dom: HTMLElement, options: ScrollToBlockOptions): voi
     const containerRect = container.getBoundingClientRect()
     const targetRect = dom.getBoundingClientRect()
     const targetTop = targetRect.top - containerRect.top + container.scrollTop
+    // 阅读位置用负间距表示块内偏移。重排使整块变矮时，回到该块顶端而非滚过它。
+    // 只在偏移失效时向块内取整，避免像素取舍后上一块仍占据视口第一行。
+    const top = marginTop < 0 && -marginTop >= targetRect.height ? Math.ceil(targetTop) : targetTop - marginTop
     container.scrollTo({
-      top: Math.max(0, targetTop - marginTop),
+      top: Math.max(0, top),
       behavior,
     })
     return

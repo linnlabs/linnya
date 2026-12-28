@@ -2,7 +2,7 @@ import { resolveEditorScrollRoot } from '../../../ui/runtime/resolveEditorScroll
 import type { Editor } from '@tiptap/core';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { keepPlacedSelectionOnInitialFocus } from '../../../core/initialFocusPolicy';
-import { readSharedPlaceholderHeight, scrollEditorToBlock } from '../../RenderVirtualization';
+import { readPlaceholderLayout, scrollEditorToBlock } from '../../RenderVirtualization';
 import { fromReadingBlockPoint, toReadingBlockPoint } from '../functions/readingBlockPoint';
 import { readReadingPosition, saveReadingPosition } from '../store/readingPositions';
 
@@ -16,7 +16,7 @@ function readScrollContainer(editor: Editor): HTMLElement | null {
  * 切换文档时先保存并关闭旧会话、再换外壳，所以这里旧编辑器还在屏幕上。
  * 外壳被收起（高度为 0）时量不出视口位置，就不记，沿用上一次记下的位置。
  */
-export function rememberReadingPosition(editor: Editor, documentId: string): void {
+export function rememberReadingPosition(editor: Editor, documentId: string, versionNumber?: number): void {
   if (editor.isDestroyed) return;
   const container = readScrollContainer(editor);
   if (!container) return;
@@ -28,9 +28,10 @@ export function rememberReadingPosition(editor: Editor, documentId: string): voi
     const { doc, selection } = editor.state;
     const anchor = toReadingBlockPoint(doc, selection.anchor);
     const head = toReadingBlockPoint(doc, selection.head);
+    const placeholder = readPlaceholderLayout(editor, editor.view.dom);
     saveReadingPosition(documentId, {
       topBlockId: child.dataset.id,
-      placeholderHeight: readSharedPlaceholderHeight(editor.view.dom),
+      placeholder: placeholder && versionNumber !== undefined ? { ...placeholder, versionNumber } : undefined,
       topOffsetPx: viewportTop - rect.top,
       selection: anchor && head ? { type: selection instanceof NodeSelection ? 'node' : 'text', anchor, head } : null,
     });

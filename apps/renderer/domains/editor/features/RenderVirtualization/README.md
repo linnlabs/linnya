@@ -37,7 +37,7 @@ ProseMirror doc 始终完整；虚拟化只发生在 NodeView 渲染层。离屏
 - 已挂载根块的定位外壳：`getMountedRootBlockElement` 只供几何查询，包括带批注的占位。不能用于读取正文或替代交互前的水合。
 - runtime handle 只读端口：按 owner 查询 hydrated handle、订阅 runtime target 变化。
 - transaction 观察窄口：判断一个 transaction 是否携带 RenderVirtualization meta。
-- 关闭和恢复阅读位置时，通过 `readSharedPlaceholderHeight` 和 `initializePlaceholderHeight` 交接当前编辑器根上的共享估高。首次布局时，未知块的 CSS 高度和本次新建的高度缓存必须使用同一个初值。输入锁生效期间无法靠坐标命中正文，深处阅读位置依赖累计高度来决定装入哪一段。重开仍要测量当前窗口，实测值替换初值。
+- 关闭和恢复阅读位置时，通过 `readPlaceholderLayout` 和 `initializePlaceholderHeight` 交接当前编辑器根上的共享估高及确定它时的排版条件。首次布局时，未知块的 CSS 高度和本次新建的高度缓存必须使用同一个初值。输入锁生效期间无法靠坐标命中正文，深处阅读位置依赖累计高度来决定装入哪一段。重开仍要测量当前窗口。同版同宽且阅读排版一致时，保留未测块的共享估高，避免深处的少量表格改变整篇尺度。逐块实测优先。版次、可用宽度、字体、字号或行高变化时，首批测量可重新确定共享估高。
 - 排版整体变化时保持视口：`preserveViewportDuringRelayout` 记下视口中间那一块，等调用方让新排版生效后重测已渲染窗口、把那一块放回原位；停在文首时保持文首。阅读字号、字体切换使用它。
 
 `features/RenderVirtualization/internal.ts` 是内部兼容出口，只允许 app wiring、压测诊断、当前 feature 内测试使用。它可以暴露 plugin key、plugin state、registry register/reset、NodeView factory、height cache registry 等写能力。业务 feature 不能 import `internal.ts`，也不能直接读取 `renderVirtualizationPluginKey` 或 `getRenderVirtualizationState`。

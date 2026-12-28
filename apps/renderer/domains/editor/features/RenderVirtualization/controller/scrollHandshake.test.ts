@@ -338,6 +338,25 @@ describe('scrollEditorToBlock', () => {
     })
   })
 
+  it('列变宽使段落变矮时，旧阅读偏移不能滚过整段', async () => {
+    const { editor } = createEditor(['block-a'], 0)
+    const target = createRootBlockDom(false)
+    target.dataset.id = 'block-a'
+    setElementRect(target, { top: 120.125, bottom: 160.125, height: 40 })
+    registerRootBlockRuntimeHandle(createRootBlockRuntimeHandle('block-a', target), editor)
+    const container = document.createElement('div')
+    setElementRect(container, { top: 20, bottom: 260, height: 240 })
+    const scrollTo = vi.fn()
+    container.scrollTo = scrollTo
+
+    for (const [offset, expected] of [[15, 115.125], [40, 101], [45, 101]] as const) {
+      await scrollEditorToBlock(editor, 'block-a', {
+        select: 'none', scrollContainer: container, scrollMarginTop: -offset,
+      })
+      expect(scrollTo).toHaveBeenLastCalledWith({ top: expected, behavior: 'auto' })
+    }
+  })
+
   it('returns not-found without dispatching when blockId is missing from the document', async () => {
     const { editor, dispatchMetaCount } = createEditor(['block-a'], 0)
 

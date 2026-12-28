@@ -43,10 +43,10 @@ async function installSnapshot(editor: Editor, session: MarkdownDocumentSession,
     await revision.projectPendingSnapshot();
   } else {
     const position = readReadingPosition(session.documentId);
-    // 首次布局沿用本篇离开时的估高，新窗口仍正常测量，字号或内容变化后以新测量为准。
-    // 同一个编辑器改装别的文档时，空值会移除上篇留下的行内高度。
-    const height = document.childCount >= DEFAULT_VIRTUAL_ROOT_BLOCK_THRESHOLD ? position?.placeholderHeight : undefined;
-    initializePlaceholderHeight(editor, editor.view.dom, height);
+    // 旧高度可以引导首屏定位。版次变化后必须允许本次实测替换旧估值。
+    const previous = document.childCount >= DEFAULT_VIRTUAL_ROOT_BLOCK_THRESHOLD ? position?.placeholder : undefined;
+    initializePlaceholderHeight(editor, editor.view.dom, previous?.height,
+      previous?.versionNumber === snapshot.versionNumber ? previous.layout : undefined);
     session.loadBaseline(document, { initialBlockId: position?.topBlockId });
     setDocumentSnapshot(session, snapshot, baseline);
     await revision.installPendingSnapshot(snapshot.pendingRevisions);
@@ -337,8 +337,9 @@ export async function saveMarkdownDocumentSession(
 
 export async function closeMarkdownDocumentSession(editor: Editor, documentId: string): Promise<void> {
   // 先记下阅读位置：关闭时屏幕上还是这篇，回到这篇时据此恢复。
-  if (getDocumentSession(editor)?.documentId === documentId) {
-    rememberReadingPosition(editor, documentId);
+  const session = getDocumentSession(editor);
+  if (session?.documentId === documentId) {
+    rememberReadingPosition(editor, documentId, session.snapshot?.versionNumber);
     withdrawEditorComments(editor);
   }
   unbindDocumentSession(editor, documentId);

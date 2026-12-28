@@ -19,6 +19,7 @@ import {
 
 export interface BlockHeightCacheOptions {
   defaultHeight?: number
+  restoredLayout?: string
   defaultMarginBefore?: number
   defaultMarginAfter?: number
   minHeight?: number
@@ -33,6 +34,7 @@ export interface BlockHeightCacheSnapshot {
   minHeight: number
   maxHeight: number
   measuredCount: number
+  layout: string | undefined
   adaptiveElementHeight: number
   adaptiveMarginBefore: number
   adaptiveMarginAfter: number
@@ -54,6 +56,8 @@ export class BlockHeightCache {
   private estimates: ReadonlyMap<string, number> = new Map()
   private readonly measurements = new Map<string, NormalizedBlockHeightMeasurement>()
   private readonly defaultHeight: number
+  private restoredLayout?: string
+  private layout?: string
   private readonly defaultMarginBefore: number
   private readonly defaultMarginAfter: number
   private readonly minHeight: number
@@ -63,6 +67,7 @@ export class BlockHeightCache {
   private measuredMarginAfterTotal = 0
 
   constructor(options: BlockHeightCacheOptions = {}) {
+    this.restoredLayout = options.restoredLayout
     this.defaultHeight = normalizeHeight(options.defaultHeight, DEFAULT_PLACEHOLDER_ROOT_BLOCK_HEIGHT)
     this.defaultMarginBefore = normalizeNonNegativeNumber(options.defaultMarginBefore, 0)
     this.defaultMarginAfter = normalizeNonNegativeNumber(
@@ -143,18 +148,33 @@ export class BlockHeightCache {
       minHeight: this.minHeight,
       maxHeight: this.maxHeight,
       measuredCount: this.measurements.size,
+      layout: this.layout,
       adaptiveElementHeight: adaptive.elementHeight,
       adaptiveMarginBefore: adaptive.marginBefore,
       adaptiveMarginAfter: adaptive.marginAfter,
     }
   }
 
+  /** 首批实测完成后再核对排版。排版变化时，旧估高仅用于初次定位。 */
+  resolveSharedHeight(layout: string | undefined): number {
+    // 记住确定共享高度时的排版。用户之后在本页调整字号，不应把旧高度标成新字号的测量。
+    if (layout !== this.restoredLayout) this.restoredLayout = undefined
+    // 样本不足时只沿用定位初值，不能把它当成本次排版已经测出的高度。
+    this.layout = this.hasEnoughSamples ? layout : this.restoredLayout
+    return this.createDefaultMeasurement().elementHeight
+  }
+
+  private get hasEnoughSamples(): boolean {
+    return this.measurements.size >= ADAPTIVE_BLOCK_HEIGHT_MIN_SAMPLE_COUNT
+  }
+
   private createDefaultMeasurement(): NormalizedBlockHeightMeasurement {
-    if (this.measurements.size >= ADAPTIVE_BLOCK_HEIGHT_MIN_SAMPLE_COUNT) {
+    if (this.hasEnoughSamples) {
       return {
-        elementHeight: this.clampAdaptiveDefaultHeight(
-          this.measuredElementHeightTotal / this.measurements.size
-        ),
+        // 中段的局部样本只代表当前视口，不能借此放大或压缩其余几千个未测量块。
+        elementHeight: this.restoredLayout !== undefined
+          ? this.defaultHeight
+          : this.clampAdaptiveDefaultHeight(this.measuredElementHeightTotal / this.measurements.size),
         marginBefore: normalizeNonNegativeNumber(
           this.measuredMarginBeforeTotal / this.measurements.size,
           this.defaultMarginBefore

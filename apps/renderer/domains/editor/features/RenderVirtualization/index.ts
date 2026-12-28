@@ -19,7 +19,7 @@ export {
 } from './controller/scrollHandshake'
 export type { ScrollToBlockOptions, ScrollToBlockResult } from './controller/scrollHandshake'
 export { hydrateKeyboardTargetRootBlock } from './controller/keyboardPreHydration'
-export { readSharedPlaceholderHeight, initializePlaceholderHeight } from './controller/renderWindowDom'
+export { readPlaceholderLayout, initializePlaceholderHeight } from './controller/renderWindowDom'
 export { preserveViewportDuringRelayout } from './controller/preserveViewportDuringRelayout'
 export type { ViewportRelayoutInput } from './controller/preserveViewportDuringRelayout'
 export {

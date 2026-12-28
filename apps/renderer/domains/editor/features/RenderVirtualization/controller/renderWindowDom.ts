@@ -22,6 +22,7 @@ import {
   getKnownBlockHeight,
   resetRenderVirtualizationBlockHeightCache,
   getRenderVirtualizationBlockHeightCacheSnapshot,
+  resolveSharedBlockHeight,
   recordRenderVirtualizationBlockHeight,
 } from '../state/blockHeightCacheRegistry'
 import { DOM_WINDOW_SAMPLE_ROW_STEP_PX } from '../renderVirtualizationConstants'
@@ -202,9 +203,22 @@ export function recordHydratedWindowHeights(params: {
 const SHARED_PLACEHOLDER_HEIGHT = '--editor-placeholder-height'
 
 /** 只记下实际用于排版的估高。滚动期间缓存会继续测量，未必已经同步到页面。 */
-export function readSharedPlaceholderHeight(root: HTMLElement): number | undefined {
+function readSharedPlaceholderHeight(root: HTMLElement): number | undefined {
   const value = root.style.getPropertyValue(SHARED_PLACEHOLDER_HEIGHT)
   return value ? Number.parseFloat(value) : undefined
+}
+
+function readLayoutKey(root: HTMLElement): string | undefined {
+  const width = root.clientWidth
+  if (!width) return undefined
+  const { fontSize, fontFamily, lineHeight } = window.getComputedStyle(root)
+  return JSON.stringify([width, fontSize, fontFamily, lineHeight])
+}
+
+export function readPlaceholderLayout(owner: RenderVirtualizationOwner, root: HTMLElement) {
+  const height = readSharedPlaceholderHeight(root)
+  if (height === undefined) return undefined
+  return { height, layout: getRenderVirtualizationBlockHeightCacheSnapshot(owner).layout }
 }
 
 function setSharedPlaceholderHeight(root: HTMLElement, height: number | undefined): boolean {
@@ -218,9 +232,10 @@ function setSharedPlaceholderHeight(root: HTMLElement, height: number | undefine
 export function initializePlaceholderHeight(
   owner: RenderVirtualizationOwner,
   root: HTMLElement,
-  height?: number
+  height?: number,
+  restoredLayout?: string
 ): void {
-  resetRenderVirtualizationBlockHeightCache(owner, height)
+  resetRenderVirtualizationBlockHeightCache(owner, height, restoredLayout)
   setSharedPlaceholderHeight(root, height)
 }
 
@@ -237,7 +252,8 @@ export function syncExistingPlaceholderHeights(params: {
   let updatedCount = 0
   // 未测量的段落共用一次估高，避免每次装载都为数千个空壳创建和改写行内样式。
   const root = params.editorRoot
-  const height = getRenderVirtualizationBlockHeightCacheSnapshot(params.owner).adaptiveElementHeight
+  // 首屏实测已经完成，此时再读宽度和字体，避免装载前强制布局。
+  const height = resolveSharedBlockHeight(params.owner, readLayoutKey(root))
   if (setSharedPlaceholderHeight(root, height)) updatedCount += 1
   const placeholders = root.querySelectorAll(`${ROOT_BLOCK_PLACEHOLDER_SELECTOR}[style]`)
   placeholders.forEach(element => {

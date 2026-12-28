@@ -67,10 +67,15 @@ export function recordRenderVirtualizationBlockHeight(
 
 export function resetRenderVirtualizationBlockHeightCache(
   owner: RenderVirtualizationOwner,
-  defaultHeight?: number
+  defaultHeight?: number,
+  restoredLayout?: string
 ): void {
-  heightCachesByOwner.set(owner, new BlockHeightCache({ defaultHeight }))
+  heightCachesByOwner.set(owner, new BlockHeightCache({ defaultHeight, restoredLayout }))
   estimatedDocs.delete(owner)
+}
+
+export function resolveSharedBlockHeight(owner: RenderVirtualizationOwner, layout: string | undefined): number {
+  return getHeightCache(owner).resolveSharedHeight(layout)
 }
 
 export function getRenderVirtualizationBlockHeightCacheSnapshot(
