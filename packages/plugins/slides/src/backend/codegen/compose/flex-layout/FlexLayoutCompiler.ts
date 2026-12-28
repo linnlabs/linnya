@@ -1,4 +1,5 @@
-import { orderManualPaint } from './ManualPaintOrder.js';
+import type { FlowMeasurements } from '../../definitions/flowMeasurements';
+import { bindFlowMeasurements, orderManualPaint } from './ManualPaintOrder.js';
 import { resolveManualEditTargets } from './resolveManualEditTargets.js';
 import { buildLayoutReplay } from './LayoutReplayProjection';
 import { appendInsertedObjects } from './InsertedObjectProjection.js';
@@ -100,7 +101,7 @@ export interface FlexCompileResult {
  * 只有全部 slide 都失败时才返回整体 error。
  * 该部分结果仅供诊断；正式整稿提交必须拒绝 rejectedSlides。未知 runtime 异常继续抛出。
  */
-export function compileFlexInput(raw: FlexComposeInput): FlexCompileResult {
+export function compileFlexInput(raw: FlexComposeInput, measurements?: FlowMeasurements): FlexCompileResult {
   const title = raw.title;
   if (!title || typeof title !== 'string' || !title.trim()) {
     return { error: 'title 必须是非空字符串。' };
@@ -156,6 +157,7 @@ export function compileFlexInput(raw: FlexComposeInput): FlexCompileResult {
         canvas.height,
         i + 1,
         slideNode.slideKey ? manualBySlide.get(slideNode.slideKey) : undefined,
+        measurements,
       );
       slides.push(compiled);
     } catch (err) {
@@ -191,14 +193,17 @@ export function compileSlide(
   slideHeight: number,
   slideNumber = 1,
   manualEdits?: SlidesManualSlideEdits,
+  measurements?: FlowMeasurements,
 ): DirectSlideInput {
   slideNode = appendInsertedObjects(slideNode, manualEdits?.additions);
   validateSlideAuthoringIdentity(slideNode, slideNumber);
   const projection = prepareSlideManualEditProjection(slideNode, manualEdits);
+  const order = manualEdits?.paintOrder ?? [];
+  const bound = bindFlowMeasurements(projection.slideNode, slideNumber, order, measurements);
   const layoutResult = orderManualPaint(translateManualLayoutResult(
-    computeSlideLayout(projection.slideNode, slideWidth, slideHeight),
+    computeSlideLayout(projection.slideNode, slideWidth, slideHeight, bound),
     projection.editsByKey,
-  ), manualEdits?.paintOrder ?? []);
+  ), order);
   const elements: DirectElementInput[] = [];
   collectElements(layoutResult, elements, {
     slideNumber,

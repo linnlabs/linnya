@@ -107,7 +107,7 @@ Flex 子项可以使用 `flex`、`width`、`height`、margin 与父容器的 gap
 
 ## 6. Text
 
-Text 的核心语义是内容、排版和盒子。常用字段包括字体族、字号、粗细、字体样式、颜色、对齐、行高、字间距（`letterSpacing`，单位 pt）与尺寸。`padding` 按英寸设置文本框内边距。单个数字设置四边，对象可独立设置 `top/right/bottom/left`；未指定的边保留默认值（左右各 0.1，上下各 0.05）。窄标签可写 `createText({ content: "中文", width: 0.68, fontSize: 22, padding: 0 })`。字形的渐变、空心、投影与透明度见下文“字形效果”。
+流式横排 Text 的自动高度包含各片段、行内公式和实际内边距。文本框的背景和边框跟随同一文字对象，整框改为纯色会替换渐变或空心填充，保留字形描边、阴影与透明度。常用字段包括字体族、字号、粗细、字体样式、颜色、对齐、行高、字间距（`letterSpacing`，单位 pt）与尺寸。`padding` 按英寸设置文本框内边距。单个数字设置四边，对象可独立设置 `top/right/bottom/left`；未指定的边保留默认值（左右各 0.1，上下各 0.05）。窄标签可写 `createText({ content: "中文", width: 0.68, fontSize: 22, padding: 0 })`。字形的渐变、空心、投影与透明度见下文“字形效果”。
 
 Text 的宽度语义与 PowerPoint 一致：
 
@@ -188,7 +188,7 @@ Shape 可表达填充、边框、透明度、旋转和几何类型。
 - 渐变描边写成 `border: { paint: { type: "linear", ... }, width: N }`；`border` 的纯色形式是 `{ color, width }`。radial 描边是明确不支持的能力边界，不要试图绕过。
 - shape 的 `opacity` 只与 fill 相乘，不影响描边。
 - `shadow`：与 Image 同一种写法（见 §8），投影跟着 `geometry` 的轮廓走，预览与 PPTX 一致。
-- Shape 的 `opacity` 使用 0–1。`content` 可以是字符串或 rich runs；它适合形状内的短标签。需要独立对齐、内边距或复杂排版时，使用单独的 Text 覆盖在 Shape 上；含 Chart/Table 的页面仍会把 runs 展平。
+- Shape 的 `opacity` 使用 0–1。`content` 可以是字符串或 rich runs；它适合形状内的短标签。需要独立对齐、内边距或复杂排版时，使用单独的 Text 覆盖在 Shape 上；同页有 Chart 或 Table 也保留分段样式。仅字符串内容支持在编辑器里改正文，形状内不支持行内公式。
 - 正式颜色建议使用 `#RGB` / `#RRGGBB`；支持 `rgb(...)` / `rgba(...)` 的位置会在 admission 时归一化。不要使用 CSS 命名色、HSL、`#RRGGBBAA` 或 CSS `linear-gradient(...)` 字符串。需要 alpha 时使用该字段正式提供的 `transparency`、`opacity` 或 gradient stop opacity。
 
 **几何**（`geometry`，同样必须写在 config 参数里）：
@@ -211,6 +211,8 @@ absolute 节点按父容器内的添加顺序形成层级。需要让装饰位�
 - data URI：`"data:image/png;base64,…"`，或 `{ kind: "data_uri", dataUri }`；
 - 绝对本地路径：`"/绝对/路径.png"`，或 `{ kind: "local_path", path }`；
 - 本次对话产出的文件：`"conversation:/相对/路径.png"`，或 `{ kind: "generated_asset", assetId }`。
+
+横排容器只给图片高度，或纵排容器只给图片宽度时，可读取原图尺寸的位图按裁剪后比例申请主轴空间。显式零、弹性分配与容器压缩仍以实际分配为准。Brush 依赖布局尺寸，须先分配空间。
 
 需要网络图片时，先用现有网络或 Shell 能力下载为本地文件。默认推荐写入当前 conversation
 工作目录：Shell 省略 `cwd`，以 `assets/...` 等相对 OS 路径写入并传

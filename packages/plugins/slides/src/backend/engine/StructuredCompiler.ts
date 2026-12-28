@@ -6,6 +6,7 @@
  */
 
 import type PptxGenJS from 'pptxgenjs';
+import type { ShapeTextAutofitContext } from './text/shapeTextAutofitPptx';
 import { createPptxDocument } from './pptx/createPptxDocument.cjs';
 import type {
   DeckSpec,
@@ -16,9 +17,7 @@ import type {
 } from '@plugin/slides/shared';
 import {
   mapPosition,
-  mapShapeShadowToProps,
   mapTextParagraphStyleToProps,
-  resolveShapeTextLayout,
   stripHash,
 } from './visual/presentationVisualDefaults';
 import {
@@ -28,24 +27,17 @@ import {
 import { resolveImageAsset, toPptxImageSource } from './assets/imageAssetResolver';
 import { buildPptxImageProps } from './assets/pptxImageProps';
 import { PptxPackageSanitizer } from './pptx/PptxPackageSanitizer';
-import {
-  addPptxCustomGeometryShape,
-  addPptxShapeText,
-  resolvePptxShapeGeometry,
-} from './shape/pptxShapeGeometryAdapter';
+import { addGeneratedShape } from './shape/addGeneratedShape';
+import { addGeneratedText } from './text/addGeneratedText';
 import { resolveGeneratedPptxTextLayoutOptions } from './text/textLayoutPptxOptions';
-import { splitPptxRunsIntoParagraphs } from './text/pptxRichTextParagraphs';
 import {
   mapPaintToPptxFill,
-  mapStrokePaintToPptxLine,
   requiresNativePptxPaintPatch,
 } from './visual/pptxPaintCompileAdapter';
 import {
   createPptxPaintCompileContext,
   createPptxPaintPatchPlan,
   registerPptxBackgroundPaint,
-  registerPptxShapePaint,
-  resolveTextEffectsObjectName,
   type PptxPaintCompileContext,
 } from './visual/pptxPaintPatchPlan';
 import { initializePptxDocument } from './pptx/initializePptxDocument';
@@ -72,6 +64,7 @@ export class StructuredCompiler {
     svgGraphicContext?: SvgGraphicCompileContext,
     formulaContext?: FormulaPptxCompileContext,
     chartContext?: ChartPptxContext,
+    shapeTextContext?: ShapeTextAutofitContext,
   ): void {
     const inst = pptx as PptxGenJS;
     const slide = inst.addSlide();
@@ -94,7 +87,7 @@ export class StructuredCompiler {
     // 元素
     const pageColor = resolveTablePageColor(spec.background);
     for (const el of spec.elements) {
-      this.compileElement(slide, el, inst, theme, paintContext, svgGraphicContext, formulaContext, chartContext, pageColor);
+      this.compileElement(slide, el, inst, theme, paintContext, svgGraphicContext, formulaContext, chartContext, pageColor, shapeTextContext);
     }
 
     // 演讲者备注
@@ -153,13 +146,14 @@ export class StructuredCompiler {
     formulaContext?: FormulaPptxCompileContext,
     chartContext?: ChartPptxContext,
     pageColor?: string,
+    shapeTextContext?: ShapeTextAutofitContext,
   ): void {
     switch (el.type) {
       case 'title':
         this.addTitle(slide, el);
         break;
       case 'text':
-        this.addText(slide, el, formulaContext, paintContext);
+        addGeneratedText(slide, el, el.position, formulaContext, paintContext);
         break;
       case 'bulletList':
         this.addBulletList(slide, el);
@@ -189,7 +183,7 @@ export class StructuredCompiler {
         this.addFormula(slide, el, formulaContext);
         break;
       case 'shape':
-        this.addShape(slide, el, paintContext);
+        addGeneratedShape(slide, { ...el, content: el.text }, el.position, paintContext, shapeTextContext);
         break;
     }
   }
@@ -230,56 +224,6 @@ export class StructuredCompiler {
     if (opts.bold == null) opts.bold = true;
     if (opts.fontSize == null) opts.fontSize = 24;
     slide.addText(el.content, opts);
-  }
-
-  private addText(
-    slide: PptxGenJS.Slide,
-    el: Extract<StructuredElement, { type: 'text' }>,
-    formulaContext?: FormulaPptxCompileContext,
-    paintContext?: PptxPaintCompileContext,
-  ): void {
-    const effectsObjectName = resolveTextEffectsObjectName(el, paintContext);
-    const baseOptions: PptxGenJS.TextPropsOptions = {
-      ...mapPosition(el.position),
-      ...mapTextParagraphStyleToProps(el.style),
-      ...resolveGeneratedPptxTextLayoutOptions(
-        el.position,
-        'resize-shape',
-        'plain-textbox',
-        { padding: el.textPadding, wrap: el.textWrap, verticalAlign: el.style?.valign },
-      ),
-      ...(effectsObjectName ? { objectName: effectsObjectName } : {}),
-    };
-    if (typeof el.content === 'string') {
-      slide.addText(el.content, baseOptions);
-      return;
-    }
-    if (!el.content.some((run) => 'formula' in run)) {
-      slide.addText(splitPptxRunsIntoParagraphs(el.content.map((run) => ({
-        text: 'text' in run ? run.text : '',
-        options: 'text' in run ? mapTextParagraphStyleToProps(run.style) : {},
-      }))), baseOptions);
-      return;
-    }
-    if (!formulaContext) {
-      throw new Error('Inline Formula compilation requires a formula context.');
-    }
-    const textBox = formulaContext.createInlineTextBox(el.position);
-    const runs: PptxGenJS.TextProps[] = el.content.map((run) => {
-      if ('text' in run) {
-        return { text: run.text, options: mapTextParagraphStyleToProps(run.style) };
-      }
-      const entry = textBox.register(run.formula);
-      return {
-        text: entry.placeholderToken,
-        options: {
-          fontFace: 'Cambria Math',
-          fontSize: run.formula.fontSize,
-          color: run.formula.color.slice(1),
-        },
-      };
-    });
-    slide.addText(splitPptxRunsIntoParagraphs(runs), { ...baseOptions, objectName: textBox.objectName });
   }
 
   private addBulletList(
@@ -374,89 +318,7 @@ export class StructuredCompiler {
     slide.addImage(buildPptxImageProps(el, el.position, paintContext));
   }
 
-  private addShape(
-    slide: PptxGenJS.Slide,
-    el: Extract<StructuredElement, { type: 'shape' }>,
-    paintContext?: PptxPaintCompileContext,
-  ): void {
-    const shapeOpts: PptxGenJS.ShapeProps = {
-      ...mapPosition(el.position),
-    };
 
-    if (el.style) {
-      const paint = resolveShapePaint(el.style);
-      const strokePaint = el.style.border
-        ? el.style.border.paint
-          ?? (el.style.border.color ? { type: 'solid' as const, color: el.style.border.color } : undefined)
-        : undefined;
-      if (paint) shapeOpts.fill = mapPaintToPptxFill(paint, el.style.opacity);
-      if (el.style.border && strokePaint) {
-        shapeOpts.line = mapStrokePaintToPptxLine(
-          strokePaint,
-          el.style.border.width,
-          el.style.border.dash,
-        );
-      }
-      const patchFill = requiresNativePptxPaintPatch(paint) ? paint : undefined;
-      const patchStroke = requiresNativePptxPaintPatch(strokePaint) ? strokePaint : undefined;
-      if (paintContext && (patchFill || (el.style.border && patchStroke))) {
-        shapeOpts.objectName = registerPptxShapePaint(paintContext, {
-          fill: patchFill,
-          fillOpacity: patchFill ? el.style.opacity : undefined,
-          stroke: el.style.border && patchStroke
-            ? {
-                paint: patchStroke,
-                width: el.style.border.width,
-                dash: el.style.border.dash,
-              }
-            : undefined,
-        });
-      }
-      if (el.style.borderRadius != null) shapeOpts.rectRadius = el.style.borderRadius;
-      if (el.style.shadow) shapeOpts.shadow = mapShapeShadowToProps(el.style.shadow);
-      if (el.style.rotate != null) shapeOpts.rotate = el.style.rotate;
-      if (el.style.opacity != null) {
-        const effectivePaint = paint ?? { type: 'solid' as const, color: '#FFFFFF' };
-        shapeOpts.fill = mapPaintToPptxFill(effectivePaint, el.style.opacity);
-        if (!el.style.border) {
-          shapeOpts.line = {
-            color: stripHash('#FFFFFF', 'line.color'),
-            transparency: 100,
-            width: 0,
-          };
-        }
-      }
-    }
-
-    const geometry = resolvePptxShapeGeometry(el.geometry, el.position);
-    const shapeName = geometry.shapeName;
-    if (geometry.points) shapeOpts.points = geometry.points;
-    const rotated = el.style?.rotate != null;
-
-    if (el.text && shapeName !== ('line' as PptxGenJS.SHAPE_NAME)) {
-      const textLayout = resolveShapeTextLayout(el.position, el.text, undefined, rotated);
-      const textOptions: Omit<PptxGenJS.TextPropsOptions, 'shape'> = {
-        ...shapeOpts,
-        align: textLayout.align,
-        fontSize: textLayout.fontSize,
-        // 形状的纵向锚点由 resolveShapeTextLayout 决定，经同一布局合同写出。
-        ...resolveGeneratedPptxTextLayoutOptions(
-          el.position,
-          'shrink-text',
-          'shape-inner-text',
-          { padding: textLayout.paddingInches, verticalAlign: textLayout.valign },
-        ),
-      };
-      addPptxShapeText(slide, el.text, geometry, textOptions);
-      return;
-    }
-
-    if (shapeName === 'custGeom') {
-      addPptxCustomGeometryShape(slide, shapeOpts);
-    } else {
-      slide.addShape(shapeName, shapeOpts);
-    }
-  }
 }
 
 function mapTableBorderToPptx(
@@ -479,10 +341,4 @@ function resolveBackgroundPaint(
   return background.paint
     ?? background.gradient
     ?? (background.color ? { type: 'solid', color: background.color } : undefined);
-}
-
-function resolveShapePaint(style: NonNullable<Extract<StructuredElement, { type: 'shape' }>['style']>): Paint | undefined {
-  return style.paint
-    ?? style.gradient
-    ?? (style.fill ? { type: 'solid', color: style.fill } : undefined);
 }

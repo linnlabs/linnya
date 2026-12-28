@@ -105,6 +105,15 @@ beforeAll(async () => {
 });
 
 describe('对比度按文字实际压着的颜色判断', () => {
+  it('字下先取自身框底，白底白字对照仍报警', async () => {
+    const inspectBox = (backgroundColor: string) => inspect([WHITE_PAGE, {
+      _type: 'Text', content: 'Markdown', position: 'absolute', x: 1, y: 1, width: 4, height: 1,
+      fontSize: 23, color: '#FFFFFF', backgroundColor,
+    }]);
+    expect(findingsOf(await inspectBox('#512226'), 'text_contrast_low')).toEqual([]);
+    expect(findingsOf(await inspectBox('#FFFFFF'), 'text_contrast_low')).toHaveLength(1);
+  });
+
   it('渐变圆柱上的白字不再被当成压在下层白底上', async () => {
     const findings = await inspect([
       WHITE_PAGE,

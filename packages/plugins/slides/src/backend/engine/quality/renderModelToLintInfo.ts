@@ -26,6 +26,7 @@ import {
   visitRenderNodes,
 } from '@plugin/slides/shared/renderModel';
 import { resolveSlidesAuthoringFrameNodeId } from '@plugin/slides/shared/authoringEditing';
+import { resolveShapeGeometry } from '@plugin/slides/shared/shapeGeometry';
 import { applyMatrix, resolveBoxMatrix, type BoxMatrix } from '@plugin/slides/shared/render-geometry';
 import { resolveBlockFormulaPlacement } from '@plugin/slides/shared/mathFormula';
 import { ZERO_AXIS_INCHES } from './definitions/layoutLint';
@@ -105,6 +106,7 @@ function renderNodeToElementInfo(node: RenderNode, parentNodeId?: string): Slide
     info.textLayout = node.layout;
     const textColor = extractFirstRunColor(node.paragraphs);
     if (textColor) info.textColor = textColor;
+    if (node.boxFill) info.shapeVisual = { geometry: resolveShapeGeometry('rect'), paint: node.boxFill };
     if (node.textEffects?.opacity != null) info.textOpacity = node.textEffects.opacity;
   }
 

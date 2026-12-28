@@ -1,4 +1,5 @@
 import { projectFontUnitAdvances, type FontUnitAdvances } from '@linnya/text-measurement-core';
+import { PPTX_DEFAULT_TEXT_INSET } from '../definitions/contract';
 import type { TextRenderNode } from '../../renderModel';
 import type { PreparedTextLayout } from '../definitions/preparedTextLayout';
 import type { FontLineMetrics, FontMetricsProvider, RunAdvanceProvider, RunMeasureStyle } from '../definitions/types';
@@ -154,4 +155,27 @@ function advanceKey(clusters: readonly string[], style: RunMeasureStyle, scalabl
 
 function measurementKey(key: string, fontSizePt: number): string {
   return JSON.stringify([fontSizePt, key]);
+}
+
+/** 只传断行使用的内容，不传编辑权限、绘制树、作者源码或已算好的行。 */
+export interface PreparedFlowText {
+  readonly paragraphs: TextRenderNode['paragraphs'];
+  readonly padding?: TextRenderNode['padding'];
+  readonly preparedTextLayout: PreparedTextLayout;
+}
+
+/** 固有宽度和受限高度调用同一排版器。Yoga 的 measure 回调以 pt 为单位。 */
+export function createFlowTextMeasure(input: PreparedFlowText, yoga: { MEASURE_MODE_UNDEFINED: number; MEASURE_MODE_EXACTLY: number }) {
+  const prepared = input.preparedTextLayout;
+  const node: TextRenderNode = { kind: 'text', id: 'flow', zIndex: 0, box: prepared.inputBox,
+    paragraphs: input.paragraphs, padding: input.padding, autoFitPolicy: 'resize-shape', wrap: 'none' };
+  const unwrapped = layoutPreparedText(node, prepared);
+  const intrinsic = Math.max(0, ...unwrapped.lines.map(line => line.width))
+    + (input.padding?.left ?? PPTX_DEFAULT_TEXT_INSET.left) + (input.padding?.right ?? PPTX_DEFAULT_TEXT_INSET.right);
+  return (availablePt: number, mode: number) => {
+    const width = mode === yoga.MEASURE_MODE_UNDEFINED ? intrinsic : mode === yoga.MEASURE_MODE_EXACTLY ? availablePt / 72 : Math.min(intrinsic, availablePt / 72);
+    const layout = layoutPreparedText({ ...node, wrap: 'word', box: { ...node.box, w: width } }, prepared);
+    if (layout.requiredHeightInches === undefined) throw new Error('Flow text requires resize-shape layout.');
+    return { width: width * 72, height: layout.requiredHeightInches * 72 };
+  };
 }

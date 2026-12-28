@@ -57,7 +57,7 @@ export function buildGeneratedLayoutConstraintEvidence(input: {
     grandparentPath,
   );
 
-  const textHeightMeasurement = result.node._type === 'Text' && declared.heightInches === undefined
+  const textHeightMeasurement = result.node._type === 'Text' && result.replay?.measurement?.kind !== 'prepared' && declared.heightInches === undefined
     ? readGeneratedTextHeightMeasurement(result.node) : undefined;
   return {
     ...(textHeightMeasurement ? { textHeightMeasurement } : {}),
@@ -154,7 +154,7 @@ function hasImplicitAbsolutePosition(props: FlexProps): boolean {
     || props.y != null;
 }
 
-function buildLayoutNodeId(slideNumber: number, path: string): string {
+export function buildLayoutNodeId(slideNumber: number, path: string): string {
   return `layout:s${slideNumber}:${path}`;
 }
 

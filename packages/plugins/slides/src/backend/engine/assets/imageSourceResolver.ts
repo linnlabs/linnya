@@ -47,7 +47,7 @@ export async function resolveImageSources(
 }
 
 /** 单次构建共享同一文档及访问上下文；下一次打开、编辑或历史重放必须重新检查归属。 */
-function createBuildImageResolver(sourceResolver: ImageSourceResolverPort): ImageSourceResolverPort {
+export function createBuildImageResolver(sourceResolver: ImageSourceResolverPort): ImageSourceResolverPort {
   const resolved = new Map<string, ImageSourceRef>();
   return {
     async resolveImageSource(source, context) {

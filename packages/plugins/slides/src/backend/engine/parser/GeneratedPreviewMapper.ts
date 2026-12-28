@@ -87,7 +87,7 @@ function mapStructuredElement(
     case 'numberedList':
       return { ...preview, text: element.items.map(item => item.text).join('\n') };
     case 'shape':
-      return { ...preview, text: element.text };
+      return { ...preview, text: readInlineText(element.text) };
     case 'chart':
       return { ...preview, chartType: element.chartType };
     case 'table':

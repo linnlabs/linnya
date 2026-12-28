@@ -235,6 +235,9 @@ export type RenderNode =
 
 export interface TextRenderNode extends RenderNodeBase {
   kind: 'text';
+  /** 与字形效果独立；不拆出另一个可编辑形状。 */
+  boxFill?: RenderFill;
+  boxStroke?: RenderStroke;
   paragraphs: RenderParagraph[];
   /** 文本框级垂直对齐；竖排时 top/middle/bottom 依次对应靠右/居中/靠左。 */
   verticalAlign?: 'top' | 'middle' | 'bottom';

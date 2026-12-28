@@ -34,6 +34,8 @@ export interface TextEditingTarget {
   readonly fontStyle: 'normal' | 'italic';
   readonly textDecoration?: string;
   readonly color: string;
+  /** 整框渐变或空心字不能同时表达局部纯色。 */
+  readonly rangeColorUnavailable?: boolean;
   readonly textAlign: 'left' | 'center' | 'right' | 'justify';
   readonly lineHeight: number;
   readonly letterSpacingPt?: number;

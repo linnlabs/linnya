@@ -10,6 +10,7 @@
 text/
 ├── generatedTextRenderInput.ts       # DeckSpec text/shape -> RenderParagraph
 ├── renderModelTextLayout.ts          # cluster 预热与全 RenderModel finalization
+├── addGeneratedText.ts              # 两类生成页共用的原生文字写入与公式登记
 ├── textLayoutPptxOptions.ts          # 布局合同 -> PPTX textbox options
 ├── pptxRichTextParagraphs.ts         # 作者 run 按换行拆成 PPTX 段落，段落属性写在每段首个 run
 ├── prepareShapeTextAutofit.ts       # Host 同源形状缩字结果准备
@@ -53,7 +54,7 @@ DeckSpec / CanonicalDeck
 - run mapper 不输出行距、对齐、段前后或缩进；
 - PptxGenJS rich-text 路径只在段落首 run 承载 paragraph 行距，避免库把同一段落属性复制到每个 run。
 
-freeform 形状内文字的 `prepareShapeTextAutofit` 复用正式 mapper、字体预热和 finalizer，按页与深度优先绘制顺序输出 `fontScale` / `lineSpacingReduction`。Host 在 `preparePresentationMaterialization` 中准备这些标量，经严格、版本化的 Worker DTO 传输；不能在 Worker 重新测量。`shapeTextAutofitPptx` 只收集对象 marker，并在 sanitizer 的 Paint 处理前按 100000 单位写入 `normAutofit`。默认 1 / 0 不写属性。计划只存在于单次导出，不改 deck.js 或持久化 DeckSpec。显式 in-process 的 `DeckAssembler` / `FreeformCompiler` 也使用相同准备函数；Worker 使用 `PreparedDeckAssembler` / `FreeformPptxCompiler`。真实包与禁止 Worker 重测的断言见 `backend/__tests__/shape-text-autofit-pptx.test.ts`。
+自由页与结构页形状内文字的 `prepareShapeTextAutofit` 复用正式 mapper、字体预热和 finalizer，按页与深度优先绘制顺序输出 `fontScale` / `lineSpacingReduction`。Host 在 `preparePresentationMaterialization` 中准备这些标量，经严格、版本化的 Worker DTO 传输；不能在 Worker 重新测量。`shapeTextAutofitPptx` 只收集对象 marker，并在 sanitizer 的 Paint 处理前按 100000 单位写入 `normAutofit`。默认 1 / 0 不写属性。计划只存在于单次导出，不改 deck.js 或持久化 DeckSpec。显式 in-process 的 `DeckAssembler` / `FreeformCompiler` 也使用相同准备函数；Worker 使用 `PreparedDeckAssembler` / `FreeformPptxCompiler`。真实包与禁止 Worker 重测的断言见 `backend/__tests__/shape-text-autofit-pptx.test.ts`。
 
 ## 不变量
 
@@ -75,3 +76,5 @@ freeform 形状内文字的 `prepareShapeTextAutofit` 复用正式 mapper、字�
 - 纵向锚点预览、导出与重新导入一致：`src/backend/__tests__/text-vertical-anchor-roundtrip.test.ts`
 
 `materializeIntrinsicTextBoxes` 在 codegen 落库与 PPTX 物化前处理无横向约束的绝对定位 Text：复用本模块的字体解析、预热与最终布局，保留左右/底部锚点并按 EMU 向上量化外框宽度。Yoga 的临时启发式盒不能成为自动宽度的持久化事实。来源记录在 generated constraint evidence 的 `intrinsicTextAdvanceSource`；系统测量不可用时仍如实标记 heuristic。
+
+横排流式测量复用正式段落与 prepareTextLayout。同步测量只在实际给定宽度下读已有的字形、公式和边距，回放复用同修订的事实。

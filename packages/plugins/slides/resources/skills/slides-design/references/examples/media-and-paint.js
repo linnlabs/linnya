@@ -480,7 +480,7 @@ geometrySlide.add(geometryBody);
 
 // slide 5 — 富文本 run。
 // Text 在普通页面和含 chart/table 的页面都保留 run 及局部样式。
-// Shape 内文只支持纯文本；需要段落内混合样式时使用独立 Text。
+// Shape 可显示分段样式；需要直接编辑形状内文时使用字符串。
 const richSlide = createSlide({ background: { color: "#FFFFFF" } });
 
 const richTitle = createText("富文本 run：段落内混合样式");

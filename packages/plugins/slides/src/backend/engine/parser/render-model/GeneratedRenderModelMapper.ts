@@ -5,7 +5,6 @@ import {
 } from '@plugin/slides/shared/authoringEditing';
 import type {
   FreeformElement,
-  TextEffects,
   FreeformShapeElement,
   SlidesAuthoringEditCapability,
   SlidesAuthoringEditProjection,
@@ -44,7 +43,6 @@ import type {
 import {
   IDENTITY_TRANSFORM,
   applyFreeformTransform,
-  buildFreeformParagraphs,
   buildGroupTransform,
   buildGeneratedShapeTextNode,
   buildGeneratedTextRenderNode,
@@ -139,7 +137,7 @@ function mapStructuredElement(
           ...base,
           kind: 'text',
           paragraphs,
-          ...resolveTextEffects(element.style?.effects),
+          ...resolveTextBoxVisual(element.style),
         },
         paragraphs,
         resolveTextVerticalAlign(element.style?.valign),
@@ -169,27 +167,7 @@ function mapStructuredElement(
       );
     }
     case 'shape':
-      return {
-        ...base,
-        kind: 'shape',
-        geometry: resolveShapeGeometry(element.geometry),
-        fill: resolveFill(element.style?.paint, element.style?.fill, element.style?.gradient),
-        stroke: resolveStroke(element.style?.border),
-        ...(element.style?.backdrop && { backdrop: element.style.backdrop }),
-        cornerRadius: element.style?.borderRadius,
-        shadow: resolveShadow(element.style?.shadow),
-        opacity: element.style?.opacity,
-        rotation: element.style?.rotate,
-        innerText: typeof element.text === 'string'
-          ? buildGeneratedShapeTextNode(
-            makeBaseNode(`${base.id}-inner`, base.box, zIndex),
-            element.text,
-            {},
-            defaults.minorFontFamily,
-            element.style?.rotate,
-          )
-          : undefined,
-      };
+      return mapShapeNode(base, { ...element, content: element.text }, defaults);
     case 'image':
       const imageMaskShape = resolveImageMaskShape(element.maskShape, element.rounding);
       return {
@@ -273,7 +251,7 @@ function mapFreeformElement(
     case 'text':
       return [mapFreeformTextNode(base, element, defaults)];
     case 'shape':
-      return [mapFreeformShapeNode(base, element, defaults)];
+      return [mapShapeNode(base, element, defaults)];
     case 'image':
       const imageMaskShape = resolveImageMaskShape(element.maskShape, element.rounding);
       return [{
@@ -473,10 +451,12 @@ function requireSvgGraphicAsset(
 }
 
 /** DeckSpec 的字形效果 → RenderModel；阴影已是直角坐标。 */
-function resolveTextEffects(effects: TextEffects | undefined): Pick<TextRenderNode, 'textEffects'> {
-  if (!effects) return {};
+function resolveTextBoxVisual(style: FreeformElement['style']): Pick<TextRenderNode, 'textEffects' | 'boxFill' | 'boxStroke'> {
+  const effects = style?.effects;
   return {
-    textEffects: {
+    ...(style?.paint && { boxFill: resolveFill(style.paint) }),
+    ...(style?.border && { boxStroke: resolveStroke(style.border) }),
+    textEffects: effects && {
       ...(effects.fill ? { fill: effects.fill } : {}),
       ...(effects.stroke ? { stroke: { ...effects.stroke } } : {}),
       ...(effects.shadow ? { shadow: resolveShadow(effects.shadow) } : {}),
@@ -491,13 +471,13 @@ function mapFreeformTextNode(
   defaults: RenderDefaultsContext,
 ): TextRenderNode {
   const style = resolveFreeformTextStyle(element.style);
-  const paragraphs = buildFreeformParagraphs(element.content, style, defaults.minorFontFamily);
+  const paragraphs = buildParagraphs(element.content, undefined, style, defaults.minorFontFamily);
   return buildGeneratedTextRenderNode(
     {
       ...base,
       kind: 'text',
       paragraphs,
-      ...resolveTextEffects(element.style?.effects),
+      ...resolveTextBoxVisual(element.style),
     },
     paragraphs,
     resolveTextVerticalAlign(style.valign),
@@ -510,7 +490,7 @@ function mapFreeformTextNode(
   );
 }
 
-function mapFreeformShapeNode(
+function mapShapeNode(
   base: RenderBaseNode,
   element: Extract<FreeformElement, { type: 'shape' }>,
   defaults: RenderDefaultsContext,
@@ -521,10 +501,6 @@ function mapFreeformShapeNode(
     geometry: resolveShapeGeometry(element.geometry),
     fill: resolveFill(element.style?.paint, element.style?.fill, element.style?.gradient),
     stroke: resolveStroke(element.style?.border),
-    // 与 mapStructuredElement 'shape' 分支严格对齐（CONTRACTS §4.4 / §2.4）：
-    // 必须把 ShapeStyle.borderRadius 透传到 ShapeRenderNode.cornerRadius，
-    // 否则 shapeBuilder 会回退到 OOXML 默认 adj = 16667/100000 ≈ 短边/6 的小圆角，
-    // 导致同一份 spec 在 freeform 和 structured 两条线上 pill 视觉不一致。
     ...(element.style?.backdrop && { backdrop: element.style.backdrop }),
     cornerRadius: element.style?.borderRadius,
     shadow: resolveShadow(element.style?.shadow),

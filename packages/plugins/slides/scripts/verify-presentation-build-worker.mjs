@@ -4,7 +4,7 @@ import process from 'node:process';
 import { clearTimeout, setTimeout } from 'node:timers';
 import JSZip from 'jszip';
 
-const PROTOCOL_VERSION = 6;
+const PROTOCOL_VERSION = 7;
 
 const workerPath = path.resolve(process.argv[2] ?? '');
 if (!process.argv[2]) {

@@ -95,6 +95,7 @@ export interface StructuredCompilerPort {
     svgGraphicContext?: SvgGraphicCompileContext,
     formulaContext?: FormulaPptxCompileContext,
     chartContext?: ChartPptxContext,
+    shapeTextContext?: ShapeTextAutofitContext,
   ): void;
   compileDeck(deckSpec: DeckSpec): Promise<Buffer>;
 }

@@ -16,7 +16,8 @@ export function readYogaReplayStyle(node: Node, yoga: Yoga): LayoutReplayStyle {
     length(read(yoga.EDGE_LEFT)) ?? null, length(read(yoga.EDGE_TOP)) ?? null, length(read(yoga.EDGE_RIGHT)) ?? null, length(read(yoga.EDGE_BOTTOM)) ?? null,
     length(read(yoga.EDGE_START)) ?? null, length(read(yoga.EDGE_END)) ?? null, length(read(yoga.EDGE_HORIZONTAL)) ?? null, length(read(yoga.EDGE_VERTICAL)) ?? null, length(read(yoga.EDGE_ALL)) ?? null,
   ];
-  return { width: length(node.getWidth()), height: length(node.getHeight()),
+  const aspectRatio = node.getAspectRatio();
+  return { ...(Number.isFinite(aspectRatio) && { aspectRatio }), width: length(node.getWidth()), height: length(node.getHeight()),
     minWidth: numeric(node.getMinWidth()), minHeight: numeric(node.getMinHeight()), maxWidth: numeric(node.getMaxWidth()), maxHeight: numeric(node.getMaxHeight()),
     grow: node.getFlexGrow(), shrink: node.getFlexShrink(), basis: length(node.getFlexBasis()),
     direction: node.getFlexDirection(), positionType: node.getPositionType(), align: node.getAlignItems(), justify: node.getJustifyContent(),

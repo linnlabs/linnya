@@ -8,6 +8,7 @@ import type {
   RenderChartSeries,
   SlideRenderModel,
 } from './renderModel';
+import type { PreparedFlowText } from '../textLayout';
 import type { Paint } from '../visual/paint';
 import { isImageSoftEdge, isPresetShapeName } from '../shapeGeometry';
 import { isGeneratedLayoutConstraintEvidence } from '../generatedLayoutConstraints';
@@ -309,6 +310,13 @@ function isSourceSpan(value: unknown): boolean {
     && isFiniteNumber(value.endLine);
 }
 
+export function isPreparedFlowText(value: unknown): value is PreparedFlowText {
+  return isRecord(value) && hasOnlyKeys(value, ['paragraphs', 'padding', 'preparedTextLayout'])
+    && isArrayOf(value.paragraphs, isRenderParagraph)
+    && isOptional(value.padding, isRenderPadding)
+    && isPreparedTextLayout(value.preparedTextLayout);
+}
+
 function isTextRenderNode(value: Record<string, unknown>): boolean {
   return value.kind === 'text'
     && hasNodeKeys(value, [
@@ -322,8 +330,10 @@ function isTextRenderNode(value: Record<string, unknown>): boolean {
       'shapeTextSizing',
       'padding',
       'layout',
-      'textEffects',
+      'textEffects', 'boxFill', 'boxStroke',
     ])
+    && isOptional(value.boxFill, isRenderFill)
+    && isOptional(value.boxStroke, isRenderStroke)
     && isOptional(value.textEffects, isRenderTextEffects)
     && isArrayOf(value.paragraphs, isRenderParagraph)
     && isOptional(value.verticalAlign, align => isOneOf(align, ['top', 'middle', 'bottom']))

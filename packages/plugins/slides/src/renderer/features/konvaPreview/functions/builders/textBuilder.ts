@@ -1,3 +1,4 @@
+import type { GroupConfig } from 'konva/lib/Group';
 import { resolveBoxRotation } from '@plugin/slides/shared/render-geometry';
 import type { RenderTextRun, TextRenderNode } from '../../../../types/render';
 import type { RenderLineSlice, VerticalGlyphRun } from '@plugin/slides/shared';
@@ -12,7 +13,7 @@ import {
   type KonvaShapeFillConfig,
 } from '../konvaVisualMapping';
 import { DEFAULT_SHADOW_OPACITY } from '@plugin/slides/shared/renderModel';
-import { toKonvaShadowBlur } from './shapeBuilder';
+import { buildStrokeConfig, toKonvaShadowBlur } from './shapeBuilder';
 
 const POINTS_TO_PX = INCHES_TO_PX / 72;
 /** 横排字形的逗号句号在字格左下，竖排应移到右上。 */
@@ -49,7 +50,7 @@ type TextEffectConfig = KonvaShapeFillConfig & {
   shadowEnabled?: boolean;
 };
 
-export function buildTextGroupConfig(node: TextRenderNode) {
+export function buildTextGroupConfig(node: TextRenderNode): GroupConfig {
   const config = {
     ...resolveBoxRotation(node.box, node.rotation, INCHES_TO_PX),
     width: node.box.w * INCHES_TO_PX,
@@ -57,20 +58,28 @@ export function buildTextGroupConfig(node: TextRenderNode) {
     opacity: node.opacity ?? 1,
     visible: node.visible !== false,
   };
-  // 投影和描边会伸出字形，按文本框裁剪会把它们切掉（PowerPoint 不裁）。
-  const effects = node.textEffects;
-  if (node.overflow !== 'visible' && !effects?.shadow && !effects?.stroke) {
-    return {
-      ...config,
-      // padding 决定断行与文字起点，但不是字形裁剪边界。PowerPoint 允许超宽
-      // 字形进入 padding；真正的 overflow 只在文本框外边界发生。
-      clipX: 0,
-      clipY: 0,
-      clipWidth: node.box.w * INCHES_TO_PX,
-      clipHeight: node.box.h * INCHES_TO_PX,
-    };
-  }
+  // 只有框线需要越过外框，字形裁剪下移一层；没有框线的正文仍只建一个组。
+  const clip = !node.boxStroke && textClip(node);
+  if (clip) return { ...config, ...clip };
   return config;
+}
+
+function textClip(node: TextRenderNode) {
+  // 字形的投影和描边超出文字框时，PowerPoint 不裁剪。
+  if (node.overflow === 'visible' || node.textEffects?.shadow || node.textEffects?.stroke) return undefined;
+  return { clipX: 0, clipY: 0, clipWidth: node.box.w * INCHES_TO_PX, clipHeight: node.box.h * INCHES_TO_PX };
+}
+
+export function buildTextBoxRectConfig(node: TextRenderNode) {
+  if (!node.boxFill && !node.boxStroke) return undefined;
+  const width = node.box.w * INCHES_TO_PX;
+  const height = node.box.h * INCHES_TO_PX;
+  return { width, height, ...resolveKonvaShapeFillConfig(node.boxFill, width, height),
+    ...buildStrokeConfig(node.boxStroke, width, height) };
+}
+
+export function buildTextContentClipGroupConfig(node: TextRenderNode) {
+  return node.boxStroke && textClip(node);
 }
 
 export function buildTextLineConfigs(node: TextRenderNode): Array<TextLineConfig & TextEffectConfig> {

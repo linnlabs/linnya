@@ -45,7 +45,8 @@ import type {
   FlexProps,
   EdgeInsets,
 } from './LayoutTypes.js';
-import { DEFAULT_TEXT_LINE_SPACING_MULTIPLE } from '@plugin/slides/shared/textLayout';
+import type { FlowMeasurement } from '../../definitions/flowMeasurements';
+import { createFlowTextMeasure, DEFAULT_TEXT_LINE_SPACING_MULTIPLE } from '@plugin/slides/shared/textLayout';
 import { isContainerNode } from './LayoutTypes.js';
 import { estimateTextHeight, measureIntrinsicTextBox, measureVerticalTextBox } from './TextMeasurer.js';
 import { readLayoutTextPadding, resolveLayoutTextWrapPolicy } from './TextBoxSizing.js';
@@ -105,6 +106,7 @@ export function computeSlideLayout(
   slideNode: LayoutSlideNode,
   slideWidth: number,
   slideHeight: number,
+  facts: ReadonlyMap<LayoutNode, FlowMeasurement> = new Map(),
 ): LayoutResult {
   const yoga = Yoga;
   if (!yoga) {
@@ -116,9 +118,9 @@ export function computeSlideLayout(
   config.setPointScaleFactor(0);
 
   try {
-    const rootYoga = createYogaNode(yoga, config, slideNode, slideWidth, slideHeight, true);
+    const rootYoga = createYogaNode(yoga, config, slideNode, slideWidth, slideHeight, true, facts);
     rootYoga.calculateLayout(toPt(slideWidth), toPt(slideHeight), yoga.DIRECTION_LTR);
-    const result = collectResults(slideNode, rootYoga, 0, 0, yoga, 0);
+    const result = collectResults(slideNode, rootYoga, 0, 0, yoga, 0, facts);
     rootYoga.freeRecursive();
     return result;
   } finally {
@@ -138,6 +140,7 @@ function createYogaNode(
   parentWidth: number,
   parentHeight: number,
   isRoot: boolean,
+  facts: ReadonlyMap<LayoutNode, FlowMeasurement>,
   parentDirection: 'row' | 'column' = 'column',
 ): YogaNode {
   const yogaNode = yoga.Node.create(config);
@@ -150,18 +153,25 @@ function createYogaNode(
   }
 
   applyFlexProps(yoga, yogaNode, node, isRoot, parentDirection);
+  const fact = facts.get(node);
 
   if (isContainerNode(node)) {
     applyContainerProps(yoga, yogaNode, node as LayoutContainerNode);
 
     for (let i = 0; i < node.children.length; i++) {
       const child = node.children[i];
-      const childYoga = createYogaNode(yoga, config, child, parentWidth, parentHeight, false,
+      const childYoga = createYogaNode(yoga, config, child, parentWidth, parentHeight, false, facts,
         node._type === 'View' && node.flexDirection === 'row' ? 'row' : 'column');
       yogaNode.insertChild(childYoga, i);
     }
   } else if (node._type === 'Text') {
-    applyTextMeasure(yoga, yogaNode, node as LayoutTextNode);
+    if (fact && 'paragraphs' in fact) yogaNode.setMeasureFunc(createFlowTextMeasure(fact, yoga));
+    else applyTextMeasure(yoga, yogaNode, node);
+  } else if (node._type === 'Image' && fact && 'aspectRatio' in fact) {
+    // 不能覆盖显式零轴或 flex 已经分配的空间。比例只为缺少主轴的流式图片提供固有尺寸。
+    const main = parentDirection === 'row' ? node.width ?? node.w : node.height ?? node.h;
+    const cross = parentDirection === 'row' ? node.height ?? node.h : node.width ?? node.w;
+    if (main == null && cross != null && !(node.flex && node.flex > 0)) yogaNode.setAspectRatio(fact.aspectRatio);
   } else if (node._type === 'Table') {
     const data = readLayoutTableData(node);
     const intrinsic = resolveGeneratedTableLayout(data);
@@ -175,7 +185,7 @@ function createYogaNode(
       return { width: toPt(width), height: toPt(layout.height) };
     });
   }
-  // Shape / Chart / Image / Spacer: 由 flex/width/height 控制尺寸
+  // Shape / Chart / Spacer: 由 flex/width/height 控制尺寸
 
   return yogaNode;
 }
@@ -358,6 +368,7 @@ function collectResults(
   parentAbsY: number,
   yoga: YogaModule,
   order: number,
+  facts: ReadonlyMap<LayoutNode, FlowMeasurement>,
 ): LayoutResult {
   const relX = toIn(yogaNode.getComputedLeft());
   const relY = toIn(yogaNode.getComputedTop());
@@ -372,14 +383,14 @@ function collectResults(
   if (isContainerNode(node)) {
     for (let i = 0; i < node.children.length; i++) {
       const childYoga = yogaNode.getChild(i);
-      children.push(collectResults(node.children[i], childYoga, absX, absY, yoga, i));
+      children.push(collectResults(node.children[i], childYoga, absX, absY, yoga, i, facts));
     }
   }
 
   return {
     node,
     box: { x: absX, y: absY, w, h },
-    replay: { order, style: readYogaReplayStyle(yogaNode, yoga), measurement: readLayoutReplayMeasurement(node) },
+    replay: { order, style: readYogaReplayStyle(yogaNode, yoga), measurement: node._type === 'Text' && facts.has(node) ? { kind: 'prepared' } : readLayoutReplayMeasurement(node) },
     children,
   };
 }

@@ -146,6 +146,7 @@
         :target="manualSelectedTarget"
         :anchor="inlineTextAnchor"
         :text-selection="inlineTextSelection.style"
+        :range-color-unavailable="textEditorTarget.rangeColorUnavailable"
         @text-style="inlineTextEditor?.applyStyle($event)"
       />
     </div>

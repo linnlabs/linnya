@@ -71,8 +71,8 @@ it('30 页连续编辑、批量与源码撤销在历史压缩后仍保持一致'
       phaseTimes.sandbox.push(performance.now() - start); return result;
     } },
     engine: { assembleDeck: async () => { throw new Error('Manual editing must defer PPTX'); } },
-    buildExecution: { async compileComposePayload(payload) {
-      const start = performance.now(); const result = await execution.compileComposePayload(payload);
+    buildExecution: { async compileComposePayload(payload, measurements) {
+      const start = performance.now(); const result = await execution.compileComposePayload(payload, measurements);
       phaseTimes.layout.push(performance.now() - start); return result;
     } },
   });
@@ -285,5 +285,28 @@ slide${i}.add(shape${i});`).join('\n') + `\ncompose({ title: '30 page editing', 
     expect(insertedXml).toContain('u="sng"');
     expect(insertedXml).toContain('algn="r"');
     expect(Object.keys(zip.files).some(name => /^ppt\/media\/image/u.test(name))).toBe(true);
+    // 延续同一 SQLite 历史，覆盖两种页面和一次只改字号的对照。
+    for (const table of [false, true]) {
+      const paintSource = `const s = createSlide({ slideKey:'paint' });
+        s.add(createText({ editKey:'title', content:'Tide', width:4, fontSize:22,
+          fill:{type:'linear', angle:0, stops:[{color:'#A43F25',position:0},{color:'#456ABC',position:1}]},
+          stroke:{color:'#882200',width:1}, opacity:0.75, backgroundColor:'#FFFFFF' }));
+        ${table ? "s.add(createTable({headers:['A'],rows:[['B']],width:2,height:1}));" : ''}
+        compose({title:'Colour',slides:[s]});`;
+      await scope.run('deck', () => builder.commitManualEditFromSource({ nodeId: 'deck', source: paintSource }));
+      const target = { slideKey: 'paint', editKey: 'title' };
+      await submit({ op: 'set_text_style', target, fontSizePt: 36 });
+      const gradient = await current();
+      expect(gradient.deckSpec.slides[0].spec.elements[0]).toMatchObject({style:{fontSize:36,effects:{fill:{type:'linear'}}}});
+      await submit({ op: 'set_text_style', target, color: '#445566' });
+      const saved = await new PresentationRepository(db).getPresentation('deck');
+      if (!saved) throw new Error('Missing recolored deck');
+      const title = saved.deckSpec.slides[0].spec.elements[0];
+      expect(title).toMatchObject({style:{fontSize:36,color:'#445566',paint:{color:'#FFFFFF'},effects:{opacity:0.75,stroke:{width:1}}}});
+      expect(title.type === 'text' && title.style?.effects?.fill).toBeUndefined();
+      expect(await scope.run('deck', () => builder.buildDeckSpecFromSource({ nodeId:'deck', source:saved.deckSource }))).toEqual(saved.deckSpec);
+      await submit({op:'undo'});
+      expect((await current()).deckSpec).toEqual(gradient.deckSpec);
+    }
   } finally { await history.dispose(); db.close(); }
 }, 60_000);

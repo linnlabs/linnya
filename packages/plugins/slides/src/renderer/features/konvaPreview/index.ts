@@ -69,6 +69,8 @@ export {
   resolveRenderImageMask,
 } from './functions/builders/imageBuilder';
 export {
+  buildTextBoxRectConfig,
+  buildTextContentClipGroupConfig,
   buildTextGroupConfig,
   buildTextLineConfigs,
   type TextLineConfig,

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { TypecheckResult } from '../../../sandbox/codegenTypecheck';
+import type { FlowMeasurements } from '../../../codegen/definitions/flowMeasurements';
 import type { SandboxJsonObject } from '@plugin/backend/sandboxRuntime';
 import type {
   PresentationBuildWorkerMaterializeRequest,
@@ -359,6 +360,7 @@ export function createWorkerPresentationBuildExecution(input: {
     },
     compileComposePayload(
       payload: SandboxJsonObject,
+      measurements?: FlowMeasurements,
     ): Promise<PresentationComposeCompilationResult> {
       if (closed) {
         return Promise.reject(new PresentationBuildExecutionError(
@@ -376,7 +378,7 @@ export function createWorkerPresentationBuildExecution(input: {
       try {
         request = createPresentationBuildWorkerCompileComposeRequest({
           requestId: randomUUID(),
-          payload,
+          payload, measurements,
         });
       } catch (error) {
         return Promise.reject(new PresentationBuildExecutionError(

@@ -27,7 +27,7 @@ export async function attachImageNaturalSizes(model: PresentationRenderModel): P
   }
 }
 
-async function readAssetDimensions(ref: RenderAssetRef): Promise<ImageDimensions | null> {
+export async function readAssetDimensions(ref: RenderAssetRef): Promise<ImageDimensions | null> {
   try {
     if (ref.type === 'managed') return { width: ref.width, height: ref.height };
     if (ref.type === 'embedded') return await readFileDimensions(ref.partPath);

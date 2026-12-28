@@ -1,3 +1,4 @@
+import type { FlowMeasurements } from '../../../codegen/definitions/flowMeasurements';
 import type { SandboxJsonObject } from '@plugin/backend/sandboxRuntime';
 
 import {
@@ -24,6 +25,7 @@ import type {
 export async function compilePresentationComposePayload(
   payload: SandboxJsonObject,
   diagnostics?: PresentationComposeDiagnosticsPort,
+  measurements?: FlowMeasurements,
 ): Promise<PresentationComposeCompilationResult> {
   if (isFlexComposeInput(payload)) {
     try {
@@ -38,7 +40,7 @@ export async function compilePresentationComposePayload(
     }
 
     try {
-      const compiled = compileFlexInput(payload);
+      const compiled = compileFlexInput(payload, measurements);
       if (compiled.error || !compiled.input) {
         return {
           ok: false,

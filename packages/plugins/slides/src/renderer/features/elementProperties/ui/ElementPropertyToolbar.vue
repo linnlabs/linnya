@@ -136,6 +136,7 @@
         />
       </ToolbarMenuButton>
       <ToolbarMenuButton
+        v-if="!rangeColorUnavailable"
         data-property="text"
         :label="message('slides.elementProperties.textColor')"
         :disabled="busy"
@@ -336,6 +337,7 @@ const props = defineProps<{
   anchor: ElementPropertyAnchor;
   busy?: boolean;
   textSelection?: SlidesTextSelectionStyle;
+  rangeColorUnavailable?: boolean;
   /** 选中对象可以交给 AI 时显示入口。 */
   ai?: boolean;
   /** 文稿暂时不能手动写入：只保留 AI 入口。 */

@@ -98,7 +98,7 @@ export function planTextBackdropRenders(info: PresentationInfo): TextBackdropRen
     // 与 inspection 画底图的口径一致：只画顶层非文字层。
     const backdropLayers = positioned.flatMap((element) => (
       !element.parentNodeId && element.position && element.zIndex != null
-        && element.type !== 'text' && element.type !== 'formula'
+        && (element.type !== 'text' || element.shapeVisual?.paint) && element.type !== 'formula'
         ? [{ zIndex: element.zIndex, footprint: rotatedFootprint(element.position, element.rotation) }]
         : []
     ));
@@ -111,7 +111,7 @@ export function planTextBackdropRenders(info: PresentationInfo): TextBackdropRen
     while (pending.length > 0) {
       const belowZIndex = pending[0].zIndex;
       const covered = pending.filter((text) => !backdropLayers.some((layer) => (
-        layer.zIndex > text.zIndex && layer.zIndex < belowZIndex && boxesOverlap(layer.footprint, text.box)
+        layer.zIndex > text.zIndex && layer.zIndex <= belowZIndex && boxesOverlap(layer.footprint, text.box)
       )));
       plans.push({ slideNumber: slide.number, belowZIndex, textNodeIds: covered.map((text) => text.nodeId) });
       pending = pending.filter((text) => !covered.includes(text));
@@ -151,9 +151,11 @@ function collectContrastSubjects(elements: readonly SlideElementInfo[]): Contras
     const textRgb = parseHex(text.textColor);
     if (!textRgb) continue;
     const layersBelow = ordered
-      .filter(({ order }) => order < textOrder)
+      // 框底在同一对象的字形下方，也会影响更高图层的文字；只在取样时视作矩形。
+      .filter(({ order, element }) => order < textOrder || (element === text && element.shapeVisual?.paint))
       .sort((left, right) => right.order - left.order)
-      .map(({ element }) => element);
+      .map(({ element }): PositionedSlideElement => element.type === 'text' && element.shapeVisual?.paint
+        ? { ...element, type: 'shape' } : element);
     subjects.push({ text, textColor: text.textColor, textRgb, layersBelow });
   }
   return subjects;

@@ -24,7 +24,7 @@ import SlideEditingCommandBar from '../../src/renderer/features/editingCommands/
 import '../../src/renderer/features/editingCommands/ui/SlideEditingCommandBar.css';
 
 /** 完整生产 Stage + 输入/选择/提交队列。只替换 IPC 与文稿读取，不模拟交互或结算。 */
-export function mountShapeTextEditingSmoke(withCommands = false, textWidthMode?: 'fixed' | 'auto' | 'flow', flowFrames?: unknown) {
+export function mountShapeTextEditingSmoke(withCommands = false, textWidthMode?: 'fixed' | 'auto' | 'flow', flowFrames?: unknown, withGradient = false) {
   let compiledFrames: SlideRenderModel[] | undefined;
   if (flowFrames !== undefined) {
     if (!Array.isArray(flowFrames) || !flowFrames.every(isSlideRenderModel)) throw new Error('Invalid compiled flow frames');
@@ -69,6 +69,11 @@ export function mountShapeTextEditingSmoke(withCommands = false, textWidthMode?:
     authoringRef: { slideKey: 'overview', editKey: 'standalone', targetKind: 'text' },
     authoringEdit: { capabilities: ['delete', 'translate', 'set_text_content', 'set_text_style'], text: { kind: 'plain_text', content: 'Plain text', fontSizePt: 14, color: '#111827' } },
   };
+  if (withGradient) {
+    standalone.textEffects = { fill: { type: 'linear', angle: 0, stops: [
+      { position: 0, color: '#111827' }, { position: 1, color: '#2563EB' },
+    ] } };
+  }
   const widthContent = 'Width preview wraps immediately while saving the text box.';
   if (textWidthMode && textWidthMode !== 'flow') {
     standalone.autoFitPolicy = 'resize-shape';
@@ -517,6 +522,7 @@ export function mountShapeTextEditingSmoke(withCommands = false, textWidthMode?:
       return { phase: session.phase, draft: session.phase === 'editing' ? session.draft : null,
         commands: commands.map(item => item.command.operation), selected: selection.selectedTarget?.elementId,
         font: host.querySelector<HTMLInputElement>('.slides-element-property-toolbar__font input')?.value,
+        hasColor: !!host.querySelector('[data-property="text"]'),
         hasDelete: !!host.querySelector('[data-property="delete"]'),
         focusedRich: document.activeElement?.classList.contains('slides-rich-text-surface') === true };
     },
