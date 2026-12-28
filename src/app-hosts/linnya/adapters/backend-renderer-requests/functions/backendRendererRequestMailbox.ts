@@ -191,8 +191,8 @@ async function encodeMarkdownPages(plan: MarkdownPagePlan, context: MailboxConte
     signal?.throwIfAborted();
     const json = JSON.stringify(part);
     const bytes = Buffer.byteLength(json);
-    await publishExternalFile(context, 'json', json, bytes);
-    return { bytes, digest: createHash('sha256').update(json).digest('hex') };
+    const { data } = await publishExternalFile(context, 'json', json, bytes);
+    return { bytes, digest: createHash('sha256').update(data).digest('hex') };
   }
   const header = await writePart(plan.header);
   const pages: JsonValue[] = [];
@@ -244,24 +244,24 @@ async function encodeMailboxValue(value: unknown, context: MailboxContext): Prom
     const json = JSON.stringify(value);
     const bytes = Buffer.byteLength(json, 'utf8');
     if (bytes < BACKEND_RENDERER_REQUEST_EXTERNAL_LEAF_MIN_BYTES) return { kind: 'json', value };
-    const fileName = await publishExternalFile(context, 'json', json, bytes);
+    const { fileName } = await publishExternalFile(context, 'json', json, bytes);
     return { kind: 'external_json', file_name: fileName, byte_length: bytes };
   }
   if (typeof value === 'string'
     && Buffer.byteLength(value, 'utf8') >= BACKEND_RENDERER_REQUEST_EXTERNAL_LEAF_MIN_BYTES) {
     const bytes = Buffer.byteLength(value, 'utf8');
-    const fileName = await publishExternalFile(context, 'txt', value, bytes);
+    const { fileName } = await publishExternalFile(context, 'txt', value, bytes);
     return { kind: 'external_string', file_name: fileName, byte_length: bytes };
   }
   if (value instanceof Uint8Array
     && value.byteLength >= BACKEND_RENDERER_REQUEST_EXTERNAL_LEAF_MIN_BYTES) {
-    const fileName = await publishExternalFile(context, 'bin', value, value.byteLength);
+    const { fileName } = await publishExternalFile(context, 'bin', value, value.byteLength);
     return { kind: 'external_bytes', file_name: fileName, byte_length: value.byteLength };
   }
   if (value instanceof ArrayBuffer
     && value.byteLength >= BACKEND_RENDERER_REQUEST_EXTERNAL_LEAF_MIN_BYTES) {
     const bytes = new Uint8Array(value);
-    const fileName = await publishExternalFile(context, 'bin', bytes, bytes.byteLength);
+    const { fileName } = await publishExternalFile(context, 'bin', bytes, bytes.byteLength);
     return { kind: 'external_bytes', file_name: fileName, byte_length: bytes.byteLength };
   }
   if (Array.isArray(value)) {
@@ -342,14 +342,23 @@ async function decodeMailboxValue(
 async function publishExternalFile(
   context: MailboxContext,
   extension: 'txt' | 'bin' | 'json',
-  data: string | Uint8Array,
+  value: string | Uint8Array,
   byteLength: number,
-): Promise<string> {
+): Promise<{ fileName: string; data: Uint8Array }> {
   context.budget.files += 1;
   context.budget.bytes += byteLength;
   if (context.budget.files > MAX_EXTERNAL_FILES
     || context.budget.bytes > BACKEND_RENDERER_REQUEST_MAILBOX_CONTENT_MAX_BYTES) {
     throw new Error('Backend Renderer mailbox 外部内容超过容量上限');
+  }
+  // 通过整批预算后才分配。写页与计算摘要复用同一份 UTF-8 字节，避免再次编码长文。
+  let data: Uint8Array;
+  if (typeof value === 'string') {
+    const buffer = Buffer.alloc(byteLength);
+    buffer.write(value);
+    data = buffer;
+  } else {
+    data = value;
   }
   const fileName = externalFileName(context.prefix, context.budget.files, extension);
   const handle = await open(path.join(context.directory, fileName), 'wx', 0o600);
@@ -358,7 +367,7 @@ async function publishExternalFile(
   } finally {
     await handle.close();
   }
-  return fileName;
+  return { fileName, data };
 }
 
 async function readExternalFile(filePath: string, expectedBytes: number): Promise<Buffer> {

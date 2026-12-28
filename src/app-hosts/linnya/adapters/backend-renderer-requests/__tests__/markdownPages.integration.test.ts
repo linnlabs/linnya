@@ -76,7 +76,7 @@ it('万段正文通过真实 mailbox 读写、接受修订并重开，多块原�
   const replace = (rootIndex: number, text: string) => ({
     rootIndex, before: doc.content[rootIndex], after: paragraph(rootIndex, text),
   });
-  const first = replace(1024, '跨页首块');
+  const first = replace(1024, '跨页首块📚é');
   const last = replace(9998, '跨页尾块');
   const commit = (edits: unknown[]) => save({ documentId, expectedVersionNumber: initial.versionNumber, edits });
   await expect(commit([first, first])).resolves.toMatchObject({ success: false });
@@ -124,7 +124,7 @@ it('万段正文通过真实 mailbox 读写、接受修订并重开，多块原�
   expect(reopened.pendingRevisions).toEqual([]);
   const stored = store.getEditorSnapshot(documentId).content;
   expect(stored.content).toHaveLength(10_000);
-  for (const [index, text] of [[0, '第一段'], [1024, '跨页首块'], [4096, '保留修订'], [9998, '跨页尾块'], [9999, '末段']] as const) {
+  for (const [index, text] of [[0, '第一段'], [1024, '跨页首块📚é'], [4096, '保留修订'], [9998, '跨页尾块'], [9999, '末段']] as const) {
     expect(JSON.stringify(stored.content[index])).toContain(text);
   }
   expect(JSON.stringify(reopened.content)).toBe(JSON.stringify(stored));
