@@ -27,16 +27,6 @@
   --drag-indicator-shadow: var(--shadow-color-sm);
   --drag-image-bg: var(--drag-handle-bg);
   --drag-image-shadow: var(--shadow-md);
-  --annotation-panel-bg: var(--color-white);
-  --annotation-panel-border: var(--color-gray-300);
-  --annotation-panel-content-color: var(--color-gray-900);
-  --annotation-panel-reply-content-color: var(--color-gray-900);
-  --annotation-panel-reply-time-color: var(--color-gray-400);
-  --annotation-panel-input-border: var(--color-gray-300);
-  --annotation-panel-input-bg: var(--color-white);
-  --annotation-panel-input-color: var(--color-gray-900);
-  --annotation-panel-input-focus-border: var(--color-accent);
-  --annotation-panel-resolved-text-color: var(--color-gray-700);
   --outline-shadow: 0 0 0 0 var(--shadow-color-xl), 0 2px 10px var(--shadow-color-md);
 }
 
@@ -63,16 +53,6 @@
   --drag-indicator-shadow: rgba(70, 110, 140, 0.5);
   --drag-image-bg: var(--color-dark-elevated);
   --drag-image-shadow: var(--shadow-lg);
-  --annotation-panel-bg: var(--color-dark-surface);
-  --annotation-panel-border: var(--color-gray-700);
-  --annotation-panel-content-color: var(--color-gray-300);
-  --annotation-panel-reply-content-color: var(--color-gray-300);
-  --annotation-panel-reply-time-color: var(--color-gray-600);
-  --annotation-panel-input-border: var(--color-gray-700);
-  --annotation-panel-input-bg: var(--color-gray-800);
-  --annotation-panel-input-color: var(--color-gray-100);
-  --annotation-panel-input-focus-border: var(--color-accent);
-  --annotation-panel-resolved-text-color: var(--color-gray-400);
   --outline-shadow: 0 0 0 1px var(--color-gray-700), 0 0 0 rgba(0, 0, 0, 0.15);
 }
 
@@ -96,15 +76,5 @@
   --root-marker-color: color-mix(in srgb, var(--color-moon-accent-600) 72%, transparent);
   --heading-marker-color: color-mix(in srgb, var(--color-yellow-500) 64%, transparent);
   --base-marker-color: color-mix(in srgb, var(--color-brand-500) 58%, transparent);
-  --annotation-panel-bg: var(--color-bg-surface);
-  --annotation-panel-border: var(--color-border-default);
-  --annotation-panel-content-color: var(--color-text-primary);
-  --annotation-panel-reply-content-color: var(--color-text-primary);
-  --annotation-panel-reply-time-color: var(--color-text-tertiary);
-  --annotation-panel-input-border: var(--color-border-default);
-  --annotation-panel-input-bg: var(--color-bg-surface);
-  --annotation-panel-input-color: var(--color-text-primary);
-  --annotation-panel-input-focus-border: var(--color-accent);
-  --annotation-panel-resolved-text-color: var(--color-text-secondary);
   --outline-shadow: 0 0 0 0 var(--shadow-color-xl), 0 2px 10px var(--shadow-color-md);
 }

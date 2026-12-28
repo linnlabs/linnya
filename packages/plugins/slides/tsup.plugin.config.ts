@@ -144,6 +144,8 @@ export default defineConfig({
     '@app/schemas/conversation/attachment-ref',
     // 数字格式是插件自带的纯计算；宿主没有提供这个 schemas 子入口，Backend 与 Worker 都必须内联。
     '@app/schemas/chart-number-format',
+    // 命令行共用的小函数宿主同样不提供。
+    '@app/schemas/linnya-commands',
     '@xmldom/xmldom',
     '@linnya/foundation',
     '@linnya/color-core',

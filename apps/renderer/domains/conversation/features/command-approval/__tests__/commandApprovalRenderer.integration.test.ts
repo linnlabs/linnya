@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createPinia, setActivePinia } from 'pinia';
-import { createApp, h } from 'vue';
+import { createApp, h, nextTick, ref } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CommandApprovalChangedEventV1Schema,
@@ -28,6 +28,7 @@ function snapshot(input: {
   readonly requestIndex?: number;
   readonly status?: 'awaiting_reply' | 'processing';
   readonly rememberable?: boolean;
+  readonly description?: string;
 }) {
   const requestIndex = input.requestIndex ?? 1;
   return CommandApprovalPageSnapshotV1Schema.parse({
@@ -43,6 +44,7 @@ function snapshot(input: {
       origin_tool_call_id: `call-${requestIndex}`,
       command_execution_id: `command_execution_018f47a8-7f3c-4cc7-8b8c-aea6ce8f4d2${requestIndex}`,
       command: `rm file-${requestIndex}.txt`,
+      ...(input.description === undefined ? {} : { description: input.description }),
       cwd: '/tmp/renderer',
       reasons: [{ type: 'fixed_risk_rule', rule_id: 'delete.file', category: 'delete' }],
       available_choices: input.rememberable === false
@@ -129,6 +131,48 @@ it('挂载审批页时无 Vue 警告，待审批命令可见且卸载后停止�
   }
   expect(unsubscribe).toHaveBeenCalledTimes(1);
   expect(useCommandApprovalProjectionStore().pageState).toBe('idle');
+});
+
+it('审批始终显示原始命令，只有无外框且宿主标题相同时才省略说明', async () => {
+  ensureConversationLocalizationRegistered();
+  const description = 'Delete the generated probe file';
+  const panelTitle = ref(description);
+  const frameless = ref(false);
+  const current = snapshot({
+    ticket: 'page-description',
+    rememberable: false,
+    description,
+  });
+  const subscribe = vi.spyOn(commandApprovalGateway, 'subscribe').mockReturnValue(vi.fn());
+  const open = vi.spyOn(commandApprovalGateway, 'openPage').mockResolvedValue(opened(current));
+  const host = document.createElement('div');
+  const app = createApp({
+    render: () => [
+      h(CommandApprovalPageOwner),
+      h(CommandApprovalPanel, { conversationId: 'conversation-renderer', frameless: frameless.value, panelTitle: panelTitle.value }),
+    ],
+  });
+  app.use(createPinia());
+  try {
+    app.mount(host);
+    await vi.waitFor(() => expect(host.textContent).toContain(description));
+    expect(host.querySelector('.command-approval-command')?.textContent).toBe('rm file-1.txt');
+    const title = host.querySelector('h2')?.textContent;
+    expect(title).toBeTruthy();
+    frameless.value = true;
+    await nextTick();
+    expect(host.querySelector('header, h2')).toBeNull();
+    expect(host.querySelector('section')?.getAttribute('aria-label')).toBe(title);
+    expect(host.textContent).not.toContain(description);
+    expect(host.textContent).toContain('rm file-1.txt');
+    panelTitle.value = 'Approval required';
+    await nextTick();
+    expect(host.textContent).toContain(description);
+  } finally {
+    app.unmount();
+    open.mockRestore();
+    subscribe.mockRestore();
+  }
 });
 
 it('记住命令前缀在英文界面不使用中文全角冒号', async () => {

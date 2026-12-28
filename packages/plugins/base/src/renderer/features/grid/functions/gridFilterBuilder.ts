@@ -252,8 +252,8 @@ export function conditionToFilterDraft(
         targetId: condition.target.id,
       };
     case 'actor_is':
-      if (condition.actor.kind === 'external') {
-        return { ...base, actorKind: 'external', actorId: '' };
+      if (!('id' in condition.actor)) {
+        return { ...base, actorKind: condition.actor.kind, actorId: '' };
       }
       return { ...base, actorKind: condition.actor.kind, actorId: condition.actor.id };
   }

@@ -1,0 +1,42 @@
+/* 行内 @ Agent 标签：用 display: inline 确保跨芯片拖选复制不插入换行，只得到“@名字”；与正文同一基线、不撑高输入框。
+   外形与输入框里的引用标签一致：淡墨底、小圆角、不描边。输入框和气泡自己已有边界，里面不再套一层框；
+   淡墨是半透明的，叠在白底输入框和灰底气泡上都看得清，不用分别配色。 */
+.user-agent-mention-chip {
+  display: inline;
+  padding: var(--space-0-5) var(--space-1-5) var(--space-0-5) var(--space-1);
+  margin: 0 var(--space-0-5);
+  border-radius: var(--radius-sm);
+  background-color: color-mix(in srgb, var(--color-text-primary) 6%, transparent);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-medium);
+  line-height: inherit;
+  cursor: default;
+  white-space: nowrap;
+}
+
+/* 头像脱离行内 flex 文本流（用 inline-block 占位 + 内部绝对定位），避免 Chromium 跨芯片复制时把 inline-flex 断开成换行。 */
+.user-agent-mention-chip__avatar {
+  position: relative;
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: var(--space-1);
+  vertical-align: -3px;
+  user-select: none;
+  pointer-events: none;
+}
+
+.user-agent-mention-chip__avatar > * {
+  position: absolute;
+  inset: 0;
+}
+
+.user-agent-mention-chip__name {
+  display: inline;
+}
+
+.agent-mention-node-view {
+  display: inline;
+  white-space: nowrap;
+}

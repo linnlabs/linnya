@@ -46,7 +46,6 @@ apps/renderer/domains/conversation/
 ├── message-window/              # UI read model 窗口、DTO 校验、加载编排与 Pinia 状态
 ├── features/
 │   ├── agent-choice/            # 会话级 agent 选择与显式持久化编排；`useActiveAgentChoice` 给输入框提供当前选项的展示与切换
-│   ├── annotation-run/          # 编辑器批注 run 的独立执行态
 │   ├── answer-segment/          # 答案段按 answer_id + seq 增量归并（主时间线与 Subrun 完整消息共用）
 │   ├── composer-drafts/         # 输入框草稿的归属：正文、引用、图片跟着所属的对话走
 │   ├── composer-editor/         # 输入框的 Tiptap 编辑器：创建销毁、草稿 store 与正文双向同步、可编辑状态、键盘与粘贴入口
@@ -59,11 +58,15 @@ apps/renderer/domains/conversation/
 │   ├── input-action-menu/       # 输入区动作菜单
 │   ├── input-extensions/        # 输入扩展宿主边界（唯一 active 解析 + 执行态聚合）
 │   ├── interactive-run/         # conversation-scoped foreground run、HITL 恢复与取消控制面
+│   ├── decision-cards/          # 决策卡的显示、答复与插入位置；组件可被其他页面复用
 │   ├── model-selection/         # Host picker 快照到 Provider → 模型 → 思考强度菜单的纯投影与选择编排；品牌分组与同名后缀用 model-configuration 的规则
 │   ├── realtime-event-routing/  # 请求级 dispatcher、会话/turn/可见性门禁与事件去重
 │   ├── reference-mention/       # @ 候选宿主扩展
 │   ├── run-task-progress/       # 运行中输入框上方的任务进度托盘（读本次运行最新 task_write）
 │   ├── resource-link/           # 回答中三类 canonical file locator 的识别、展示与公开 port
+│   ├── run-custom-agents/       # 回答末尾“这一轮改了哪些 Agent”卡片：port、纯规则与展示
+│   ├── run-document-changes/    # 回答末尾“这一轮改了哪些文档”尾注与清单
+│   ├── run-scheduled-tasks/     # 回答末尾“这一轮建了或改了哪些定时任务”卡片
 │   ├── subrun-card/             # 完整 child message admission、Host 父进度卡与插件公开卡
 │   ├── subrun-collection/       # Host batch 进度归一与插件多卡合同
 │   ├── subrun-detail/           # 就地详情 scope、Header 返回意图、Host 锚点与只读状态底栏
@@ -71,13 +74,15 @@ apps/renderer/domains/conversation/
 │   ├── subrun-trace/            # 子 run 过程契约、历史/增量 accumulator、durable 刷新
 │   ├── summary-presentation/    # summarization_progress presentation 纯函数
 │   ├── timeline/                # 全量 turn index 与窗口内/外导航
-│   ├── turn-work-fold/          # 终态折叠：正常结束的轮次把过程收成“已工作 x 分 x 秒”
+│   ├── turn-work-fold/          # 终态折叠：正常结束的轮次把过程收成“已工作 x 分 x 秒”，旁边显示帮忙的用户 Agent
+│   ├── user-agents/             # 用户自定义 Agent 只读名录、查找兜底与头像/名字展示
 │   ├── user-input-admission/    # durable user_input ack 的唯一身份校验与接纳入口
 │   └── virtualizer-spike/       # 确定性滚动回归门禁，暂不删除
 ├── ports/                       # 对外窄 contract
 ├── registrations/               # 域内注册装配
 ├── shared/                      # 域内共享（含 observability 与 virtualization 桥接）
-│   └── execution-presentation/   # run 归属、工具活动态、统一动画、状态文案与底部运行状态行
+│   ├── execution-presentation/   # run 归属、工具活动态、统一动画、状态文案与底部运行状态行
+│   └── run-cards/               # 回答末尾卡片共用的“会话 + 运行”缓存与读取/刷新调度
 ├── store/                       # live 投影状态、执行状态与公开 selectors
 ├── styles/                      # 域内样式
 ├── testing/                     # 测试消息构造等测试专用工具
@@ -95,6 +100,6 @@ apps/renderer/domains/conversation/
 └── docs/                        # 本目录
 ```
 
-工具交互提交、批注运行和取消从 `../assistantActions.ts` 公共动作入口调用。聚合 assistantStore 只持有/投影状态并暴露同步 action，不反向实例化 tooling/annotation 编排；外部 Editor 和插件装配也不借聚合 store 转发这些流程。
+工具交互提交和取消从 `../assistantActions.ts` 公共动作入口调用。聚合 assistantStore 只持有/投影状态并暴露同步 action，不反向实例化 tooling 编排；外部 Editor 和插件装配也不借聚合 store 转发这些流程。
 
 会话错误归一化只引用 `../features/image-attachments/functions/resolveImageAttachmentErrorMessage.ts` 的图片错误纯转换，不经该 feature 同时导出组件与编排的聚合入口。

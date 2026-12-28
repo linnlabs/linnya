@@ -12,7 +12,7 @@
 import type { BlockMenuProvider, BlockMenuContext } from '../types';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { TextSelection } from 'prosemirror-state';
-import { annotationCreateShortcutLabel, remapPastedAnnotations } from '../../Annotation/runtime';
+import { annotationCreateShortcutLabel, remapPastedAnnotations, withCurrentAnnotationQuotes } from '../../Annotation/runtime';
 import {
   BulletListIcon,
   CommentAddIcon,
@@ -103,11 +103,11 @@ const duplicateBlock = (ctx: BlockMenuContext) => {
 
     // 复用粘贴身份重建链路（图片、公式、图表、表格格、文档引用、文献引用与批注），
     // 确保块菜单“创建副本”与剪贴板粘贴同样不会让副本和原块共享节点 ID。
-    let duplicatedSlice = new Slice(Fragment.from(node), 0, 0);
+    let duplicatedSlice = new Slice(Fragment.fromArray([...withCurrentAnnotationQuotes(editor, [node])]), 0, 0);
     editor.view.someProp('transformPasted', (transform) => {
       duplicatedSlice = transform(duplicatedSlice, editor.view, false);
     });
-    duplicatedSlice = remapPastedAnnotations(duplicatedSlice);
+    duplicatedSlice = remapPastedAnnotations(duplicatedSlice, editor.state);
 
     // 计算插入位置（当前块后面）
     const insertPos = pos + node.nodeSize;
@@ -126,7 +126,7 @@ const duplicateBlock = (ctx: BlockMenuContext) => {
   }
 };
 
-/** 添加批注：由拥有当前 Editor 的 EditorContext 处理，已有批注时怎么办也由它统一决定。 */
+/** 给整段添加批注，由拥有当前 Editor 的 EditorContext 处理；已有批注时再写一条。 */
 const addAnnotation = ({ editor, rootBlockNode }: BlockMenuContext) => {
   editor.emit('requestAnnotationCreate', { blockId: rootBlockNode.attrs.id });
 };
@@ -398,7 +398,6 @@ export const commonProvider: BlockMenuProvider = {
   
   getItems: async (ctx) => {
     const isMacOS = isMacPlatform();
-    const hasAnnotations = !!ctx.hasAnnotations;
     const editorMessage = resolveCurrentEditorMessage;
     
     // ++ 颜色属性来源策略 ++
@@ -600,7 +599,6 @@ export const commonProvider: BlockMenuProvider = {
         iconComponent: CommentAddIcon,
         shortcut: annotationCreateShortcutLabel(isMacOS),
         action: addAnnotation,
-        disabled: hasAnnotations,
       },
       {
         id: 'separator-2',

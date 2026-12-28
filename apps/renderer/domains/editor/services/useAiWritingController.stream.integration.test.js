@@ -5,7 +5,7 @@ import StarterKit from '@tiptap/starter-kit'
 import { joinBackward } from 'prosemirror-commands'
 import { TextSelection } from '@tiptap/pm/state'
 import { createPinia, setActivePinia } from 'pinia'
-import { ref, shallowRef } from 'vue'
+import { shallowRef } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PromptKeys } from '@app/schemas'
 import { OneShotGenerationError } from '@app/model-inference'
@@ -640,7 +640,7 @@ describe('AI 写作期间同一文档在别处更新', () => {
     mocks.readDocument.mockResolvedValueOnce({ success: true, data: snapshotOf(initial) })
     await loadDocumentFromDatabase({
       editor,
-      stores: { fileStore: useFileStore(), notificationStore: useNotificationStore(), annotationStore: ref(null) },
+      stores: { fileStore: useFileStore(), notificationStore: useNotificationStore() },
       documentId: 'prod-doc',
       documentName: 'prod.md',
     })

@@ -31,8 +31,9 @@
     >
       <template #icon><component :is="entry.icon" /></template>
       <span class="nav-label">{{ entry.label }}</span>
-      <template v-if="entry.unread && entry.unread > 0" #trailing>
-        <span class="nav-badge">{{ entry.unread }}</span>
+      <template v-if="entry.unreadNote || (entry.unread && entry.unread > 0)" #trailing>
+        <span v-if="entry.unreadNote" class="nav-note">{{ entry.unreadNote }}</span>
+        <span v-else class="nav-badge">{{ entry.unread }}</span>
       </template>
     </NavListItem>
 
@@ -86,7 +87,7 @@
 import { computed, ref, shallowRef, watch, type ComponentPublicInstance } from 'vue';
 import { isRecord } from '@linnya/foundation';
 import { createPointAnchor, NavListItem, type AnchoredAnchor } from '@linnya/renderer-ui';
-import { AddIcon, AppsIcon, ClockIcon, MoreIcon } from '@linnya/renderer-ui/icons';
+import { AddIcon, AppsIcon, ClockIcon, GaugeIcon, MoreIcon } from '@linnya/renderer-ui/icons';
 import { useApplicationSurface } from '@/app/plugins/composables';
 import { useLocalization } from '@/app/localization';
 import { useLayoutLocalization } from '@/app/layout/composables/useLayoutLocalization';
@@ -104,6 +105,11 @@ const props = defineProps<{
   activeScene: string;
   isPluginStoreActive: boolean;
   isScheduledTasksActive: boolean;
+  isWorkbenchActive: boolean;
+  /** 各项目合计有几件事等用户处理。 */
+  workbenchNeeds: number;
+  /** 来源没读全时，已知部分不能当作总数。 */
+  workbenchNeedsPartial: boolean;
   /** 全部定时任务里完成后还没打开过的运行次数。 */
   scheduledTasksUnread: number;
 }>();
@@ -113,6 +119,7 @@ const emit = defineEmits<{
   'knowledge-base-click': [];
   'plugin-store-click': [];
   'scheduled-tasks-click': [];
+  'workbench-click': [];
 }>();
 
 interface NavItemExposed {
@@ -147,7 +154,17 @@ const draggingId = shallowRef<SidebarNavEntryId | null>(null);
 const dropTargetId = shallowRef<SidebarNavEntryId | null>(null);
 
 const availableEntries = computed<readonly SidebarNavEntryDescriptor[]>(() => {
-  const entries: SidebarNavEntryDescriptor[] = [];
+  const entries: SidebarNavEntryDescriptor[] = [{
+    id: 'workbench',
+    label: layoutMessage('layout.sidebar.nav.workbench'),
+    icon: GaugeIcon,
+    selected: props.isWorkbenchActive,
+    unread: props.workbenchNeedsPartial ? undefined : props.workbenchNeeds,
+    unreadNote: props.workbenchNeedsPartial ? layoutMessage('layout.sidebar.nav.workbenchUnread') : undefined,
+    open: () => emit('workbench-click'),
+    testId: 'sidebar-workbench',
+    ariaCurrent: props.isWorkbenchActive ? 'page' : undefined,
+  }];
   const surface = applicationSurface.value;
   if (surface) {
     entries.push({

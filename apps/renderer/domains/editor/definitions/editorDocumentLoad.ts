@@ -1,6 +1,5 @@
 import type { NotificationStore } from '@/app/notification';
 import type { Editor } from '@tiptap/core';
-import type { Ref } from 'vue';
 
 /** 文档装载只消费调用方的窄端口，不读取 Workspace store 内部结构。 */
 export interface EditorDocumentLoadOptions {
@@ -16,6 +15,5 @@ export interface EditorDocumentLoadOptions {
       setFilePath(documentId: string, documentName: string): void;
     };
     readonly notificationStore: Pick<NotificationStore, 'show' | 'hide'>;
-    readonly annotationStore: Readonly<Ref<{ loadAnnotations(): void } | null | undefined>>;
   };
 }

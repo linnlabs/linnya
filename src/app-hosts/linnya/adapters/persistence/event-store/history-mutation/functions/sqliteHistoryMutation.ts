@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import { deleteClientNoticesFromRuns } from '../../../conversation-client-notices/cleanupClientNotices';
 import { reanchorCommandPermissionChangesFromRuns } from '../../../conversation-command-permissions/commandPermissionChangeFacts';
+import { deleteDecisionsFromRuns } from '../../../conversation-decisions/cleanupConversationDecisions';
 import type { RuntimeEvent } from '@linnlabs/linnkit/contracts';
 
 import type { SqliteEventAssetLinks } from '../../event-asset-links/sqliteEventAssetLinks';
@@ -110,6 +111,7 @@ export function deleteHistoryFromRun(
   }
 
   deleteClientNoticesFromRuns(params.db, params.conversationId, runIds);
+  deleteDecisionsFromRuns(params.db, params.conversationId, runIds);
   reanchorCommandPermissionChangesFromRuns(params.db, params.conversationId, runIds);
   params.uiProjection.deleteRowsForRuns(params.conversationId, runIds);
   params.eventAssetLinks.deleteForRuns(runIds);

@@ -105,7 +105,7 @@ export class ReviewAgentTask extends contextManager.agentTasks.BaseAgentTask {
     const totalChunks = requireNumber(request.total_chunks, 'total_chunks');
     sections.push(`<chunk_info>
 You are reviewing chunk ${chunkIndex + 1} of ${totalChunks} total chunks.
-Each chunk contains complete blocks from the document. Only create annotations for blocks in THIS chunk.
+Each chunk contains complete blocks from the document. Only comment on blocks in THIS chunk.
 </chunk_info>`);
 
     const agentKnowledge = (request.agent_knowledge ?? '').toString().trim();

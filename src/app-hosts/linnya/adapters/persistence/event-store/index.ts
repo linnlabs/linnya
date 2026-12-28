@@ -32,3 +32,4 @@ export {
   type ConversationRunKind,
 } from '../definitions/conversationRunKind';
 export { readRunToolDeliveries } from './functions/readRunToolDeliveries';
+export { readInteractionReplies } from './functions/readInteractionReplies';

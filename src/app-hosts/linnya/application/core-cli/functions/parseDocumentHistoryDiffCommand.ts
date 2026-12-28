@@ -4,19 +4,6 @@ import type {
 } from '@app/schemas/document-version-diff';
 import type { DocumentVersionTarget } from '@linnya/plugin-host-contract/backend/documentVersionDiff';
 
-export const HISTORY_USAGE = `Usage:
-  linnya history <workspace:/path> [--limit <1..200>] [--json]`;
-
-export const DIFF_USAGE = `Usage:
-  linnya diff <workspace:/path> [--from <order|versionId|current|prev|previous>] [--to <order|versionId|current>] [--mode normalized|raw | --raw] [--line-endings normalize|preserve] [--context <0..20>] [--out] [--json]
-  prev or previous selects the retained version immediately before --to. --to defaults to current.`;
-
-export const RESTORE_USAGE = `Usage:
-  linnya restore <workspace:/path> --to <order> --yes [--json]
-  Check history first. Restore a retained earlier version as a new current version.
-  Confirm only at the user's request. This replaces current content and clears failed drafts.
-  Resolve pending text edits in the app first. Versions outside the latest five may be pruned.`;
-
 export type RestoreCliCommand =
   | { readonly kind: 'help' }
   | { readonly kind: 'run'; readonly documentPath: string; readonly order: number };

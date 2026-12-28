@@ -30,7 +30,12 @@ const currentDocument = {
 
 const currentBlocks = flattenMarkdownDocumentBlocks(currentDocument);
 
-const retainedUserAnnotations = { omitted: [], altered: [] };
+const retainedAnnotations = { omitted: [], altered: [] };
+const context = {
+  writer: { author: 'AI', meta: { source: 'agent' as const } },
+  absentBlockIds: new Set<string>(),
+  rewrittenBlockIds: new Set<string>(),
+};
 
 describe('planMarkdownFileAnnotationChanges', () => {
   it('保留 canonical 批注，并把普通 comment 规划成新增', async () => {
@@ -42,13 +47,12 @@ describe('planMarkdownFileAnnotationChanges', () => {
       currentDocument,
       currentBlocks,
       annotationComments: planned.annotationComments,
-      pendingDeletionBlockIds: new Set(),
-      withdrawnBlockIds: new Set(),
+      ...context,
     })).toEqual({
       creations: [{ blockId: 'root-1', content: '新批注' }],
       updates: [],
       deletions: [],
-      retainedUserAnnotations,
+      retainedAnnotations,
     });
   });
 
@@ -62,13 +66,12 @@ describe('planMarkdownFileAnnotationChanges', () => {
       currentDocument,
       currentBlocks,
       annotationComments: planned.annotationComments,
-      pendingDeletionBlockIds: new Set(),
-      withdrawnBlockIds: new Set(),
+      ...context,
     })).toEqual({
       creations: [],
       updates: [{ blockId: 'root-1', annotation: edited }],
       deletions: [],
-      retainedUserAnnotations,
+      retainedAnnotations,
     });
   });
 
@@ -78,13 +81,12 @@ describe('planMarkdownFileAnnotationChanges', () => {
       currentDocument,
       currentBlocks,
       annotationComments: planned.annotationComments,
-      pendingDeletionBlockIds: new Set(),
-      withdrawnBlockIds: new Set(),
+      ...context,
     })).toEqual({
       creations: [],
       updates: [],
       deletions: [{ blockId: 'root-1', annotationId: 'annotation-1' }],
-      retainedUserAnnotations,
+      retainedAnnotations,
     });
   });
 
@@ -110,9 +112,8 @@ describe('planMarkdownFileAnnotationChanges', () => {
       currentDocument: emptyDocument,
       currentBlocks: flattenMarkdownDocumentBlocks(emptyDocument, { includeAnnotations: false }),
       annotationComments: planned.annotationComments,
-      pendingDeletionBlockIds: new Set(),
-      withdrawnBlockIds: new Set(),
-    })).toEqual({ creations: [], updates: [], deletions: [], retainedUserAnnotations });
+      ...context,
+    })).toEqual({ creations: [], updates: [], deletions: [], retainedAnnotations });
   });
 
   it('拒绝用手写 canonical 身份创建批注', async () => {
@@ -124,8 +125,7 @@ describe('planMarkdownFileAnnotationChanges', () => {
       currentDocument,
       currentBlocks,
       annotationComments: planned.annotationComments,
-      pendingDeletionBlockIds: new Set(),
-      withdrawnBlockIds: new Set(),
-    })).toThrow('未知 canonical 批注');
+      ...context,
+    })).toThrow('新增评论请写成普通 HTML 注释');
   });
 });

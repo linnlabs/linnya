@@ -1,14 +1,8 @@
 import { z } from 'zod';
 import { NonEmptyStringSchema, NonNegativeIntegerSchema } from './scalar-schemas';
+import { DocumentCommentQuoteSchema, type DocumentCommentQuote } from './document-comment-quote';
 
 const IsoTimestampSchema = z.string().datetime({ offset: true });
-
-export const MarkdownAnnotationReplySchema = z.object({
-  id: NonEmptyStringSchema,
-  content: NonEmptyStringSchema,
-  author: NonEmptyStringSchema,
-  createdAt: IsoTimestampSchema,
-}).strict();
 
 export const ManualMarkdownAnnotationMetaSchema = z.object({
   source: z.literal('manual'),
@@ -24,6 +18,30 @@ export const ReviewMarkdownAnnotationMetaSchema = z.object({
 export const AgentMarkdownAnnotationMetaSchema = z.object({
   source: z.literal('agent'),
   runId: NonEmptyStringSchema.optional(),
+  agentId: NonEmptyStringSchema.optional(),
+  conversationId: NonEmptyStringSchema.optional(),
+}).strict();
+
+/** 经命令行写入的外部调用方；名字由对方自报，写在 `author` 里。 */
+export const ExternalMarkdownAnnotationMetaSchema = z.object({
+  source: z.literal('external'),
+  conversationId: NonEmptyStringSchema.optional(),
+}).strict();
+
+const MarkdownAnnotationMetaSchema = z.discriminatedUnion('source', [
+  ManualMarkdownAnnotationMetaSchema,
+  ReviewMarkdownAnnotationMetaSchema,
+  AgentMarkdownAnnotationMetaSchema,
+  ExternalMarkdownAnnotationMetaSchema,
+]);
+
+export const MarkdownAnnotationReplySchema = z.object({
+  id: NonEmptyStringSchema,
+  content: NonEmptyStringSchema,
+  author: NonEmptyStringSchema,
+  createdAt: IsoTimestampSchema,
+  /** 谁写的，含义与批注本身的 `meta` 相同。 */
+  meta: MarkdownAnnotationMetaSchema.optional(),
 }).strict();
 
 export const MarkdownAnnotationSchema = z.object({
@@ -35,11 +53,9 @@ export const MarkdownAnnotationSchema = z.object({
   updatedAt: IsoTimestampSchema,
   resolvedAt: IsoTimestampSchema.nullable(),
   replies: z.array(MarkdownAnnotationReplySchema),
-  meta: z.discriminatedUnion('source', [
-    ManualMarkdownAnnotationMetaSchema,
-    ReviewMarkdownAnnotationMetaSchema,
-    AgentMarkdownAnnotationMetaSchema,
-  ]),
+  meta: MarkdownAnnotationMetaSchema,
+  /** 只批注这一段里的几个字时才有；没有就是批注整段。 */
+  quote: DocumentCommentQuoteSchema.optional(),
 }).strict();
 
 export const MarkdownAnnotationsSchema = z.array(MarkdownAnnotationSchema);
@@ -119,7 +135,7 @@ export function parseMarkdownAnnotationComment(comment: string): ParsedMarkdownA
 
   const body = match[1].trim();
   if (isMarkdownEmptyBlockAnnotationAnchorComment(normalized)) {
-    throw new Error('[MarkdownAnnotation] 空块锚点不是批注正文');
+    throw new Error('[MarkdownAnnotation] 空块锚点不是评论正文');
   }
   if (body.startsWith(EMPTY_BLOCK_ANCHOR_MARKER_PREFIX)) {
     throw new Error(`[MarkdownAnnotation] 不支持的空块锚点 profile: ${body.split(/\s/, 1)[0]}`);
@@ -131,7 +147,7 @@ export function parseMarkdownAnnotationComment(comment: string): ParsedMarkdownA
     throw new Error(`[MarkdownAnnotation] 不支持的 profile: ${body.split(/\s/, 1)[0]}`);
   }
   if (body.length === 0) {
-    throw new Error('[MarkdownAnnotation] 普通批注内容不能为空');
+    throw new Error('[MarkdownAnnotation] 普通评论内容不能为空');
   }
   return { kind: 'plain', draft: { content: body } };
 }
@@ -148,6 +164,7 @@ export function createMarkdownAnnotation(params: {
   readonly author: string;
   readonly timestamp: string;
   readonly meta: MarkdownAnnotationMeta;
+  readonly quote?: DocumentCommentQuote;
 }): MarkdownAnnotation {
   return MarkdownAnnotationSchema.parse({
     id: params.id,
@@ -159,6 +176,7 @@ export function createMarkdownAnnotation(params: {
     resolvedAt: null,
     replies: [],
     meta: params.meta,
+    ...(params.quote ? { quote: params.quote } : {}),
   });
 }
 

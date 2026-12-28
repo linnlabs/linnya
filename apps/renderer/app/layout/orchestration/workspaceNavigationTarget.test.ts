@@ -1,3 +1,4 @@
+import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { FileSessionDescriptor } from '@linnya/plugin-host-contract/renderer/workspaceRuntime';
 
@@ -50,7 +51,13 @@ vi.mock('@/domains/workspace/features/project-overview/store/projectKnowledgeBas
 
 import { createWorkspaceNavigation } from './workspaceNavigation';
 const request = { documentId: 'next', projectId: 'project', type: 'editable', parameters: { slideNumber: 2 } };
-beforeEach(() => { state.events = []; state.defer = false; state.enabled = true; vi.resetAllMocks(); });
+beforeEach(() => {
+  setActivePinia(createPinia());
+  state.events = [];
+  state.defer = false;
+  state.enabled = true;
+  vi.resetAllMocks();
+});
 
 it('文档内目标跳转等待旧会话保存，再挂载 surface 并携带定位参数打开 file session', async () => {
   let saved!: () => void;

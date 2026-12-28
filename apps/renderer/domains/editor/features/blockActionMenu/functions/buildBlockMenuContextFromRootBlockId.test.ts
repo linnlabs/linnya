@@ -96,7 +96,6 @@ describe('buildBlockMenuContextFromRootBlockId', () => {
     const result = buildBlockMenuContextFromRootBlockId({
       editor,
       rootBlockId: 'block-a',
-      hasAnnotations: true,
     });
 
     expect(result.ok).toBe(true);
@@ -104,6 +103,5 @@ describe('buildBlockMenuContextFromRootBlockId', () => {
     expect(result.context.editor).toBe(editor);
     expect(result.context.rootBlockNode.attrs.id).toBe('block-a');
     expect(result.context.contentBlockType).toBe('paragraph');
-    expect(result.context.hasAnnotations).toBe(true);
   });
 });

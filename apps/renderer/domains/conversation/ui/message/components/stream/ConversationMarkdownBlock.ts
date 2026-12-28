@@ -2,10 +2,15 @@ import {
   Fragment,
   defineComponent,
   h,
+  inject,
   type PropType,
 } from 'vue';
 import type { ConversationCitationDependencySnapshot } from '@app/schemas';
 import type { ParsedNode } from 'stream-markdown-parser';
+import {
+  CONVERSATION_MARKDOWN_RESOURCES_KEY,
+  type ConversationMarkdownResources,
+} from '../../../../definitions/conversationMarkdownResources';
 
 export type ConversationMarkdownVNodeChild =
   ReturnType<typeof h> | string | null | ConversationMarkdownVNodeChild[];
@@ -25,6 +30,7 @@ export interface ConversationMarkdownRenderContext {
   /** 对话轮次 ID（供引用 transfer DOM 标注归属）。 */
   readonly turnId?: string;
   readonly citationDependencies?: ConversationCitationDependencySnapshot;
+  readonly resources?: ConversationMarkdownResources;
   readonly citationDisplayState: {
     readonly map: Map<string, number>;
     next: number;
@@ -68,6 +74,7 @@ export default defineComponent({
     },
   },
   setup(props) {
+    const resources = inject(CONVERSATION_MARKDOWN_RESOURCES_KEY, undefined);
     return () => h(Fragment, null, [props.renderNode(props.node, {
       isStreaming: props.isStreaming,
       fadeNewText: props.fadeNewText,
@@ -76,6 +83,7 @@ export default defineComponent({
       turnId: props.turnId,
       citationDependencies: props.citationDependencies,
       citationDisplayState: props.citationDisplayState,
+      resources,
     })]);
   },
 });

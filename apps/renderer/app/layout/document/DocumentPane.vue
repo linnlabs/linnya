@@ -1,5 +1,5 @@
 <template>
-  <section class="document-pane" :class="`document-pane--${layoutState.layoutMode}`">
+  <section ref="paneRoot" class="document-pane" :class="`document-pane--${layoutState.layoutMode}`">
     <div ref="paneBody" class="document-pane__body" :style="bodyStyle">
       <div v-if="showCommandBar" ref="commandBarDock" class="document-pane__command-bar">
         <EditorCommandBar />
@@ -21,6 +21,19 @@
         />
       </div>
     </div>
+
+    <Transition :name="animateCommentsPanel ? 'document-comments-panel' : undefined" :css="animateCommentsPanel">
+      <div
+        v-if="showCommentsPanel && commentsController"
+        class="document-pane__comments"
+        :class="{ 'document-pane__comments--overlay': isCommentsOverlay }"
+      >
+        <DocumentCommentsPanel
+          :key="commentsController.documentId"
+          :controller="commentsController"
+        />
+      </div>
+    </Transition>
   </section>
 </template>
 
@@ -28,7 +41,9 @@
 import { computed, onBeforeUnmount, provide, ref, watch } from 'vue';
 import { useLayoutStore } from '@/app/layout/store/layoutStore';
 import { documentPaneFollowsSidebarTransition } from '@/app/layout/functions/workspacePaneGeometry';
-import { observeElementHeight } from '@/shared/composables/observeElementHeight';
+import { shouldOverlayDocumentCommentsPanel } from '@/app/layout/functions/documentCommentsLayout';
+import { observeElementHeight, observeElementWidth } from '@/shared/composables/observeElementHeight';
+import { useActiveDocumentComments } from '@/app/layout/composables/useActiveDocumentComments';
 import { useEditorDocumentSettingsStore } from '@/domains/editor/features/DocumentSettings';
 import EditorCommandBar from '@/domains/editor/ui/EditorCommandBar.vue';
 import EditorCommandBarToggle from '@/domains/editor/ui/EditorCommandBarToggle.vue';
@@ -36,14 +51,57 @@ import OutlineSidebar from '@/domains/editor/features/outline/OutlineSidebar.vue
 import OutlineToggleButton from '@/domains/editor/features/outline/OutlineToggleButton.vue';
 import { useCommandBarDockMorph } from '@/domains/editor/features/command-bar-dock';
 import { EDITOR_WIDTH_TRANSITION_ACTIVE_KEY } from '@/domains/editor/features/width-transition-layout';
+import {
+  COMMENT_AGENT_DIRECTORY_KEY,
+  COMMENT_AUTHOR_NAME_KEY,
+  useCommentsViewStore,
+} from '@/domains/comments';
+import { useCommentAuthorName } from '@/app/workflows/actor-names/useCommentAuthorName';
+import { useCommentAgentDirectory } from '@/app/workflows/comment-agents/useCommentAgentDirectory';
 import { CharacterCount } from '@linnya/renderer-ui';
+import DocumentCommentsPanel from './DocumentCommentsPanel.vue';
 import DocumentSurface from './DocumentSurface.vue';
 
 const layoutStore = useLayoutStore();
 const editorDocumentSettings = useEditorDocumentSettingsStore();
+const commentsView = useCommentsViewStore();
 
 const layoutState = computed(() => layoutStore.state);
 const activeDocument = computed(() => layoutState.value.activeDocument);
+const commentsController = useActiveDocumentComments();
+const hasCommentsController = computed(() => commentsController.value !== null);
+const showCommentsPanel = computed(
+  () => commentsView.listOpen && hasCommentsController.value,
+);
+
+// 只有用户开关列表时才播滑入淡出；切到或离开不支持评论的文档时立即收起/恢复，不播动画。
+const animateCommentsPanel = ref(false);
+watch(
+  () => commentsView.listOpen,
+  () => {
+    animateCommentsPanel.value = true;
+  },
+  { flush: 'sync' },
+);
+watch(
+  hasCommentsController,
+  () => {
+    animateCommentsPanel.value = false;
+  },
+  { flush: 'sync' },
+);
+
+// 作者名要读 Agent 注册表，内容旁的评论卡片和右侧评论列表共用这一份。
+provide(COMMENT_AUTHOR_NAME_KEY, useCommentAuthorName());
+// 能把评论交给谁、用什么模型，同样两处共用。
+provide(COMMENT_AGENT_DIRECTORY_KEY, useCommentAgentDirectory());
+
+/** 实测文档窗格自身宽度，用于判断右侧评论列表是并排摆放还是作为浮层盖在正文右侧。 */
+const paneRoot = ref<HTMLElement | null>(null);
+const paneWidth = ref(0);
+const stopPaneWidthObserve = observeElementWidth(paneRoot, paneWidth);
+const isCommentsOverlay = computed(() => shouldOverlayDocumentCommentsPanel(paneWidth.value));
+
 /** Markdown 文档的命令条悬浮在正文底部居中，不占一整行；设置里可关闭。 */
 const showCommandBar = computed(
   () => activeDocument.value?.type === 'editor' && editorDocumentSettings.menuBarVisible,
@@ -70,6 +128,7 @@ const stopCommandBarObserve = observeElementHeight(commandBarDock, commandBarHei
 const stopFooterEndObserve = observeElementHeight(footerEnd, footerEndHeight);
 
 onBeforeUnmount(() => {
+  stopPaneWidthObserve();
   stopCommandBarObserve();
   stopFooterEndObserve();
   layoutStore.setDocumentPaneBottomDockHeight(0);

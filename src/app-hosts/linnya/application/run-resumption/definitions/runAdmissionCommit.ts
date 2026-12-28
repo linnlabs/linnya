@@ -16,6 +16,7 @@ export interface RunAdmissionCommitPort {
     replacement?: { previous: runSupervisor.RunRecord; next: runSupervisor.RunRecord };
     descriptor: RunDescriptor;
     maxCallsPerParentRun?: number;
+    commitDelivery?: (runId: string) => void;
     incoming: RunAdmissionFacts;
   }): Promise<void>;
   resume(input: {

@@ -7,8 +7,8 @@ import {
 } from '../../../services/orchestration/ensureMaterializedConversation';
 import {
   requireConversationAgentChoiceById,
-  type ConversationAgentChoiceDescriptor,
   type ConversationAgentChoiceId,
+  type ConversationAgentChoiceRef,
 } from '../definitions/conversationAgentChoice';
 
 export interface ConversationAgentChoiceAssistantStore {
@@ -32,7 +32,7 @@ export interface ApplyConversationAgentChoiceInput {
   readonly assistantStore: ConversationAgentChoiceAssistantStore;
   readonly scopeStore: ConversationMaterializationScopeStore;
   readonly agentChoiceId: ConversationAgentChoiceId | null;
-  readonly choices: readonly ConversationAgentChoiceDescriptor[];
+  readonly choices: readonly ConversationAgentChoiceRef[];
   readonly persistence?: ConversationAgentChoicePersistencePort;
 }
 

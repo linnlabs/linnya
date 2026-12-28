@@ -41,9 +41,9 @@ function horizontalOverflow(element) {
     [...table.querySelectorAll('tr,td,th,[role=row],[role=columnheader],[role=cell],[role=gridcell]')].some(clipped));
   if (!scrollable && !tableClipped) return;
   if (!tableClipped && element.matches('.document-pane .editor-shell') && element.scrollLeft > 0) {
-    // 新建批注会随输入焦点横移。只有整条焦点批注已在正文视口内且足以解释额外宽度时才算正常。
+    // 新建批注会随输入焦点横移。只有焦点所在的评论列已整个在正文视口内且足以解释额外宽度时才算正常。
     // 首次开文档时已有批注仍可能整条藏在右边，不能豁免编辑器滚动容器本身。
-    const panel = element.querySelector('.annotation-panel:focus-within')?.getBoundingClientRect();
+    const panel = element.querySelector('.editor-comment-column:focus-within')?.getBoundingClientRect();
     if (panel && panel.left >= left - 1 && panel.right <= right + 1 && scrollWidth - clientWidth <= panel.width + 1) return;
   }
   if (scrollable && style.scrollbarWidth === 'none' && !tableClipped && ![...element.children].some(clipped)) {

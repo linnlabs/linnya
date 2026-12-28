@@ -128,6 +128,8 @@ it('抽出一节：块、图片、批注换新身份搬进新笔记；指向这�
   const [bg, p1, , p2, img] = note;
   expect(note.map(rootId).some(id => id.startsWith('r-'))).toBe(false);
   expect(object(p1.attrs).annotations).toEqual([annotation]);
+  // 批注搬去了新笔记，原文的评论列表里不再留一份“内容已删除”。
+  expect(f.db.prepare('SELECT count(*) FROM document_comments').pluck().get()).toBe(0);
   expect(JSON.stringify(img)).toContain('报价单');
   expect(JSON.stringify(img)).not.toContain('r-img-img');
   // 段落里指向本节内的引用改指新笔记，指向结论的仍指原文；出现位置 ID 都是新的。

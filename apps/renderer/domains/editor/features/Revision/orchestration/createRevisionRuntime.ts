@@ -4,10 +4,11 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import type { Transaction } from '@tiptap/pm/state';
 import { getRevisionState } from '../store/revisionState';
 import type { CanonicalPendingSession, RevisionStore, PendingProjectionResult, RevisionCommit } from '../definitions/revision';
-import { mergeEditedAcceptances, readRevisionBaseline, stripRevisionRoot } from '../functions/revisionProjectionBaseline';
+import { hasEditedInsertion, mergeEditedAcceptances, readRevisionBaseline, stripRevisionRoot } from '../functions/revisionProjectionBaseline';
 import { hasTableRevisionStructureChanges, isInsideStructuralTableCell } from '../functions/tableRevisionStructure';
 import { batchPendingDispatches } from './batchPendingProjection';
 import { serializeEditorMutation } from '../../../shared/orchestration/serializeEditorMutation';
+import { DocumentRebaseConflictError } from '../../../functions/rebaseEditorDocument';
 import { applyPendingRevisionsToEditor } from '../utils/pending/applyPendingRevisions';
 import { mapWorkspacePendingToProjection } from '../functions/projectPendingSnapshot';
 import { findRootBlockPosById } from '../utils/pending/pendingRevisionHelpers';
@@ -29,6 +30,15 @@ export function createRevisionRuntime(editor: Editor): RevisionStore {
     throw new Error('当前编辑器尚未绑定文档会话');
   };
   const readBaseline = (document = editor.state.doc) => readRevisionBaseline(document, state.projections, state.projectionOnlyRoots);
+  const keepShown = (document: ProseMirrorNode, pending: Parameters<RevisionStore['updateDocument']>[1]) => (
+    keepCurrentProjections({ document, pending, current: editor.state.doc, currentBaseline: readBaseline(),
+      sessions: state.canonicalPendingSessions.value, projections: state.projections })
+  );
+  const assertInsertionsUnedited: RevisionStore['assertInsertionsUnedited'] = (document, pending) => {
+    if (!hasEditedInsertion(editor.state.doc, state.projections, keepShown(document, pending).keptBlockIds)) return;
+    throw new DocumentRebaseConflictError('提议的新增文字里有本地编辑，无法换上更新后的建议。',
+      'workspace.fileManager.markdown.editedInsertionConflict');
+  };
   const rootAt = (blockId: string) => {
     const position = findRootBlockPosById(editor, blockId);
     return position === null ? null : editor.state.doc.nodeAt(position);
@@ -113,8 +123,7 @@ export function createRevisionRuntime(editor: Editor): RevisionStore {
   /** 先算好事务再动账本：算差失败时，屏幕、账本和快照都还是原来那份。 */
   function updateDocument(document: ProseMirrorNode, pending: Parameters<RevisionStore['updateDocument']>[1],
     prepare: (transaction: Transaction) => void): void {
-    const shown = keepCurrentProjections({ document, pending, current: editor.state.doc, currentBaseline: readBaseline(),
-      sessions: state.canonicalPendingSessions.value, projections: state.projections });
+    const shown = keepShown(document, pending);
     const transaction = alignEditorDocument(editor.state.tr, shown.document);
     prepare(transaction);
     epoch++;
@@ -186,6 +195,7 @@ export function createRevisionRuntime(editor: Editor): RevisionStore {
     updateDocument,
     projectPendingSnapshot,
     readBaseline,
+    assertInsertionsUnedited,
     readProjectionBaseline: blockId => state.projections.get(blockId)?.baseline ?? null,
     hasCanonicalPending: blockId => !!state.canonicalPendingSessions.value[blockId],
     getCanonicalSession: blockId => state.canonicalPendingSessions.value[blockId] ?? null,

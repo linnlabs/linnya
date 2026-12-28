@@ -4,7 +4,7 @@ import { executeResearchCommand } from '../../decision-research';
 import type { BackendPluginCliContribution } from '@plugin/backend/pluginCli';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { ZodError } from 'zod';
-import { DECISION_CLI_HELP, parseDecisionCli, parseDecisionFilePayload } from '../functions/parseDecisionCli';
+import { parseDecisionCli, parseDecisionFilePayload } from '../functions/parseDecisionCli';
 import { executeDecisionCommand } from './executeDecisionCommand';
 import { DecisionFailure, writeDecisionArtifact } from '../../decision-record';
 import { readDecisionInputFile } from '../adapters/readDecisionInputFile';
@@ -34,11 +34,12 @@ export const decisionPluginCli: BackendPluginCliContribution = {
       return { status: 'completed', result: { exitCode: 2, stdout: '', stderr: `${message}\n` } };
     }
     if (command.kind === 'help') {
-      return { status: 'completed', result: { exitCode: 0, stdout: DECISION_CLI_HELP, stderr: '' } };
+      return { status: 'completed', result: { exitCode: 0, stdout: command.text, stderr: '' } };
     }
     return {
       status: 'ready',
       plan: {
+        ...(command.kind === 'file' && { inputFiles: [{ option: '--input', path: command.filePath }] }),
         access: {
           internalDataAccess: 'required',
           conversationFiles: command.kind === 'read' || command.kind === 'list' || command.kind === 'simulate' || command.kind === 'compare' || command.kind === 'check' ? 'none' : 'write',

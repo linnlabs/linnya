@@ -12,7 +12,6 @@ import { isMacPlatform } from '@/shared/utils/platform';
  * @property {import('@tiptap/core').Editor} editor
  * @property {() => any} getPosUtils - Function to get PositionUtils instance
  * @property {() => any} getUIStore - Function to get UI store instance
- * @property {() => any} getAnnotationStore - Function to get Annotation store instance
  * @property {(...args: any[]) => void} debugLog - Function for debug logging
  */
 

@@ -90,7 +90,7 @@ describe('command card durable settlement overlay', () => {
       source: 'shell',
       state: 'starting',
       toolCallId: 'call-history-loading',
-      command: 'linnya-slides render --presentation deck-1',
+      command: 'linnya slides render --presentation deck-1',
       interactive: false,
       observation: '',
       incomplete: false,

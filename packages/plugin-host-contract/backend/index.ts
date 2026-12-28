@@ -3,6 +3,7 @@ export type * from './blockReferenceRuntime';
 export type * from './citationSourceRuntime';
 export type * from './documentTypeBackendHook';
 export type * from './documentImageAsset';
+export type * from './documentComments';
 export type * from './documentHistory';
 export type * from './documentChange';
 export type * from './documentVersionDiff';
@@ -38,6 +39,7 @@ export type { DocumentPreviewReader, DocumentPreviewCapability, DocumentPreviewP
 export type * from './conversationProjection';
 
 export type * from './projectReadRuntime';
+export type * from './projectWorkItems';
 export type * from './inferenceRuntime';
 export type * from './worker/inferenceRuntime';
 export type * from './worker/requests';

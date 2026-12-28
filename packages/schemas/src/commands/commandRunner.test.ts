@@ -236,6 +236,19 @@ describe('shell Agent input boundary', () => {
     })).toThrow();
   });
 
+  it('description 只用于展示，空白或多行说明不拒绝命令', () => {
+    expect(parseShellToolArguments({
+      command: 'pwd',
+      description: '  渲染第三页幻灯片  ',
+    })).toMatchObject({ command: 'pwd', description: '渲染第三页幻灯片' });
+
+    for (const description of ['', '   ', '第一行\n第二行', 'a'.repeat(201)]) {
+      const parsed = parseShellToolArguments({ command: 'pwd', description });
+      expect(parsed.command).toBe('pwd');
+      expect(parsed.description).toBeUndefined();
+    }
+  });
+
   it('只有显式 interactive 才请求本次 run 的 PTY，缺省输入保持旧形状', () => {
     expect(parseShellToolArguments({ command: 'pwd' })).toEqual({ command: 'pwd' });
     expect(parseShellToolArguments({ command: 'pwd', interactive: true }))

@@ -15,6 +15,7 @@ import { createWorkspaceWriteTransaction } from '../../infra/sqlite/workspaceWri
  */
 
 import Database from 'better-sqlite3';
+import { getDocumentCommentSchemaProviders } from 'src/domains/comments';
 import { getDocumentReferenceSchemaProviders } from 'src/domains/document-references';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,9 +23,12 @@ import type { ISchemaProvider } from './database/schema-provider';
 import { getWorkspaceSchemaProviders } from '../../features/workspace/infrastructure/sqlite/schema-providers';
 import { getProjectDeletionSchemaProviders } from 'src/app-hosts/linnya/adapters/persistence/project-deletion';
 import { completeConversationCommandPermissionSchema } from 'src/app-hosts/linnya/adapters/persistence/conversation-command-permissions/schema';
+import { getCommentAgentRunSchemaProviders } from 'src/app-hosts/linnya/adapters/persistence/comment-agent-runs/commentAgentRunSchema';
 import { completeScheduledTaskSchema, getScheduledTaskSchemaProviders } from 'src/app-hosts/linnya/adapters/persistence/scheduled-tasks/schema-providers';
 import { getProjectSavedFilterSchemaProviders } from 'src/app-hosts/linnya/adapters/persistence/saved-filters';
+import { getProjectProgressDocumentSchemaProviders } from 'src/app-hosts/linnya/adapters/persistence/workbench';
 import { getConversationSchemaProviders } from '../../app-hosts/linnya/adapters/persistence/event-store/schema-providers';
+import { inboxSchema } from '../../app-hosts/linnya/adapters/persistence/inbox/schema';
 import { getCitationRefClaimSchemaProviders } from '../../app-hosts/linnya/adapters/persistence/citation-ref-claims/schema-provider';
 import { getConversationFilesSchemaProviders } from '../../app-hosts/linnya/adapters/persistence/conversation-files/schema-providers';
 import { getCommandApprovalsSchemaProviders } from '../../app-hosts/linnya/adapters/persistence/command-approvals/schema-providers';
@@ -38,6 +42,7 @@ import { getMarkdownSchemaProviders } from '../../domains/markdown/features/docu
 import { getActionLedgerSchemaProviders } from '../../domains/action-ledger/infrastructure/sqlite/schemaProviders';
 import { getSemanticLayerSchemaProviders } from '../../domains/semantic-layer/infrastructure/sqlite/schemaProviders';
 import { getColorPaletteSchemaProviders } from '../../domains/color-palette/infrastructure/sqlite/schemaProviders';
+import { getCustomAgentsSchemaProviders } from '../../domains/custom-agents/infrastructure/sqlite/schemaProviders';
 import { getPluginStateSchemaProviders } from '../../features/plugins/infrastructure/sqlite/schema-providers';
 import { WORKSPACE_DATABASE_FILE_NAME } from '../../shared/runtime-paths';
 import { getWorkspaceDataPath } from '../../shared/utils/pathManager';
@@ -87,18 +92,23 @@ export class DatabaseService {
     this.providers = [
       ...getWorkspaceSchemaProviders(),
       ...getDocumentReferenceSchemaProviders(),
+      ...getDocumentCommentSchemaProviders(),
       ...getAssetSchemaProviders(),
       ...getMarkdownSchemaProviders(),
       ...getActionLedgerSchemaProviders(),
       ...getPluginStateSchemaProviders(),
       ...getConversationSchemaProviders(),
       ...getScheduledTaskSchemaProviders(),
+      ...getCommentAgentRunSchemaProviders(),
       ...getSemanticLayerSchemaProviders(),
       ...getColorPaletteSchemaProviders(),
+      ...getCustomAgentsSchemaProviders(),
       ...getProjectDeletionSchemaProviders(),
       ...getProjectTrashSchemaProviders(),
       ...getProjectSavedFilterSchemaProviders(),
+      ...getProjectProgressDocumentSchemaProviders(),
       ...getCitationRefClaimSchemaProviders(),
+      inboxSchema,
       ...getConversationFilesSchemaProviders(),
       ...getCommandApprovalsSchemaProviders(),
       ...getCommandCardSettlementsSchemaProviders(),

@@ -15,6 +15,7 @@ import {
   createDefaultMarkdownDocument,
   isCitationNodeHydrationData,
   markdownTextDocumentBuilder,
+  removeMarkdownAnnotations,
   type AdmitAvailableMarkdownImage,
   type CitationNodeHydrationData,
 } from '../../../../domains/markdown';
@@ -85,7 +86,7 @@ function createMarkdownLifecycleProvider(params: {
     duplicate: async request => {
       let documentId = '';
       createWorkspaceWriteTransaction(params.db, () => {
-        const content = documentStore.getDocument(request.sourceDocumentId);
+        const content = removeMarkdownAnnotations(documentStore.getDocument(request.sourceDocumentId));
         documentId = params.workspaceService.createDocument(
           request.projectId,
           request.name,

@@ -93,7 +93,7 @@ flowchart LR
 
     Agent -->|"shell / process"| Host["受权限控制的宿主 Shell"]
     Workdir --> Host
-    Host -->|"linnya-<plugin-id>"| Plugins["插件 CLI / 当前 App 的窄桥接"]
+    Host -->|"linnya <plugin-id>"| Plugins["插件 CLI / 当前 App 的窄桥接"]
     Plugins --> Database
     Plugins --> Workdir
     Agent -->|"skill"| Skills["Skill 能力包"]
@@ -318,7 +318,7 @@ Skill 的完整渐进披露都由 `skill` 工具负责：激活时读取 `SKILL.
 
 ### 4.4 插件 CLI 与宿主复用边界
 
-Agent 通过通用 `shell` / `process` 调用 `linnya-<plugin-id>` 形式的插件 CLI。CLI 的子命令、参数 schema、错误码、exit code 和领域输出全部归插件自己；`plugin.json.entry.command` 只声明当前 artifact 的 CLI 入口，不承载 Agent 参数 schema。
+Agent 通过通用 `shell` / `process` 运行 `linnya <plugin-id> …` 形式的插件 CLI，Linnya 外的终端用同一行命令。CLI 的子命令、参数 schema、错误码、exit code 和领域输出全部归插件自己；`plugin.json.entry.command` 只声明当前 artifact 的 CLI 入口，不承载 Agent 参数 schema。
 
 **host 不解析插件参数。** 一旦 host 开始理解插件子命令，Linnya 本体就会长出一份插件语义的副本，每新增一个子命令就要改两处。Host 只负责 active artifact、launcher、Shell 权限、进程生命周期、输出审计，以及 CLI 访问当前 App 能力时所需的通用窄桥接。
 
@@ -375,7 +375,7 @@ Default Agent 和 Subagent 都应能通过基础工具、Skill 和 CLI 完成插
 - **运行**：某个 Agent 在某个对话上的一次执行（一次回复），是“谁、何时、做了什么”的最小单位；运行中途可以收到用户插话，插话仍属于这次运行。改动记录按运行记 Agent，任务等后续功能也挂在运行上，经运行关联对话与 Agent。
 - **子运行**：运行里派出的子 Agent 的执行，有自己的上下文，但属于同一个对话，不是新对话。
 
-所以对话列表里的“Agent”是这个对话里实际回复过的 Agent（按根运行统计），当前选用的 Agent 与派出的子任务次数分开说明。宿主内部的批注、批量收尾等 Agent 不计入回复者。自动标题、编辑器写作等[一次性调用](./development/ai-calls.md)不创建运行，旧版本留下的同类内部运行也不计入回复者。
+所以对话列表里的“Agent”是这个对话里实际回复过的 Agent（按根运行统计），当前选用的 Agent 与派出的子任务次数分开说明。宿主内部的批量收尾等 Agent 不计入回复者。自动标题、编辑器写作等[一次性调用](./development/ai-calls.md)不创建运行，旧版本留下的同类内部运行也不计入回复者。
 
 ### 5.3 工具的暴露策略
 
@@ -435,7 +435,7 @@ Default Agent 和 Subagent 都应能通过基础工具、Skill 和 CLI 完成插
 | Web 工具边界 | `src/tools/web/README.md` |
 | ToolOutput 续读边界 | `src/tools/tool_output/README.md` |
 | Asset 模型输入边界 | `src/domains/assets/README.md` |
-| 行动账本（谁在哪次运行改了哪份文档） | `src/domains/action-ledger/README.md` |
+| 操作记录（谁在哪次运行改了哪份文档） | `src/domains/action-ledger/README.md` |
 | 会话物理文件 | `src/domains/conversation-files/README.md` |
 | 文档 Citation 阅读 | `src/domains/citation/features/document-read/README.md` |
 | Evidence 边界 | `src/domains/evidence/README.md` |

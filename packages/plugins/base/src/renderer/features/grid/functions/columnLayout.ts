@@ -54,7 +54,7 @@ export interface SplitGridColumnsResult {
   readonly scrollableTotalWidth: number;
   /** 紧跟最后一个数据列之后的窄「＋」列宽。 */
   readonly addColumnWidth: number;
-  /** 任务表的任务协作列宽（位于「＋」列之后）；普通表为 0。 */
+  /** 任务表“执行与审核”列宽（位于「＋」列之后）；普通表为 0。 */
   readonly taskColumnWidth: number;
   /** 尾部非数据列总宽（addColumnWidth + taskColumnWidth）。 */
   readonly actionColumnWidth: number;

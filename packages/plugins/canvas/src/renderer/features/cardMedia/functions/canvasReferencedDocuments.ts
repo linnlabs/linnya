@@ -31,9 +31,10 @@ export function canvasMutationTargets(
       return [event.nodeId];
     case 'project.deleted':
       return known;
-    // 项目创建/改名不改变已有目标的身份、可用性或正文，文档事件负责其余失效。
+    // 项目创建/改名和文档的评论都不改变已有目标的身份、可用性或正文，文档事件负责其余失效。
     case 'project.created':
     case 'project.updated':
+    case 'workspace.comments.updated':
       return [];
   }
 }

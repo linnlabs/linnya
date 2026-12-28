@@ -140,7 +140,7 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
 const toolbarRootRef = ref<HTMLElement | null>(null);
 const filterPopoverOpen = ref(false);
 const filterAnchorEl = ref<HTMLElement | null>(null);
-const filterPopoverRef = ref<{ addConditionForColumn: (columnId: string) => void } | null>(null);
+const filterPopoverRef = ref<{ showConditionForColumn: (columnId: string) => void } | null>(null);
 const sortPopoverOpen = ref(false);
 const sortAnchorEl = ref<HTMLElement | null>(null);
 const groupAnchorEl = ref<HTMLElement | null>(null);
@@ -392,7 +392,7 @@ function openFilterForColumn(columnId: string): void {
   filterAnchorEl.value = anchor;
   filterPopoverOpen.value = true;
   void nextTick(() => {
-    filterPopoverRef.value?.addConditionForColumn(columnId);
+    filterPopoverRef.value?.showConditionForColumn(columnId);
   });
 }
 

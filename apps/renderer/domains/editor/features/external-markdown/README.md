@@ -10,7 +10,7 @@
 - 图片写成这台电脑上的文件路径（Markdown 用 `![题注](<路径>)`，富文本 HTML 用同一路径）。查不到文件的图片整块不写，弹窗里说明张数。
 - 批注不带。Linnya 内部的 Markdown 会把批注写成 HTML 注释，外部文字不需要它。
 
-Linnya 内部粘贴不走这段文字：剪贴板另带 `application/x-linnya-editor-slice`，里面是“接受修订后”的根块原样内容，图片和批注都保留。外部应用读不到这个类型。粘贴时仍执行各块的 `transformPasted`（图片、引用、文献身份换新），批注由 Annotation 公开入口 `runtime.ts` 的 `remapPastedAnnotations` 换新编号。内容还原不了（例如复制后升级了应用）时照常走 HTML 粘贴。修订标记离开本文档就没有对应的待审记录，所以内部粘贴同样按接受后的内容。
+Linnya 内部粘贴不走这段文字：剪贴板另带 `application/x-linnya-editor-slice`，里面是“接受修订后”的根块原样内容，图片和批注都保留。外部应用读不到这个类型。粘贴时仍执行各块的 `transformPasted`（图片、引用、文献身份换新），批注的编号由 Annotation 公开入口 `runtime.ts` 的 `remapPastedAnnotations` 决定（本文档内搬动不变，副本换新）。内容还原不了（例如复制后升级了应用）时照常走 HTML 粘贴。修订标记离开本文档就没有对应的待审记录，所以内部粘贴同样按接受后的内容。
 
 ## 结构
 

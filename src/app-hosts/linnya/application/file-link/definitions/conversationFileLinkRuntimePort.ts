@@ -1,18 +1,25 @@
 import type {
   ConversationFileImageRequest,
+  ConversationFileLinkOpenRequest, ConversationFileLinkOpenResult,
   ConversationFileLinkResolution,
   ConversationFileLinkResolveRequest,
   ConversationFileLinkRevealRequest,
 } from '@app/schemas';
 import type { SupportedImageMediaType } from 'src/shared/media/image-inspection';
 
+export type ConversationFileImageMediaType = SupportedImageMediaType | 'image/svg+xml';
+
 export interface ConversationFileImageContent {
-  readonly mediaType: SupportedImageMediaType;
+  readonly mediaType: ConversationFileImageMediaType;
   readonly bytes: Buffer;
 }
 
 export interface ConversationFileLinkRuntimePort {
   resolve(request: ConversationFileLinkResolveRequest): Promise<ConversationFileLinkResolution>;
+  open(
+    request: ConversationFileLinkOpenRequest,
+    openFile: (absolutePath: string, fileName: string) => Promise<ConversationFileLinkOpenResult>,
+  ): Promise<ConversationFileLinkOpenResult>;
   reveal(
     request: ConversationFileLinkRevealRequest,
     revealFile: (absolutePath: string) => Promise<void> | void,

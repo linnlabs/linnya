@@ -25,7 +25,7 @@ export type SemanticSchemaChangeKind = (typeof SEMANTIC_SCHEMA_CHANGE_KINDS)[num
  * 子运行的 Agent 没有面向用户的名字，界面用根运行 Agent 说“XX 的子任务”。
  */
 export interface SemanticChangeActor {
-  readonly kind: 'user' | 'run' | 'subrun' | 'plugin' | 'external';
+  readonly kind: 'user' | 'run' | 'subrun' | 'plugin' | 'external' | 'automation';
   readonly conversationId: string | null;
   readonly runId: string | null;
   readonly agentId: string | null;

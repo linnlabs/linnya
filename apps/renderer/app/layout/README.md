@@ -44,6 +44,7 @@ app/layout/
 │   ├── index.vue
 │   ├── DevelopmentRecordingButton.vue
 │   ├── DocumentTabStrip.vue
+│   ├── HeaderCommentsButton.vue
 │   ├── HeaderLeftSection.vue
 │   ├── HeaderRightSection.vue
 │   ├── HeaderPane.vue
@@ -54,7 +55,9 @@ app/layout/
 │   └── PaneDivider.vue
 ├── composables/
 │   ├── index.ts
+│   ├── useActiveDocumentComments.ts
 │   ├── useContentAreaStyle.ts
+│   ├── useDocumentCommentsHeader.ts
 │   ├── useDocumentHistoryPanel.ts
 │   ├── useGlobalKeyboardShortcuts.ts
 │   ├── useRightPaneResize.ts
@@ -72,9 +75,12 @@ app/layout/
 │   ├── sidebarNavLayout.ts
 │   └── workspacePaneGeometry.ts
 ├── document/
+│   ├── CommentDisplayMenu.vue
+│   ├── DocumentCommentsPanel.vue
 │   ├── DocumentPane.vue
 │   └── DocumentSurface.vue
 ├── functions/
+│   ├── documentCommentsLayout.ts
 │   ├── documentSelectionPresentation.ts
 │   ├── headerPaneGeometry.ts
 │   ├── layoutStateTransitions.ts
@@ -83,6 +89,7 @@ app/layout/
 │   ├── themeClassManagement.ts
 │   └── workspaceVfsRuntimeContext.ts
 ├── orchestration/
+│   ├── commentListFocusBridge.ts
 │   ├── documentRuntime.ts
 │   ├── markdownDocumentEditorRuntime.ts
 │   ├── resolveCurrentOpenDocument.ts
@@ -133,7 +140,7 @@ app/layout/
 
 `layoutStore` 只保存布局和几何状态，例如：
 
-- `scene`：`workspace`、`knowledge-base`、`plugin-store`、`project-overview`、`scheduled-tasks`
+- `scene`：`workspace`、`knowledge-base`、`plugin-store`、`project-overview`、`scheduled-tasks`、`workbench`
 - `layoutMode`：`chat-centric` 或 `editor-centric`
 - `sidebarMode`：对话/文件模式
 - `activeDocument`：当前打开文档引用；整页上恒为 `null`
@@ -168,7 +175,8 @@ app/layout/
 - `knowledge-base`：显示知识库页面；
 - `plugin-store`：显示插件商店；
 - `project-overview`：携带项目身份的全部文件表；
-- `scheduled-tasks`：定时任务列表与详情。
+- `scheduled-tasks`：定时任务列表与详情；
+- `workbench`：跨项目总览。
 
 `workspace` 以外的场景都是整页，规则相同：
 
@@ -179,6 +187,8 @@ app/layout/
 - 在整页点开同一范围的文件或对话，按进入前的布局决定放在哪一栏，原来的另一栏随之恢复；跨范围时只显示点开的内容。
 - 整页上切换侧栏列表、删除文件或插件状态变化不打开其他文件，也不离开当前页面。
 
+- 从总览打开的对话、文档或项目，标题栏显示“返回总览”。这个返回点记在 `store/workbenchReturnStore.ts`，用户自己转去别处时清除。“返回总览”通过 `returning` 恢复原页、面板和滚动位置，侧栏入口按本机启动偏好进入。页内状态由 [workbench domain](../../domains/workbench/README.md) 保存。
+
 设置是弹窗，不属于整页。
 
 ## 导航入口
@@ -186,7 +196,7 @@ app/layout/
 `orchestration/workspaceNavigation.ts` 是唯一 app-level 导航入口。它负责：
 
 - 进入项目 workspace 或 Linnya 助手 workspace；
-- 打开草稿对话或历史对话，两者按同一规则决定放在哪一栏；
+- 打开草稿对话或历史对话，两者按同一规则决定放在哪一栏；带 `decisionCardId` 打开对话提交后只通过 `domains/conversation/features/decision-cards/navigation` 转交定位请求，不操作对话内部滚动容器；
 - 打开 Markdown、Sheet、Slides；
 - 交换对话和文档位置；
 - 折叠/展开右 pane；
@@ -285,6 +295,7 @@ workspace 视觉上是三栏：
 Header 也必须投影同样的三栏结构：
 
 文档操作统一使用一个 More 菜单，合并平台 Markdown 操作、可用的历史入口和插件 documentActionMenu。
+文档评论入口（`HeaderCommentsButton`）放在文档所在窗格的 More 菜单左侧，与 `DocumentPane` 共用 `useActiveDocumentComments` 订阅当前活动文档在 `domains/comments` 登记的 `DocumentCommentsController`：只有当前文档已登记评论接口时才显示，展示未解决条数（`0` 不显示数字、超过 `99` 显示 `99+`），鼠标按下不抢编辑器焦点，点击开关 `commentsViewStore.listOpen`。在两篇同样支持评论的文档间切换时，沿用上一份入口和列表直到新文档接口登记再平滑替换，不闪烁且不改变正文宽度；切到不支持评论的文档或关闭文档时立即收起，切回支持评论的文档再立即显示。
 Header 只根据响应式文档类型贡献挂载 [历史面板](../../domains/document-history/README.md)，
 不实现版本选择、恢复或插件预览逻辑；切换文档与插件停用会卸载面板。
 `useDocumentHistoryPanel` 是菜单入口与对话改动清单请求的唯一打开入口：两者都在打开时冻结文档类型提供的
@@ -294,6 +305,8 @@ Header 只根据响应式文档类型贡献挂载 [历史面板](../../domains/d
 - 左侧 Header：全局按钮；
 - 中间 Header pane：跟随主 pane，显示主 pane 的标题和操作；
 - 右侧 Header pane：跟随右 pane，显示右 pane 的标题和操作。
+
+标题栏空白处负责拖动窗口，按钮和更新入口各自排除拖动。右侧透明层横跨整个标题栏，必须阻断拖动属性的继承，同时保留底层的拖动区。Electron 在页面收到鼠标事件之前判定窗口拖动，因此只看按钮是否被 DOM 遮挡会漏掉这类问题。验收见 [标题栏扫描](../../../../scripts/development/features/desktop-probe/README.md)。
 
 Header 只拥有 pane 几何和标题 segments 的摆放，不拥有具体业务 surface 的导航状态。文档标题由
 workspace 投影为 `项目 / 文档路径`；Conversation 标题由 Conversation 域投影：普通对话显示
@@ -323,6 +336,14 @@ surface 或 DOM；返回行为仍归 `ConversationHost` 的精确消息锚点导
 主 pane 的标题栏左缘跟着实测的侧栏宽度走，走到左侧按钮和更新入口右边就停住，收起和展开途中都不盖住入口。侧栏的目标宽度只作为这段让位的上限：展开后入口收在侧栏以内，不能把主 pane 推离侧栏。它不参与位置推算，规则在 `computeHeaderPaneGeometry`。
 
 `DocumentPane` 拥有文档窗格底部这块区域。Markdown 居中命令条与右下底栏（收起后的格式胶囊、字数）同贴底边；任一底部常驻控件显示时，`DocumentPane` 实测两者中的最大高度，在 `.document-pane__body` 上给出 `--document-pane-bottom-reserve`（贴底距离 + 底栏实测高度 + 间隔）。其它悬浮在窗格底部的条（如编辑器的文档级修订工具条、“回到来源”）至少离底这么多，叠在底栏上方，不能各自写死离底距离而互相遮挡按钮；不在文档窗格里时这个变量不存在，按各自默认距离。
+
+`DocumentPane` 同时承载右侧文档评论列表（`DocumentCommentsPanel` + `CommentDisplayMenu`）：
+- 评论列表是一张悬浮卡片，离窗格上边 4px、右边和下边各 12px，并排和盖在正文上时外形相同；
+- 宽窗格时，`.document-pane__comments`（宽 `356px`，含右侧间距）与 `.document-pane__body` 并排排布，正文、底栏和修订条一次性排在 `.document-pane__body` 目标宽度内；
+- 当 `paneWidth - 356 < 480`（规则见 `functions/documentCommentsLayout.ts`）时，评论列表改为绝对定位浮层盖在正文右侧（使用 `floating-panel` 层级），同时在 `.document-pane__body` 上提供 `--document-pane-right-reserve`（评论列表实际占宽；关闭离场期间立即归零），窗格内的底部浮条（格式栏、文档级修订工具条、“回到来源”）据此在列表左侧余宽内居中，修订工具条在极窄时自动换行；格式栏收起时右下角的字数和格式按钮让到列表左侧，展开时左侧只够放格式栏，字数留在原处由列表盖住；同时给出 `--document-pane-right-covered: 1`，正文右侧留白里的评论图标据此收起，不从卡片右边的缝里露出来；窗格变宽后自动恢复并排；
+- 只有用户开关列表时才播轻量滑入/淡出（`transform` / `opacity`），且关闭离场期间列表立即脱离文档流，让正文第一帧恢复满宽；切换支持评论的文档或切离不支持评论的文档时不播进出场动画；头部关闭钮左侧通过 `CommentList` 的 `#header-actions` 插槽放入“内容旁的显示方式”菜单（`CommentDisplayMenu`，读写 `commentsViewStore.display`）；
+- 评论的作者名与“能交给哪些 Agent、用什么模型”在 `DocumentPane` 上提供，正文旁的卡片和右侧列表共用；后者由 [`useCommentAgentDirectory`](../workflows/comment-agents/useCommentAgentDirectory.ts) 组合：名单与新建对话能选的相同，自定义 Agent 指定模型时用指定模型及其默认思考强度，其他情况用输入框当前生效的模型与思考强度；
+- 顶栏按钮与列表的键盘焦点往返由 `orchestration/commentListFocusBridge.ts` 协调：键盘打开列表时焦点移入列表；点关闭钮，或没有展开的评论时按 Esc，都关闭列表并把焦点交回顶栏评论按钮。
 
 分割线属于 `WorkspaceStage`，不能再放回 `DocumentPane`、`ConversationSidePane` 或具体空态。真实文档、文件空态和右侧对话必须复用同一个拖拽入口和同一份宽度偏好。
 
@@ -417,7 +438,7 @@ margin 过渡接替旧的，并对旧的派发 `transitioncancel`；这时新过
 具体 UI 片段拆到 `sidebar/components/`：
 
 - `SidebarListNav.vue`：列表态顶部导航入口；“新对话”固定在最上，其余入口按 `sidebarNavLayoutStore` 本机持久化的显隐和顺序清单渲染并支持直接拖动换位，隐藏项收进“更多”入口并汇总未读数；右键菜单和“更多”菜单拆在 `SidebarListNavMenus.vue`，自定义排序面板拆在 `SidebarCustomizePanel.vue`（复用 `shared/visibility-order-panel`）；
-- `SidebarProjectNav.vue`：项目态顶部返回、分段切换、搜索与新建菜单；
+- `SidebarProjectNav.vue`：项目态顶部返回、分段切换、项目概览、定时任务、项目收件箱入口（含待处理角标）、搜索与新建菜单；
 - `SidebarProjectList.vue`：列表态的「项目」分区，标题右侧新建项目，标题固定在滚动区顶部；
 - `SidebarContent.vue`：列表态/项目态内容区拼装，会同时组合 workspace 文件树和 conversation 对话列表；
 - `SidebarAssetPreview.vue`：文件树资源预览弹窗。

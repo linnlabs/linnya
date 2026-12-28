@@ -1,6 +1,7 @@
 /* 功能语义色：主题只能在这里覆盖，不在组件内各自分叉。取值来自 foundation 的 --color-signal-* 色阶。 */
 /* 基础色用于图标、描边和进度；*-text 用于文字，在对应 *-bg 与页面背景上都满足 WCAG AA。 */
 /* error-bg-subtle：透明控件悬停、行内错误底。浅色与月蓝用 *-bg 实色保证文字对比度，深色保持轻量半透明，避免出现大块深红。 */
+/* comment：内容上被评论的地方。底色必须半透明：同一段文字被评论几次，底色叠深几次；也不能盖住内容自己的颜色。 */
 
 [data-linnya-ui-theme='light'] {
   --color-success: var(--color-signal-success-500);
@@ -19,6 +20,11 @@
   --color-info: var(--color-signal-info-500);
   --color-info-bg: var(--color-signal-info-50);
   --color-info-text: var(--color-signal-info-600);
+
+  --color-comment: var(--color-signal-comment-300);
+  --color-comment-bg: color-mix(in srgb, var(--color-signal-comment-tint-300) 16%, transparent);
+  --color-comment-bg-active: color-mix(in srgb, var(--color-signal-comment-tint-300) 36%, transparent);
+  --color-comment-text: var(--color-signal-comment-700);
 }
 
 [data-linnya-ui-theme='dark'] {
@@ -38,6 +44,11 @@
   --color-info: var(--color-signal-info-400);
   --color-info-bg: var(--color-signal-info-900);
   --color-info-text: var(--color-signal-info-200);
+
+  --color-comment: var(--color-signal-comment-500);
+  --color-comment-bg: color-mix(in srgb, var(--color-signal-comment-tint-500) 15%, transparent);
+  --color-comment-bg-active: color-mix(in srgb, var(--color-signal-comment-tint-500) 34%, transparent);
+  --color-comment-text: var(--color-signal-comment-200);
 }
 
 /* 月白蓝与浅色共用同一组信号色：底色本身已足够淡，不再混入蓝色。 */
@@ -58,4 +69,9 @@
   --color-info: var(--color-signal-info-500);
   --color-info-bg: var(--color-signal-info-50);
   --color-info-text: var(--color-signal-info-600);
+
+  --color-comment: var(--color-signal-comment-400);
+  --color-comment-bg: color-mix(in srgb, var(--color-signal-comment-tint-400) 17%, transparent);
+  --color-comment-bg-active: color-mix(in srgb, var(--color-signal-comment-tint-400) 37%, transparent);
+  --color-comment-text: var(--color-signal-comment-800);
 }

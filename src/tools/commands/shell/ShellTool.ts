@@ -3,6 +3,7 @@ import {
   CommandConversationIdSchema,
   CommandOriginToolCallIdSchema,
   SHELL_COMMAND_MAX_LENGTH,
+  SHELL_DESCRIPTION_MAX_LENGTH,
   SHELL_HARD_TIMEOUT_DEFAULT_SECONDS,
   SHELL_HARD_TIMEOUT_MAX_SECONDS,
   SHELL_HARD_TIMEOUT_MIN_SECONDS,
@@ -83,6 +84,11 @@ Documents can carry tags with fields (e.g. 论文 with 作者, 年份). linnya s
 preview and print the exact command to run; that command needs requires_write_access. See linnya <command> --help.
 Before creating, merging, renaming or deleting tags or fields, tagging documents, or saving a filter, activate the linnya-tags skill.
 
+Documents can also carry user comments. Run linnya comments list <workspace:/path> (default unresolved; --resolved or --all)
+and linnya comments show <workspace:/path> <id> to read them; reply with linnya comments reply <workspace:/path> <id> --text "..."
+or add one with linnya comments add <workspace:/path> --at <block ref> [--quote "text"] --text "...". Delete only comments you wrote.
+Resolving, reopening, editing and undoing comments are for the user in the app: when you have handled a comment, reply to it instead.
+
 The default working directory is this conversation's physical work directory. Use relative OS
 paths for temporary and derived files. workspace:/ documents live in Linnya's database VFS,
 not as ordinary files on disk; use formal document tools to read or change them. conversation:/
@@ -94,8 +100,8 @@ and is outside Linnya's conversation cleanup; prefer the current directory unles
 another permitted location.
 
 On macOS, commands at the standard permission level can write only inside this conversation's
-work directory and the project's local folder. Anywhere else, including /tmp, fails with "Operation
-not permitted". Even in these two directories, files that other programs run on their own cannot be
+work directory and the project's local folder (for a project without one, the folder that linnya
+schedules folder prints). Anywhere else, including /tmp, fails with "Operation not permitted". Even in these two directories, files that other programs run on their own cannot be
 written, such as git hooks and editor or shell settings; git init and git clone therefore need full
 access, while committing in an existing repository works. The permission level causes this, so
 rewording the command or retrying does not help: write inside an allowed directory, or tell the
@@ -109,6 +115,11 @@ user that this needs full access for the conversation.`;
         minLength: 1,
         maxLength: SHELL_COMMAND_MAX_LENGTH,
         description: `The exact shell command to run, at most ${SHELL_COMMAND_MAX_LENGTH} Unicode characters. Pass paths to existing input files instead of embedding entire documents in the command.`,
+      },
+      description: {
+        type: 'string',
+        maxLength: SHELL_DESCRIPTION_MAX_LENGTH,
+        description: 'Optional one short sentence, in the language the user is writing in, saying what this step does for the user, for example "Render the third slide". Do not restate the command or claim results. It is shown on the conversation card and does not change permissions.',
       },
       cwd: {
         type: 'string',

@@ -7,9 +7,9 @@ import {
   type MarkdownDocJson,
   type ProseMirrorJsonNode,
 } from '../../normalization/runtime';
-import type { PendingRevision } from '../definitions/pendingRevision';
 import type {
   MarkdownImporter,
+  MarkdownRevisionProposal,
   MarkdownRootBlockJson,
   PreparedPendingReplacement,
 } from '../definitions/pendingRevisionApply';
@@ -55,10 +55,10 @@ function createEmptyRootBlock(
   };
 }
 
-/** 接受修订和用户预览共用解析、图片/引用恢复与呈现保留；只准备结构，绝不提交或清理 Pending。 */
+/** 每块只有一条最终提议。手动接受、自动接受和预览按块身份共用解析与图片、引用恢复。 */
 export async function preparePendingReplacements(input: {
   readonly document: MarkdownDocJson;
-  readonly pendings: readonly PendingRevision[];
+  readonly pendings: readonly MarkdownRevisionProposal[];
   readonly hydrateReferences: (content: MarkdownDocJson, metadata: unknown) => MarkdownDocJson;
   readonly importer?: MarkdownImporter;
   readonly signal?: AbortSignal;
@@ -71,7 +71,7 @@ export async function preparePendingReplacements(input: {
     if (resolvePendingOperation(pending, metadata) === 'delete') continue;
     const oldRoot = input.document.content[rootIndex.get(pending.target_block_id) ?? -1];
     if (!pending.new_markdown.trim()) {
-      prepared.set(pending.id, {
+      prepared.set(pending.target_block_id, {
         rootBlock: createEmptyRootBlock(pending.target_block_id, oldRoot),
       });
       continue;
@@ -93,7 +93,7 @@ export async function preparePendingReplacements(input: {
       content = attachCitationNodesToDocJson(content, citations ?? {}, links ?? {});
     const [root] = content.content.filter(isRootBlock);
     const replacement = restorePendingListSpacing(oldRoot, root, metadata?.listSeparatorBefore);
-    prepared.set(pending.id, {
+    prepared.set(pending.target_block_id, {
       rootBlock: mergeRootBlockAttrs(oldRoot ?? root, replacement, pending.target_block_id),
     });
   }

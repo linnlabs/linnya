@@ -32,7 +32,11 @@ export function createCliRuntimeRendererIntegrationPort(): BackendRendererIntegr
     publishPluginInstallProgress() {},
     publishModelsChanged() {},
     publishConversationActivityChanged() {},
+    publishInboxChanged() {},
+    publishWorkbenchChanged() {},
+    publishConversationDecisionsChanged() {},
     publishScheduledTasksChanged() {},
+    publishCustomAgentsChanged() {},
   });
 }
 
@@ -46,6 +50,7 @@ export function createCliRuntimeUnavailableCapabilities(): {
 } {
   return Object.freeze({
     fileReveal: Object.freeze({
+      async openConversationFile() { throw unavailable('系统默认应用打开'); },
       async revealInFileManager() { throw unavailable('系统文件管理器显示'); },
     }),
     textMeasurement: Object.freeze({

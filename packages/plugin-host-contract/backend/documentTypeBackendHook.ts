@@ -182,6 +182,8 @@ export interface DocumentTypeBackendHook {
   readonly preview?: import('@linnya/plugin-host-contract/backend/documentPreview').DocumentPreviewCapability;
   readonly history?: import('./documentHistory').DocumentHistoryCapability;
   readonly versionDiff?: import('./documentVersionDiff').DocumentVersionDiffCapability;
+  /** 声明后这种文档就能写评论，规则见 `src/domains/comments/README.md`。 */
+  readonly comments?: import('./documentComments').DocumentCommentsCapability;
   readonly docType: string;
   readonly displayName: string;
   readonly fileExtension?: string;

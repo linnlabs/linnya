@@ -128,6 +128,17 @@ describe('command permission and proposal contracts', () => {
       cwd: '/tmp/before\0after',
     })).success).toBe(false);
   });
+
+  it('carries an optional display-only description without rejecting the proposal', () => {
+    expect(ShellCommandProposalV1Schema.parse(createProposal({
+      description: '  渲染第三页幻灯片  ',
+    })).description).toBe('渲染第三页幻灯片');
+    for (const description of ['   ', '第一行\n第二行']) {
+      const proposal = ShellCommandProposalV1Schema.parse(createProposal({ description }));
+      expect(proposal.command).toBe('node -e "process.exit(0)"');
+      expect(proposal.description).toBeUndefined();
+    }
+  });
 });
 
 describe('command approval wire contracts', () => {

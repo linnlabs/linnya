@@ -14,6 +14,7 @@ import {
   RunModelBindingUnavailableError,
 } from '../../application/run-resumption/functions/runtimeCompatibility';
 import type { LinnyaAgentRuntimeScope } from '../runtime-assembly/agentRuntimeScope';
+import { applyCommandRunPermissionCap } from 'src/domains/commands/features/permission-settings';
 
 export type DurableChildRuntime = Pick<
   LinnyaAgentRuntimeScope,
@@ -97,6 +98,8 @@ export async function prepareDurableChildInvocation(input: {
       // 不复制父业务 scope，子任务需要由目标角色接纳自己的问题与范围。
       project_metadata: parent.request.project_metadata,
       modelPurposeSnapshot: parent.request.modelPurposeSnapshot,
+      // 图片生成模型绑定跟随父运行已接纳的请求冻结，child 的工具 schema 与恢复看到同一模型。
+      imageGenerationModelId: parent.request.imageGenerationModelId,
       delegation: params.delegation,
       allowedSubagentTypes: params.allowedSubagentTypes,
       fences: params.inheritEnvironment === false ? [] : params.parentToolContext.childRunContextInjections
@@ -149,7 +152,11 @@ export async function prepareDurableChildInvocation(input: {
       },
       toolContextPatch: {},
       executorLocal: {},
-      commandPermission: parent.commandPermission,
+      // child 的档位只取父级与自己 Agent 上限中较低的一个；首次写入 descriptor 后恢复不再重算。
+      commandPermission: applyCommandRunPermissionCap(
+        parent.commandPermission,
+        input.agentDefinition.config?.commandPermissionCap
+      ),
       compatibility,
     });
   }

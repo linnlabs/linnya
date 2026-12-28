@@ -6,6 +6,8 @@ Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件�
 
 `documentImageAsset` 与 `documentSvgAsset` 的工厂可选传 `storage.appDataRoot`：库里只存相对数据根的地址，没有宿主路径事实的独立进程（例如只读打开另一套库的独立 CLI）要按它打开的库给出数据根，不能沿用当前进程的；App 内调用省略，按库共享的缓存只服务省略的情况。
 
+记录端口的单元格来源接受生成依据与自动化来源。后者记录规则、来源和批次标识，保留写入时的来源名，供历史展示。用户、运行与写入时间由宿主绑定。
+
 ## 1. 边界
 
 本包拥有：
@@ -33,7 +35,7 @@ Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件�
 
 - `@linnya/plugin-host-contract/backend`：backend contribution 与 Host runtime port。Workspace 同步 SQLite 连接的事务支持 immediate 写入及 deferred 快照读取；同一次多步读取需在一个回调内完成。
 - `@linnya/plugin-host-contract/renderer`：renderer contribution 与 UI-side port。
-- `@linnya/plugin-host-contract/renderer/settingsContribution`：设置页注册合同。`headerMode` 默认由壳层显示标题，页面需要自带标题和操作区时显式声明 `page`；导航标题仍由原有 `title` / `titleMessageKey` 决定。
+- `@linnya/plugin-host-contract/renderer/settingsContribution`：设置页注册合同。`headerMode` 默认由壳层显示标题，页面需要自带标题和操作区时显式声明 `page`；导航标题仍由原有 `title` / `titleMessageKey` 决定。`group` 可选 `agents`，放与 Agent 本身有关的页面。
 - `@linnya/plugin-host-contract/renderer/localization`：插件可见的本地化类型门面；真实 registry、store 与解析运行时由
   [Renderer 本地化](../../apps/renderer/app/localization/README.md)拥有。
 - `@linnya/plugin-host-contract/renderer/executionPresentation`：Host 工具活动指示器的组件合同；插件通过 `@plugin/renderer/executionPresentation` 使用运行实现，可选择扫光、呼吸或静态文字。执行态、动画实现与标题/正文的动画归属均由 Host 持有，插件不复制判断或 keyframes。
@@ -104,12 +106,12 @@ Renderer 不放行 `clipboard-read`，插件需要按钮或菜单主动发起粘
 - `readCaller()` 返回本次 Host 调用的运行、对话和具名 Agent 身份，无对应身份时相应 ID 为 `null`。用 `claim` 和 `release` 带行 ID 和期望版本提交，领取者取当前对话。缺对话返回 `caller_unavailable`，占用者为其他对话时返回 `claimed_by_other` 和当前版本。相同状态和当前版本可重复提交，只有归属改变才占一个版本。插件可在同连接的写事务里一起提交字段值、领取和自己的回执。
 - 删除对话收尾时，文档类型的可选 `readRecordClaimReleasePatch` 同步读取本容器的业务信息和该行当前字段，返回随收回一起写入的字段值。只读取插件自己的数据，不自行提交。没有关联字段的类型可省略此钩子。Host 按实际领取选择行并验证写入，包含回收中的记录，不需要界面授权，也不给已删除的对话发通知。
 - 用户点击或按键时用 `invokeRendererPluginClaimRevocation` 调用插件 handler。每个目标指定项目、记录 ID、期望版本，以及可选的 `notice` 和 `stopActiveRun`。批量确认可以传目标数组，每条记录只授权一次。handler 用原始事件调用当前项目的 `revokeClaim(event, change)`，交回行 ID、同一期望版本、同一通知与停答选项、`cells` 和必填的 `summary`。插件后端按写入时的记录生成摘要，提供本插件文案表的键和参数。缺省名称可用一层文案键引用，随界面语言解析。只收回时传空格子集合。`notice` 去除首尾空白后须为 1–500 个 UTF-16 代码单元。省略时由 Host 生成给模型的通用正文，插件仍须提供摘要。`stopActiveRun` 省略等同于 `false`。
-- Host 在同一事务内清除领取者与活动时间、写格子、登记用户收回的细账，并为原对话保存通知，内容版本前进一次。插件可用同一连接的外层事务提交多条收回和业务回执，回滚会一并撤销通知。`stopActiveRun: true` 会在写入成功后等待当时的执行中前台根运行完成取消屏障，通知在该对话下一次回复起点随初始断点提交。没有执行中前台根运行时，停答选项无作用。原对话已删除时仍可收回领取。旧版本返回 `revision_conflict`，当前版本无人领取返回 `not_claimed`。普通插件 IPC、命令、工具、后台调用和重复消费同一记录授权均返回 `user_interface_required`。通知的送达点见 [对话生命周期](../../docs/conversation-platform/08-lifecycle.md#381-领取结束通知)。
+- Host 在同一事务内清除领取者与活动时间、写格子、登记用户收回的操作明细，并为原对话保存通知，内容版本前进一次。插件可用同一连接的外层事务提交多条收回和业务回执，回滚会一并撤销通知。`stopActiveRun: true` 会在写入成功后等待当时的执行中前台根运行完成取消屏障，通知在该对话下一次回复起点随初始断点提交。没有执行中前台根运行时，停答选项无作用。原对话已删除时仍可收回领取。旧版本返回 `revision_conflict`，当前版本无人领取返回 `not_claimed`。普通插件 IPC、命令、工具、后台调用和重复消费同一记录授权均返回 `user_interface_required`。通知的送达点见 [对话生命周期](../../docs/conversation-platform/08-lifecycle.md#381-领取结束通知)。
 - 被收回的对话继续写或释放时收到 `claim_revoked` 和当前版本，重新点读也一样。应停止本次提交；要开始新的领取，显式用当前版本再 `claim`。已提交的格子值和来源保留。带意图键重放之前已经结算的命令，仍会收到原回执。
 - 成功领取时，`lastActivityAt` 记下领取时刻。此后，领取对话对活动行提交写入或再次显式领取时，距上次更新满 60 秒才刷新时间。其他对话写入保留该时间。所有读取都只返回已存状态，包括点读、窗口、计数、定位、查找、分组、关系、格来源及收到订阅通知后的重读。释放会清空领取者和活动时间。
 - 每格只保留当前来源。改值和来源同提交，值相同而来源改变时保留行版本。普通写入由调用上下文记为人或运行，有工具调用编号时一并保留，生成写入可附批次、设置版本、输入版本和模型 ID。来源按 UTF-8 JSON 限为 4 KiB。
 - `readHistory(id, { limit, before? })` 倒序交回一行的改动记录：新建、改格子、收回领取、回收和恢复，每条带执行者（人、运行、子运行、插件或外部执行者及其对话和 Agent）、改动的字段 ID 和逐字段改前改后值。移动只改行序、领取不改值，都不列出。改前改后值来自对象版本快照，Host 每行只留最近 50 版；更早条目的 `changes` 为 `null`，只知道改了哪些字段。`nextBefore` 非空时用它作 `before` 继续往旧翻。
-- `readValuesChangedAt(ids)` 交回各行最后一次改值的时刻，只算新建、改格子和收回领取时写入的格子；回收、恢复、移动和领取不算“改过”，从未改值的行不在结果里。按行判断“这条改过之后对方有没有再动”时用它，不用内容版本。
+- `readValuesChangedAt(ids, fieldId?, lastActor?)` 批量交回各行最后一次改值的时刻，只算新建、改格子和收回领取时写入的格子。指定字段时只看该字段的实际变值，同值重写只更新来源。指定 `lastActor` 时先确定最后一笔再核对执行者，不能用该人的旧操作冒充最后一次改值。回收、恢复、移动和领取不算“改过”，没有匹配改动的行不在结果里。
 
 插件不得 deep import 其它插件、Host 内部实现或本包未导出的文件。`src/plugin-sdk/` 是带行为的 Host facade，不是第二份合同 owner；它必须从本包导入类型。
 
@@ -203,9 +205,11 @@ Host 仅提供 `{ runId, toolCallId }`，与 `conversationId` 分别声明；不
 
 ## 5. Plugin CLI 与 Hidden Worker
 
+插件的 CLI 仍不能申报外部文件读取。共用权限计划中的 `externalFiles` 读取只供 Host 内建决策卡固定本机文件，命令桥会在插件执行前拒绝该声明。
+
 Plugin CLI 的 execute context 可包含 `conversationId` 和 `projectId`。前者由已授权父 Shell 的冻结身份提供，后者在 internal-data 权限通过后由 App 查询 Conversation 正式归属；插件不能用 argv 自报项目替代。两字段对旧 Host 可缺省，依赖它们的插件必须明确报告接入缺失。它们是上下文，不扩大 CLI access plan 的权限。
 
-申报 `internalDataAccess: write` 的命令另有 `recordDocumentChange`：插件在自己的提交事务里登记改了哪份用户文档，进 Host 的行动账本。执行者与项目由 Host 绑定，插件只给文档、动作、部分、版本引用与计数；它同步写入 `hostContext` 给的同一个数据库连接，随插件事务提交或回滚。没有行动账本的宿主不提供，插件照常提交、不入账。
+申报 `internalDataAccess: write` 的命令另有 `recordDocumentChange`：插件在自己的提交事务里登记改了哪份用户文档，写入 Host 的操作记录。执行者与项目由 Host 绑定，插件只给文档、动作、部分、版本引用与计数；它同步写入 `hostContext` 给的同一个数据库连接，随插件事务提交或回滚。未接入操作记录的宿主不提供，插件照常提交但不登记。
 
 官方内置 backend contribution 可以提供一个 `pluginCli`。它只接收 opaque `argv`、invocation ID 和
 conversation root；prepare 阶段只解析参数并返回 access plan，不得接触 DB、coordinator 或 worker。
@@ -284,7 +288,7 @@ Composer 的页面命令端口只开放引用增删和 `focusComposerInput()`。
 
 `DocumentHistoryCapability.restore` 的可选第二个参数为 `recordDocumentChange`，由历史面板请求绑定执行者。插件在真正写入新版本的同一个事务内登记一次，带上恢复前后的版本身份。文档类型 hook 的 `createDocument` / `writeDocument` 参数也可带它，由文件工具绑定执行者，规则相同。
 
-`DocumentVersionSummary.change` 是插件给的这一版改动概要（新建共几页、改了 / 新增哪几页并删了几页、整体改动），相对提交当时的上一版；没有时界面只显示时间。“谁改的”由 Host 从行动账本按版本身份查出，插件不提供。
+`DocumentVersionSummary.change` 是插件给的这一版改动概要（新建共几页、改了 / 新增哪几页并删了几页、整体改动），相对提交当时的上一版；没有时界面只显示时间。“谁改的”由 Host 从操作记录按版本身份查出，插件不提供。
 
 `DocumentTypeContribution.historyClientSessionId(documentId)` 可在打开历史面板时提供当前文档编辑会话身份。Host 固定该身份并在用户确认恢复时通过通用 `clientSessionId` 字段透传；插件自己拥有会话注册及撤销栈，Core 不解释其格式。未提供回调或返回 null 时省略身份。
 
@@ -360,6 +364,18 @@ Renderer 的 `projectOverviewPage` 可声明一个项目概览页。页 ID 归�
 
 Backend 的 `projectTemplates` 声明插件内稳定的模板 ID、名称和说明的文案键、可选文本图标以及初始化入口。Host 仅列出启用插件的模板，并在项目创建提交后交付项目 ID 和选中的模板 ID。插件可以报告失败的具体步骤；调用结果仍含已建项目 ID。
 
+### 项目工作项
+
+Backend 的 [`projectWorkItems`](./backend/projectWorkItems.ts) 让插件说明每个项目有多少工作项、各到哪一步、哪些等用户处理，供宿主的总览使用。`read(projectIds, period)` 一次给出全部项目，每个项目恰好一条。没有来源返回 `no_source`，读不出来就抛错，不要用空结果代替。宿主会在界面打开和数据变化时反复调用，读取不能产生写入，也不应按项目逐个扫描。
+
+宿主一次给出本机日历日 `today` 和昨天零点 `completedSince`，各插件按同一时间范围统计逾期、今天起三天内到期和最近完成的工作项。宿主按项目相加，保留成功来源的待办，单独标明未读取的来源。
+
+“等用户处理”的规则由插件沿用自己的查询。待办带 `documentId` 与 `recordId`，宿主打开文档时把后者放进导航参数 `recordId`，由插件的 file handler 定位。`revision` 用于审核时核对当前记录，`deliverables` 只列待审核项最近交付的活动文档。
+
+`review` 沿用插件自己的用户审核，重试带相同的 `requestId`。完成或重复成功返回 `done`，行已变动、消失或不再待审核返回 `changed`。只有文档不归当前插件时返回 `not_found`，宿主才会转交下一家。
+
+`readHandled` 批量读取这些项目中用户已处理、现在仍可打开的工作项。`before` 是不含自身的 Unix 毫秒上界。按时刻倒序合计至少取 `limit` 件，不足则全部返回，与第 `limit` 件同一毫秒的动作必须一起返回。每次处理有独立身份，跳转仍用文档和记录身份。只给用户本人写的意见，勿带自动说明、Agent 退回或无法确认执行者的操作。读取失败抛错，宿主会保留其他插件的结果。详见[总览已处理](../../src/app-hosts/linnya/application/workbench/README.md#已处理)。
+
 ### 项目资产与记录查询
 
 `projectReadRuntime.listProjectAssetOriginalNames(projectId, assetIds)` 返回以资产 ID 为键的原名，只包含当前活动项目可用且有原名的资产。文件选择导入取来源 basename，字节上传在接管时传 `fileName`，先准备字节再登记归属时可传 `fileNames`。同一项目同内容取第一次登记的名字，其他项目独立。生成或旧资产缺少原名时省略。
@@ -375,3 +391,7 @@ Backend 的 `projectTemplates` 声明插件内稳定的模板 ID、名称和说�
 插件 Renderer 在提交前可经 `@plugin/renderer/modelConfiguration` 调 `readGenerationAvailability()`。Host 同步目录，按确认时使用的文字与图片用途复用 App Server 的运行准入，分别检查当前绑定、能力、路由和本机凭据状态；失败返回原因码与中英文文案键。预检只反映本地配置，不探测供应商网络、额度或远端对凭据的接受情况。确认时仍按当时的配置执行。图片可用时读取 `image.shape`：`size` 对应请求中的 `shape.size`（`WxH` 或模型允许的原生尺寸），`aspect_ratio` 对应 `shape.aspectRatio`。若提交项的 `shape.kind` 与确认时模型接受的形式不同，该项在供应商调用前失败，`batch.progress().items` 保留 `reason: image_shape_mismatch`。
 
 `projectReadRuntime.listProjectImages(projectId, query)` 列出取得项目直接归属或任一活动项目文档归属的本地图片，同一资产只出现一次。仅在对话中出现的附件沿用会话归属，接管后才进入项目目录。按资产 ID 升序续读 `nextAfterAssetId`，每页默认 50 项、最多 100 项。`search` 按本项目上传原名做大小写无关的字面子串匹配；无名的生成图在无搜索词时可见。尺寸来自账本，历史缺值为 `null`。列表只读元数据；将条目的 `thumbnail` 交给 `readProjectImageThumbnail` 会重新核对归属和受管内容，按需返回最长边 256 像素的 PNG data URL。归属已释放、内容不可用或不属于受管预览格式时返回 `null`。
+
+## 可被派到独立对话的 Agent
+
+后端 `AgentDefinition` 的可选字段 `conversationSelectable` 只供用户能从对话菜单选择且可独立启动的角色声明。插件须同步提供可见的 `conversationAgentChoices` 条目。未声明的定义不接收后台派单。该字段与项目记录的 `assignable` 独立，插件停用时不再接单。

@@ -55,6 +55,14 @@ const directTypes = new Set([
   '.odt', '.ods', '.odp', '.pages', '.numbers', '.key', '.jpg', '.jpeg', '.png', '.gif', '.webp',
   '.tif', '.tiff', '.heic', '.bmp', '.mp3', '.m4a', '.aac', '.wav', '.flac', '.mp4', '.mov', '.m4v', '.webm',
 ]);
+/** HTML 预览是对话材料的显式打开用途，不改变插件本机链接的授权与类型范围。 */
+export function canOpenConversationFile(fileName: string, realPath: string): boolean {
+  return [fileName, realPath].every(name => {
+    const extension = path.extname(name).toLowerCase();
+    return directTypes.has(extension) || extension === '.html' || extension === '.htm';
+  });
+}
+
 const documentPackages = new Set(['.pages', '.numbers', '.key', '.rtfd']);
 const executableTypes = new Set([
   '.app', '.command', '.tool', '.sh', '.zsh', '.bash', '.py', '.jar', '.exe', '.bat', '.cmd',

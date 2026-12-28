@@ -32,6 +32,36 @@ export function stripRevisionRoot(root: ProseMirrorNode, mode: 'baseline' | 'pre
   return stripRevisionProjection(root.copy(Fragment.from(dropTableRevisionStructure(table, mode, tableStructure))), mode);
 }
 
+function insertedText(root: ProseMirrorNode): Fragment {
+  const text: ProseMirrorNode[] = [];
+  root.descendants(node => {
+    if (node.isText && node.marks.some(mark => mark.type.name === 'revisionMark' && mark.attrs.changeType === 'insert')) {
+      text.push(node);
+    }
+  });
+  return Fragment.fromArray(text);
+}
+
+/**
+ * 有没有哪处提议的新增文字被用户改过。在新增文字中间输入会继承 insert 标记，还原基线时随提议一起去掉，
+ * 只留在屏幕上，接受这处修订时才由 mergeEditedAcceptances 写进正文。所以普通保存不受影响，
+ * 但安装新快照会换掉有变化的建议，之前必须先问这里。`keptBlockIds` 是会原样留在屏幕上的块，不算。
+ */
+export function hasEditedInsertion(
+  document: ProseMirrorNode,
+  projections: ReadonlyMap<string, RevisionProjectionEntry>,
+  keptBlockIds: ReadonlySet<string>,
+): boolean {
+  let edited = false;
+  document.forEach(root => {
+    const id: unknown = root.attrs.id;
+    const entry = typeof id === 'string' ? projections.get(id) : undefined;
+    if (edited || !entry || keptBlockIds.has(root.attrs.id) || root.eq(entry.projected)) return;
+    edited = !insertedText(root).eq(insertedText(entry.projected));
+  });
+  return edited;
+}
+
 export function readRevisionBaseline(
   document: ProseMirrorNode,
   projections: ReadonlyMap<string, RevisionProjectionEntry>,

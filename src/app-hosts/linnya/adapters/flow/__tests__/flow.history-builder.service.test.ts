@@ -55,30 +55,6 @@ describe('HistoryBuilder user input context', () => {
     expect(request?.maxSteps).toBe(800);
   });
 
-  it('uses agent query wrapping for annotations', () => {
-    const timestamp = new Date(2026, 5, 18, 9, 7, 5).getTime();
-
-    const request = HistoryBuilder.buildForAgent(
-      'conv_single_turn_time',
-      [createUserInputEvent(
-        'user-event-single-turn',
-        'conv_single_turn_time',
-        'turn-single-time',
-        '原始请求',
-        { timestamp },
-      )],
-      [],
-      {
-        promptKey: PromptKeys.ANNOTATION,
-      },
-    );
-
-    expect(request?.query).toBe([
-      '<local_time>2026-06-18 09:07:05</local_time>',
-      '<user_request>\n原始请求\n</user_request>',
-    ].join('\n\n'));
-  });
-
   it('从 user_input metadata 保留结构化多引用到 Agent 请求', () => {
     const request = HistoryBuilder.buildForAgent(
       'conv_user_quote_items',
@@ -130,6 +106,37 @@ describe('HistoryBuilder user input context', () => {
         },
       ],
     });
+  });
+
+  it('从 user_input metadata 保留点名与用户原文到 Agent 请求', () => {
+    const event = createUserInputEvent(
+      'user-event-mentioned',
+      'conv_user_mentioned',
+      'turn-user-mentioned',
+      '请 @Helper 看这段',
+      {
+        timestamp: 1,
+        raw_content: '请 @Helper 看这段',
+        metadata: {
+          mentioned_agents: [{
+            agent_id: 'custom:helper-1',
+            name: 'Helper',
+          }],
+        },
+      },
+    );
+    const request = HistoryBuilder.buildForAgent(
+      'conv_user_mentioned',
+      [event],
+      [],
+      { promptKey: PromptKeys.DEFAULT },
+    );
+
+    expect(request?.mentionedAgents).toEqual([{
+      agent_id: 'custom:helper-1',
+      name: 'Helper',
+    }]);
+    expect(request?.rawUserContent).toBe('请 @Helper 看这段');
   });
 
   it('拒绝丢失引用身份的 user_quote，而不是静默删除引用', () => {

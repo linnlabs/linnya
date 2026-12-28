@@ -118,6 +118,15 @@ describe('workspaceMutationEffects document mutations', () => {
     expect(mocks.notifyDocumentMutationHandlers).not.toHaveBeenCalled();
   });
 
+  it('评论改动不重读正文，也不刷新文件树', async () => {
+    await createWorkspaceMutationEffects().handleWorkspaceMutation({
+      type: 'workspace.comments.updated', mutationId: 'comment', projectId: 'project-1', documentId: 'deck-1', nodeType: 'presentation',
+    });
+    expect(mocks.notifyDocumentMutationHandlers).not.toHaveBeenCalled();
+    expect(mocks.applyMarkdownPending).not.toHaveBeenCalled();
+    expect(mocks.reloadActiveProjectTree).not.toHaveBeenCalled();
+  });
+
   it('dispatches matching plugin document version updates to renderer handlers', async () => {
     await createWorkspaceMutationEffects().handleWorkspaceMutation(documentUpdatedEvent({
       mutationId: 'mutation-plugin-version',

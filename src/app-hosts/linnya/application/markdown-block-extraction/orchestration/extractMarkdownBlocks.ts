@@ -6,6 +6,7 @@ import {
   type MarkdownBlockExtractionResult,
 } from '@app/schemas';
 import { recordScopedDocumentAction } from 'src/domains/action-ledger';
+import { openDocumentCommentTable } from 'src/domains/comments';
 import {
   isMarkdownRevisionExpectationCurrent,
   PendingRevisionApplyService,
@@ -80,6 +81,8 @@ export function extractMarkdownBlocks(
     store.createDocument(documentId, split.note);
     recordScopedDocumentAction(db, { projectId: request.projectId, documentId, documentType: 'document', action: 'create' });
     commit(source, split.source);
+    // 段落连同批注搬去了新笔记，不是没了：原文里不留“内容已删除”的那一份。
+    openDocumentCommentTable(db, source.identity.id).discard(state.selection.annotationIds);
     for (const body of state.referencing) {
       const retargeted = retargetExtractedBlockReferences(body.content, split.retarget, IDENTITIES.referenceId);
       if (retargeted) commit(body, retargeted);

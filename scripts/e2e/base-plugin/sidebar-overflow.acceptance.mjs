@@ -123,27 +123,10 @@ try {
   ]);
   const convId = created.conversation_id;
 
-  const baseCli = async (argv, inputFiles = []) => {
-    const extraFlags = [];
-    for (const file of inputFiles) {
-      const filePath = path.join(tmpDir, file.name);
-      await fs.writeFile(filePath, file.text, 'utf8');
-      extraFlags.push('--input-file', filePath);
-    }
-    const res = await cli([
-      'tools',
-      'call',
-      'plugin_cli',
-      '--conversation',
-      convId,
-      '--args-json',
-      JSON.stringify({ plugin_id: 'base', argv }),
-      ...extraFlags,
-    ]);
-    const raw = res.tool?.payload?.data?.stdout ?? res.tool?.content;
-    const parsed = JSON.parse(raw);
-    assert.equal(parsed.ok, true, raw);
-    return parsed.result;
+  const payloadFile = path.join(tmpDir, 'payload.json');
+  const baseCli = async (argv, payload) => {
+    if (payload) await fs.writeFile(payloadFile, JSON.stringify(payload));
+    return (await cli(['base', ...argv, '--conversation', convId])).result;
   };
 
   let struct = await baseCli(['read', 'structure', 'workspace:/回归表.base']);
@@ -154,8 +137,8 @@ try {
 
   const addCol = async spec => {
     const res = await baseCli(
-      ['structure', 'column-add', tableId, String(rev), '--file', 'conversation:/inputs/col.json'],
-      [{ name: 'col.json', text: JSON.stringify({ viewId: gridViewId, ...spec }) }]
+      ['structure', 'column-add', tableId, String(rev), '--file', payloadFile],
+      { viewId: gridViewId, ...spec }
     );
     rev = res.revision;
     return res.columnId;
@@ -172,24 +155,16 @@ try {
   const dueColId = await addCol({ type: 'date', name: '截稿' });
 
   rev = (
-    await baseCli(
-      ['structure', 'view-add', tableId, String(rev), '--file', 'conversation:/inputs/v.json'],
-      [
-        {
-          name: 'v.json',
-          text: JSON.stringify({
-            id: 'gallery-check',
-            name: '画廊',
-            type: 'gallery',
-            visibleColumns: [{ columnId: titleColId }, { columnId: statusColId }],
-            filter: { kind: 'all', terms: [] },
-            order: { hasSort: false, sorts: [] },
-            group: null,
-            rowHeight: 36,
-          }),
-        },
-      ]
-    )
+    await baseCli(['structure', 'view-add', tableId, String(rev), '--file', payloadFile], {
+      id: 'gallery-check',
+      name: '画廊',
+      type: 'gallery',
+      visibleColumns: [{ columnId: titleColId }, { columnId: statusColId }],
+      filter: { kind: 'all', terms: [] },
+      order: { hasSort: false, sorts: [] },
+      group: null,
+      rowHeight: 36,
+    })
   ).revision;
 
   struct = await baseCli(['read', 'structure', tableId]);
@@ -197,25 +172,17 @@ try {
     .find(c => c.columnId === statusColId)
     .options.find(o => o.name === '进行中').id;
 
-  await baseCli(
-    ['write', 'batch', tableId, '--file', 'conversation:/inputs/rows.json', '--mode', 'atomic'],
-    [
-      {
-        name: 'rows.json',
-        text: JSON.stringify([
-          { op: 'add', cells: { [titleColId]: '短标题示例', [statusColId]: doingId, [dueColId]: '2026-12-15' } },
-          {
-            op: 'add',
-            cells: {
-              [titleColId]: '华东跨季度供应链协同改造方案与仓储节点产能调度联合复盘会议纪要汇总',
-              [statusColId]: doingId,
-              [dueColId]: '2026-12-28',
-            },
-          },
-        ]),
+  await baseCli(['write', 'batch', tableId, '--file', payloadFile, '--mode', 'atomic'], [
+    { op: 'add', cells: { [titleColId]: '短标题示例', [statusColId]: doingId, [dueColId]: '2026-12-15' } },
+    {
+      op: 'add',
+      cells: {
+        [titleColId]: '华东跨季度供应链协同改造方案与仓储节点产能调度联合复盘会议纪要汇总',
+        [statusColId]: doingId,
+        [dueColId]: '2026-12-28',
       },
-    ]
-  );
+    },
+  ]);
 
   await run('open', tableId);
   await run('wait', '--selector', '.base-grid__row[data-row-index="1"]', '--state', 'visible');
@@ -224,7 +191,7 @@ try {
     await run('wait', '--selector', '.base-agent-review__bar', '--state', 'visible');
     const countText = (await run('eval', 'document.querySelector("[data-grid-record-count]")?.textContent.trim()')).value;
     assert.match(countText, /共 2 条记录/u);
-    const triggerSelector = `[data-summary-column-trigger="${titleColId}"]`;
+    const triggerSelector = `[data-summary-column-trigger="${titleColId}"] button`;
     await run('click', '--selector', triggerSelector);
     await run('wait', '--expr', `document.querySelector(${JSON.stringify(triggerSelector)})?.getAttribute('aria-expanded') === 'true'`);
     await run('press', 'Escape');

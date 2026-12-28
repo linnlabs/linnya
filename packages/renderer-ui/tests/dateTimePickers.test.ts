@@ -114,6 +114,24 @@ describe('MonthCalendar', () => {
     expect(document.activeElement).toBe(stops()[0]);
   });
 
+  it('晚于最晚日期的不能选，方向键也停在最晚一天', async () => {
+    const selected: Date[] = [];
+    const host = mountPicker(() => h(MonthCalendar, {
+      modelValue: new Date(2026, 8, 10), maxDate: new Date(2026, 8, 12, 9),
+      'onUpdate:modelValue': (value: Date) => selected.push(value),
+    }));
+    expect(require$(HTMLButtonElement, host, '[data-date="2026-09-13"]').disabled).toBe(true);
+    const start = require$(HTMLButtonElement, host, '[data-date="2026-09-10"]');
+    start.focus();
+    start.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    await nextTick();
+    await nextTick();
+    const last = require$(HTMLButtonElement, host, '[data-date="2026-09-12"]');
+    expect(document.activeElement).toBe(last);
+    last.click();
+    expect(selected.map(date => date.getDate())).toEqual([12]);
+  });
+
   it('点标题切到月份选择，选完回到日视图', async () => {
     const host = mountPicker(() => h(MonthCalendar, { modelValue: new Date(2026, 8, 10) }));
     require$(HTMLButtonElement, host, '.linnya-month-calendar__title').click();

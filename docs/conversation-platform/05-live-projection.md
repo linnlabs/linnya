@@ -114,7 +114,7 @@ useConversationProjectionActions().truncateProjectionStateAfterMessage(conversat
 整对象覆盖会让延迟投影快照擦掉 `features/conversation-title/` 刚写入的标题。
 
 `context_usage_snapshot` 不是 token 流，频率最多为每次成功 LLM Prompt 一条，因此直接 `flush()`；它不加入
-chunk/thought/subrun 的 50 ms 高频合并名单。投影器只按 Host 提供的 `user_message_id` 修订既有 user message，缺失目标时
+chunk/thought/subrun 的 50 ms 高频合并名单。投影器只按 Host 提供的 `user_message_id` 或 `opening_notification_id` 修订开启这一轮的既有消息，缺失目标时
 不创建消息、不扫描“最近一条用户消息”。随后到达的 `run_execution_metrics` 使用同一产品转换函数覆盖最终值。
 
 ### 3.2 历史加载守卫只在一处

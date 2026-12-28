@@ -28,5 +28,5 @@ export { listTrashedRecords, restoreTrashedRecord } from './infrastructure/sqlit
 export { planRecordPurge, reservePurgeRecords, purgeRecordBatch } from './infrastructure/sqlite/records/purgeRecords';
 export { rememberPurgeHistory, purgeSchemaChangeHistoryBatch, forgetPurgeHistory } from './infrastructure/sqlite/purgeSchemaChangeHistory';
 export { readProjectObjectWindow } from './infrastructure/sqlite/records/projectObjectWindow';
-export { notifyCommittedRecordDefinition } from './infrastructure/sqlite/records/recordSubscriptions';
+export { notifyCommittedRecordDefinition, subscribeToAnyRecordChange } from './infrastructure/sqlite/records/recordSubscriptions';
 export { isSemanticRetypeChange } from './infrastructure/sqlite/semanticSchemaChangeHistory';

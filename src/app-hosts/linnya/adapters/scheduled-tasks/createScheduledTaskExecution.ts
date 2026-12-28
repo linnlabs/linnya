@@ -2,10 +2,21 @@ import { generateConversationId } from '@linnlabs/linnkit/contracts';
 import { ConversationSelectedAgentIdSchema, PromptKeys, RESEARCH_AGENT_ID, ScheduledAgentIds } from '@app/schemas';
 import type { ConversationControlFlowPort } from '../../application/conversation-control';
 import type { ConversationCommandPermissions } from '../../application/conversation-command-permissions';
-import { readConversationActivities, type ConversationActivityPorts } from '../../application/conversation-activity';
-import { PROCESS_RESTART_PAUSE_REASON } from '../../application/run-resumption';
+import { classifyRunExecution, readConversationActivities, type ConversationActivityPorts } from '../../application/conversation-activity';
 import type { ScheduledExecutionFact, ScheduledTaskExecutionPort } from '../../application/scheduled-tasks';
 import type { HistoryService } from 'src/features/conversation/history/history.service';
+
+function scheduledConversationAgentId(agent: string): string {
+  if (agent === 'default') return PromptKeys.DEFAULT;
+  if (agent === 'research') return RESEARCH_AGENT_ID;
+  return agent;
+}
+
+function scheduledRequestAgentId(agent: string): string {
+  if (agent === 'default') return ScheduledAgentIds.default;
+  if (agent === 'research') return ScheduledAgentIds.research;
+  return agent;
+}
 
 export function createScheduledTaskExecution(input: {
   flow: Pick<ConversationControlFlowPort, 'start' | 'stop'>;
@@ -17,7 +28,7 @@ export function createScheduledTaskExecution(input: {
     async start(task, run, modelId, prepared) {
       if (run.started_at === null) throw new Error('Scheduled run has no start time');
       const conversationId = generateConversationId();
-      const agent = task.agent === 'default' ? PromptKeys.DEFAULT : RESEARCH_AGENT_ID;
+      const agent = scheduledConversationAgentId(task.agent);
       // 初始化档位同时让新对话落库。已存在的对话会被权限 owner 拒绝。
       await input.permissions.initializeForNewConversation({ conversation_id: conversationId, project_id: task.project_id }, task.permission_level);
       const updated = await input.history.updateConversationSelectedAgent(conversationId, ConversationSelectedAgentIdSchema.parse(agent), task.project_id);
@@ -29,7 +40,7 @@ export function createScheduledTaskExecution(input: {
         new_events: [{ type: 'user_input', content: task.prompt, timestamp: run.started_at, source: 'system' }],
         options: {
           model_id: modelId,
-          selected_agent_id: ConversationSelectedAgentIdSchema.parse(ScheduledAgentIds[task.agent]),
+          selected_agent_id: ConversationSelectedAgentIdSchema.parse(scheduledRequestAgentId(task.agent)),
           project_metadata: { id: task.project_id },
           run_lane: 'foreground',
           event_visibility: 'conversation',
@@ -48,16 +59,7 @@ export function createScheduledTaskExecution(input: {
       return new Map<string, ScheduledExecutionFact>(runs.map(run => {
         const activity = run.conversation_id ? activities[run.conversation_id] : undefined;
         if (!activity?.run_id || (run.run_id && run.run_id !== activity.run_id)) return [run.id, { state: 'missing', runId: null }];
-        if (activity.run_status === 'completed' || activity.run_status === 'failed') return [run.id, { state: activity.run_status, runId: activity.run_id }];
-        // Flow 把出错停下的运行保留为可继续的暂停；定时历史按这次尝试的结果记录。
-        // 只有用户暂停和进程消失后的恢复不是运行自己出错，其余原因（含无法分类的异常）都算失败。
-        const pause = activity.pause;
-        if (pause?.settled && pause.reason !== 'user_pause' && pause.reason !== PROCESS_RESTART_PAUSE_REASON) {
-          return [run.id, { state: 'failed', runId: activity.run_id }];
-        }
-        const state = activity.state === 'awaiting_approval' || activity.state === 'awaiting_answer' || activity.state === 'interrupted'
-          ? activity.state : 'running';
-        return [run.id, { state, runId: activity.run_id }];
+        return [run.id, { state: classifyRunExecution(activity), runId: activity.run_id }];
       }));
     },
     async stop(conversationId, runId, reason) { await input.flow.stop(runId, conversationId, reason); },

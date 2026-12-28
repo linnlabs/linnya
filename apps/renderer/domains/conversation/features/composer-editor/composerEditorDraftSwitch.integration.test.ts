@@ -99,4 +99,46 @@ describe('composer editor draft switching', () => {
     readEditor().commands.undo();
     expect(readEditor().getText()).toBe('A 的正文');
   });
+
+  it('带 @ Agent 节点的草稿切换对话再回来标签仍在，退格一次删掉整个标签，粘贴普通文字不变标签', async () => {
+    const { state, assistantStore, readEditor } = mountEditor('conversation-a');
+    await nextTick();
+    readEditor().commands.insertContent([
+      { type: 'agentMention', attrs: { agentId: 'custom:review', name: '审稿' } },
+      { type: 'text', text: ' 看第二段' },
+    ]);
+    await nextTick();
+    expect(assistantStore.inputText).toBe('@审稿 看第二段');
+    expect(assistantStore.inputMentionedAgents).toEqual([{ agent_id: 'custom:review', name: '审稿' }]);
+
+    // 切去别的对话再切回来，节点完整还原。
+    state.setActiveConversation('conversation-b');
+    await nextTick();
+    expect(readEditor().getText()).toBe('');
+    state.setActiveConversation('conversation-a');
+    await nextTick();
+    expect(readEditor().getText()).toBe('@审稿 看第二段');
+    const jsonAfterSwitch = JSON.stringify(readEditor().getJSON());
+    expect(jsonAfterSwitch).toContain('"type":"agentMention"');
+
+    // 在标签后一次退格删掉整个原子节点。
+    readEditor().commands.setContent({
+      type: 'doc',
+      content: [{
+        type: 'paragraph',
+        content: [{ type: 'agentMention', attrs: { agentId: 'custom:review', name: '审稿' } }],
+      }],
+    });
+    readEditor().commands.focus('end');
+    readEditor().commands.keyboardShortcut('Backspace');
+    await nextTick();
+    expect(readEditor().getText()).toBe('');
+    expect(assistantStore.inputMentionedAgents).toEqual([]);
+
+    // 粘贴进来的普通文字 `@审稿` 不变成节点。
+    readEditor().commands.insertContent('@审稿 只是普通文字');
+    await nextTick();
+    expect(assistantStore.inputMentionedAgents).toEqual([]);
+    expect(JSON.stringify(readEditor().getJSON())).not.toContain('"type":"agentMention"');
+  });
 });

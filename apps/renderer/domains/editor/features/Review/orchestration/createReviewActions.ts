@@ -1,6 +1,7 @@
 import { streamAgentRun } from '@app/model-inference';
 import { useFileStore } from '@/app/active-document';
 import { useNotificationStore } from '@/app/notification';
+import { useCommentsViewStore } from '@/domains/comments';
 import { generatePrefixedId } from '@/shared/utils/idUtils';
 import { getWorkspaceContextPort } from '@shared/ports/workspaceContextPort';
 import { useUIStore } from '@shared/stores/ui';
@@ -23,6 +24,7 @@ export function createReviewActions(state: ReturnType<typeof useReviewStore>) {
     requestSaveBeforeAiInvoke: () => getWorkspaceContextPort().requestSaveBeforeAiInvoke(),
     syncDocument: syncMarkdownDocumentSession,
     streamAgentRun,
+    openCommentsList: () => useCommentsViewStore().setListOpen(true),
     notifyError: message => useNotificationStore().show(message, 'error'),
     resolveMessage: resolveCurrentEditorMessage,
     generateRunId: () => generatePrefixedId('review-run'),

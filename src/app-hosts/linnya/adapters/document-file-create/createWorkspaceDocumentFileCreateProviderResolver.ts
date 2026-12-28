@@ -1,6 +1,6 @@
 import { checkMarkdownSnapshot } from '../backend-renderer-requests';
 import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
-import { JsonValueSchema } from '@app/schemas';
+import { JsonValueSchema, writeMarkdownAnnotationAuthor } from '@app/schemas';
 import { getMarkdownDocumentReferences, projectMarkdownReferenceContent } from '../../../../domains/markdown/features/document-references';
 import { createMarkdownDocumentStore } from '../../application/markdown-image-assets';
 import { createMarkdownImageSourceResolver, type MarkdownImageSourceContext } from '../../application/markdown-image-assets';
@@ -13,7 +13,6 @@ import {
   type DocumentTypeBackendHook,
 } from '@plugin/backend/documentTypeBackendHook';
 import {
-  agentAnnotationWriter,
   buildMarkdownDocumentFromText,
   buildMarkdownCitationReadProjection,
   countMarkdownTextCharacters,
@@ -40,6 +39,7 @@ import {
   findFormatOwnershipByNodeType,
 } from '../../plugin-registry/formatOwnershipCatalog';
 import { buildPluginRuntimeDisabledMessage } from '../../plugin-registry/pluginRuntimeAccess';
+import { resolveCommentAuthor } from '../document-comments/commentAuthors';
 
 export function createWorkspaceDocumentFileCreateProviderResolver(params: {
   readonly db: Database.Database;
@@ -122,7 +122,9 @@ function createMarkdownFileCreateProvider(params: {
       const built = await buildMarkdownDocumentFromText({
         markdown: imageInput.markdown,
         imageSources: imageInput.imageSources,
-        normalizer: createMarkdownTextDocumentBuilder(agentAnnotationWriter(params.context.runId)),
+        normalizer: createMarkdownTextDocumentBuilder(writeMarkdownAnnotationAuthor(
+          resolveCommentAuthor(params.db, params.context.runId, params.context.conversationId ?? null),
+        )),
         resolveCitationSources: refs =>
           requireCitationSourceResolver(params.context).resolveSources(refs),
         resolveCitationSourcesByUrl: urls =>
@@ -169,7 +171,7 @@ function createMarkdownFileCreateProvider(params: {
             createdFolders: parent.createdFolders,
             textMetrics: countMarkdownTextCharacters(currentProjection.viewBlocks),
             buildObservation: identity =>
-              `已创建 Markdown 文件：${identity.path}。inode: ${identity.inode}。${citationSourceCount > 0 ? `当前全文可解析引用来源：${citationSourceCount}。` : ''}`,
+              `已创建 Markdown 文件：${identity.path}。已直接写入正文。inode: ${identity.inode}。${citationSourceCount > 0 ? `当前全文可解析引用来源：${citationSourceCount}。` : ''}`,
           };
           params.resultCommit?.commit(result);
           return result;

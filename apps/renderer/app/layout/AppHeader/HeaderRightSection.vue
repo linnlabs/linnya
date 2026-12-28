@@ -8,8 +8,9 @@
       <HeaderPane
         ref="mainHeaderPane"
         side="main"
-        :return-label="workspaceReturnLabel"
+        :return-label="headerReturnLabel"
         :document-project-id="isDocumentInMainPane ? activeDocumentProjectId : null"
+        :show-comments="isDocumentInMainPane"
         :breadcrumbs="isConversationInMainPane ? conversationBreadcrumbSegments : []"
         :can-return-to-parent="subrunDetailScope !== null"
         :is-conversation="isConversationInMainPane"
@@ -20,7 +21,7 @@
         :timeline-tooltip="timelineButtonTooltip"
         :show-document-menu="isDocumentInMainPane && hasStandaloneDocumentMenu"
         :document-menu-open="showDocMenu"
-        @return-to-workspace="navigation.returnToWorkspace()"
+        @return="headerReturn.goBack()"
         @return-to-parent="requestSubrunDetailReturnToParent"
         @new-conversation="handleStartNewConversation"
         @history="handleOpenProjectHistory"
@@ -59,6 +60,7 @@
           ref="rightHeaderPane"
           side="right"
           :document-project-id="isDocumentAssignedToRightPane ? activeDocumentProjectId : null"
+          :show-comments="isDocumentAssignedToRightPane"
           :breadcrumbs="isConversationAssignedToRightPane ? conversationBreadcrumbSegments : []"
           :can-return-to-parent="subrunDetailScope !== null"
           :is-conversation="isConversationAssignedToRightPane"
@@ -119,7 +121,10 @@
           </header>
 
           <div class="header-tool-panel__body">
-            <ReviewSidebar v-if="activeHeaderTool === 'review'" />
+            <ReviewSidebar
+              v-if="activeHeaderTool === 'review'"
+              @close="activeHeaderTool = null"
+            />
           </div>
         </section>
       </DropdownTransition>
@@ -263,7 +268,7 @@ import { useDocumentHistoryPanel } from '@/app/layout/composables/useDocumentHis
 import { useDocumentVersionAuthorName } from '@/app/workflows/actor-names/useActorDisplayNames';
 import { useDocumentTabShortcuts } from '@/app/layout/composables/useDocumentTabShortcuts';
 import { useLayoutLocalization } from '@/app/layout/composables/useLayoutLocalization';
-import { useWorkspaceReturnLabel } from '@/app/layout/composables/useWorkspaceReturn';
+import { useHeaderReturn } from '@/app/layout/composables/useWorkspaceReturn';
 import { projectConversationHeaderBreadcrumbSegments } from '@/domains/conversation/functions/conversationTitlePresentation';
 
 const props = defineProps<{
@@ -286,7 +291,8 @@ const {
 } = useWorkspacePaneGeometry();
 const { sidebarOccupiedWidth: sidebarTargetWidth } = useSidebarLayoutWidth();
 const { layoutMessage } = useLayoutLocalization();
-const workspaceReturnLabel = useWorkspaceReturnLabel();
+const headerReturn = useHeaderReturn();
+const headerReturnLabel = headerReturn.label;
 useDocumentTabShortcuts();
 const scene = computed(() => layoutStore.state.scene);
 const activeDocumentType = computed(() => layoutStore.state.activeDocument?.type ?? null);
@@ -564,8 +570,6 @@ const handleToggleWorkspaceRightPane = () => {
 };
 
 // ==================== 文档级“更多”菜单状态 ====================
-
-// 是否显示文档菜单
 const showDocMenu = ref(false);
 // “阅读排版”浮层：从文档菜单打开，挂在同一个“更多”按钮下。
 const showReadingTypography = ref(false);

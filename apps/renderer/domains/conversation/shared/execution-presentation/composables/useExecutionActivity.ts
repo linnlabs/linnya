@@ -1,7 +1,6 @@
 import { computed, inject, provide, type ComputedRef } from 'vue';
 import type { ConversationToolMessageStatus } from '@app/schemas';
 import { useInteractiveRunStore } from '../../../features/interactive-run/store/interactiveRunStore';
-import { useAnnotationRunExecutionStore } from '../../../features/annotation-run';
 import { CONVERSATION_RENDER_SCOPE_KEY } from '../../../definitions/conversationRenderScope';
 import {
   SUBRUN_EXECUTION_SCOPE_KEY,
@@ -21,7 +20,6 @@ export function useRunExecutionActivity(
 ): ComputedRef<ExecutionActivity> {
   const inherited = inject(SUBRUN_EXECUTION_SCOPE_KEY, undefined);
   const interactive = useInteractiveRunStore();
-  const annotation = useAnnotationRunExecutionStore();
   return computed(() => {
     const id = runId();
     if (!id) return executionActivity('inactive');
@@ -30,9 +28,6 @@ export function useRunExecutionActivity(
     }
     const run = interactive.snapshotFor(conversationId());
     if (run?.runId === id) return resolveRunExecutionActivity(run);
-    if (annotation.runId === id && annotation.isStreamingFor(conversationId())) {
-      return executionActivity('running');
-    }
     // 历史记录或尚未读取到控制快照时，只能显示未完成，不能从 loading 猜测后台正在运行。
     return executionActivity('inactive');
   });

@@ -69,9 +69,9 @@ export async function exerciseEditorTransitions(run, seed, check) {
     await open(docs.article, '取消批注');
     await hover('显示第二段批注柄', `${paragraph} .content`);
     await click('新增段落批注', `${paragraph} .annotation-handle`);
-    await run.fill('输入待取消的合成批注', { selector: '.new-annotation textarea' }, '待取消的合成批注');
-    const cancel = await click('取消本次批注', '.new-annotation .cancel-icon');
-    const discarded = await run.evaluate(`!document.querySelector('.new-annotation')`);
+    await run.fill('输入待取消的合成批注', { selector: '[data-comment-draft] textarea' }, '待取消的合成批注');
+    const cancel = await key('Escape');
+    const discarded = await run.evaluate(`!document.querySelector('[data-comment-draft]')`);
     const annotation = await showExistingAnnotation(run);
     const kept = discarded && await run.evaluate(`document.querySelector('${annotation}')?.innerText.includes('核对采样日期')`);
     run.check('form', '取消创建保留已有批注', kept);
@@ -108,9 +108,11 @@ export async function exerciseEditorTransitions(run, seed, check) {
   await check('批注编辑取消', async () => {
     await open(docs.article, '已有批注');
     const annotation = await showExistingAnnotation(run);
-    await click('编辑现有批注', `${annotation} .edit-icon`);
-    await click('取消编辑批注', '.annotation-editor .cancel-icon');
-    if (annotation === '.annotation-panel')
+    if (!await run.evaluate(`document.querySelector('${annotation}').classList.contains('is-open')`)) await click('打开现有批注', annotation);
+    await click('展开批注的更多操作', `${annotation} [aria-haspopup=menu]`);
+    await click('编辑现有批注', '.comment-action-menu__portal [role=menuitem]');
+    await click('取消编辑批注', '.comment-composer__actions button');
+    if (annotation.startsWith('.editor-comment-column'))
       await run.action('回到正文左侧', 'scroll', { selector: '.document-pane .editor-shell' }, { dx: -300, dy: 0 });
   });
   await check('块内容弹窗', async () => {
@@ -209,7 +211,7 @@ export async function exerciseEditorTransitions(run, seed, check) {
     await open(docs.long, '虚拟渲染文档历史');
     await hover('显示长文批注柄', `${paragraph} .content`);
     await click('长文添加批注', `${paragraph} .annotation-handle`);
-    await click('放弃长文批注', '.new-annotation .cancel-icon');
+    await key('Escape');
     await run.action('回到长文左侧', 'scroll', { selector: '.document-pane .editor-shell' }, { dx: -300, dy: 0 });
     await menu(paragraph, 'create-version', '为第二段创建快照');
     await click('聚焦第二段', `${paragraph} .content`);

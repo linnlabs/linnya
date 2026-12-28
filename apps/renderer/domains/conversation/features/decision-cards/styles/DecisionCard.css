@@ -1,0 +1,422 @@
+/*
+ * 决策卡：待决定时是带细边的表面卡，处理完退成浅底，一眼能分清还要不要管它。
+ * 层级靠字号、字重和留白；卡里不再套卡片。按卡片自身宽度换行，放进工作台的窄栏也成立。
+ */
+.conversation-decision-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.decision-card {
+  container: decision-card / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 0.5px solid transparent;
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-subtle);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  /* 标题、选项和答复都是写给人看的内容，常要复制出去讨论，整张卡可选中。 */
+  user-select: text;
+}
+
+.decision-card.is-open {
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-color: color-mix(in srgb, var(--color-text-primary) 15%, transparent);
+  background: var(--color-bg-surface);
+}
+
+/* 总览的处理面板直接承载内容，待决定和刚选定时都不另加外框。 */
+.decision-card.is-frameless {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.decision-card__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+.decision-card__status,
+.decision-card__title,
+.decision-card__prose,
+.decision-card__label,
+.decision-card__chosen,
+.decision-card__note,
+.decision-card__delivery,
+.decision-card__meanwhile,
+.decision-card__warning {
+  margin: 0;
+}
+
+.decision-card__status {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.decision-card__status.needs-you {
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-medium);
+}
+
+.decision-card__title {
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-body);
+}
+
+/* 从通知跳到卡片时由脚本聚焦标题，只为让读屏从这里读起；它不能操作，不画焦点框。 */
+.decision-card__title:focus-visible {
+  outline: none;
+}
+
+.decision-card.is-open .decision-card__title {
+  font-size: var(--font-size-subtitle);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-subtitle);
+}
+
+.decision-card__prose {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.decision-card__label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-footnote);
+}
+
+.decision-card__lead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+.decision-card__warning {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.decision-card__answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.decision-card__footer {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.decision-card__meanwhile {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.decision-card__footer .linnya-ui-button {
+  flex-shrink: 0;
+  max-width: 60%;
+}
+
+.decision-card__outcome {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+.decision-card__chosen {
+  display: flex;
+  gap: var(--space-1-5);
+  align-items: flex-start;
+  overflow-wrap: anywhere;
+}
+
+.decision-card__chosen strong {
+  font-weight: var(--font-weight-semibold);
+}
+
+/* 图标 16px，行高 20px：下移 2px 与第一行居中。 */
+.decision-card__check {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-top: var(--space-0-5);
+  color: var(--color-success);
+}
+
+/* 说明与送达状态对齐“你选定了”那行文字：图标 16px 加 6px 间距。 */
+.decision-card__note,
+.decision-card__delivery {
+  padding-left: calc(var(--space-4) + var(--space-1-5));
+  overflow-wrap: anywhere;
+}
+
+.decision-card__note {
+  color: var(--color-text-secondary);
+  white-space: pre-line;
+}
+
+.decision-card__delivery {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.decision-card__delivery.is-failed {
+  color: var(--color-error-text);
+}
+
+/* 说明多半只有一句：从一行高起，写长了再撑开。 */
+.decision-card.is-open .decision-card__answer .decision-card__note-input {
+  min-height: var(--control-height-md);
+  font-size: var(--font-size-footnote);
+}
+
+/* 选项 */
+.decision-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  margin: 0 calc(-1 * var(--space-2));
+}
+
+.decision-option.radio-item {
+  align-items: flex-start;
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: var(--radius-md);
+  transition: background-color var(--duration-micro) var(--ease-standard);
+}
+
+.decision-option.radio-item:not(.linnya-ui-is-disabled):hover {
+  background: var(--color-bg-hover);
+}
+
+.decision-option.radio-item.is-selected,
+.decision-option.radio-item.is-selected:hover {
+  background: var(--color-bg-subtle);
+}
+
+.decision-option .decision-option__radio {
+  margin-top: var(--space-0-5);
+}
+
+.decision-option__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.decision-option__name {
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
+}
+
+.decision-option__recommended {
+  margin-left: var(--space-1-5);
+  color: var(--color-accent-text);
+  font-size: var(--font-size-footnote);
+}
+
+.decision-option__detail {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  white-space: pre-line;
+}
+
+/* 展开区 */
+.decision-disclosure__toggle {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  user-select: none;
+  font: inherit;
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.decision-disclosure__toggle:hover {
+  color: var(--color-text-primary);
+}
+
+.decision-disclosure__toggle:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.decision-disclosure__chevron {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--duration-short) var(--ease-standard);
+}
+
+.decision-disclosure__chevron.is-expanded {
+  transform: rotate(90deg);
+}
+
+.decision-disclosure__body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--duration-medium) var(--ease-standard);
+}
+
+.decision-disclosure__body.is-expanded {
+  grid-template-rows: 1fr;
+}
+
+.decision-disclosure__clip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.decision-disclosure__content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
+}
+
+/* 材料 */
+.decision-materials {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.decision-material {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+}
+
+.decision-material__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.decision-image {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 420px;
+  padding: 0;
+  border: 0.5px solid color-mix(in srgb, var(--color-text-primary) 12%, transparent);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--color-bg-subtle);
+}
+
+button.decision-image {
+  cursor: zoom-in;
+}
+
+button.decision-image:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.decision-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.decision-image.is-notice {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: center;
+  min-height: 96px;
+  padding: var(--space-3);
+  color: var(--color-text-tertiary);
+  font: inherit;
+  font-size: var(--font-size-footnote);
+  text-align: center;
+}
+
+button.decision-image.is-notice {
+  cursor: pointer;
+}
+
+.decision-image.is-notice svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+
+.decision-comparison {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.decision-comparison.is-side-by-side {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.decision-comparison__side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.decision-comparison__label {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+@container decision-card (max-width: 420px) {
+  .decision-comparison.is-side-by-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .decision-card__footer {
+    flex-direction: column;
+    gap: var(--space-2);
+    align-items: stretch;
+  }
+
+  .decision-card__footer .linnya-ui-button {
+    max-width: none;
+  }
+}

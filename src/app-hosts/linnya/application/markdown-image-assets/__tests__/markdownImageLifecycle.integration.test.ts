@@ -11,6 +11,7 @@ import { MediaPathNotAllowedError } from 'src/features/system/media/definitions/
 import { CORE_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/core.schema';
 import { ASSET_LEDGER_SCHEMAS } from 'src/domains/assets/features/asset-ledger/infrastructure/sqlite/schemas/assetLedger.schema';
 import { MARKDOWN_DOCUMENT_SCHEMAS } from 'src/domains/markdown/features/document-storage/infrastructure/sqlite/schemas/document.schema';
+import { DOCUMENT_COMMENT_SCHEMAS } from 'src/domains/comments/infrastructure/sqlite/commentSchema';
 import { PENDING_REVISION_SCHEMAS } from 'src/domains/markdown/features/document-storage/infrastructure/sqlite/schemas/blocks/pending-revision.schema';
 import { BLOCK_HISTORY_SCHEMAS } from 'src/domains/markdown/features/document-storage/infrastructure/sqlite/schemas/blocks/block-history.schema';
 import { IMAGE_BLOCK_SCHEMAS } from 'src/domains/markdown/features/document-storage/infrastructure/sqlite/schemas/blocks/image.schema';
@@ -53,7 +54,7 @@ describe('Markdown image lifecycle through Host providers', () => {
     for (const statement of [
       ...CORE_SCHEMAS, ...DOCUMENT_REFERENCE_SCHEMAS,
       ...ASSET_LEDGER_SCHEMAS,
-      ...MARKDOWN_DOCUMENT_SCHEMAS,
+      ...MARKDOWN_DOCUMENT_SCHEMAS, ...DOCUMENT_COMMENT_SCHEMAS,
       ...PENDING_REVISION_SCHEMAS,
       ...BLOCK_HISTORY_SCHEMAS,
       ...IMAGE_BLOCK_SCHEMAS,
@@ -180,6 +181,27 @@ describe('Markdown image lifecycle through Host providers', () => {
     });
     const loaded = await readDocumentImageAsset({ db, loader, assetId: images[0].assetId! });
     expect(loaded.mediaType).toBe('image/png');
+  });
+
+  it('自动接受以前的图片提议和本次新图，删除后历史版本仍持有资产', async () => {
+    const { store, identity, writer, read, owned } = await create('说明');
+    const { documentId } = identity;
+    await writer.write({ identity, operation: 'write', content: '说明\n\n![原图](conversation:/plot.png)' });
+    const before = store.getLatestVersion(documentId);
+    const direct = createWorkspaceDocumentFileWriteProviderResolver({
+      db, context: { ...context, readMarkdownRevisionSettings: () => ({ mode: 'auto_accept' }) },
+    })('document');
+    if (!direct || !before) throw new Error('Missing Markdown writer or version');
+    await direct.write({ identity, operation: 'write', content: `${read()}\n\n![新图](conversation:/second.webp)` });
+    const images = collectMarkdownImages(store.getDocument(documentId));
+    expect(images.map(image => image.caption)).toEqual(['原图', '新图']);
+    expect(store.getLatestVersion(documentId)?.version_number).toBe(before.version_number + 1);
+    expect(store.getPendingRevisions(documentId)).toEqual([]);
+    expect(owned().sort()).toEqual(images.map(image => image.assetId).sort());
+    await direct.write({ identity, operation: 'write', content: '说明' });
+    expect(collectMarkdownImages(store.getDocument(documentId))).toEqual([]);
+    expect(store.getPendingRevisions(documentId)).toEqual([]);
+    expect(owned().sort()).toEqual(images.map(image => image.assetId).sort());
   });
 
   it('Markdown 图片地址按链接规则解码 %20、%23、%3F，字面 %20 文件名用 %2520 指代', async () => {

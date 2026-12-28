@@ -3,7 +3,6 @@ import { Editor } from '@tiptap/core'
 import type { JSONContent } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { createPinia, setActivePinia } from 'pinia'
-import { ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import type { MarkdownRevisionCommit, MarkdownRevisionSnapshot } from '@app/schemas'
 import { convertBlockEventsToDocJson } from 'src/domains/markdown'
@@ -147,7 +146,7 @@ const editors: Editor[] = []
 function createEditor(): Editor {
   setActivePinia(createPinia())
   const editor = new Editor({
-    extensions: getAllExtensions({ layoutManagerInstance: ref(null), findReplaceStore: null }),
+    extensions: getAllExtensions({ findReplaceStore: null }),
     content: documentOf(root('seed', paragraph('seed'))),
   })
   editors.push(editor)

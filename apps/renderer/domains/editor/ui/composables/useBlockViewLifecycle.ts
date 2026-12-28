@@ -14,8 +14,6 @@ export interface BlockViewLifecycleOptions {
   getRootBlockOuterEl: () => HTMLElement | null;
   refreshRootBlockRuntimeHandle: () => void;
   cleanupRootBlockRuntimeHandle: () => void;
-  observeBlock: (el: HTMLElement) => void;
-  unobserveBlock: (el: HTMLElement) => void;
   registerBlockVisibility: (blockId: string, el: HTMLElement) => void;
   unregisterBlockVisibility: (blockId: string, el?: HTMLElement | null) => void;
   requestBlockChromeMount: () => void;
@@ -49,7 +47,6 @@ export function createBlockViewLifecycleControl(
       shouldMountBlockChrome: options.shouldMountBlockChrome,
       isUnmounted,
       getRootBlockOuterEl: options.getRootBlockOuterEl,
-      observeBlock: options.observeBlock,
       registerBlockVisibility: options.registerBlockVisibility,
       requestBlockChromeMount: options.requestBlockChromeMount,
     });
@@ -66,7 +63,6 @@ export function createBlockViewLifecycleControl(
 
     const el = options.getRootBlockOuterEl();
     if (el) {
-      options.unobserveBlock(el);
       options.unregisterBlockVisibility(options.blockId.value, el);
     }
   };

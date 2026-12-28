@@ -179,7 +179,7 @@ bytes。禁止恢复静态 TypeScript 值导入，否则插件注册会重新把
 Agent 图片 locator 链：
 
 ```text
-generate_image / Slides launcher 产出 conversation: locator
+generate_image / linnya slides 产出 conversation: locator
   -> ToolContext decorator 调用 workspace runtime 窄门面
   -> host conversation admission 把 locator 解析为受管物理路径
   -> shared PptCoordinator 绑定 resolver
@@ -189,8 +189,7 @@ generate_image / Slides launcher 产出 conversation: locator
 
 共享 coordinator 可能先被 IPC 或 document
 hook 创建，再由 Agent 工具上下文绑定 conversation
-resolver；绑定必须更新现有实例，不能为同一 Database 重建 coordinator，否则会丢失 read-state、draft 和缓存状态。CLI 子进程不经过 ToolContext。launcher 使用 Host 注入的
-`LINNYA_CONVERSATION_ROOT` 管理 conversation 输出；直连 CLI 的 `--output`
+resolver；绑定必须更新现有实例，不能为同一 Database 重建 coordinator，否则会丢失 read-state、draft 和缓存状态。`linnya slides` 的截图和导出写进 Host 给出的会话目录，stdout 返回 `conversation:` locator；独立 CLI 的 `--output`
 是普通 OS 路径，stdout 则返回可供 `read_file` 使用的 `file:` locator。
 
 计划卡配色记录

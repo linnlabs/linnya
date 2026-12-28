@@ -101,11 +101,12 @@
 .document-reference-return {
   position: absolute;
   left: 0;
+  right: var(--document-pane-right-reserve, 0px);
   bottom: max(24px, var(--document-pane-bottom-reserve, 0px));
   z-index: var(--linnya-ui-layer-status);
   display: flex;
   justify-content: center;
-  width: 100%;
+  box-sizing: border-box;
   pointer-events: none;
 }
 .document-surface__editor-viewport:has(.revision-global-toolbar) .document-reference-return {

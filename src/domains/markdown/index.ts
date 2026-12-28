@@ -7,6 +7,7 @@ export * from './features/annotations';
 export * from './features/block-content';
 export * from './features/block-extraction';
 export * from './features/block-history';
+export * from './features/document-comments';
 export * from './features/document-storage';
 export * from './features/document-editor';
 export * from './features/document-lifecycle';

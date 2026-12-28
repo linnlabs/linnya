@@ -134,7 +134,11 @@ export async function runLinnyaAppServerProcess(
     );
     const apiPort = runtimeOwner.getPort();
     if (apiPort === null) throw new Error('App Server Backend ready 时缺少实际 API port');
-    setImmediate(() => runtimeOwner.startScheduledTasks());
+    setImmediate(() => runtimeOwner.startConversationDelivery());
+    setImmediate(() => {
+      runtimeOwner.startScheduledTasks();
+      runtimeOwner.startCommentAgentRuns();
+    });
     return Object.freeze({
       applicationVersion: bootstrap.backend_facts.applicationVersion,
       apiPort,

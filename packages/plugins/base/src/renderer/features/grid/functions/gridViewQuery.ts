@@ -298,7 +298,7 @@ export interface GridFilterSummaryLabelResolvers {
   readonly resolveAssigneeLabel?: (
     actor:
       | { readonly kind: 'user' | 'agent'; readonly id: string }
-      | { readonly kind: 'external' }
+      | { readonly kind: 'external' | 'automation' | 'plugin' }
   ) => string | undefined;
 }
 
@@ -345,13 +345,16 @@ export function formatConditionSummary(
   }
   if (condition.kind === 'actor_is') {
     const resolved = labelResolvers?.resolveAssigneeLabel?.(condition.actor)?.trim();
-    const label =
-      resolved ||
-      (condition.actor.kind === 'external'
-        ? formatGridMessage(translate, 'base.grid.filter.actorExternal')
-        : condition.actor.kind === 'user' && condition.actor.id === 'local'
-          ? formatGridMessage(translate, 'base.grid.filter.actorLocal')
-          : condition.actor.id);
+    const { actor } = condition;
+    const label = resolved || ('id' in actor
+      ? actor.kind === 'user' && actor.id === 'local'
+        ? formatGridMessage(translate, 'base.grid.filter.actorLocal')
+        : actor.id
+      : formatGridMessage(translate, ({
+          automation: 'base.grid.filter.actorAutomation',
+          plugin: 'base.grid.filter.actorPlugin',
+          external: 'base.grid.filter.actorExternal',
+        } as const)[actor.kind]));
     return `${fieldLabel} ${opLabel} ${label}`;
   }
   if (!('value' in condition)) {

@@ -1,0 +1,34 @@
+@import './tokens/avatar-colors.css';
+
+.entity-avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--entity-avatar-size);
+  height: var(--entity-avatar-size);
+  border-radius: var(--entity-avatar-radius);
+  user-select: none;
+  vertical-align: middle;
+}
+
+.entity-avatar__glyph {
+  display: block;
+  width: var(--entity-avatar-glyph-size);
+  height: var(--entity-avatar-glyph-size);
+}
+
+.entity-avatar.is-clipped {
+  overflow: hidden;
+}
+
+.entity-avatar__portrait {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.entity-avatar__text {
+  font-size: var(--entity-avatar-font-size);
+  font-weight: var(--font-weight-medium);
+  line-height: 1;
+}

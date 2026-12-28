@@ -256,9 +256,6 @@
     "@typescript-eslint/ban-ts-comment": {
       "count": 1
     },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -288,11 +285,6 @@
       "count": 2
     }
   },
-  "apps/renderer/domains/editor/extensions/core/commands/MergeCommands.js": {
-    "no-unused-vars": {
-      "count": 5
-    }
-  },
   "apps/renderer/domains/editor/extensions/core/commands/MoveCommands.js": {
     "no-restricted-globals": {
       "count": 1
@@ -303,7 +295,7 @@
   },
   "apps/renderer/domains/editor/extensions/core/commands/RemoveCommands.js": {
     "no-unused-vars": {
-      "count": 5
+      "count": 3
     }
   },
   "apps/renderer/domains/editor/extensions/core/commands/SplitCommands.js": {
@@ -394,37 +386,9 @@
       "count": 5
     }
   },
-  "apps/renderer/domains/editor/features/Annotation/AnnoHighlightState.js": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/features/Annotation/AnnoLayoutPlugin.js": {
-    "no-unused-vars": {
-      "count": 2
-    }
-  },
-  "apps/renderer/domains/editor/features/Annotation/commands/AnnoDeleteCommands.js": {
-    "no-empty": {
-      "count": 1
-    },
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/renderer/domains/editor/features/Annotation/config/contextConfig.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
-    }
-  },
-  "apps/renderer/domains/editor/features/Annotation/extensions/AnnoKeyboardExtension.js": {
-    "no-constant-condition": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/features/Annotation/ui/NewAnnotation.vue": {
-    "vue/no-mutating-props": {
-      "count": 1
     }
   },
   "apps/renderer/domains/editor/features/AutoComplete/Autocomplete.js": {
@@ -710,11 +674,6 @@
     }
   },
   "src/app-hosts/linnya/adapters/persistence/event-store/__tests__/sqlite.event-asset-links.contract.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/app-hosts/linnya/application/file-link/orchestration/createConversationFileLinkRuntime.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }

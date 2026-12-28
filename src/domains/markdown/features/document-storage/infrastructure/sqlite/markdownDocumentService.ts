@@ -15,7 +15,6 @@ import { getMarkdownDocumentReferences, assertMarkdownDocumentReferenceIdentitie
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import Database from 'better-sqlite3';
 import { assertMarkdownImagesMaterialized, collectImageAssetIds, getMarkdownImageOwnership } from '../../../image-content';
-import { generateEditorBlockId } from 'src/shared/utils/idUtils';
 import {
   AudioBlockService,
   CodeBlockService,
@@ -31,24 +30,21 @@ import {
   type PendingRevisionMetadata,
   type PendingRevisionSource,
 } from '../../../pending-revisions/persistence';
-import { normalizeToolPendingIntent } from '../../../pending-revisions/functions/normalizeToolPendingIntent';
-import {
-  insertPendingRootBlock,
-  removePendingRootBlock,
-} from '../../../pending-revisions/functions/pendingRootBlockMutations';
 import { MarkdownOrphanBlockDataCleaner } from './markdownOrphanBlockDataCleaner';
 import { MarkdownDocumentVersionRepository } from './markdownDocumentVersionRepository';
+import type { MarkdownRevisionBatch, MarkdownRevisionWrite } from '../../definitions/markdownRevisionBatch';
 import type { MarkdownDocumentVersion } from '../../definitions/documentVersion';
-import type {
-  MarkdownToolPendingBatchOperation,
-  MarkdownToolPendingBatchOutcome,
-} from '../../../document-write/definitions/markdownDocumentWrite';
 import { countDocumentTextUnits } from '@linnya/markdown-document-core/document-text-units';
-import type { MarkdownDocJson } from '../../../normalization/runtime';
+import { parseMarkdownDocJson, type MarkdownDocJson } from '../../../normalization/runtime';
 import { MarkdownDocumentNotFoundError } from '../../definitions/markdownDocumentNotFoundError';
 import { ROOTS_PER_TURN, readStoredEditorContent, readStoredMarkdownContent, rememberSavedEditorContent } from './readStoredMarkdownContent';
 import type { MarkdownRootEdit } from '@app/schemas';
-import { prepareDocumentVersion, prepareEditorRootEdit } from '../../functions/prepareDocumentVersion';
+import { openDocumentCommentTable } from 'src/domains/comments';
+import { carryCurrentAnnotations } from '../../../document-comments/functions/carryCurrentAnnotations';
+import { settleMarkdownComments } from '../../../document-comments/orchestration/settleMarkdownComments';
+import {
+  prepareDocumentVersion, prepareEditorRootEdit, serializeVersion,
+} from '../../functions/prepareDocumentVersion';
 
 export class MarkdownDocumentService {
   private db: Database.Database;
@@ -135,13 +131,28 @@ export class MarkdownDocumentService {
     return this.versionRepository.getById(nodeId, versionId);
   }
 
-  /** 显式恢复要留下来源，即使中间改动已被手动改回，也不能按自动保存去重。 */
+  /** 显式恢复要留下来源，即使中间改动已被手动改回，也不能按自动保存去重。只恢复正文，评论保留现在的。 */
   restoreDocumentVersion(source: MarkdownDocumentVersion): MarkdownDocumentVersion {
     return this.runInTransaction(() => {
-      const saved = this.updateDocument(source.node_id, source.content_json);
+      const saved = this.updateDocument(source.node_id, carryCurrentAnnotations(
+        parseMarkdownDocJson(JSON.parse(source.content_json)), this.getDocument(source.node_id),
+      ));
       this.versionRepository.recordRestoration(saved.id, source);
       return saved;
     });
+  }
+
+  /** 所有正文写入都经过这里，评论跟着段落去留只在这一处处理，见评论 README。 */
+  private settleComments(nodeId: string, prepared: ReturnType<typeof prepareDocumentVersion>) {
+    const previousJson = this.versionRepository.readLatestAnnotatedJson(nodeId);
+    const documentContent = settleMarkdownComments({
+      previous: previousJson === null ? null : parseMarkdownDocJson(JSON.parse(previousJson)),
+      next: prepared.documentContent,
+      table: openDocumentCommentTable(this.db, nodeId),
+      readPendingMarkdown: blockId => this.getPendingRevisionForBlock(nodeId, blockId)?.new_markdown ?? null,
+    });
+    // 取回评论只改根块上的批注，字数与块身份沿用准备阶段的结论。
+    return documentContent === prepared.documentContent ? prepared : serializeVersion(documentContent, prepared.charCount);
   }
 
   private saveNewVersionInternal(
@@ -156,7 +167,7 @@ export class MarkdownDocumentService {
     readonly hasIncomingImageAssets: boolean;
   } {
     return this.runInTransaction(() => {
-      const { documentContent, normalizedContentJson } = prepared;
+      const { documentContent, normalizedContentJson } = this.settleComments(nodeId, prepared);
       assertMarkdownImagesMaterialized(documentContent);
       // 正文刚由 JSON.stringify 生成，没有 assetId 键就无需遍历所有属性。
       // 只用这个条件排除，有命中时仍以图片快照的正式字段规则为准。
@@ -357,9 +368,10 @@ export class MarkdownDocumentService {
     if (previous?.content_json === prepared.normalizedContentJson) {
       return { version: previous, previous, changed: false, documentContent: prepared.documentContent };
     }
-    const { version } = this.updateDocumentInternal(documentId, prepared);
+    // 取回评论时存下的正文会比传入的多，回给编辑器的必须是存下的那一份。
+    const { version, documentContent } = this.updateDocumentInternal(documentId, prepared);
     rememberSavedEditorContent(this.db, version);
-    return { version, previous, changed: true, documentContent: prepared.documentContent };
+    return { version, previous, changed: true, documentContent };
   }
 
   // ========== Block 附加数据一致性约束 ==========
@@ -392,60 +404,6 @@ export class MarkdownDocumentService {
         `[MarkdownDocumentService] 目标块不存在，禁止写入附加数据: documentId=${documentNodeId}, blockId=${blockId}`
       );
     }
-  }
-
-  // ========== 块级操作（Phase 7: 块实体唯一来源） ==========
-
-  /**
-   * 在指定块后插入一个空 rootBlock（仅结构，无文字内容）
-   * 
-   * 这是 Phase 7 「块实体唯一来源」的核心方法：
-   * - AI 工具调用 insert 操作时，由后端负责在 content_json 中创建块实体
-   * - 前端只负责通过 pending revision 应用文本内容（RichDiff）
-   * - 确保块实体的创建路径唯一，避免前后端双轨
-   * 
-   * @param documentNodeId - 文档节点 ID
-   * @param anchorBlockId - 锚点块 ID（新块将插入在其后）
-   * @param newBlockId - 新块的 ID（由调用方生成）
-   * @throws Error 如果找不到锚点块
-   */
-  insertEmptyBlockAfter(
-    documentNodeId: string,
-    anchorBlockId: string | null,
-    newBlockId: string
-  ): void {
-    const newDoc = insertPendingRootBlock({
-      documentId: documentNodeId,
-      document: this.getDocument(documentNodeId),
-      anchorBlockId,
-      newBlockId,
-      // 占位内容块同样进入 Editor 的身份校验；拼接 "-inner" 会在冷加载时被重写，
-      // 让未编辑的正文在 Accept 的严格基线比较中被误判为本地修改。
-      newInnerBlockId: generateEditorBlockId(),
-    });
-    this.updateDocument(documentNodeId, newDoc);
-
-    console.log(
-      `[insertEmptyBlockAfter] 成功插入空块: newBlockId=${newBlockId}, ` +
-      `after anchorBlockId=${anchorBlockId}, documentId=${documentNodeId}`
-    );
-  }
-
-  // ========== Pending Revisions（AI 修订意图）管理 ==========
-
-  /**
-   * 从文档结构中删除指定 blockId 的顶层 rootBlock。
-   *
-   * 中文说明：
-   * - 这是“insert 占位块”的逆操作；
-   * - 删除后会触发 updateDocument → orphan cleaner，把挂在该 blockId 上的 pending/history 一并清理干净。
-   */
-  private removeRootBlockEntity(documentNodeId: string, blockId: string): void {
-    this.updateDocument(documentNodeId, removePendingRootBlock({
-      documentId: documentNodeId,
-      document: this.getDocument(documentNodeId),
-      blockId,
-    }));
   }
 
   /**
@@ -483,235 +441,10 @@ export class MarkdownDocumentService {
   }
 
   /**
-   * 写入 pending revision（工具专用入口，带“语义归一化”）。
-   *
-   * 解决的问题：
-   * - insert 会先在 content_json 创建“空块实体”（占位 rootBlock）；
-   * - 如果随后对同一 blockId 再写 delete pending，后端会留下“占位块 + delete pending”，
-   *   前端按事实渲染就会出现“删除修订块”（但这块从未真正存在于最终文档里，净效果应为 0）。
-   *
-   * 归一化规则（确定性，不做猜测）：
-   * - 若 existing pending.operation === 'insert' 且 incoming pending.operation === 'delete'：
-   *   - 直接从 content_json 删除该占位 rootBlock；
-   *   - 由 updateDocument 的 orphan cleaner 自动清掉 pending 行；
-   *   - 返回 cancelled=true，表示本次操作已“抵消”，无需再写入 delete pending。
-   */
-  setPendingRevisionForToolIntent(params: {
-    documentId: string;
-    blockId: string;
-    newMarkdown: string;
-    source?: PendingRevisionSource;
-    meta?: PendingRevisionMetadata;
-  }): { cancelled: boolean; revision?: PendingRevision } {
-    const { documentId, blockId, newMarkdown, source = 'ai', meta } = params;
-
-    const existing = this.pendingRevisionsService.getPendingRevisionForBlock(documentId, blockId);
-    const normalized = normalizeToolPendingIntent({
-      existingMetadataJson: existing?.meta_json ?? null,
-      incomingMetadata: meta,
-    });
-    if (normalized.action === 'cancel_insert') {
-      this.removeRootBlockEntity(documentId, blockId);
-      console.log(
-        `[MarkdownDocumentService] setPendingRevisionForToolIntent: insert+delete 抵消，已删除占位块 `
-          + `documentId=${documentId}, blockId=${blockId}`
-      );
-      return { cancelled: true };
-    }
-
-    const revision = this.setPendingRevision(
-      documentId,
-      blockId,
-      newMarkdown,
-      source,
-      normalized.metadata
-    );
-    return { cancelled: false, revision };
-  }
-
-  /**
-   * 工具多块批写入口：将整次写入的占位块增删合并为至多 1 条文档版本快照，
-   * 以内存块集合一次校验全部目标块身份，并在事务末尾统一执行一次引用与图片归属对账。
-   */
-  applyToolPendingBatch(params: {
-    readonly documentId: string;
-    readonly operations: readonly MarkdownToolPendingBatchOperation[];
-  }): readonly MarkdownToolPendingBatchOutcome[] {
-    const { documentId, operations } = params;
-    if (operations.length === 0) return [];
-
-    return this.runInTransaction(() => {
-      let workingDoc = this.getDocument(documentId);
-      const pendingMetaByBlock = new Map<string, string | null>(
-        this.pendingRevisionsService
-          .getPendingRevisions(documentId)
-          .map(pending => [pending.target_block_id, pending.meta_json]),
-      );
-
-      let docMutated = false;
-      let anyIncomingImageAssets = false;
-      const removedPlaceholderIds = new Set<string>();
-      const pendingWrites: Array<
-        | {
-            readonly kind: 'set';
-            readonly blockId: string;
-            readonly newMarkdown: string;
-            readonly source: PendingRevisionSource;
-            readonly meta?: PendingRevisionMetadata;
-          }
-        | { readonly kind: 'clear'; readonly blockId: string }
-      > = [];
-      const outcomes: MarkdownToolPendingBatchOutcome[] = [];
-
-      for (const op of operations) {
-        if (op.kind === 'insert') {
-          const normalized = normalizeToolPendingIntent({
-            existingMetadataJson: null,
-            incomingMetadata: op.meta,
-          });
-          const resolvedMeta = normalized.action === 'cancel_insert' ? op.meta : normalized.metadata;
-          if (collectImageAssetIds(resolvedMeta).length > 0) {
-            if (!getMarkdownImageOwnership(this.db)) {
-              throw new Error('Markdown image ownership port is not bound to this database.');
-            }
-            anyIncomingImageAssets = true;
-          }
-          workingDoc = insertPendingRootBlock({
-            documentId,
-            document: workingDoc,
-            anchorBlockId: op.anchorBlockId,
-            newBlockId: op.blockId,
-            newInnerBlockId: generateEditorBlockId(),
-          });
-          docMutated = true;
-          removedPlaceholderIds.delete(op.blockId);
-          pendingWrites.push({
-            kind: 'set',
-            blockId: op.blockId,
-            newMarkdown: op.newMarkdown,
-            source: op.source ?? 'ai',
-            meta: resolvedMeta,
-          });
-          pendingMetaByBlock.set(
-            op.blockId,
-            resolvedMeta ? JSON.stringify(resolvedMeta) : null,
-          );
-          outcomes.push({ kind: 'applied' });
-          continue;
-        }
-
-        if (op.kind === 'clear') {
-          const existed = pendingMetaByBlock.delete(op.blockId);
-          pendingWrites.push({ kind: 'clear', blockId: op.blockId });
-          outcomes.push({ kind: 'cleared', removed: existed ? 1 : 0 });
-          continue;
-        }
-
-        const existingMetaJson = pendingMetaByBlock.get(op.blockId) ?? null;
-        const normalized = normalizeToolPendingIntent({
-          existingMetadataJson: existingMetaJson,
-          incomingMetadata: op.meta,
-        });
-        if (normalized.action === 'cancel_insert') {
-          workingDoc = removePendingRootBlock({
-            documentId,
-            document: workingDoc,
-            blockId: op.blockId,
-          });
-          docMutated = true;
-          removedPlaceholderIds.add(op.blockId);
-          pendingMetaByBlock.delete(op.blockId);
-          outcomes.push({ kind: 'cancelled' });
-          continue;
-        }
-
-        if (collectImageAssetIds(normalized.metadata).length > 0) {
-          if (!getMarkdownImageOwnership(this.db)) {
-            throw new Error('Markdown image ownership port is not bound to this database.');
-          }
-          anyIncomingImageAssets = true;
-        }
-        pendingWrites.push({
-          kind: 'set',
-          blockId: op.blockId,
-          newMarkdown: op.newMarkdown,
-          source: op.source ?? 'ai',
-          meta: normalized.metadata,
-        });
-        pendingMetaByBlock.set(
-          op.blockId,
-          normalized.metadata ? JSON.stringify(normalized.metadata) : null,
-        );
-        outcomes.push({ kind: 'applied' });
-      }
-
-      let retainedReferences: readonly import('@app/schemas').DocumentReferenceInput[] = [];
-      let committedDoc = workingDoc;
-      if (docMutated) {
-        const updated = this.updateDocumentInternal(documentId, prepareDocumentVersion(workingDoc), { deferReconcile: true });
-        committedDoc = updated.documentContent;
-        retainedReferences = updated.retainedReferences;
-        if (updated.hasIncomingImageAssets) anyIncomingImageAssets = true;
-      }
-
-      const liveBlockIds = getCurrentRootBlockIdSetFromDoc(committedDoc);
-      let pendingMutated = false;
-      for (const write of pendingWrites) {
-        if (write.kind === 'clear') {
-          const removed = this.pendingRevisionsService.clearPendingRevision(documentId, write.blockId);
-          if (removed > 0) pendingMutated = true;
-          continue;
-        }
-        if (removedPlaceholderIds.has(write.blockId)) continue;
-        if (!liveBlockIds.has(write.blockId)) {
-          throw new Error(
-            `[MarkdownDocumentService] 目标块不存在，禁止写入附加数据: documentId=${documentId}, blockId=${write.blockId}`,
-          );
-        }
-        this.pendingRevisionsService.setPendingRevision({
-          documentId,
-          blockId: write.blockId,
-          newMarkdown: write.newMarkdown,
-          source: write.source,
-          meta: write.meta,
-        });
-        pendingMutated = true;
-      }
-
-      if (docMutated || pendingMutated) {
-        this.reconcileDocumentReferences(documentId, retainedReferences, committedDoc);
-        this.reconcileImageOwnership(documentId, anyIncomingImageAssets);
-      }
-
-      return outcomes;
-    });
-  }
-
-  /**
-   * 编辑器修订批量提交入口：在单次 SQLite 事务内原子完成正文更新（至多 1 次）、
+   * 编辑器和文件工具共用的修订批量提交入口：在单次 SQLite 事务内原子完成正文更新（至多 1 次）、
    * 待审修订清理/重写与 insert 占位块升级，并在事务末尾统一执行一次引用与图片归属对账。
    */
-  commitEditorRevisionBatch(params: {
-    readonly documentId: string;
-    readonly updatedDocument?: MarkdownDocJson;
-    readonly currentDocument?: MarkdownDocJson;
-    readonly clearBlockIds?: readonly string[];
-    readonly setRevisions?: readonly {
-      readonly blockId: string;
-      readonly newMarkdown: string;
-      readonly source: PendingRevisionSource;
-      readonly meta?: PendingRevisionMetadata;
-    }[];
-    readonly resolvePromotedInserts?: (
-      committedDoc: MarkdownDocJson,
-      remainingPendings: readonly PendingRevision[],
-    ) => readonly {
-      readonly blockId: string;
-      readonly newMarkdown: string;
-      readonly source: PendingRevisionSource;
-      readonly meta?: PendingRevisionMetadata;
-    }[];
-  }): {
+  commitEditorRevisionBatch(params: MarkdownRevisionBatch): {
     readonly documentContent: MarkdownDocJson;
     readonly pendingRevisions: PendingRevision[];
     readonly latestVersion: MarkdownDocumentVersion | null;
@@ -747,14 +480,7 @@ export class MarkdownDocumentService {
       }
 
       let liveBlockIds: Set<string> | null = null;
-      const applySetRevisions = (
-        items: readonly {
-          readonly blockId: string;
-          readonly newMarkdown: string;
-          readonly source: PendingRevisionSource;
-          readonly meta?: PendingRevisionMetadata;
-        }[],
-      ): void => {
+      const applySetRevisions = (items: readonly MarkdownRevisionWrite[]): void => {
         if (items.length === 0) return;
         liveBlockIds ??= getCurrentRootBlockIdSetFromDoc(committedDoc);
         for (const item of items) {

@@ -33,9 +33,12 @@ export function readRootBlocks(document: JsonValue): Array<{ readonly id: string
   });
 }
 
-function annotationCount(node: JsonValue): number {
+function readAnnotationIds(node: JsonValue): string[] {
   const annotations = referenceObject(referenceObject(node)?.attrs)?.annotations;
-  return Array.isArray(annotations) ? annotations.length : 0;
+  return !Array.isArray(annotations) ? [] : annotations.flatMap(annotation => {
+    const id = referenceObject(annotation)?.id;
+    return typeof id === 'string' ? [id] : [];
+  });
 }
 
 export function suggestExtractedNoteName(kind: BlockExtractionSelection['kind'], text: string): string {
@@ -72,7 +75,7 @@ export function readBlockExtractionSelection(document: JsonValue, blockId: strin
     label,
     endBefore: next ? readReferenceBlockLabel(roots, next.id, null) || null : null,
     subsections: selected.slice(1).flatMap(root => root.headingLevel !== null && root.text.trim() ? [root.text.trim()] : []),
-    annotationCount: blocks.filter(block => moved.has(block.id)).reduce((sum, block) => sum + annotationCount(block.node), 0),
+    annotationIds: blocks.filter(block => moved.has(block.id)).flatMap(block => readAnnotationIds(block.node)),
     suggestedName: suggestExtractedNoteName(range.kind, roots[range.start].text),
   };
 }

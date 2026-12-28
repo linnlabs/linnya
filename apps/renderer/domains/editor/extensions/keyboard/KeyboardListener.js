@@ -55,14 +55,9 @@ export const KeyboardListener = Extension.create({
                 return uiStore;
             }
 
-            // 这里似乎依赖了annotationstore，未来考虑解耦
-            const getAnnotationStore = () => {
-                return editor.annotationStore; 
-            }
-
             const handlerContext = {
               view, event, state, dispatch, selection, doc, $cursor, empty, editor,
-              getPosUtils, getUIStore, getAnnotationStore, 
+              getPosUtils, getUIStore,
               debugLog: (...args) => { if (DEBUG) console.log('[KeyboardListenerContext]', ...args); } // 从这里传递条件日志
             };
 

@@ -18,10 +18,14 @@
       :is-plugin-store-active="isPluginStoreActive()"
       :is-scheduled-tasks-active="activeScene === 'scheduled-tasks'"
       :scheduled-tasks-unread="scheduledTasksStore.unreadTotal"
+      :is-workbench-active="activeScene === 'workbench'"
+      :workbench-needs="workbenchStore.needsUserCount"
+      :workbench-needs-partial="workbenchStore.isNeedsCountPartial"
       @new-conversation="handleNewConversation"
       @knowledge-base-click="handleKnowledgeBaseClick"
       @plugin-store-click="handlePluginStoreClick"
       @scheduled-tasks-click="handleOpenScheduledTasks(null)"
+      @workbench-click="handleOpenWorkbench"
     />
 
     <SidebarProjectNav
@@ -31,6 +35,8 @@
       :overview-selected="activeScene === 'project-overview'"
       :scheduled-tasks-selected="activeScene === 'scheduled-tasks'"
       :scheduled-tasks-unread="navigationScope.currentProjectId ? scheduledTasksStore.unreadInProject(navigationScope.currentProjectId) : 0"
+      :inbox-selected="projectInbox.selected.value"
+      :inbox-pending-count="projectInbox.pendingCount.value"
       :chat-search-query="projectChatSearchQuery"
       :file-search-query="projectFileSearchQuery"
       :show-create-menu="showProjectCreateMenu"
@@ -38,6 +44,7 @@
       @back="handleBackToList"
       @open-overview="handleOpenCurrentProjectOverview"
       @open-scheduled-tasks="handleOpenScheduledTasks(navigationScope.currentProjectId ?? null)"
+      @open-inbox="projectInbox.openInbox"
       @set-mode="setSidebarMode"
       @new-conversation="handleNewConversation"
       @toggle-create-menu="toggleProjectCreateMenu"
@@ -125,6 +132,7 @@
     <AlertDialog
       :visible="showDeleteProjectDialog"
       :message="deleteDialogMessage"
+      :risk-message="deleteDialogRisk"
       :is-confirmation="true"
       :title="workspaceMessage('workspace.sidebar.project.delete.title')"
       :confirm-text="workspaceMessage('workspace.sidebar.project.delete.confirm')"
@@ -152,7 +160,7 @@ import { useWorkspaceProjectsStore, useWorkspaceSelectionStore} from '@/domains/
 import { useWorkspaceTree } from '@/domains/workspace/tree';
 import { useAssistantStore } from '@/domains/conversation/store/assistantStore';
 import { useChatFlowOrchestrator } from '@/domains/conversation/services/orchestration/chatFlowOrchestrator';
-import { applyConversationAgentChoice } from '@/domains/conversation/features/agent-choice/orchestration/applyConversationAgentChoice';
+import { applyConversationAgentChoice } from '@/domains/conversation/features/agent-choice';
 import { useApplicationSurface, useConversationAgentChoices } from '@/app/plugins/composables';
 import { startProjectPlanningConversation } from '@/app/layout/orchestration/startProjectPlanningConversation';
 import { useHistoryList } from '@/domains/conversation/history/list';
@@ -167,21 +175,11 @@ import { getNavigationScopeKey, useNavigationScope } from '@/app/navigation';
 import { useSidebarConversationHistoryRevealStore } from '@/app/layout/store/sidebarConversationHistoryRevealStore';
 import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
 import { useScheduledTasksStore } from '@/domains/scheduled-tasks';
+import { useWorkbenchStore } from '@/domains/workbench';
 import { AlertDialog, SkeletonRows } from '@linnya/renderer-ui';
 import { ErrorCircleIcon } from '@linnya/renderer-ui/icons';
 import { useOverlayScrollViewport } from '@linnya/renderer-ui/scroll';
-import {
-  ContextMenu,
-  CreateProjectModal,
-  filterProjectTreeByName,
-  isPluginStoreEntrySelected,
-  shouldRetainExpandedProjects,
-  useContextMenu,
-  useDocumentOperations,
-  useProjectOperations,
-  useSidebarDragDrop,
-  useSidebarProjectExpansionStore,
-} from '@/domains/workspace/ui/sidebar';
+import { ContextMenu, CreateProjectModal, filterProjectTreeByName, isPluginStoreEntrySelected, shouldRetainExpandedProjects, useContextMenu, useDocumentOperations, useProjectOperations, useSidebarDragDrop, useSidebarProjectExpansionStore } from '@/domains/workspace/ui/sidebar';
 import SidebarAssetPreview from '@/app/layout/sidebar/components/SidebarAssetPreview.vue';
 import SidebarContent from '@/app/layout/sidebar/components/SidebarContent.vue';
 import SidebarListNav from '@/app/layout/sidebar/components/SidebarListNav.vue';
@@ -189,6 +187,7 @@ import SidebarProjectNav from '@/app/layout/sidebar/components/SidebarProjectNav
 import { useSidebarAssetPreviewState } from '@/app/layout/sidebar/composables/useSidebarAssetPreviewState';
 import { useSidebarFileTreeOpen } from '@/app/layout/sidebar/composables/useSidebarFileTreeOpen';
 import { useSidebarProjectDelete } from '@/app/layout/sidebar/composables/useSidebarProjectDelete';
+import { useSidebarProjectInbox } from '@/app/layout/sidebar/composables/useSidebarProjectInbox';
 import { openProjectWorkspaceFromSidebar } from '@/app/layout/orchestration/openProjectWorkspaceFromSidebar';
 import { deleteProjectFromSidebar } from '@/app/layout/orchestration/projectDeletion';
 import { workspaceGateway } from '@/shared/ipc/workspaceGateway';
@@ -232,6 +231,7 @@ const historyListStore = useHistoryList();
 const fileStore = useFileStore();
 const notificationStore = useNotificationStore();
 const scheduledTasksStore = useScheduledTasksStore();
+const workbenchStore = useWorkbenchStore();
 const enabledPluginsStore = useEnabledPluginsStore();
 const navigationScope = useNavigationScope();
 const sidebarHistoryRevealStore = useSidebarConversationHistoryRevealStore();
@@ -355,6 +355,7 @@ provide('workspaceHandleMenuSelect', (payload) => handleMenuSelect(payload));
 
 const sidebarMode = computed(() => props.sidebarMode);
 const currentScope = computed(() => navigationScope.currentScope);
+const projectInbox = useSidebarProjectInbox(currentScope);
 const showAssistantHistory = computed(() => (
   currentScope.value.kind === 'linnya-assistant'
   && sidebarHistoryRevealStore.latestRequest?.scope.kind === 'linnya-assistant'
@@ -425,12 +426,14 @@ const isProjectFilesPanelVisible = computed(() => {
 const {
   showDeleteProjectDialog,
   deleteDialogMessage,
+  deleteDialogRisk,
   handleDeleteProject,
   handleConfirmDeleteProject,
   handleCancelDeleteProject,
 } = useSidebarProjectDelete({
   getProjects: () => projectsStore.projects,
   deleteProject,
+  countNeeds: projectId => workbenchStore.summary?.projects.find(project => project.project_id === projectId)?.needs.length ?? 0,
   workspaceMessage,
 });
 
@@ -565,6 +568,14 @@ const handleOpenScheduledTasks = async (projectId) => {
     await getWorkspaceNavigationPort().openScheduledTasks({ projectId });
   } catch (error) {
     console.warn('[WorkspaceSidebarSurface] 打开定时任务已取消：', error);
+  }
+};
+
+const handleOpenWorkbench = async () => {
+  try {
+    await getWorkspaceNavigationPort().openWorkbench();
+  } catch (error) {
+    console.warn('[WorkspaceSidebarSurface] 打开工作台已取消：', error);
   }
 };
 

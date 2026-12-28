@@ -28,6 +28,7 @@ import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
 
 import { resolveCurrentEditorMessage } from '../../functions/resolveCurrentEditorMessage'
+import { withCurrentAnnotationQuotes } from '../../features/Annotation/runtime'
 import { acceptRevisionMarksInSlice } from '../../features/Revision/runtime'
 import { collectImageSources, ensureImageFiles, readExternalMarkdown, sliceRoots } from '../../features/external-markdown'
 import { INTERNAL_SLICE_MIME, type InternalSlicePayload } from './definitions/internalClipboard'
@@ -191,7 +192,8 @@ function handleCopyLikeEvent(editor: Editor, view: EditorView, event: Event, isC
     clipboardData.setData('text/plain', projection.markdown)
     // 非标准，但不少应用会读取
     clipboardData.setData('text/markdown', projection.markdown)
-    clipboardData.setData(INTERNAL_SLICE_MIME, JSON.stringify(buildInternalPayload(slice, projection.acceptedRoots)))
+    const copied = withCurrentAnnotationQuotes(editor, projection.acceptedRoots)
+    clipboardData.setData(INTERNAL_SLICE_MIME, JSON.stringify(buildInternalPayload(slice, copied)))
   }
 
   event.preventDefault()

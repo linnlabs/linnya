@@ -1,0 +1,713 @@
+/* 评论界面：所有文档类型共用的讨论卡片、单行分组、输入框与右侧列表。 */
+
+/* --- 原文引用与失效状态行 --- */
+.comment-quote {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: 0 0 var(--space-1);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  color: var(--color-text-tertiary);
+}
+
+.comment-quote__text {
+  quotes: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-bottom: 1.5px solid var(--color-comment);
+}
+
+.comment-quote.is-lost .comment-quote__text {
+  border-bottom-color: var(--color-border-default);
+  text-decoration: line-through;
+}
+
+.comment-quote__status {
+  flex: none;
+  font-style: normal;
+  color: var(--color-text-secondary);
+}
+
+/* --- 一条讨论（CommentThread） --- */
+.comment-thread {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+/* 展开态容器使用 tabindex="-1" 承接键盘焦点，不额外绘制外框，内部按钮保留焦点环。 */
+.comment-thread.is-open:focus {
+  outline: none;
+}
+
+.comment-thread--card {
+  padding: var(--space-2-5) var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+  box-shadow: 0 0 0 1px var(--color-border-light);
+  transition: box-shadow var(--duration-short) var(--ease-standard);
+}
+
+.comment-thread--card:not(.is-open) {
+  cursor: pointer;
+}
+
+.comment-thread--card:not(.is-open):hover,
+.comment-thread--card.is-highlighted:not(.is-open) {
+  box-shadow: 0 0 0 1px var(--color-border-hover);
+}
+
+.comment-thread--card.is-open {
+  padding: var(--space-3) calc(var(--space-3) + var(--space-0-5)) calc(var(--space-3) + var(--space-0-5));
+  box-shadow: var(--shadow-floating-panel);
+  cursor: default;
+}
+
+.comment-thread__collapsed {
+  position: relative;
+}
+
+.comment-thread__tools--collapsed {
+  position: absolute;
+  top: calc(var(--space-0-5) * -1);
+  right: calc(var(--space-1) * -1);
+  margin: 0;
+}
+
+.comment-thread__trigger {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.comment-thread__trigger:focus-visible,
+.comment-thread__link:focus-visible {
+  border-radius: var(--radius-sm);
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.comment-thread__message + .comment-thread__message {
+  margin-top: var(--space-3);
+}
+
+.comment-thread__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-height: var(--line-height-footnote);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  color: var(--color-text-tertiary);
+}
+
+.comment-thread__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex: 1;
+  min-width: 0;
+}
+
+.comment-thread__agent-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-inline-end: calc(var(--space-0-5) * -1);
+}
+
+.comment-thread__author {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+}
+
+.comment-thread__time {
+  flex: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.comment-thread__tools {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  margin-block: calc(var(--space-0-5) * -1);
+  margin-inline-end: calc(var(--space-1) * -1);
+  opacity: 0;
+  transition: opacity var(--duration-micro) var(--ease-standard);
+}
+
+.comment-thread.is-open .comment-thread__tools--root,
+.comment-thread:hover .comment-thread__tools--root,
+.comment-thread:focus-within .comment-thread__tools--root,
+.comment-thread.is-menu-open .comment-thread__tools--root,
+.comment-thread__message--reply:hover .comment-thread__tools--reply,
+.comment-thread__message--reply:focus-within .comment-thread__tools--reply,
+.comment-thread__message--reply.is-menu-open .comment-thread__tools--reply {
+  opacity: 1;
+}
+
+.comment-thread__excerpt {
+  display: -webkit-box;
+  margin: var(--space-0-5) 0 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.comment-thread__body {
+  margin-top: var(--space-0-5);
+}
+
+.comment-thread__summary {
+  display: block;
+  margin: var(--space-0-5) 0 0;
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 处理状态一行：记号、文字，都不抢正文；右侧列表和卡片用同一套。 */
+.comment-thread__summary--agent {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.comment-thread__summary-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comment-agent-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-secondary);
+}
+
+.comment-agent-mark__loading {
+  width: 14px;
+  height: 14px;
+}
+
+.comment-agent-mark__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background-color: var(--color-error);
+}
+
+.comment-agent-mark--needs_user .comment-agent-mark__dot {
+  background-color: var(--color-accent);
+}
+
+/* 在文字前面时只占圆点自己的宽度，和上下几行的左边对齐；单行列表里各种记号仍排成一列。 */
+.comment-thread__summary--agent > .comment-agent-mark:not(.comment-agent-mark--running),
+.comment-agent-status__text > .comment-agent-mark:not(.comment-agent-mark--running) {
+  width: 6px;
+}
+
+.comment-agent-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-0-5) var(--space-3);
+  margin-top: var(--space-2-5);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.comment-agent-status__text {
+  display: flex;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* 说明可能有两行，记号对着第一行。 */
+.comment-agent-status__text > .comment-agent-mark {
+  height: var(--line-height-footnote);
+}
+
+.comment-agent-status__links {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.comment-thread__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-1);
+}
+
+.comment-thread__link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-link);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  cursor: pointer;
+}
+
+.comment-thread__link:hover {
+  color: var(--color-text-link-hover);
+  text-decoration: underline;
+}
+
+.comment-thread__composer {
+  margin-top: var(--space-3);
+}
+
+/* --- 正文只读 Markdown 投影 --- */
+.comment-markdown {
+  user-select: text;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  overflow-wrap: anywhere;
+}
+
+.comment-markdown .markdown-document-content {
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+.comment-markdown .markdown-document-content p {
+  margin: 0 0 var(--space-1-5);
+}
+
+.comment-markdown .markdown-document-content :is(h1, h2, h3, h4, h5, h6) {
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-body);
+}
+
+.comment-markdown .markdown-document-content :is(ul, ol) {
+  margin: var(--space-1) 0;
+  padding-inline-start: 1.35em;
+}
+
+.comment-markdown .markdown-document-content li > p {
+  margin-bottom: var(--space-0-5);
+}
+
+.comment-markdown .markdown-document-content pre {
+  max-width: 100%;
+  margin: var(--space-1-5) 0;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-subtle);
+  overflow-x: auto;
+  white-space: pre;
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.comment-markdown .markdown-document-content blockquote {
+  margin: var(--space-1-5) 0;
+  padding-inline-start: var(--space-2);
+  border-inline-start: 2px solid var(--color-border-default);
+  color: var(--color-text-secondary);
+}
+
+.comment-markdown .markdown-document-content a {
+  color: var(--color-text-link);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.comment-markdown .markdown-document-content a:hover {
+  color: var(--color-text-link-hover);
+  text-decoration: underline;
+}
+
+.comment-markdown .markdown-document-content > :first-child {
+  margin-top: 0;
+}
+
+.comment-markdown .markdown-document-content > :last-child {
+  margin-bottom: 0;
+}
+
+.comment-markdown__plain {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.comment-markdown__mention {
+  color: var(--color-accent-text);
+}
+
+/* --- 操作菜单浮层 --- */
+.comment-action-menu__portal {
+  min-width: 120px;
+}
+
+/* 选 Agent 的名单与输入框、按钮同宽，宽度由定位给。 */
+.comment-agent-menu__portal {
+  box-sizing: border-box;
+}
+
+/* --- 输入框（CommentComposer） --- */
+.comment-composer {
+  width: 100%;
+}
+
+.comment-composer--edit {
+  margin-top: var(--space-1-5);
+}
+
+.comment-composer__box {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2-5);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-field);
+  box-shadow: inset 0 0 0 1px transparent;
+  transition:
+    background-color var(--duration-micro) var(--ease-standard),
+    box-shadow var(--duration-micro) var(--ease-standard);
+}
+
+.comment-composer__box:focus-within {
+  background: var(--color-bg-surface);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+.comment-composer__box.is-invalid {
+  box-shadow: inset 0 0 0 1px var(--color-error);
+}
+
+.comment-composer__box.is-edit {
+  padding: var(--space-1-5) var(--space-2);
+}
+
+.comment-composer__field {
+  flex: 1;
+  min-width: 0;
+}
+
+.comment-composer__input {
+  min-height: 24px;
+  padding: var(--space-0-5) 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+.comment-composer__input:hover:not(:disabled),
+.comment-composer__input:focus:not(:disabled) {
+  border-color: transparent;
+  background: transparent;
+}
+
+.comment-composer__send {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-accent-solid);
+  color: var(--color-text-on-accent);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--duration-micro) var(--ease-standard),
+    color var(--duration-micro) var(--ease-standard);
+}
+
+.comment-composer__send:hover:not(:disabled) {
+  background: var(--color-accent-solid-hover);
+}
+
+.comment-composer__send:disabled {
+  background: transparent;
+  color: var(--color-text-placeholder);
+  cursor: default;
+}
+
+.comment-composer__send-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.comment-composer__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1-5);
+  margin-top: var(--space-1-5);
+}
+
+.comment-composer__error {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  color: var(--color-error-text);
+  overflow-wrap: anywhere;
+}
+
+/* --- 同一处多条（CommentThreadGroup） --- */
+.comment-group {
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-1);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+  box-shadow: 0 0 0 1px var(--color-border-light);
+  transition: box-shadow var(--duration-short) var(--ease-standard);
+}
+
+.comment-group.is-raised {
+  box-shadow: var(--shadow-floating-panel);
+}
+
+/* 放进弹出卡片时外壳由弹出卡片画。 */
+.comment-group.comment-group--inline {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* 新写的一条在卡片里与各行的文字左右对齐。 */
+.comment-group__draft {
+  padding: var(--space-1);
+}
+
+.comment-group__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: var(--control-height-sm);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duration-micro) var(--ease-standard);
+}
+
+.comment-group__row:hover,
+.comment-group__row.is-highlighted {
+  background: var(--color-bg-hover-subtle);
+}
+
+/* 行贴着卡片边缘，焦点框画在里面才不会被裁掉。 */
+.comment-group__row:focus-visible,
+.comment-group__fold:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(var(--focus-ring-width) * -1);
+}
+
+.comment-group__row-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comment-group__row-agent {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.comment-group__row-count {
+  flex: none;
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.comment-group__expanded {
+  margin: var(--space-1) 0;
+  padding: var(--space-2) var(--space-2) var(--space-2-5);
+}
+
+.comment-group__fold {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 26px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-micro) var(--ease-standard),
+    color var(--duration-micro) var(--ease-standard);
+}
+
+.comment-group__fold:hover {
+  background: var(--color-bg-hover-subtle);
+  color: var(--color-text-secondary);
+}
+
+/* --- 右侧评论列表（CommentList） --- */
+/* 整块是一张浮起的卡片，里面不再画线：层级靠留白，悬停和选中才有浅底。宽高与离窗格边的距离由接入方给。 */
+.comment-list {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  background: var(--color-bg-elevated);
+  box-shadow: var(--shadow-floating-panel);
+  color: var(--color-text-primary);
+}
+
+/* 顶栏键盘打开后将焦点移入列表容器，不额外绘制外框，内部控件保留焦点环。 */
+.comment-list:focus {
+  outline: none;
+}
+
+/* 页签按钮自带 12px 内边距，表头左侧只留 8px，页签文字就与下面条目的文字对齐。 */
+.comment-list__header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 44px;
+  padding: 0 var(--space-2-5) 0 var(--space-2);
+}
+
+.comment-list__tabs {
+  flex: none;
+  margin-inline-end: auto;
+}
+
+.comment-list__author-filter {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: 136px;
+}
+
+.comment-list__author-filter .comment-list__author-trigger {
+  height: var(--control-height-sm);
+  max-width: 100%;
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  color: var(--color-text-secondary);
+}
+
+.comment-list__author-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.comment-list__actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-0-5);
+}
+
+/* 表头和底部按钮都没有分隔线，内容滚到两端时渐隐。渐隐的高度同时算进滚动余量，展开的一条和回复框不会停在里面。 */
+.comment-list__body {
+  --comment-list-fade-top: var(--space-2);
+  --comment-list-fade-bottom: var(--space-4);
+
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--comment-list-fade-top) var(--space-2) var(--comment-list-fade-bottom);
+  scroll-padding-block: var(--comment-list-fade-top) var(--comment-list-fade-bottom);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    currentColor var(--comment-list-fade-top) calc(100% - var(--comment-list-fade-bottom)),
+    transparent
+  ); /* 遮罩只取不透明度 */
+}
+
+.comment-list__item {
+  padding: var(--space-2-5) var(--space-3);
+  border-radius: var(--radius-lg);
+  transition: background-color var(--duration-micro) var(--ease-standard);
+}
+
+.comment-list__item + .comment-list__item {
+  margin-top: var(--space-1);
+}
+
+.comment-list__item:not(.is-open) {
+  cursor: pointer;
+}
+
+.comment-list__item:hover,
+.comment-list__item.is-open {
+  background: var(--color-bg-hover-subtle);
+}
+
+.comment-list__empty {
+  margin: var(--space-8) var(--space-4);
+  text-align: center;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  color: var(--color-text-tertiary);
+}
+
+.comment-list__footer {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3) var(--space-3);
+}

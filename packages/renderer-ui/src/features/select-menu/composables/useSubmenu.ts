@@ -43,6 +43,15 @@ export function resolveSubmenuZIndex(startEl: HTMLElement): number {
   return highestZIndex + 1;
 }
 
+/** 两个选项对象是否是菜单里的同一项；没有 value 的项（信息面板等）只能按对象本身认。 */
+export function isSameOption<Value extends CustomSelectOptionValue>(
+  left: CustomSelectOption<Value> | null,
+  right: CustomSelectOption<Value> | null
+): boolean {
+  if (left === right) return true;
+  return left?.value !== undefined && left.value !== null && left.value === right?.value;
+}
+
 /** 子菜单的显示、定位和焦点交接共用一次可取消的打开生命周期。 */
 export function useSubmenu<Value extends CustomSelectOptionValue>({
   optionsRef,
@@ -206,6 +215,15 @@ export function useSubmenu<Value extends CustomSelectOptionValue>({
     schedulePosition();
   }
 
+  /** 父菜单换了一批选项后，把展开着的父项换成新批次里的同一项；它不在了或没有子项了就收起。 */
+  function syncOption(options: readonly CustomSelectOption<Value>[]) {
+    const current = hoveredOptionWithChildren.value;
+    if (current?.value === undefined || current.value === null) return;
+    const next = options.find(option => isSameOption(option, current));
+    if (next?.children?.length) hoveredOptionWithChildren.value = next;
+    else closeSubmenu();
+  }
+
   function handleOptionHover(option: CustomSelectOption<Value>, event: MouseEvent) {
     void openSubmenu(option, event.currentTarget);
   }
@@ -227,5 +245,6 @@ export function useSubmenu<Value extends CustomSelectOptionValue>({
     keepSubmenuOpen: clearSubmenuCloseTimer,
     closeSubmenu,
     forceCloseSubmenu: closeSubmenu,
+    syncOption,
   };
 }

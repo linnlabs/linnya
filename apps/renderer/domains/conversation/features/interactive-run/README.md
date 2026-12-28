@@ -14,7 +14,7 @@
 
 发送刚开始时仍能编辑或重新生成历史消息。取消会保留当前连接并等待本次发送的身份，再请求 Host 取消，收尾成功后才允许替换。接纳失败、恢复旧暂停或请求已更换时，放弃这次替换，不把本地断流记作已取消。
 
-写入对话的编辑器批注、表格 AI 填写、插件发起的子运行和历史隔离运行也在这里登记和取消，与正文同一条路；规则见 [Conversation 生命周期 §6](../../../../../../docs/conversation-platform/08-lifecycle.md)。
+表格 AI 填写、插件发起的子运行和历史隔离运行也在这里登记和取消，与正文同一条路；规则见 [Conversation 生命周期 §6](../../../../../../docs/conversation-platform/08-lifecycle.md)。
 
 - 这些入口持有的是“自己发起的那一次”，用 `cancelInteractiveRunStartedBy(conversationId, controller)` 取消：那一次已结束，或对话已换成后来的运行时，什么都不做。
 - 同一运行被两处同时取消（输入区停止与发起方停止，或停止后随即换新一次）时只发一条取消命令，后来者一起等同一次收口；取消失败后可以重试。
@@ -56,7 +56,7 @@ cancel 的成功响应不是固定 `cancelled`：Host 会返回 `cancelled` 或
 
 历史进入由 CLI 等其它入口启动的在途 run 时，本 surface 没有 SSE reader。现有 detached observer 每 2 秒先查询控制态，再条件刷新当前 durable window；不建立第二条执行流，不伪造 SSE。窗口接纳新正式 revision 后才失效 lazy trace cache，已展开的 trace 自动重读。
 
-对话已经打开且本窗口没有在途运行（没运行过、已终态或已收口暂停）时，CLI `send`、`tools call` 等入口仍可能写入新运行。observer 此时每 2 秒只按 durable revision 刷新当前窗口；窗口确有新内容才查询 active run，查到在途运行就接入控制快照，之后走上面的运行观察。`tools call` 这类瞬间结束的运行只表现为窗口刷新。空闲观察失败不改控制状态，下次重试。
+对话已经打开且本窗口没有在途运行（没运行过、已终态或已收口暂停）时，CLI `send`、`tools call` 等入口仍可能写入新运行。observer 此时每 2 秒只按 durable revision 刷新当前窗口；窗口确有新内容才查询 active run，查到在途运行就接入控制快照，之后走上面的运行观察。`tools call` 这类瞬间结束的运行只表现为窗口刷新。在本窗口新建的对话只有实时消息、还没读过历史窗口，没有 revision 可比：第一次空闲检查读一次窗口尾部并接纳（不进入加载态），之后照常按 revision 检查；否则主控被叫醒、决策答复送达这类由 Host 发起的运行不会出现在正打开的对话里。空闲观察失败不改控制状态，下次重试。
 
 空闲观察的代价：每个可见的对话表面每 2 秒一次 `GET /api/v1/conversation/:id/ui-messages/refresh`（`features/conversation/history/history.router.ts`）。Host 经 `HistoryService.readUiMessagesRefresh` 进入 `sqliteUiMessagesReader.readWindowRefresh`：在一个读事务里按主键读 `conversation_ui_projection_state` 的一行，revision 与 `known_revision` 相同就返回 `unchanged`，不读消息行；revision 变了才读窗口并多发一次 active run 查询。窗口不可见（`document.visibilityState === 'hidden'`）时不做空闲检查，在途运行的观察照常；重新可见时立即观察一次，隐藏期间外部写入的内容在用户回来时出现。
 

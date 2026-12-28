@@ -1,0 +1,397 @@
+/* ---------- 运行记录 ---------- */
+
+.scheduled-task-runs {
+  margin-top: var(--space-8);
+}
+
+.scheduled-task-runs__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-2);
+}
+
+.scheduled-task-runs__title {
+  margin: 0;
+  font-size: var(--font-size-subtitle);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-subtitle);
+}
+
+.scheduled-task-runs__stats {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  font-variant-numeric: tabular-nums;
+}
+
+.scheduled-task-runs__empty {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-body);
+}
+
+/* 底色与上下的框左右齐平。时间占第一列，结果从第二列开始；窗口窄时第一列不小于今年日期的宽度。 */
+.scheduled-task-run {
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns:
+    minmax(max-content, max(calc((100% - (var(--scheduled-task-columns) - 1) * var(--space-4)) / var(--scheduled-task-columns)), 122px))
+    minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  height: 40px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--font-size-body);
+  text-align: left;
+}
+
+button.scheduled-task-run {
+  cursor: pointer;
+}
+
+button.scheduled-task-run:hover,
+button.scheduled-task-run:focus-visible {
+  background: var(--color-bg-hover);
+}
+
+.scheduled-task-run.is-selected {
+  background: var(--color-bg-selection);
+  color: var(--color-text-primary);
+}
+
+button.scheduled-task-run.is-selected:hover,
+button.scheduled-task-run.is-selected:focus-visible {
+  background: var(--color-accent-bg-hover);
+}
+
+.scheduled-task-run__time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 未看的圆点和行尾的箭头各在左右内边距的正中，不挤动文字。 */
+.scheduled-task-run.is-unread .scheduled-task-run__time {
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
+}
+
+.scheduled-task-run.is-unread::before {
+  position: absolute;
+  top: calc(50% - 3px);
+  left: calc((var(--space-4) - 6px) / 2);
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+  content: '';
+}
+
+.scheduled-task-run__result {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scheduled-task-run__result.is-progress {
+  color: var(--color-accent-text);
+}
+
+.scheduled-task-run__result.is-warning,
+.scheduled-task-run__level.is-full-access {
+  color: var(--color-warning-text);
+}
+
+.scheduled-task-run__result.is-error {
+  color: var(--color-error-text);
+}
+
+.scheduled-task-run__result.is-muted {
+  color: var(--color-text-tertiary);
+}
+
+.scheduled-task-run__level,
+.scheduled-task-run__tokens {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.scheduled-task-run__go {
+  position: absolute;
+  right: calc((var(--space-4) - 14px) / 2);
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-tertiary);
+  opacity: 0;
+}
+
+.scheduled-task-run:hover .scheduled-task-run__go,
+.scheduled-task-run:focus-visible .scheduled-task-run__go,
+.scheduled-task-run.is-selected .scheduled-task-run__go {
+  opacity: 1;
+}
+
+.scheduled-task-runs__more {
+  margin: var(--space-2) var(--space-4) 0;
+  font-size: var(--font-size-body);
+}
+
+/* ---------- 本地命令运行详情 ---------- */
+
+.scheduled-command-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+  padding-top: var(--space-6);
+  border-top: var(--border-width-hairline) solid var(--color-border-light);
+}
+
+.scheduled-command-inspector__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.scheduled-command-inspector__title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.scheduled-command-inspector__title {
+  margin: 0;
+  font-size: var(--font-size-subtitle);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-subtitle);
+}
+
+.scheduled-command-inspector__meta {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-height-footnote);
+}
+
+.scheduled-command-inspector__actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.scheduled-command-pending {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-warning-bg);
+}
+
+.scheduled-command-pending__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.scheduled-command-pending__title {
+  margin: 0;
+  color: var(--color-warning-text);
+  font-size: var(--font-size-prose);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-prose);
+}
+
+.scheduled-command-pending__hint {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.scheduled-command-pending__line {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-default);
+  color: var(--color-text-primary);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.scheduled-command-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: calc(var(--space-4) - var(--border-width-hairline));
+  border: var(--border-width-hairline) solid var(--color-border-light);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+  min-width: 0;
+}
+
+.scheduled-command-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.scheduled-command-card__heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.scheduled-command-card__icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-left: -3px; /* scale-exempt: 图形自带约 3px 留白，左移后笔画才和下面的文字对齐 */
+  color: var(--color-text-secondary);
+}
+
+.scheduled-command-card__title {
+  margin: 0;
+  font-size: var(--font-size-prose);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-prose);
+}
+
+.scheduled-command-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-0-5) var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-subtle);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-caption);
+  white-space: nowrap;
+}
+
+.scheduled-command-pill.is-success {
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+.scheduled-command-pill.is-warning {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+
+.scheduled-command-pill.is-error {
+  background: var(--color-error-bg);
+  color: var(--color-error-text);
+}
+
+.scheduled-command-pill.is-progress {
+  background: var(--color-accent-bg);
+  color: var(--color-accent-text);
+}
+
+.scheduled-command-pill.is-muted {
+  background: var(--color-bg-subtle);
+  color: var(--color-text-tertiary);
+}
+
+.scheduled-command-card__notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.scheduled-command-card__summary {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+.scheduled-command-card__note {
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.scheduled-command-kv {
+  display: grid;
+  grid-template-columns: repeat(var(--scheduled-task-columns), minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+}
+
+.scheduled-command-kv__wide {
+  grid-column: 1 / -1;
+}
+
+.scheduled-command-kv dt {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.scheduled-command-kv dd {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  overflow-wrap: anywhere;
+}
+
+.scheduled-command-kv dd.is-warning {
+  color: var(--color-warning-text);
+}
+
+.scheduled-command-log {
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+  overflow: hidden;
+}
+
+.scheduled-command-log__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-1) var(--space-2-5);
+  border-bottom: var(--border-width-hairline) solid var(--color-border-light);
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.scheduled-command-log__pre {
+  margin: 0;
+  padding: var(--space-2-5);
+  color: var(--color-text-secondary);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}

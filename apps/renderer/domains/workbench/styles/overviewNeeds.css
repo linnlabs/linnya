@@ -1,0 +1,96 @@
+.workbench-group-title {
+  display: flex;
+  gap: var(--space-1-5);
+  margin: 0;
+  padding: var(--space-3) var(--space-2-5) var(--space-1-5);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-footnote);
+}
+
+.workbench-group-title__count {
+  flex: none;
+  color: var(--color-text-tertiary);
+  font-weight: var(--font-weight-regular);
+}
+
+.workbench-need-row__project {
+  flex: 0 0 148px;
+  min-width: 0;
+  color: var(--color-text-secondary);
+}
+
+.workbench-need-row__subject {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--space-2-5);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.workbench-need-row__title,
+.workbench-need-row__note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workbench-need-row__title {
+  flex: none;
+  max-width: 100%;
+  font-size: var(--font-size-prose);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-prose);
+}
+
+.workbench-split.is-open .workbench-need-row__title {
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+.workbench-split.is-open .workbench-list-row:not([aria-current]) .workbench-need-row__title {
+  font-weight: var(--font-weight-regular);
+}
+
+.workbench-need-row__note,
+.workbench-need-row__kind,
+.workbench-need-row__wait {
+  color: var(--color-text-tertiary);
+}
+
+.workbench-need-row__kind {
+  flex: 0 0 64px;
+}
+
+.workbench-need-row__kind:lang(en) {
+  flex-basis: 108px;
+}
+
+.workbench-need-row__kind.is-blocking {
+  color: var(--color-warning-text);
+}
+
+.workbench-need-row__wait {
+  flex: 0 0 56px;
+  font-size: var(--font-size-footnote);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-height-footnote);
+  text-align: right;
+}
+
+@container workbench-overview (width < 800px) {
+  .workbench-need-row__kind {
+    display: none;
+  }
+
+  .workbench-need-row__project {
+    flex-basis: 108px;
+  }
+}
+
+@container workbench-overview (width < 600px) {
+  .workbench-need-row__project {
+    display: none;
+  }
+}

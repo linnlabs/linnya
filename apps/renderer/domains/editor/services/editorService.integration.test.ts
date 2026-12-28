@@ -3,7 +3,6 @@ import { useNotificationStore } from '@/app/notification';
 import { useFileStore } from '@/app/active-document';
 import { Editor, type JSONContent } from '@tiptap/core';
 import { createPinia, setActivePinia } from 'pinia';
-import { ref } from 'vue';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { MarkdownRevisionSnapshot } from '@app/schemas';
 
@@ -40,11 +39,11 @@ function snapshot(text: string, versionNumber: number, pending = false): Markdow
 
 it('不重新加载文档，接受修订及远端快照安装后字数自动同步', async () => {
   setActivePinia(createPinia());
-  const editor = new Editor({ extensions: getAllExtensions({ layoutManagerInstance: ref(null), findReplaceStore: null }), content: documentOf('初始') });
+  const editor = new Editor({ extensions: getAllExtensions({ findReplaceStore: null }), content: documentOf('初始') });
   editors.push(editor);
   const fileStore = useFileStore();
   gateway.read.mockResolvedValueOnce({ success: true, data: snapshot('原文', 1) });
-  await loadDocumentFromDatabase({ editor, stores: { fileStore, notificationStore: useNotificationStore(), annotationStore: ref(null) }, documentId: 'count-document', documentName: 'count.md' });
+  await loadDocumentFromDatabase({ editor, stores: { fileStore, notificationStore: useNotificationStore() }, documentId: 'count-document', documentName: 'count.md' });
   const settings = useEditorDocumentSettingsStore();
   await vi.waitFor(() => expect(settings.characterCount).toBe(2));
 
@@ -79,7 +78,7 @@ function largeDocument(blockCount: number, firstText = '段落 1'): JSONContent 
 it('大文档拒绝块修订后复用的 rootBlock 仍保留 runtime handle 与左侧手柄宿主锚点', async () => {
   setActivePinia(createPinia());
   const editor = new Editor({
-    extensions: getAllExtensions({ layoutManagerInstance: ref(null), findReplaceStore: null }),
+    extensions: getAllExtensions({ findReplaceStore: null }),
     content: documentOf('初始'),
   });
   editors.push(editor);
@@ -106,7 +105,7 @@ it('大文档拒绝块修订后复用的 rootBlock 仍保留 runtime handle 与�
 
   await loadDocumentFromDatabase({
     editor,
-    stores: { fileStore, notificationStore: useNotificationStore(), annotationStore: ref(null) },
+    stores: { fileStore, notificationStore: useNotificationStore() },
     documentId: 'large-doc',
     documentName: 'large.md',
   });
@@ -147,7 +146,7 @@ it('大文档拒绝块修订后复用的 rootBlock 仍保留 runtime handle 与�
   gateway.read.mockResolvedValueOnce({ success: true, data: snapshot('切到小文档', 1) });
   await loadDocumentFromDatabase({
     editor,
-    stores: { fileStore, notificationStore: useNotificationStore(), annotationStore: ref(null) },
+    stores: { fileStore, notificationStore: useNotificationStore() },
     documentId: 'small-doc',
     documentName: 'small.md',
   });
@@ -156,13 +155,13 @@ it('大文档拒绝块修订后复用的 rootBlock 仍保留 runtime handle 与�
 
 it('同文档的刷新和修订提交分别恢复，读取成功不代替用户的修订决定', async () => {
   setActivePinia(createPinia());
-  const editor = new Editor({ extensions: getAllExtensions({ layoutManagerInstance: ref(null), findReplaceStore: null }), content: documentOf('初始') });
+  const editor = new Editor({ extensions: getAllExtensions({ findReplaceStore: null }), content: documentOf('初始') });
   editors.push(editor);
   const fileStore = useFileStore();
   const notificationStore = useNotificationStore();
   const data = snapshot('原文', 1, true);
   gateway.read.mockResolvedValueOnce({ success: true, data });
-  await loadDocumentFromDatabase({ editor, stores: { fileStore, notificationStore, annotationStore: ref(null) }, documentId: 'article', documentName: 'article.md' });
+  await loadDocumentFromDatabase({ editor, stores: { fileStore, notificationStore }, documentId: 'article', documentName: 'article.md' });
   fileStore.setDirty(true);
   gateway.read.mockResolvedValueOnce({ success: false, error: 'read failed' });
   await refreshMarkdownDocumentSession(editor, 'article');
@@ -181,12 +180,12 @@ it('同文档的刷新和修订提交分别恢复，读取成功不代替用户�
 it('刷新遇到新增块身份冲突时显示同一句冲突文案，保留本地内容且不出现内部编号', async () => {
   ensureWorkspaceLocalizationRegistered();
   setActivePinia(createPinia());
-  const editor = new Editor({ extensions: getAllExtensions({ layoutManagerInstance: ref(null), findReplaceStore: null }), content: documentOf('初始') });
+  const editor = new Editor({ extensions: getAllExtensions({ findReplaceStore: null }), content: documentOf('初始') });
   editors.push(editor);
   const fileStore = useFileStore();
   const notificationStore = useNotificationStore();
   gateway.read.mockResolvedValueOnce({ success: true, data: snapshot('原文', 1) });
-  await loadDocumentFromDatabase({ editor, stores: { fileStore, notificationStore, annotationStore: ref(null) }, documentId: 'conflict-doc', documentName: 'conflict.md' });
+  await loadDocumentFromDatabase({ editor, stores: { fileStore, notificationStore }, documentId: 'conflict-doc', documentName: 'conflict.md' });
   const localAdded = editor.schema.nodeFromJSON({
     type: 'rootBlock',
     attrs: { id: 'shared-conflict-block' },

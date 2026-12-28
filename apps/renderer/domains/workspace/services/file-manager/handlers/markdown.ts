@@ -109,11 +109,13 @@ export const markdownHandler: FileTypeLifecycleHandler = {
     const { session, reason } = context;
 
     const editor = getMarkdownDocumentEditorRuntimePort().getReadyEditor();
-    // 原位源码草稿还不属于正文。主动保存或离开文档时先等它提交，再判断正文是否需要落库。
+    // 原位源码草稿和正在写的评论还不属于正文。主动保存或离开文档时先等它们写进去，再判断正文是否需要落库。
     // 定时保存只写已提交的正文，不能在用户输入到一半时关闭源码框。
     if (editor && reason !== 'auto') {
-      const { flushMarkdownSourceDraft } = await import('../../../../editor/features/document-session');
+      const { flushMarkdownSourceDraft, settleMarkdownCommentDraft } = await import('../../../../editor/features/document-session');
       if (!await flushMarkdownSourceDraft(editor)) return false;
+      // 写评论写到一半按保存，是想存正文，不是要发出这条评论，输入框留着。
+      if (reason !== 'manual' && !settleMarkdownCommentDraft(editor)) return false;
     }
 
     // 检查是否需要跳过保存

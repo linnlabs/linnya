@@ -11,23 +11,11 @@
 import { createTimer } from '@linnya/renderer-ui'
 import { Editor } from '@tiptap/vue-3'
 import { isPendingProjectionBatch } from '../features/Revision/runtime'
-import { nextTick } from 'vue'
 import { createMarkdownSerializer } from '../../../shared/utils/markdownSerializer'
 import { countDocumentTextUnits } from '@linnya/markdown-document-core/document-text-units'
 import { useEditorDocumentSettingsStore } from '../features/DocumentSettings'
 import { resolveCurrentEditorMessage } from '../functions/resolveCurrentEditorMessage'
 import { buildEditorMarkdownSerializerLabels } from '../functions/markdownSerializerLabels'
-
-// --- 特性模块导入 ---
-import {
-  setupBlockEventHandler,
-  useAnnotationLayoutManager,
-  useAnnotationStore,
-} from '../features/Annotation'
-import {
-  ANNOTATION_LAYOUT_RECALC_REASON,
-  requestAnnotationLayoutRecalculation,
-} from '../features/Annotation/position/layoutRecalculationPolicy'
 
 // --- 核心模块导入 ---
 import { getAllExtensions } from './extensionRegistry'
@@ -62,10 +50,7 @@ if (import.meta.env.DEV && import.meta.env.MODE !== 'test') {
  * @param {object} options.initialContent - 编辑器的初始内容
  * @param {import('@/app/active-document').useFileStore} options.fileStore - File Store
  * @param {import('../shared/stores/ui').useUIStore} options.uiStore - UI Store
- * @param {import('vue').Ref<object|null>} options.annotationStoreInstance - 批注存储实例的 Ref
- * @param {import('vue').Ref<object|null>} options.layoutManagerInstance - 布局管理器实例的 Ref
- * @param {import('vue').Ref<Function|null>} options.cleanupBlockEventHandler - 块事件处理器清理函数的 Ref
- * @param {(blockId: string) => void} options.handleCreateAnnotationRequest - 快捷键、段落菜单请求给某段写批注时的处理函数
+ * @param {(target: import('../features/Annotation/functions/resolveAnnotationTarget').AnnotationTarget) => void} options.requestComment - 快捷键、段落菜单、选中工具条请求写评论时的处理函数
  * @param {Function} options.onReadyCallback - 编辑器准备就绪后的回调函数
  * @returns {Editor}
  */
@@ -73,10 +58,7 @@ export function createEditor({
   initialContent,
   fileStore,
   uiStore,
-  annotationStoreInstance,
-  layoutManagerInstance,
-  cleanupBlockEventHandler,
-  handleCreateAnnotationRequest,
+  requestComment,
   onReadyCallback,
   findReplaceStore
 }) {
@@ -87,7 +69,7 @@ export function createEditor({
 
   const editor = new Editor({
     content: fileStore.currentFilePath ? undefined : initialContent,
-    extensions: getAllExtensions({ layoutManagerInstance, findReplaceStore }),
+    extensions: getAllExtensions({ findReplaceStore }),
     
     editorProps: {
       attributes: {
@@ -135,16 +117,6 @@ export function createEditor({
         const units = countDocumentTextUnits(updatedEditor.state.doc);
         editorDocumentSettings.setCharacterCount(units);
       }, 500);
-
-      // 文档更新时，触发批注位置重算
-      if (layoutManagerInstance.value) {
-        nextTick(() => {
-          void requestAnnotationLayoutRecalculation(
-            layoutManagerInstance,
-            ANNOTATION_LAYOUT_RECALC_REASON.DOCUMENT_CHANGE
-          );
-        });
-      }
     },
     
     onTransaction({ editor: txEditor, transaction }) {
@@ -194,18 +166,6 @@ export function createEditor({
         createdEditor.emit('blockDragEnd', { id: sourceId, success: !!moveResult });
       });
 
-      // 创建批注存储和布局管理器实例
-      const realStore = useAnnotationStore({ editor: createdEditor });
-      const manager = useAnnotationLayoutManager({ annotationStore: realStore, editor: createdEditor });
-      
-      realStore.initialize();
-      
-      annotationStoreInstance.value = realStore;
-      layoutManagerInstance.value = manager;
-      
-      createdEditor.annotationStore = realStore;
-      createdEditor.panelPositionManager = manager;
-
       uiStore.setEditorInstance(createdEditor);
       
       // 注册 editor 域的 Table AI 高亮能力，不在工厂复制模式状态。
@@ -229,9 +189,6 @@ export function createEditor({
         console.warn('[EditorFactory] TableBlock AI集成注册失败，可能是开发环境问题:', error);
       }
       
-      // 现在可以安全地设置块事件处理器了
-      cleanupBlockEventHandler.value = setupBlockEventHandler(createdEditor, realStore, manager);
-
       // 本地块删除与 Pending 清理由文档会话同事务保存；不在 UI 事件中提前写数据库。
 
       // 性能说明：
@@ -252,9 +209,7 @@ export function createEditor({
       const units = countDocumentTextUnits(createdEditor.state.doc);
       editorDocumentSettings.setCharacterCount(units);
 
-      createdEditor.on('requestAnnotationCreate', ({ blockId }) => {
-        handleCreateAnnotationRequest(blockId);
-      });
+      createdEditor.on('requestAnnotationCreate', requestComment);
 
       // 为了保持兼容性，仍然检查并调用回调
       if (typeof onReadyCallback === 'function') {

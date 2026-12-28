@@ -12,8 +12,7 @@
 // ================================================================================
 
 // --- Vue 核心库导入 ---
-import { useFrameBatch } from '@linnya/renderer-ui';
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, onUpdated, getCurrentInstance } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 
 // --- Tiptap 和 ProseMirror 相关导入 ---
 // [REMOVED] - 大部分 Tiptap 扩展导入已被移至 editorFactory.js
@@ -24,11 +23,8 @@ import { useUIStore } from '../../../shared/stores/ui'
 import { useFindReplaceStore } from '../features/FindReplace'
 
 // --- 特性模块导入 ---
-import {
-  startCreatingAnnotation,
-} from '../features/Annotation'
-import { resolveAnnotationRootBlockId } from '../features/Annotation/functions/rootBlockIdResolver'
-import { requestBlockAnnotation } from '../features/Annotation/commands/AnnoRequestCommands'
+import { EDITOR_COMMENTS_KEY } from '../features/Annotation/definitions/editorComments'
+import { useEditorComments } from '../features/Annotation/ui/useEditorComments'
 
 // --- 核心应用模块导入 ---
 import { createEditor } from '../core/editorFactory'
@@ -37,15 +33,9 @@ import { NODE_GROUPS } from '../extensions/core/schema'
 // --- 共享模块导入 ---
 // Utils
 import {
-  ANNOTATION_LAYOUT_RECALC_REASON,
-  requestAnnotationLayoutRecalculation,
-} from '../features/Annotation/position/layoutRecalculationPolicy'
-import {
   GET_BLOCK_VISIBILITY_REF_KEY,
   GET_BLOCK_VISIBILITY_STATE_KEY,
-  OBSERVE_BLOCK_KEY,
   REGISTER_BLOCK_VISIBILITY_KEY,
-  UNOBSERVE_BLOCK_KEY,
   UNREGISTER_BLOCK_VISIBILITY_KEY,
 } from './composables/useBlockVisibilityManager'
 import {
@@ -53,14 +43,6 @@ import {
   RENDER_VIRTUALIZATION_ENGINE_KEY,
 } from '../features/RenderVirtualization'
 import { setupEditorVirtualizationRuntime } from './runtime/setupEditorVirtualizationRuntime'
-import {
-  ANNOTATIONS_BY_BLOCK_ID_KEY,
-  ANNOTATION_PANEL_POSITION_MANAGER_KEY,
-  ANNOTATION_PRESENTATION_KEY,
-  ANNOTATION_RUNTIME_STORE_KEY,
-  TRIGGER_ANNOTATION_CREATE_KEY,
-} from '../features/Annotation/definitions/injectionKeys'
-import { useAnnotationPresentation } from '../features/Annotation/ui/useAnnotationPresentation'
 import { EDITOR_KEY } from '../core/tokens'
 // +++ 块操作菜单：通过副作用导入自动注册，无需手动调用 +++
 import '../features/blockActionMenu'
@@ -71,8 +53,6 @@ import { tableToolbarProvider } from '../blocks/TableBlock/toolbar/tableToolbarP
 import { requestSave } from '../../workspace/services/file-manager/index';
 // ✅ Workspace ref（短引用）快照同步：让“AI 引用段落”可以反解到 blockId 并跳转
 import { setupBlockRefSnapshotSync } from '../shared/utils/blockRefSnapshotSync';
-// ✅ 统一块跳转协议：大文档 placeholder 会先 hydrate 再滚动，普通文档走快路径。
-import { scrollEditorToBlock as scrollEditorToBlockWithHandshake } from '../features/RenderVirtualization';
 import { matchesAiWritingShortcut } from '../features/AiWriting/keyboard/AiInteraction';
 
 // ================================================================================
@@ -88,24 +68,6 @@ const findReplaceStore = useFindReplaceStore()
 const editor = ref(null)
 // +++ 新增：ref 快照同步的清理函数 +++
 const cleanupBlockRefSnapshotSync = ref(null)
-
-// --- 批注处理相关引用 ---
-const cleanupBlockEventHandler = ref(null)
-
-// 初始 Store 结构，提供最小化占位符
-const initialStoreStructure = {
-  annotations: ref([]),
-  getAnnotationsByBlockId: () => [],
-  addAnnotation: () => { console.warn("批注存储尚未完全初始化。"); return null; },
-  removeAnnotation: () => { console.warn("批注存储尚未完全初始化。"); return false; },
-  updateAnnotation: () => { console.warn("批注存储尚未完全初始化。"); return false; },
-  initialize: () => {},
-  cleanup: () => {}
-}
-
-// 批注存储和布局管理器实例引用
-const annotationStoreInstance = ref(initialStoreStructure)
-const layoutManagerInstance = ref(null)
 
 // --- 编辑器初始内容配置 ---
 const initialContent = {
@@ -126,120 +88,11 @@ const initialContent = {
   ]
 }
 
-// +++ 存储自动保存的清理函数 +++
-
-
-
-// +++ 新增：滚动同步相关变量和函数，提升到 setup 顶层作用域 +++
-let scrollContainer = null;
-let isScrolling = false;
-const annotationLayout = useFrameBatch(flushAnnotationLayoutFrame);
-let isSidebarAnimating = false;
-let needsSidebarFinalLayoutRecalc = false;
 const editorVirtualizationRuntime = setupEditorVirtualizationRuntime({
   getEditor: () => editor.value,
 });
 const blockVisibilityManager = editorVirtualizationRuntime.blockVisibilityManager;
 const renderVirtualizationEngine = editorVirtualizationRuntime.renderVirtualizationEngine;
-
-function flushAnnotationLayoutFrame() {
-  const shouldRecalcForSidebar = isSidebarAnimating || needsSidebarFinalLayoutRecalc;
-  const shouldRecalcForScroll = isScrolling;
-  if (!shouldRecalcForSidebar && !shouldRecalcForScroll) return;
-
-  const reason = shouldRecalcForSidebar
-    ? ANNOTATION_LAYOUT_RECALC_REASON.SIDEBAR_ANIMATION
-    : ANNOTATION_LAYOUT_RECALC_REASON.SCROLL;
-  void requestAnnotationLayoutRecalculation(layoutManagerInstance, reason);
-
-  isScrolling = false;
-  needsSidebarFinalLayoutRecalc = false;
-
-  // 中文说明：侧栏动画期间需要逐帧跟随；普通滚动只在事件到达后调度一次。
-  if (isSidebarAnimating) {
-    annotationLayout.request();
-  }
-}
-
-const handleScroll = () => {
-  // 卡片由图标锚点跟随滚动，没有批注列需要避让。切回列时 Host 会在面板挂载后重新布局。
-  if (annotationPresentation.mode.value !== 'column') return;
-  isScrolling = true;
-  // 中文说明：RenderVirtualizationEngine 自己监听 editor-shell 滚动并决定
-  // height-cache / DOM 采样路径。这里不再重复调度 engine，避免同一滚动帧
-  // 跑两次窗口刷新；EditorContext 只保留批注布局刷新职责。
-  annotationLayout.request();
-};
-
-const handleSidebarAnimationStart = () => {
-  isSidebarAnimating = true;
-  annotationLayout.request();
-};
-
-const handleSidebarAnimationEnd = () => {
-  isSidebarAnimating = false;
-  needsSidebarFinalLayoutRecalc = true;
-  annotationLayout.request();
-};
-
-/**
- * Review/批注定位：监听 `locate-annotation` 事件并滚动到目标块
- *
- * 事件来源：
- * - ReviewDashboard 点击卡片，会派发 `window.dispatchEvent(new CustomEvent('locate-annotation', { detail: { annotationId } }))`
- *
- * 设计原则：
- * - 定位逻辑属于编辑器上下文（EditorContext），由它掌握 editor-shell / annotationStore / layoutManager
- * - 不依赖 Review 模块内部实现，保持低耦合
- */
-async function scrollEditorToBlock(blockId) {
-  if (typeof blockId !== 'string' || blockId.trim().length === 0) return;
-
-  const container = editorVirtualizationRuntime.getScrollRoot();
-  if (!container) return;
-
-  const currentEditor = editor.value;
-  if (!currentEditor?.state?.doc || !currentEditor?.view) return;
-
-  const result = await scrollEditorToBlockWithHandshake(currentEditor, blockId, {
-    select: 'node',
-    scrollBehavior: 'smooth',
-    scrollBlock: 'start',
-    scrollContainer: container,
-    scrollMarginTop: 80,
-  });
-  if (!result.ok) return;
-
-  // 标记一次滚动，触发布局系统在下一帧重算批注面板位置
-  isScrolling = true;
-}
-
-async function handleLocateAnnotationEvent(evt) {
-  // 只处理 CustomEvent 且带 detail.annotationId 的情况
-  if (!(evt instanceof CustomEvent)) return;
-  const detail = evt.detail;
-  if (!detail || typeof detail !== 'object') return;
-
-  const maybeId = detail.annotationId;
-  if (typeof maybeId !== 'string' || maybeId.trim().length === 0) return;
-
-  const store = annotationStoreInstance.value;
-  if (!store || typeof store.getAnnotationById !== 'function') {
-    console.warn('[EditorContext] locate-annotation: annotationStore.getAnnotationById 不可用');
-    return;
-  }
-
-  const annotation = store.getAnnotationById(maybeId);
-  if (!annotation || typeof annotation.blockId !== 'string') {
-    console.warn('[EditorContext] locate-annotation: 未找到批注或 blockId 无效', { annotationId: maybeId });
-    return;
-  }
-
-  await scrollEditorToBlock(annotation.blockId);
-  // 卡片模式下批注不在正文旁边，滚到该段后直接打开它的卡片。
-  // 必须等滚动完成：图标还在窗格外时打开，卡片会因“图标滚出视野”立刻关掉。
-  annotationPresentation.revealBlock(annotation.blockId);
-}
 
 // +++ 新增：监听文件加载事件以更新字符数 +++
 // [REMOVED] This is now handled within the IPC handler
@@ -255,16 +108,6 @@ provide(EDITOR_KEY, editor)
 
 // 提供旧 BlockView 可见性管理入口。
 // 中文说明：这条链路服务非虚拟化小文档路径，使用 typed key 避免旧字符串注入继续扩散。
-provide(OBSERVE_BLOCK_KEY, (el) => {
-  if (layoutManagerInstance.value && layoutManagerInstance.value.observeBlock) {
-    layoutManagerInstance.value.observeBlock(el);
-  }
-});
-provide(UNOBSERVE_BLOCK_KEY, (el) => {
-  if (layoutManagerInstance.value && layoutManagerInstance.value.unobserveBlock) {
-    layoutManagerInstance.value.unobserveBlock(el);
-  }
-});
 provide(GET_BLOCK_VISIBILITY_STATE_KEY, blockVisibilityManager.getBlockVisibilityState);
 provide(GET_BLOCK_VISIBILITY_REF_KEY, blockVisibilityManager.getBlockVisibilityRef);
 provide(REGISTER_BLOCK_VISIBILITY_KEY, blockVisibilityManager.registerBlockVisibility);
@@ -272,64 +115,9 @@ provide(UNREGISTER_BLOCK_VISIBILITY_KEY, blockVisibilityManager.unregisterBlockV
 provide(RENDER_VIRTUALIZATION_ENGINE_KEY, renderVirtualizationEngine);
 provide(RENDER_VIRTUALIZATION_KEEP_ALIVE_PORT_KEY, renderVirtualizationEngine.keepAlivePort);
 
-// 提供批注相关服务。
-// 中文说明：Annotation feature 的运行态契约由 feature 自己的 InjectionKey 声明，
-// EditorContext 只负责把当前 editor 实例创建出的 store/布局器接入进来。
-provide(ANNOTATION_RUNTIME_STORE_KEY, annotationStoreInstance)
-provide(ANNOTATION_PANEL_POSITION_MANAGER_KEY, layoutManagerInstance)
-provide(ANNOTATIONS_BY_BLOCK_ID_KEY, computed(() => {
-  return annotationStoreInstance.value
-    ? annotationStoreInstance.value.getAnnotationsByBlockId
-    : () => []
-}))
-
-provide(TRIGGER_ANNOTATION_CREATE_KEY, handleCreateAnnotationRequest)
-
-// 批注摆法（列 / 卡片）跟着当前 Editor 走；窗格放不下批注列时，所有入口都改为打开段落卡片。
-const annotationPresentation = useAnnotationPresentation({
-  editor,
-  annotationStore: annotationStoreInstance,
-  layoutManager: layoutManagerInstance,
-})
-provide(ANNOTATION_PRESENTATION_KEY, annotationPresentation)
-
-// ================================================================================
-// 辅助函数区域
-// ================================================================================
-
-// --- 批注相关函数 ---
-// 创建批注请求处理
-async function handleCreateAnnotationRequest(blockId) {
-  if (!annotationStoreInstance.value || !layoutManagerInstance.value) {
-    console.error("[EditorContext] 存储或管理器尚未准备好，无法创建批注。")
-    return null
-  }
-
-  const rootBlockId = resolveAnnotationRootBlockId(editor.value, blockId)
-  if (!rootBlockId) {
-    console.error('[EditorContext] 创建批注失败：无法解析 rootBlockId', { blockId })
-    return null
-  }
-
-  try {
-    // 段落图标、段落菜单、快捷键都走这里：已有批注不重复新建，卡片模式下打开或在卡片里新建。
-    const annotationStore = annotationStoreInstance.value
-    const panelPositionManager = layoutManagerInstance.value
-    return await requestBlockAnnotation({
-      blockId: rootBlockId,
-      getAnnotationsByBlockId: annotationStore.getAnnotationsByBlockId,
-      createDraft: (targetBlockId) => startCreatingAnnotation({
-        blockId: targetBlockId,
-        annotationStore,
-        panelPositionManager,
-      }),
-      revealBlock: annotationPresentation.revealBlock,
-    })
-  } catch (error) {
-    console.error(`[EditorContext] 调用 startCreatingAnnotation 命令时出错:`, error)
-    return null
-  }
-}
+// 正文旁的评论：怎么摆、正在看和正在写哪一条，跟着当前 Editor 走，列、弹出卡片、段落图标共用。
+const comments = useEditorComments(editor)
+provide(EDITOR_COMMENTS_KEY, comments)
 
 // --- 全局键盘事件处理 ---
 function handleGlobalKeyDown(event) {
@@ -376,14 +164,6 @@ onMounted(async () => {
   // 添加全局键盘事件监听
   document.addEventListener('keydown', handleGlobalKeyDown, { capture: true })
 
-  // 监听批注定位事件（Review/批注列表等模块复用）
-  window.addEventListener('locate-annotation', handleLocateAnnotationEvent)
-  // 监听 AppLayout 发出的侧栏动画事件。动画期间批注布局需要逐帧跟随，结束后停止 rAF。
-  window.addEventListener('sidebar-anim-start', handleSidebarAnimationStart)
-  window.addEventListener('sidebar-anim-end', handleSidebarAnimationEnd)
-  
-  // --- 滚动同步逻辑已移至 setup 顶层作用域 ---
-
   // --- 新的初始化流程 ---
   // 1. 直接启动具备"监听"能力的服务。它们会等待编辑器实例。
   console.log('--- [EditorContext] 1.5. Setting up services...');
@@ -398,10 +178,7 @@ onMounted(async () => {
     initialContent,
     fileStore,
     uiStore,
-    annotationStoreInstance,
-    layoutManagerInstance,
-    cleanupBlockEventHandler,
-    handleCreateAnnotationRequest,
+    requestComment: comments.startDraft,
     onReadyCallback: onEditorReady,
     findReplaceStore
   });
@@ -429,28 +206,20 @@ onMounted(async () => {
   
   // +++ 注意：窗口关闭监听器已移至 App.vue，因为它是应用级别的事件 +++
   
-  // +++ 新增：在编辑器DOM可用后，设置滚动监听 +++
   await nextTick();
   // 中文说明：EditorContext 是编辑器子树，mounted 可能早于外层 DocumentSurface
   // 真正插入 document。等到下一帧后再解析 editor-shell，避免把父级挂载时序误判
   // 为缺少滚动容器。
   await new Promise((resolve) => requestAnimationFrame(resolve));
-  // 与虚拟化共用同一滚动根，避免分栏或嵌套时监听另一个编辑器。
-  const editorElement = editorVirtualizationRuntime.getScrollRoot();
-  if (editorElement) {
-    scrollContainer = editorElement;
-    scrollContainer.addEventListener('scroll', handleScroll, { passive: true });
+  if (editorVirtualizationRuntime.getScrollRoot()) {
     // 中文说明：engine 在 setup 阶段可能早于 .editor-shell 挂载，首次 refresh
     // 会因为没有 scrollRoot 而只能发布空窗口。scroll 容器 ready 后主动同步一次，
     // 避免大文档 pending 必须等用户滚轮/点击后才开始 hydrate/project。
     editorVirtualizationRuntime.syncScrollRootReady();
   } else {
-    console.warn('[EditorContext] 未找到 .editor-shell 元素，无法设置滚动监听。');
+    console.warn('[EditorContext] 未找到 .editor-shell 元素，虚拟化窗口等不到首次刷新。');
   }
 
-  // +++ 侧边栏过渡结束事件监听已移除，批注面板现在通过 CSS 变量自动丝滑跟随 +++
-
-  await nextTick();
   console.log('--- [EditorContext] 6. onMounted finished.');
 })
 
@@ -474,43 +243,8 @@ onBeforeUnmount(async () => {
   // 移除全局键盘事件监听
   document.removeEventListener('keydown', handleGlobalKeyDown, { capture: true })
 
-  // 移除批注定位事件监听
-  window.removeEventListener('locate-annotation', handleLocateAnnotationEvent)
-  window.removeEventListener('sidebar-anim-start', handleSidebarAnimationStart)
-  window.removeEventListener('sidebar-anim-end', handleSidebarAnimationEnd)
-  
-  // 侧边栏过渡结束事件监听器已移除
-  
-  if (scrollContainer) {
-    scrollContainer.removeEventListener('scroll', handleScroll);
-    // 编辑器回调仍可能持有这个作用域，解绑后也要释放旧页面的滚动容器。
-    scrollContainer = null;
-  }
-  annotationLayout.cancel();
   editorVirtualizationRuntime.cleanup();
 
-  // 清理块事件处理器
-  if (cleanupBlockEventHandler.value) {
-    cleanupBlockEventHandler.value()
-    cleanupBlockEventHandler.value = null
-  }
-  
-  // 清理批注服务
-  if (annotationStoreInstance.value) {
-    if (typeof annotationStoreInstance.value.cleanup === 'function') {
-      annotationStoreInstance.value.cleanup()
-    }
-    annotationStoreInstance.value = null
-  }
-  
-  // 清理布局管理器
-  if (layoutManagerInstance.value) {
-    if (typeof layoutManagerInstance.value.cleanup === 'function') {
-      layoutManagerInstance.value.cleanup()
-    }
-    layoutManagerInstance.value = null
-  }
-  
   // 销毁编辑器并释放挂载在编辑器实例/全局对象上的引用，避免钉死整棵文档与撤销历史
   if (editor.value) {
     const destroyingEditor = editor.value;

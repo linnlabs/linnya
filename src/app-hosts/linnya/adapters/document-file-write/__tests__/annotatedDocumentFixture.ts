@@ -1,4 +1,5 @@
 import { afterEach } from 'vitest';
+import { RunIdSchema } from '@linnlabs/linnkit/contracts';
 import {
   encodeMarkdownAnnotationComment,
   MarkdownAnnotationsSchema,
@@ -6,12 +7,14 @@ import {
   WorkspaceGrepResultSchema,
   WorkspaceReadFileResultSchema,
   WorkspaceWriteFileResultSchema,
+  type ConversationExternalSender,
   type MarkdownAnnotation,
 } from '@app/schemas';
 import { DatabaseService } from 'src/electron-main/services/database';
 import { WorkspaceService } from 'src/electron-main/services/workspace/workspace';
 import { createProjectLifecycle } from 'src/domains/projects';
 import { attachCitationSequence } from 'src/domains/citation';
+import { openDocumentCommentTable } from 'src/domains/comments';
 import {
   createMarkdownReadDatabase, MarkdownDocumentService, PendingRevisionApplyService, readMarkdownVfsContent,
 } from 'src/domains/markdown';
@@ -34,7 +37,14 @@ export function userAnnotation(id: string): MarkdownAnnotation {
 }
 
 export function agentAnnotation(id: string): MarkdownAnnotation {
-  return { ...userAnnotation(id), content: `Agent 批注 ${id}`, author: 'AI', meta: { source: 'agent' } };
+  return { ...userAnnotation(id), content: `Agent 批注 ${id}`, author: 'Linnya Agent', meta: { source: 'agent' } };
+}
+
+export interface AnnotatedDocumentRun {
+  readonly runId: string;
+  readonly agentSpecId: string | null;
+  readonly parentRunId?: string;
+  readonly externalSender?: ConversationExternalSender;
 }
 
 const toAnnotation = (value: string | MarkdownAnnotation) => typeof value === 'string' ? userAnnotation(value) : value;
@@ -44,23 +54,52 @@ export const annotated = (text: string, value: string | MarkdownAnnotation) => `
 /** 正文块的编号固定为 b0、b1…；其余各项是该段上的批注，只给编号时表示用户写的批注。 */
 export async function setupAnnotatedDocument(
   paragraphs: ReadonlyArray<readonly [text: string, ...annotations: Array<string | MarkdownAnnotation>]>,
+  options: {
+    readonly conversationId?: string;
+    readonly runs?: readonly AnnotatedDocumentRun[];
+    readonly runId?: string;
+  } = {},
 ) {
   const database = new DatabaseService(':memory:');
   databases.push(database);
   database.initialize();
   const db = database.getDb();
   const projectId = createProjectLifecycle(db).create({ name: 'Annotated document' });
-  const context: ToolContext = {
-    databaseService: database, workspaceService: new WorkspaceService(db),
-    workspaceProjectId: projectId, conversationId: 'annotated-document',
+  let revisionMode: 'review' | 'auto_accept' = 'review';
+  const conversationId = options.conversationId ?? 'annotated-document';
+  if (options.runs?.length) {
+    db.prepare('INSERT INTO conversations (conversation_id, title, project_id, created_at, last_event_at) VALUES (?, ?, ?, ?, ?)')
+      .run(conversationId, 'Annotated document', projectId, 1, 1);
+    const insertRun = db.prepare(
+      'INSERT INTO runs (id, conversation_id, kind, status, parent_run_id, agent_spec_id, start_ts, metadata_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    );
+    for (const run of options.runs) {
+      insertRun.run(
+        run.runId, conversationId, 'agent', 'running', run.parentRunId ?? null, run.agentSpecId, 1,
+        run.externalSender ? JSON.stringify({ externalSender: run.externalSender }) : null,
+      );
+    }
+  }
+  const workspaceService = new WorkspaceService(db);
+  const contextFor = (runId: string | undefined): ToolContext => {
+    const context: ToolContext = {
+      readMarkdownRevisionSettings: () => ({ mode: revisionMode }),
+      databaseService: database, workspaceService, workspaceProjectId: projectId, conversationId,
+      ...(runId ? { runId: RunIdSchema.parse(runId) } : {}),
+    };
+    attachCitationSequence(context, { offset: 0 });
+    return context;
   };
-  attachCitationSequence(context, { offset: 0 });
+  const context = contextFor(options.runId);
   const reader = new ReadFileTool();
   const writer = new WriteFileTool();
   const editor = new EditFileTool();
   const grep = new GrepTool();
-  const write = async (content: string) =>
-    WorkspaceWriteFileResultSchema.parse(JSON.parse(await writer.run({ locator, content }, context)));
+  const runFor = (identity?: { readonly runId?: string }) => identity?.runId ?? options.runId;
+  const write = async (content: string, identity?: { readonly runId?: string }) =>
+    WorkspaceWriteFileResultSchema.parse(JSON.parse(
+      await writer.run({ locator, content }, contextFor(runFor(identity))),
+    ));
   const { data: { documentId } } = await write('占位');
   const store = new MarkdownDocumentService(db);
   store.updateDocument(documentId, {
@@ -73,17 +112,26 @@ export async function setupAnnotatedDocument(
   });
   return {
     write,
+    /** 之后的写入直接进正文，不再等用户决定。 */
+    autoAccept: () => { revisionMode = 'auto_accept'; },
     /** 用同一工具新建另一份文档，返回落库的批注。 */
-    createWithAnnotations: async (content: string) => {
+    createWithAnnotations: async (
+      content: string,
+      identity?: { readonly runId?: string; readonly locator?: string },
+    ) => {
       const result = WorkspaceWriteFileResultSchema.parse(JSON.parse(
-        await writer.run({ locator: 'workspace:/created.md', content }, context),
+        await writer.run(
+          { locator: identity?.locator ?? 'workspace:/created.md', content },
+          contextFor(runFor(identity)),
+        ),
       ));
       return store.getDocument(result.data.documentId).content
         .flatMap(root => MarkdownAnnotationsSchema.parse(root.attrs?.annotations ?? []));
     },
-    edit: async (oldString: string, newString: string) => WorkspaceEditFileResultSchema.parse(JSON.parse(
-      await editor.run({ locator, old_string: oldString, new_string: newString }, context),
-    )),
+    edit: async (oldString: string, newString: string, identity?: { readonly runId?: string }) =>
+      WorkspaceEditFileResultSchema.parse(JSON.parse(
+        await editor.run({ locator, old_string: oldString, new_string: newString }, contextFor(runFor(identity))),
+      )),
     read: async () => WorkspaceReadFileResultSchema.parse(JSON.parse(await reader.run({ locator }, context))).observation,
     /** read_file、edit_file 与搜索共用的当前稿原文，不带行号。 */
     currentText: () => {
@@ -99,6 +147,8 @@ export async function setupAnnotatedDocument(
       root.attrs?.id,
       MarkdownAnnotationsSchema.parse(root.attrs?.annotations ?? []).map(annotation => annotation.id),
     ]),
+    /** 段落没了、转存到评论表的评论。 */
+    detachedComments: () => openDocumentCommentTable(db, documentId).threads().map(thread => thread.body),
     pending: () => store.getPendingRevisions(documentId)
       .map(row => [row.target_block_id, row.operation, row.new_markdown, row.revision]),
     /** 省略 blockId 表示全部接受或拒绝。 */

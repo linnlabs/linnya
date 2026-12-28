@@ -7,11 +7,12 @@
 ### `markdown_create_annotations`
 
 - Review enricher 只注入当前审阅的文档与角色元信息；
-- 工具校验 Review fragment 对应的正式 Markdown 文档版本仍是最新版本，再展开 canonical root blocks；
-- 工具只负责以稳定 `[#ref]` 确定性解析目标 blockId；实体创建、`confirmed` 初态与单版本提交统一委托给 annotations feature 的 `createMarkdownAnnotations()` 用例；
-- 工具结果只报告逐项创建事实，不向 Workspace 工具层泄漏 Markdown repository。
+- 工具校验 Review fragment 对应的正式 Markdown 文档版本仍是最新版本，参数 `comments` 按顺序接收每条评论的段落短编号 `ref`、可选原文 `quote` 和评论内容 `comment`；
+- 定位复用评论定位器，按当前正文和接受修订后的正文查找原文，原文照抄 Markdown 源文时先原样找、找不到再按 Markdown 解析后找；
+- 当前文档里找不到的编号跳过不写入，`quote` 找不到或出现多次的那条改为评论整段；
+- 实体创建、`confirmed` 初态、原文定位与单版本提交统一委托给 annotations feature 的 `createMarkdownAnnotations()` 用例，`meta` 与版本核对沿用审阅上下文；结果只报告逐项创建事实与需要说明的 `quote` 回退和跳过，不向 Workspace 工具层泄漏 Markdown repository。
 
-同一个 Annotation mutation 用例也由 Workspace `edit_file` / `write_file` 的 Markdown provider 调用：普通 `<!-- comment -->` 创建批注；稳定 ID 的 canonical envelope 内容变化会编辑批注；段落保留而 envelope 消失会删除批注。编辑与删除只对 `agent`、`review` 来源生效，用户写的批注原样保留，只能追加回复和切换状态。批注变化直接提交文档版本，只有正文差异进入 pending revisions。整段被删除时批注随段落等待确认，见 [Pending 与 Editor 提交](../README.md#pending-与-editor-提交)。
+Workspace `edit_file` / `write_file` 与本工具共用批注准备逻辑：普通 `<!-- comment -->` 创建批注；稳定 ID 的 canonical envelope 内容变化会编辑批注；段落保留而 envelope 消失会删除批注。能不能改、能不能删按[评论的统一规则](../../comments/README.md#谁能做什么)，无权的改动不保存，不能标为已解决。批注变化直接提交文档版本，只有正文差异进入 pending revisions。删除提议等待确认，实际删段后讨论转存到评论表，见 [Pending 与 Editor 提交](../README.md#pending-与-editor-提交)。只有文件工具的 Markdown 正文写入受[改动修订设置](../README.md#pending-与-editor-提交)控制，本目录的批注与表格工具都不触发自动接受。
 
 ### `write_to_table`
 

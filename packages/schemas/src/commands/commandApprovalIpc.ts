@@ -13,6 +13,7 @@ import {
   CommandExecutionIdSchema,
   CommandConversationIdSchema,
 } from './commandIdentity';
+import { ShellCommandDescriptionSchema } from './shellCommandProposal';
 
 export const COMMAND_APPROVAL_PAGE_OPEN_CHANNEL = 'command-approval:page-open';
 export const COMMAND_APPROVAL_REPLY_CHANNEL = 'command-approval:reply';
@@ -32,6 +33,7 @@ export const CommandApprovalPendingProjectionV1Schema = z.object({
   origin_tool_call_id: CommandOriginToolCallIdSchema,
   command_execution_id: CommandExecutionIdSchema,
   command: z.string(),
+  description: ShellCommandDescriptionSchema,
   cwd: NonEmptyStringSchema,
   reasons: z.array(CommandApprovalReasonSchema).min(1),
   available_choices: z.array(CommandApprovalChoiceSchema).min(2).max(3),

@@ -18,6 +18,8 @@ Skill 为已有 Agent 提供按需加载的研究方法、工作流程和文档�
 
 Agent 定义通过 `config.skill.enabled` 开启目录披露，且必须具备 `skill` 工具。`agentSkillExposure.ts` 由 `GenericAgentTask` 调用，统一追加目录；不要手改每个 Agent 的系统提示词嵌入 Skill 正文。Agent prompt 点名必需 Skill 时，另声明 `requiredSkills` 并走现有配置校验。
 
+`config.skill.allowedSkills` 可选，未写表示不限。写入后同时约束系统提示目录、`skill` 工具三个动作与恢复兼容摘要；名单外技能被调用时报“这个 Agent 没有启用该 Skill”，内容变化也不影响恢复。名单由 `freezeAgentRunInput` 随请求冻结，经 `toolContextFactory` 到 `ToolContext`；子运行按自身定义计算，不继承父级。名单内未安装的 Skill 只是不出现在目录中。
+
 `requiredSkills` 可依赖随 Host 分发的内置 Skill 或当前插件随包资源；不能由用户目录或其他插件碰巧存在的同名 Skill 满足。此依赖校验不执行激活或资源读取。Default 与研究父子职责读取同一份正式内置 `deep-research`，通过普通 Workspace 工具自行保存和回读；Host 不自动推进研究阶段，也不代替作者检查正文。
 
 模型可见的三个层次：
@@ -35,6 +37,8 @@ Agent 定义通过 `config.skill.enabled` 开启目录披露，且必须具备 `
 | [deep-research](./builtin/skills/deep-research/SKILL.md) | 深入研究、证据检验与面向读者的长文；也支持固定材料编辑和研究更新 |
 | [linnya-markdown](./builtin/skills/linnya-markdown/SKILL.md) | Linnya Annotation、图片与 `linnya-chart` 图表围栏的操作指引；语法事实仍归 Markdown domain |
 | [linnya-tags](./builtin/skills/linnya-tags/SKILL.md) | 何时打标签（收集、整理、跟踪三种场景）、标签表示“是什么”而字段表示“到哪一步”、`linnya schema/props/query` 的预览与写入、何时保存筛选、管理标签和字段（合并、改名、删除、改类型、改选项与撤回）、改完怎样告诉用户；CLI 合同仍归 [Shell 内建 CLI](../../app-hosts/linnya/application/core-cli/README.md) |
+| [linnya-coordination](./builtin/skills/linnya-coordination/SKILL.md) | 主控怎么把一件大事拆给几段独立对话：先看现状再决定派不派、派单写什么、不等待、被叫醒后先核对再下结论、续接而不重开、哪些自己定哪些提给用户、进展怎么写。只教做法；谁能派、名额和权限由 Host 核对，命令合同归 [Shell 内建 CLI](../../app-hosts/linnya/application/core-cli/README.md) |
+| [linnya-agents](./builtin/skills/linnya-agents/SKILL.md) | 在用户对话里用 `linnya agents` 查看、新建和修改用户自定义 Agent；何时建、名称与说明怎么写、写提示词、默认项、带版本修改与冲突处理；CLI 合同归 [Shell 内建 CLI](../../app-hosts/linnya/application/core-cli/README.md) |
 
 `deep-research` 服务报道、财经、时政、评论、学术综述、投研和预测文章。深入研究回答问题、比较解释并交付可追溯的文章；决策支持还需要决策者的目标、约束、备选行动与代价，两者共享证据与建模方法，但不能要求每份研究都填写行动收益表。研究请求不会自动触发决策流程。
 

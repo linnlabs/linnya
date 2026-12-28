@@ -15,6 +15,7 @@ import { BLOCK_HISTORY_SCHEMAS } from 'src/domains/markdown/features/document-st
 import { IMAGE_BLOCK_SCHEMAS } from 'src/domains/markdown/features/document-storage/infrastructure/sqlite/schemas/blocks/image.schema';
 import { PENDING_REVISION_SCHEMAS } from 'src/domains/markdown/features/document-storage/infrastructure/sqlite/schemas/blocks/pending-revision.schema';
 import { MARKDOWN_DOCUMENT_SCHEMAS } from 'src/domains/markdown/features/document-storage/infrastructure/sqlite/schemas/document.schema';
+import { DOCUMENT_COMMENT_SCHEMAS } from 'src/domains/comments/infrastructure/sqlite/commentSchema';
 import { WorkspaceService } from '../../../../../electron-main/services/workspace/workspace';
 import { readWorkspaceEditorDocument } from '../../../../../features/workspace/document-editor/orchestration/readWorkspaceEditorDocument';
 import { writeWorkspaceEditorDocument } from '../../../../../features/workspace/document-editor/orchestration/writeWorkspaceEditorDocument';
@@ -28,7 +29,7 @@ function createDb(): Database.Database {
   for (const statement of [
     ...CORE_SCHEMAS,
     ...ASSET_LEDGER_SCHEMAS,
-    ...MARKDOWN_DOCUMENT_SCHEMAS,
+    ...MARKDOWN_DOCUMENT_SCHEMAS, ...DOCUMENT_COMMENT_SCHEMAS,
     ...AUDIO_BLOCK_SCHEMAS,
     ...IMAGE_BLOCK_SCHEMAS,
     ...BLOCK_HISTORY_SCHEMAS,

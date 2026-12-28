@@ -88,11 +88,9 @@ export async function createCanvasSeed(cli, session, project, cdp) {
 }
 
 async function applyBatch(cli, session, project, board, requestId, operations) {
-  const batch = `${requestId}.json`;
-  const path = join(session.root, batch);
+  const path = join(session.root, `${requestId}.json`);
   writeFileSync(path, JSON.stringify(operations), { mode: 0o600 });
-  const argv = ['apply', `workspace:/${board}`, '--ops-file', `conversation:/inputs/${batch}`, '--request-id', requestId];
-  await cli('tools', 'call', 'plugin_cli', '--project', project, '--input-file', path, '--args-json', JSON.stringify({ plugin_id: 'canvas', argv }));
+  await cli('canvas', 'apply', `workspace:/${board}`, '--ops-file', path, '--request-id', requestId, '--project', project);
 }
 
 // 在画布已经打开后发起，才能看到本视图收到的删除框。批次按当前版本号提交，不借用任何用户数据。

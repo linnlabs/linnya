@@ -2,21 +2,20 @@
 /**
  * RemoveCommands.js
  * 提供块的删除命令。
- * 核心职责：根据传入信息（ID或位置）定位块，执行删除，并在成功后触发事件。
+ * 核心职责：根据传入信息（ID或位置）定位块并删除。
  */
 import { NodeFinder } from '../../position/NodeFinder'; // 用于 pos -> block 查找
-import { emitBlockOperation, BlockAction } from '../../../shared/utils/blockEventUtils';
 import { findBlockById as findBlockByIdQuery } from './BlockQueryCommands'; // 用于 id -> block 定位
 
 /**
- * 内部辅助函数：执行删除并触发事件
+ * 内部辅助函数：执行删除
  * @param {object} props - 命令属性 { editor, tr, dispatch }
  * @param {string} blockId - 要删除的块 ID
  * @param {number} pos - 块的起始位置
  * @param {number} nodeSize - 块的大小
  * @returns {boolean} - 操作是否成功 (对于 dispatch === true 的情况)
  */
-function executeDeleteAndEmit(props, blockId, pos, nodeSize) {
+function executeDelete(props, blockId, pos, nodeSize) {
   const { editor, tr, dispatch } = props;
   try {
     // 1. 标记删除范围
@@ -25,18 +24,12 @@ function executeDeleteAndEmit(props, blockId, pos, nodeSize) {
     // 2. 分发事务
     if (dispatch) {
        // 检查是否有实际变化才 dispatch
-       // （注意：即使文档未变，如果目标块确实是要删的那个，也可能需要发事件，
-       //   取决于业务逻辑。这里保持之前的逻辑：文档改变才发事件）
        if (!tr.docChanged) {
-           console.log(`[RemoveCommands] executeDeleteAndEmit: 事务未改变文档 (块 ${blockId} 可能已被删除)。`);
+           console.log(`[RemoveCommands] executeDelete: 事务未改变文档 (块 ${blockId} 可能已被删除)。`);
            return false; // 返回 false 表示没有成功执行新的删除
        }
       dispatch(tr);
-      // 注意：这里不再手动发射 emitBlockOperation 事件。
-      // 因为系统已经有 BlockLifecycleExtension 插件，它会监听 docChanged，
-      // 自动对比前后的 rootBlock ID，并统一发射 BlockAction.DELETE 事件。
-      // 避免重复发射导致批注等系统执行两次清理逻辑。
-      console.log(`[RemoveCommands] executeDeleteAndEmit: 块 ${blockId} 已删除 (事件将由 BlockLifecycle 自动触发)。`);
+      console.log(`[RemoveCommands] executeDelete: 块 ${blockId} 已删除。`);
       return true; // 返回 true 表示成功执行了删除
     } else {
       // 检查是否可执行
@@ -44,7 +37,7 @@ function executeDeleteAndEmit(props, blockId, pos, nodeSize) {
       return pos !== -1 && nodeSize > 0;
     }
   } catch (error) {
-    console.error(`[RemoveCommands] executeDeleteAndEmit: 删除块 (ID: ${blockId}) 时出错:`, error);
+    console.error(`[RemoveCommands] executeDelete: 删除块 (ID: ${blockId}) 时出错:`, error);
     return false;
   }
 }
@@ -66,8 +59,8 @@ export const deleteBlockById = (blockIdOrObject) => (props) => {
     return false; // 定位失败，无法执行
   }
 
-  // 2. 执行删除和事件触发
-  return executeDeleteAndEmit(props, blockId, nodeInfo.pos, nodeInfo.node.nodeSize);
+  // 2. 执行删除
+  return executeDelete(props, blockId, nodeInfo.pos, nodeInfo.node.nodeSize);
 };
 
 
@@ -115,8 +108,8 @@ export const deleteBlock = (pos) => (props) => {
 
   console.log(`[RemoveCommands] 准备删除块: ID=${blockId}, 位置=${blockPos}, 大小=${nodeSize}`); 
 
-  // 执行删除和事件触发
-  return executeDeleteAndEmit(props, blockId, blockPos, nodeSize);
+  // 执行删除
+  return executeDelete(props, blockId, blockPos, nodeSize);
 };
 
 
@@ -165,11 +158,7 @@ export const removeBlocks = (blocksToRemove) => (props) => {
          return []; // 未实际删除
       }
       dispatch(tr);
-      // 注意：这里不再手动发射 emitBlockOperation 事件。
-      // 因为系统已经有 BlockLifecycleExtension 插件，它会监听 docChanged，
-      // 自动对比前后的 rootBlock ID，并统一发射 BlockAction.DELETE 事件。
-      // 避免重复发射导致批注等系统执行两次清理逻辑。
-      console.log(`[RemoveCommands] removeBlocks: 块 ${validIdsToDelete.join(', ')} 已删除 (事件将由 BlockLifecycle 自动触发)。`);
+      console.log(`[RemoveCommands] removeBlocks: 块 ${validIdsToDelete.join(', ')} 已删除。`);
       return validIdsToDelete; // 返回成功删除的 ID 数组
     } else {
       // 检查是否可执行

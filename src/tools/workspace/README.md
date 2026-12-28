@@ -10,7 +10,7 @@
 
 - **`list_files` / `read_file` / `grep` / `edit_file` / `write_file`**
   - 职责：以 `workspace:/...` locator 或稳定 inode 读写 Workspace 内容。一次调用只能选择其中一个身份；成功结果仍同时返回真实 locator 与 inode。
-  - Markdown：`read_file` 读取 preview 内容；`edit_file` / `write_file` 写入 pending revisions，不直接覆盖 `document_versions.content_json`。
+  - Markdown 的 `read_file` 读取含修订的预览全文。新建文件直接保存首版。已有文档的 `edit_file` / `write_file` 默认生成待确认修订，开启[自动接受](../../domains/markdown/README.md#pending-与-editor-提交)后直接提交正文并一并接受本篇已有的 AI 提议。
   - Markdown 创建/写入的成功 observation 仅在存在来源时报告当前全文可解析引用来源数（含 pending、按来源去重），由文档 owner 的实际投影提供；零引用合法且省略计数，不是警告，也不代表来源已经核验。普通 `read_file` 的来源附录仍只对应当前窗口，不能用空窗口推断全文无引用。
   - Citation：带引用 Markdown 的正文统一使用 canonical `[@ref]`，并在同一 `read_file` 结果附带当前窗口的结构化来源、受预算约束的 excerpt 与 diagnostics；`grep` 只定位并遮罩引用 ref。
   - Citation 写入：`write_file/edit_file` 只接纳当前 working history 各 producer 的严格 owner schema，未命中时才读取 conversation-scoped EvidenceStore；Knowledge 必须有 `docId + blockId`，Web 必须有 HTTP(S) canonical URL。同 ref 冲突、格式非法或来源缺失会使整个写入失败，禁止按普通文本保留假 `[@ref]`。
@@ -124,15 +124,14 @@ ToolRegistry 可转交 admission 码，但当前 Linnkit 的 ToolNode 前置校�
 因此不能宣称所有前置错误都已有结构化 `error_code`；不得通过解析错误文案补造。
 
 Markdown 编辑把 exact replacement 前读到的完整 current text 交给 provider，
-在解析结束后、同步事务前核对正文、pending 与批注的共同投影；变化时以
+解析后比对正文、pending 与批注的共同投影，在同步写事务内复核完整来源快照；变化时以
 `MARKDOWN_FILE_WRITE_CONFLICT` 拒绝并要求重读，不提交该次编辑和成功回执。
 全文 `write_file` 仍表示主动覆盖。成功意味着 owner 已提交（Markdown 更新仍可能待用户确认），
 不意味着文章、数字或引用支持程度已经通过研究质量检验。
 
 `edit_file` 的紧凑 diff 必须同时出现在成功 `observation` 中；`data.diff` 不会自动进入模型上下文。
 差异复用 exact replacement 的同一有界结果，不另行拼接完整文件；它显示规范化前的替换，
-不能当作最终 VFS current 的逐字快照。输出仍服从通用预览/续读上限。Markdown pending 尚待用户确认，
-但 VFS current 已包含该次修改；后续编辑以 `read_file` 的当前文本为准，旧块未命中时须重读。
+不能当作最终 VFS current 的逐字快照。输出仍服从通用预览/续读上限。待确认和直接生效两种写入都会反映在 VFS current 中。直接生效的回执报告「已直接写入正文」。后续编辑以 `read_file` 的当前文本为准，旧块未命中时须重读。
 
 已有文档的 `write_file` 和 `edit_file` 成功回执可带 `data.changed`。文档类型确认本次没有改变内容时返回 `false`，沿用当前版本和时间，不登记改动；`true` 表示已更改（包括待确认修订或写入草稿），不保证已经生成成功版本。未报告此事实的插件与旧回执省略字段。新建仍看 `operation=create`。
 回执的 `data.node.updated_at` 读取自处理完成后的 Workspace 节点；Markdown 的事务回执与工具返回值使用同一次读取。
@@ -163,7 +162,7 @@ Workspace shared 只复用“正式 parser 的错误如何转换为 admission �
 
 Workspace 工具使用 `workspace:` 地址空间，根写成 `workspace:/`。例如 `workspace:/plan.md` 表示数据库中的项目文档节点，不表示操作系统的 `/plan.md`，也不表示当前对话工作目录。工具返回的地址与文档名称逐字一致，`#`、`?`、`%` 不转义，可以直接传给下一个工具。
 
-`write_file` / `edit_file` 的 Markdown 写入走 Workspace DB 和 pending revision 事务；它们不会直接在 Shell conversation 目录创建同名物理文件。反过来，Shell 中用 `touch`、重定向或 CLI 生成的物理文件，也不会自动注册成 Workspace 的 `/name.md`。
+`write_file` / `edit_file` 的 Markdown 写入走 Workspace DB 的正文与修订事务；它们不会直接在 Shell conversation 目录创建同名物理文件。反过来，Shell 中用 `touch`、重定向或 CLI 生成的物理文件，也不会自动注册成 Workspace 的 `/name.md`。
 
 因此，以下两个动作不能当作等价操作：
 
@@ -324,8 +323,8 @@ Workspace 工具不要只测单工具参数校验，至少应覆盖这些真实�
     - `src/domains/markdown/features/document-read/functions/markdownPendingDiffs.ts`
     - `src/domains/markdown/features/pending-revisions/functions/markdownPreviewBlocks.ts`（读取和部分审阅写回共用）
     - `src/domains/markdown/features/document-read/functions/markdownReadPresentation.ts`（UI 友好块列表构建）
-  - ref 解析：
-    - `src/domains/markdown/features/annotations/functions/resolveMarkdownAnnotationTarget.ts`
+  - ref 解析与原文定位：
+    - `src/domains/markdown/features/document-comments/orchestration/createMarkdownCommentLocator.ts`
   - 创建侧：
     - `src/domains/markdown/features/normalization/functions/defaultMarkdownDocument.ts`
   - 全文写入：

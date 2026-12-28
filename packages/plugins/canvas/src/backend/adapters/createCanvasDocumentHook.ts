@@ -28,7 +28,7 @@ export function createCanvasDocumentHook(
     writeDocument() {
       throw new CanvasDocumentFailure(
         'projection_read_only',
-        '画布投影只读。请使用 linnya-canvas apply 批量修改，不要用 write_file/edit_file 覆盖。'
+        '画布投影只读。请使用 linnya canvas apply 批量修改，不要用 write_file/edit_file 覆盖。'
       );
     },
     readEditorDocument(params) {

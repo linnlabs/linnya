@@ -8,6 +8,9 @@
 资产引用 / UI 投影，最后保存 checkpoint。任一步失败全部回滚；不得在 SQLite 事务中调用
 异步 port 并期待 Promise rejection 回滚。EventBus 继续拥有事实准入与唯一写入队列。
 
+提交带断点时，事务成功后通知一次“执行位置变了”（`run-activity-signal` 的 `notifyRunStepChanged`），
+总览据此刷新正在做的步骤。通知不带内容，也不影响提交结果。
+
 校验使用 RunRegistry 已保存的 executionId，不能查询“当前 activation”后替旧请求补齐。
 暂停意图落盘但旧 attempt 尚未收口时，允许该 attempt 保存安全边界；暂停结算、完成/失败
 或新 activation 接管后，旧 attempt 不再可写。此事务不代替整个 Workspace 的独占 owner。

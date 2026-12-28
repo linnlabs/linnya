@@ -1,12 +1,7 @@
 import type { JsonValue } from '@app/schemas';
+import { WORKSPACE_INLINE_BLOCK_TYPES } from '../../../definitions/workspaceInlineBlocks';
 import { referenceChildren, referenceObject, type ReferenceJsonObject } from '../../../references';
 import type { InlineAtomText } from '../definitions/referenceOccurrence';
-
-/**
- * 放行内内容的块：schema 里 content 为 inline* 的节点。代码块是 text*，里面是代码，不参与前后文和“可能提及”。
- * schema 新增放行内内容的块时要加到这里，否则那种块里的引用没有前后文、写到的名字也找不到。
- */
-const INLINE_CONTAINER_TYPES = new Set(['baseBlock', 'headingBlock', 'listItemBlock', 'quoteBlock', 'tableCellContentBlock']);
 
 /** 拼成一行文字后的一个行内节点。start 是它在整行文字里的起点（UTF-16 下标，与 ProseMirror 文本偏移一致）。 */
 export interface InlinePiece {
@@ -47,7 +42,7 @@ export function readInlineLines(root: JsonValue, atomText: InlineAtomText): Inli
   function visit(value: JsonValue, path: readonly number[]): void {
     const node = referenceObject(value);
     if (!node) return;
-    if (typeof node.type === 'string' && INLINE_CONTAINER_TYPES.has(node.type)) {
+    if (typeof node.type === 'string' && WORKSPACE_INLINE_BLOCK_TYPES.has(node.type)) {
       lines.push(readLine(node, path, atomText));
       return;
     }

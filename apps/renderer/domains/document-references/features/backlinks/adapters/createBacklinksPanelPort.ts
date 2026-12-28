@@ -10,7 +10,10 @@ export function createBacklinksPanelPort(scope: BacklinksPanelScope, openOccurre
   return {
     list: async request => DocumentBacklinkOccurrencesSchema.parse(await window.electronAPI['document-references:occurrences'](request)),
     link: async request => DocumentMentionLinkResultSchema.parse(await window.electronAPI['document-references:link-mention'](request)),
-    subscribe: listener => subscribeToWorkspaceMutation(() => listener()),
+    subscribe: listener => subscribeToWorkspaceMutation(event => {
+      // 评论不影响谁引用了这份文档。
+      if (event.type !== 'workspace.comments.updated') listener();
+    }),
     async open(target) {
       // 列表打开后来源可能已移动/删除；导航前重新核对项目，不能沿缓存标题打开越界文档。
       // 目标自己也重新读：“回到”按钮上写的是它当前的名字。

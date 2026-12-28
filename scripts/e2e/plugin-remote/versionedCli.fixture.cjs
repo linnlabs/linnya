@@ -1,4 +1,4 @@
-// 两版制品各有独立的闭包。测试只能通过正式 plugin_cli 观察进入执行、取消及实际版本。
+// 两版制品各有独立的闭包。测试只能通过正式的 `linnya <插件> version-probe` 观察进入执行、取消及实际版本。
 // 启动清单也用它包装，这时传入占位：探针的闭包只能存在于首次使用才加载的完整后端里。
 module.exports = function withVersionProbe(original, version, decoratesRead, placeholder) {
   let activeRunId = null;

@@ -15,7 +15,7 @@
 | 自动重试 | 当前 LLM 调用 | 否 | 同一调用内产生新的 Provider attempt，受该次重试预算约束 |
 | 暂停后继续 | 已收口的原任务 | 否 | 保留 `run_id / turn_id`，创建新 `execution_id`，保留累计步数 |
 | 交互响应 | 正在等待的具体问卷或交互 | 提交正式 interaction response，不伪装成普通输入 | 原 run、新 execution，验证原 interaction 身份 |
-| 发送新消息 | 新一轮用户请求 | 是 | 新 turn、新 run；接纳时可以原子替代旧暂停任务 |
+| 发送新消息 | 新一轮用户请求 | 是 | 新 turn、新 run；接纳时可以原子替代旧暂停任务。主控续派和决策答复走同一条替代路径，但不替代 `user_pause` 和 `tool_reconciliation_required`，见 [08 §3.8.2](./08-lifecycle.md#382-持久送达和主控唤醒) |
 | 运行中插话 | 正在执行或等待用户的原任务 | 是，`user_input`（`delivery=mid_run`），在一批工具做完后送达 | 原 run、原 execution；不重置步数，不改权限快照。见 [08 §3.8](./08-lifecycle.md#38-运行中插话) |
 
 模型响应已经断开时不能接回原来的网络 token 流。恢复从最后提交的执行边界继续，必要时重新请求模型。
@@ -33,6 +33,7 @@
 | 单次模型输出触及长度上限 | 作为不完整输出报错，不按普通完整回答交付；持久任务通常暂停 | 检查输出与模型限制，不能把“继续”当作无限输出续传 |
 | 普通工具返回业务失败 | 工具结果进入后续模型处理；不直接等同 run 失败 | 模型可改参数或调整方法；连续协议错误等熔断另行暂停 |
 | 用户请求暂停 | 先保存暂停意图、中断 attempt并收口资源，再落已收口 `paused` | 输入框为空时点击恢复 |
+| 退出应用、安装更新 | 用户确认后统一暂停正在执行的前台任务，原因记为 `application_exit`；没来得及暂停的由下次启动收口为 `paused` | 重新打开后显式继续原 run |
 | 等待问卷等 HITL | 保持 `awaiting_user`，普通恢复禁用；回答后先执行同批里排在交互工具之后、尚未执行的调用，再回到模型（恢复起点由 Linnkit 决定，Host 不指定） | 在原交互提交回答 |
 | Shell 命令等待审批 | 由 Commands owner持有审批，不据此伪造 HITL 或暂停状态 | 回复原审批请求；CLI 与前端使用同一审批身份。批准默认只能由用户在界面或运行时终端给出，CLI 默认只能拒绝 |
 | 已结算 `completed / failed / cancelled` | 原 run已终止，释放恢复资源 | 如需继续工作，发送新消息 |
@@ -46,7 +47,7 @@ Provider failure的 `retryable` 决定当前模型请求能否进入自动重试
 
 生产持久链路的 [AgentRunner](../../src/app-hosts/linnya/adapters/flow/flow.agent-runner.service.ts) 在异常后，若原记录尚非终态，会收口 Commands、等待持久化、保留最后提交的 checkpoint并标记暂停。这条分支不使用 Provider的 `retryable` 决定是否保留任务。
 
-暂停原因使用 Host的固定原因或框架稳定错误码，例如 `user_pause`、`tool_reconciliation_required`；无法进一步分类的异常可投影为 `execution_interrupted`。它不是完整 Provider错误说明，也不能单凭该值认定网络故障。原始 Provider正文、凭据或堆栈不进入控制面；安全诊断边界见 [Inference Adapter](../../src/app-hosts/linnya/adapters/inference/README.md)。
+暂停原因使用 Host的固定原因或框架稳定错误码，例如 `user_pause`、`application_exit`、`tool_reconciliation_required`；无法进一步分类的异常可投影为 `execution_interrupted`。它不是完整 Provider错误说明，也不能单凭该值认定网络故障。原始 Provider正文、凭据或堆栈不进入控制面；安全诊断边界见 [Inference Adapter](../../src/app-hosts/linnya/adapters/inference/README.md)。
 
 ## 3. 每类调用的自动重试由谁执行
 

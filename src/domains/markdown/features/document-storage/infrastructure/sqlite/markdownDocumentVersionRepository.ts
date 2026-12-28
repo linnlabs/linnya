@@ -39,6 +39,7 @@ export class MarkdownDocumentVersionRepository extends MarkdownDocumentVersionRe
   private latestVersionNumberStmt?: Database.Statement<[string], { max_ver: number | null }>;
   private insertStmt?: Database.Statement<[string, string, number, string, number, number, string | null]>;
   private listVersionsStmt?: Database.Statement<[string], { versionId: string; order: number; createdAt: number }>;
+  private annotatedJsonStmt?: Database.Statement<[string, string], { json: string }>;
   private deleteVersionStmt?: Database.Statement<[string, string]>;
 
   constructor(private readonly db: Database.Database) {
@@ -86,6 +87,19 @@ export class MarkdownDocumentVersionRepository extends MarkdownDocumentVersionRe
       'DELETE FROM document_versions WHERE node_id = ? AND id = ?'
     );
     return this.deleteVersionStmt;
+  }
+
+  /**
+   * 最新一版的正文，没有批注时返回 null。每次保存都要问一遍，多数文档没有批注：
+   * 在 SQLite 里查，不为它们把整篇正文读进来再解析。正文是 JSON，正文文字里的引号会转义，不会误认。
+   */
+  readLatestAnnotatedJson(nodeId: string): string | null {
+    this.annotatedJsonStmt ??= this.db.prepare<[string, string], { json: string }>(`
+      SELECT content_json AS json FROM document_versions
+      WHERE node_id = ? AND version_number = (SELECT MAX(version_number) FROM document_versions WHERE node_id = ?)
+        AND instr(content_json, '"annotations":[{') > 0
+    `);
+    return this.annotatedJsonStmt.get(nodeId, nodeId)?.json ?? null;
   }
 
   save(input: SaveMarkdownDocumentVersionInput): MarkdownDocumentVersion {

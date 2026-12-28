@@ -58,6 +58,11 @@ export function buildWorkspacePreloadApi(ipcRenderer: IpcRenderer) {
     'markdown-images:resolve-files': (request: import('@app/schemas').MarkdownImageFilesRequest): Promise<unknown> => ipcRenderer.invoke('markdown-images:resolve-files', request),
     'document-history:list': (request: { documentId: string }): Promise<unknown> => ipcRenderer.invoke('document-history:list', request),
     'document-history:restore': (request: import('@app/schemas').DocumentVersionRestoreRequest): Promise<unknown> => ipcRenderer.invoke('document-history:restore', request),
+    'document-comments:list': (request: import('@app/schemas').DocumentCommentListRequest): Promise<unknown> => ipcRenderer.invoke('document-comments:list', request),
+    'document-comments:apply': (request: import('@app/schemas').DocumentCommentApplyRequest): Promise<unknown> => ipcRenderer.invoke('document-comments:apply', request),
+    'document-comments:agent-runs:list': (request: import('@app/schemas').DocumentCommentAgentRunsListRequest): Promise<unknown> => ipcRenderer.invoke('document-comments:agent-runs:list', request),
+    'document-comments:agent-runs:start': (request: import('@app/schemas').DocumentCommentAgentRunsStartRequest): Promise<unknown> => ipcRenderer.invoke('document-comments:agent-runs:start', request),
+    'document-comments:agent-runs:stop': (request: import('@app/schemas').DocumentCommentAgentRunsStopRequest): Promise<unknown> => ipcRenderer.invoke('document-comments:agent-runs:stop', request),
     // --- Workspace ---
     'workspace:create-project': (args: CreateProjectArgs) => ipcRenderer.invoke('workspace:create-project', args),
     'workspace:ensure-default-project': () => ipcRenderer.invoke('workspace:ensure-default-project'),

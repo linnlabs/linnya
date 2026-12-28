@@ -87,6 +87,8 @@ Host Web adapter 用此投影生成访问反馈；业务分类及用户文案仍
 JSON 字段里的 URL。它仅回答地址是否曾被正式结果交付，不证明当前页面可读或内容可信。
 URL 身份归一和具体提示由 Host/Web owner 负责；没有新缓存、索引或可独立漂移的状态。
 
+`readInteractionReplies` 用事件类型索引找到 `requires_user_interaction`，按运行索引查同一工具调用随后提交的 `tool_output`。只取原表单和终态交互，按答复事件时刻翻页，避免解析无关工具的大段输出。执行结算与无指标尾段的读取见[工作记录](../../../application/workbench/README.md#工作记录)，根运行的结束时间索引用于排除过早结束的候选。单项目汇总通过对话先限定运行，`idx_events_run_metric` 只索引执行结算，按运行和时间定位，避免读取其他工具事实。
+
 ## 对话的 Agent 汇总
 
 `readConversationRunAgents` 按对话汇总 `kind = agent` 的运行由哪些 Agent（`agent_spec_id`）完成，根运行与子运行
@@ -141,6 +143,10 @@ ready 缓存也不能证明全部原始事件已重新校验；遇到当前版�
 - `SQLiteEventStore.openRunSession()` 只打开已存在 run；如果 run 不存在，说明上游生命周期错了，应直接失败。
 - host-only 路径：只能通过 `beginRunSession(conversationId, runId, metadata)` 使用显式 runId 创建，不允许存储层自己生成平行 runId。
 - RunRegistry 保存 root/child Agent run 时固定写入 `agent`；Host incoming 事实才能显式创建 `user_input` run。两者不得通过 event 类型、metadata 或 payload 猜测。
+
+## 持久输入与独立对话
+
+建表入口同时装配[后台送达表](../conversation-delivery/schema.ts)和[派活关系表](../conversation-delegation/schema.ts)。首次派单复用身份物化动作，标题、所选角色、派单和队列同事务落库。被派运行仍是独立前台根。删除被派对话、主控对话的不同语义见[主控派活](../../../application/conversation-delegation/README.md)。
 
 ## 相关文档
 

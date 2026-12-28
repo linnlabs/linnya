@@ -30,6 +30,7 @@ import {
   evaluateModelRuntimeAvailability,
   type ModelRuntimeAvailabilityContext,
 } from 'src/app-hosts/linnya/application/model-runtime-availability';
+import { startFlowRun } from './startFlowRun';
 
 interface LinnyaConversationControlUseCaseOwners {
   readonly commandApprovals: CommandApprovalControlPort;
@@ -37,7 +38,7 @@ interface LinnyaConversationControlUseCaseOwners {
   readonly projects: Pick<ProjectLifecyclePort, 'list' | 'get' | 'create' | 'update' | 'deleteEmpty'>;
   readonly flow: Pick<
     FlowOrchestrator,
-    'nextDetached' | 'respondInteractionDetached' | 'continueRunDetached' | 'cancelRun'
+    'pendingExecution' | 'nextDetached' | 'respondInteractionDetached' | 'continueRunDetached' | 'cancelRun'
   >;
   readonly runs: {
     findByConversation(
@@ -63,10 +64,12 @@ interface LinnyaConversationControlUseCaseOwners {
   readonly events: ExecutionAuditEventPort;
   readonly auditControl: AuditControlPort;
   readonly tools: Pick<ToolRuntimePort, 'getToolSchemas' | 'getToolDefinition'>;
-  /** 会话工作目录准入；只用来把本机路径回给 plugin_cli 的命令行调用方。 */
+  readonly commands: ConversationControlUseCasePorts['commands'];
+  /** 会话工作目录准入；只用来把本机路径回给运行命令的终端。 */
   readonly conversationDirectories: ConversationWorkDirectoryAdmissionPort;
   /** 受管图片读取（已复核账本与内容）；会话运行时没有图片存储时缺省。 */
   readonly attachmentImages?: ConversationControlUseCasePorts['attachmentImages'];
+  readonly decisions?: ConversationControlUseCasePorts['decisions'];
   readonly history: Pick<
     HistoryService,
     | 'listConversations'
@@ -122,9 +125,11 @@ export function createLinnyaConversationControlUseCase(
   });
   return createConversationControlUseCase({
     skills: skillManagement,
+    ...(owners.decisions ? { decisions: owners.decisions } : {}),
     ...(owners.attachmentImages ? { attachmentImages: owners.attachmentImages } : {}),
     flow: {
-      start: request => owners.flow.nextDetached(request),
+      start: request => startFlowRun(owners.flow, request),
+      pendingExecution: runId => owners.flow.pendingExecution(runId),
       respond: request => owners.flow.respondInteractionDetached(request),
       resume: (runId, request) => owners.flow.continueRunDetached(runId, request),
       stop: (runId, conversationId, reason) =>
@@ -219,6 +224,7 @@ export function createLinnyaConversationControlUseCase(
         owners.history.materializeOriginConversation({ conversationId, projectId, title }),
     },
     readToolOutputSourceName: readToolOutputSourceNameByContext,
+    commands: owners.commands,
     tools: {
       describe(toolNames) {
         const schemas = owners.tools.getToolSchemas({

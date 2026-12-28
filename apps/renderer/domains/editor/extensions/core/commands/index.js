@@ -6,7 +6,6 @@
 
 // 导入命令模块
 import * as SplitCommands from './SplitCommands';
-import * as MergeCommands from './MergeCommands';
 import * as ConversionCommands from './ConversionCommands';
 import * as MoveCommands from './MoveCommands';
 import * as InsertCommands from './InsertCommands';
@@ -19,7 +18,6 @@ import BlockQueryCommands from './BlockQueryCommands';
 // 导出所有命令
 export {
   SplitCommands,
-  MergeCommands,
   ConversionCommands,
   MoveCommands,
   InsertCommands,
@@ -32,7 +30,6 @@ export {
 // 默认导出所有命令的集合
 export default {
   ...SplitCommands,
-  ...MergeCommands,
   ...ConversionCommands,
   ...MoveCommands,
   ...InsertCommands,

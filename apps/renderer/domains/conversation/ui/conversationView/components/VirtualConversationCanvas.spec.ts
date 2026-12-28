@@ -107,6 +107,7 @@ describe('VirtualConversationCanvas', () => {
         scrollMargin: 20,
         timelinePositions: [{
           visualTurnId: conversationVisualTurnIdFromUserMessageId('user-1'),
+          startsUserTurn: true,
           top: 20,
           height: 100,
           measured: false,
@@ -128,7 +129,7 @@ describe('VirtualConversationCanvas', () => {
     ]);
     expect(measuredElements).toEqual(mountedRows);
     expect(layoutChange).toHaveBeenCalledWith([
-      { visualTurnId: 'visual_turn_user-1', top: 20, height: 100, measured: false },
+      { visualTurnId: 'visual_turn_user-1', startsUserTurn: true, top: 20, height: 100, measured: false },
     ]);
 
     mountPoint.querySelector<HTMLButtonElement>('[data-renderer="answer-1"]')?.click();

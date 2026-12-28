@@ -2,6 +2,7 @@ import type { RunId } from '@linnlabs/linnkit/contracts';
 import type { runSupervisor } from '@linnlabs/linnkit/runtime-kernel';
 import { Logger } from 'src/shared/logger';
 
+import { APPLICATION_EXIT_PAUSE_REASON } from '../../../../application/run-resumption';
 import type { FlowOrchestrator } from '../../flow.orchestrator';
 import {
   EXECUTING_RUN_STATUSES,
@@ -25,6 +26,7 @@ export interface ForegroundAgentRunPauseSettlement {
 /** App 级“正在执行的前台任务”读取与批量暂停；只暂停，不取消或丢弃任何运行。 */
 export interface ForegroundAgentRunActivityPort {
   listActive(): Promise<readonly ForegroundAgentRunActivityItem[]>;
+  /** 只在退出应用、安装更新前调用，暂停原因因此写明是应用退出，不算用户暂停。 */
   pauseAll(): Promise<ForegroundAgentRunPauseSettlement>;
 }
 
@@ -73,7 +75,9 @@ async function pauseOneRun(
   const executionId = run.metadata?.executionId;
   if (typeof executionId === 'string' && executionId.length > 0) {
     try {
-      await dependencies.flow.pauseRun(run.runId, run.conversationId, executionId);
+      await dependencies.flow.pauseRun(
+        run.runId, run.conversationId, executionId, APPLICATION_EXIT_PAUSE_REASON
+      );
     } catch (error: unknown) {
       logger.warn('前台 run 暂停未被接纳，按暂停后的持久状态归类', {
         conversationId: run.conversationId,

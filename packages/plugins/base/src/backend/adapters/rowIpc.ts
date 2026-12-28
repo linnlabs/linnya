@@ -44,10 +44,13 @@ import { assertPluginRuntimeEnabled } from '@plugin/backend/pluginRuntime';
 import { basePluginMeta } from '../../shared/manifest/basePlugin';
 import { rowInvoke, rowMessageSchema } from '../../shared/features/rowWindow/messages';
 import type { BaseRowsFor } from '../features/rowWindow/runtime';
-import { readLayout, requireBaseProject } from '../features/baseDocument/content';
+import { requireBaseProject } from '../features/baseDocument/content';
+import { readLayoutWithSources } from '../features/ingest';
 import { workspaceDatabase } from './baseHost';
 import { agentReviewChannel } from '../../shared/features/agentReview/messages';
 import { handleAgentReview } from './agentReviewIpc';
+import { ingestChannel } from '../../shared/features/ingest/messages';
+import { handleIngestRequest } from './ingestIpc';
 
 const messageSchema = z.union([rowMessageSchema, gridMessageSchema, columnMessage]);
 function handleRowRequest(
@@ -95,7 +98,7 @@ function handleRowRequest(
   if (msg.op === 'adoptImage')
     return adoptTableImage(db, msg.request.containerId, msg.request.bytes, msg.request.fileName);
   if (msg.op === 'layout') {
-    const layout = readLayout(db, msg.request.containerId);
+    const layout = readLayoutWithSources(db, msg.request.containerId);
     const task = taskBindings(layout);
     return {
       ...layout,
@@ -192,8 +195,20 @@ export function rowIpc(
   csv: ReturnType<typeof csvIpc>
 ): BackendPluginIpcContribution {
   return {
-    channels: [rowInvoke, taskInvoke, generationChannel, managementChannel, csvChannel, agentReviewChannel],
+    channels: [
+      rowInvoke,
+      taskInvoke,
+      generationChannel,
+      managementChannel,
+      csvChannel,
+      agentReviewChannel,
+      ingestChannel,
+    ],
     register(manager, register) {
+      register(basePluginMeta.id, ingestChannel, (event, payload) => ({
+        success: true,
+        data: handleIngestRequest(workspaceDatabase(manager), event, payload),
+      }));
       register(basePluginMeta.id, agentReviewChannel, (event, payload) => ({
         success: true,
         data: handleAgentReview(manager, event, payload, rowsFor),

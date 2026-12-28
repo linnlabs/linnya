@@ -48,7 +48,6 @@ import { ensureWorkspaceLocalizationRegistered } from '../domains/workspace/orch
 import { ensureConversationLocalizationRegistered } from '../domains/conversation/registrations/ensureConversationLocalizationRegistered'
 import { ensureConversationObservabilityRegistered } from '../domains/conversation/registrations/ensureConversationObservabilityRegistered'
 import { ensureConversationWindowCollapseScopeRegistered } from '../domains/conversation/registrations/ensureConversationWindowCollapseScopeRegistered'
-import { ensureEditorLocalizationRegistered } from '../domains/editor/orchestration/ensureEditorLocalizationRegistered'
 import { installGenerationConfirmation } from './plugins/orchestration/confirmPluginGeneration'
 import { ensurePluginContributionLocalizationRegistered } from './plugins/orchestration/ensurePluginContributionLocalizationRegistered'
 import { ensureRendererPluginLoadLocalizationRegistered } from './plugins/orchestration/ensureRendererPluginLoadLocalizationRegistered'
@@ -67,8 +66,13 @@ import { startScheduledNotificationNavigation } from './workflows/scheduled-task
 import { startConversationAttentionNotifications } from './workflows/conversation-attention/orchestration/startConversationAttentionNotifications'
 import { startScheduledConversationViewedReporting } from './workflows/scheduled-tasks/orchestration/startScheduledConversationViewedReporting'
 import { startScheduledConversationHistorySync } from './workflows/scheduled-tasks/orchestration/startScheduledConversationHistorySync'
+import { startInboxAppNotifications } from './workflows/inbox/orchestration/startInboxAppNotifications'
 import { startConversationActivityLifecycle } from '../domains/conversation/features/conversation-activity'
+import { ensureInboxLocalizationRegistered } from '../domains/inbox'
+import { startConversationDelegationLinkLifecycle } from '../domains/conversation/features/conversation-delegation-links'
 import { startScheduledTasksAppLifecycle } from '../domains/scheduled-tasks'
+import { startWorkbenchAppLifecycle } from './workflows/workbench/orchestration/startWorkbenchAppLifecycle'
+import { ensureCustomAgentsSettingsContributionRegistered, startCustomAgentsLifecycle } from '../domains/custom-agents'
 import { useUpdateActions } from './update/runtime'
 import {
   ensureHostPerfBudgetsRegistered,
@@ -84,6 +88,7 @@ const isConversationFixture = conversationFixtureId === 'conversation-virtualize
   || conversationFixtureId === 'conversation-image-attachments'
   || conversationFixtureId === 'command-approval-dom'
   || conversationFixtureId === 'conversation-execution-notice'
+  || conversationFixtureId === 'workbench-overview'
 const conversationVirtualizerFixtures = conversationFixtureId === 'conversation-virtualizer-spike'
   || conversationFixtureId === 'conversation-visual-row'
   ? await import('../domains/conversation/features/virtualizer-spike')
@@ -97,6 +102,9 @@ const commandApprovalDomFixture = conversationFixtureId === 'command-approval-do
 const executionNoticeFixture = conversationFixtureId === 'conversation-execution-notice'
   ? await import('./fixtures/conversation-execution-notice')
   : null
+const workbenchOverviewFixture = conversationFixtureId === 'workbench-overview'
+  ? await import('./fixtures/workbench-overview')
+  : null
 const rootComponent = conversationFixtureId === 'conversation-virtualizer-spike'
   ? conversationVirtualizerFixtures.ConversationVirtualizerSpikePage
   : conversationFixtureId === 'conversation-visual-row'
@@ -107,7 +115,9 @@ const rootComponent = conversationFixtureId === 'conversation-virtualizer-spike'
         ? commandApprovalDomFixture.CommandApprovalDomFixturePage
         : conversationFixtureId === 'conversation-execution-notice'
           ? executionNoticeFixture.ConversationExecutionNoticeFixturePage
-          : App
+          : conversationFixtureId === 'workbench-overview'
+            ? workbenchOverviewFixture.WorkbenchOverviewFixturePage
+            : App
 
 // 入口依赖求值和首次挂载连在一起会阻塞主线程。趁还没有应用状态和订阅时让出一次任务，
 // 保持后面的装配、挂载和首帧握手连续执行。
@@ -119,6 +129,7 @@ pinia.use(createPersistedState({ debug: import.meta.env.DEV }))
 
 ensureCoreSettingsContributionsRegistered()
 ensureEditorDocumentSettingsContributionRegistered()
+ensureCustomAgentsSettingsContributionRegistered()
 migrateLegacyEditorDocumentSettings()
 ensureLayoutLocalizationRegistered()
 ensureSharedComponentLocalizationRegistered()
@@ -134,12 +145,12 @@ if (import.meta.env.DEV) {
 ensurePluginStoreLocalizationRegistered()
 ensureWorkspaceLocalizationRegistered()
 ensureConversationLocalizationRegistered()
-ensureEditorLocalizationRegistered()
 ensurePluginContributionLocalizationRegistered()
 ensureRendererPluginLoadLocalizationRegistered()
 ensureTableFillLocalizationRegistered()
 ensureDocumentPreviewLocalizationRegistered()
 ensureModelInferenceLocalizationRegistered()
+ensureInboxLocalizationRegistered()
 
 app.use(pinia)
 app.onUnmount(startNotificationAutoDismissal())
@@ -196,10 +207,16 @@ if (!isConversationFixture) {
   startBackendHealthLifecycle()
   // 侧栏运行状态：先订阅 App Server 的失效信号，再读一次全工作区状态。
   startConversationActivityLifecycle()
+  // 派活关系：侧栏据此把被派对话折到派它的对话下面。
+  startConversationDelegationLinkLifecycle()
+  // 工作台：侧栏“需要你”的数字一直可见，所以随应用启动，不等打开页面。
+  startWorkbenchAppLifecycle()
   // 定时任务：侧栏角标、整页视图共用一份任务快照；窗口在前台时的通知走应用内提示。
   startScheduledTasksAppLifecycle(({ text, type }) => {
     useNotificationStore().show(text, type)
   })
+  // 用户 Agent 列表：对话里的名录和管理页共用同一份常驻快照。
+  app.onUnmount(startCustomAgentsLifecycle())
 
 }
 
@@ -241,11 +258,15 @@ onNextPaint(() => {
 if (!isConversationFixture) {
   const dispose = startScheduledNotificationNavigation()
   if (dispose) app.onUnmount(dispose)
-  // 外部入口发起的运行等用户处理：前台用应用内提示，点系统通知打开对应对话。
-  const disposeAttention = startConversationAttentionNotifications(text => {
-    useNotificationStore().show(text, 'warning')
+  // 对话停下等用户（批准命令、回答提问、待处理决策卡）：上报可见对话；前台看别处时发可点击应用内提示，点通知直达原处。
+  const disposeAttention = startConversationAttentionNotifications(({ text, actionLabel, onOpen }) => {
+    useNotificationStore().show(text, 'warning', {
+      action: { label: actionLabel, onClick: onOpen },
+    })
   })
   if (disposeAttention) app.onUnmount(disposeAttention)
+  const disposeInbox = startInboxAppNotifications()
+  if (disposeInbox) app.onUnmount(disposeInbox)
   app.onUnmount(startScheduledConversationViewedReporting())
   app.onUnmount(startScheduledConversationHistorySync())
 }

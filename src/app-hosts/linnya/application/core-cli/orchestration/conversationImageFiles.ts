@@ -30,6 +30,37 @@ export async function readConversationFont(root: string, reference: string, sign
   }
 }
 
+export type ConversationWorkFileBytesReadResult =
+  | { readonly status: 'ok'; readonly bytes: Uint8Array; readonly fileName: string }
+  | { readonly status: 'too_large'; readonly limitBytes: number }
+  | { readonly status: 'unreadable' };
+
+/**
+ * 读对话工作目录里的一个普通文件：不越界、符号链接不能指出目录、先守住字节上限。
+ * Agent 提示词用这一份位置与大小检查。
+ */
+export async function readConversationWorkFileBytes(
+  root: string, reference: string, signal: AbortSignal, maxBytes: number,
+): Promise<ConversationWorkFileBytesReadResult> {
+  signal.throwIfAborted();
+  const absolutePath = resolveConversationFilePath(root, reference);
+  if (!absolutePath) return { status: 'unreadable' };
+  try {
+    const inspected = await inspectNodePhysicalRegularFile({ absolutePath, scope: { kind: 'conversation', rootPath: root } });
+    if (inspected.byteLength > maxBytes) {
+      return { status: 'too_large', limitBytes: maxBytes };
+    }
+    return {
+      status: 'ok',
+      bytes: new Uint8Array(await readFile(inspected.resolvedPath, { signal })),
+      fileName: inspected.fileName,
+    };
+  } catch (error) {
+    if (error instanceof PhysicalFileReadError) return { status: 'unreadable' };
+    throw error;
+  }
+}
+
 /** 文件名取原图名（只留字母、数字、下划线和连字符），加操作名和随机后缀，不会撞上已有文件。 */
 function assetFileName(stem: string, operation: string, extension: string): string {
   const base = path.basename(stem, path.extname(stem))

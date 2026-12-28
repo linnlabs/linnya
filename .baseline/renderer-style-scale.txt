@@ -61,9 +61,6 @@
 2	SCALE-06-z-index	apps/renderer/domains/editor/styles/blocks/image/ImageBlockView.css
 2	SCALE-05-spacing	apps/renderer/domains/editor/styles/blocks/latex/InlineLatexView.css
 1	SCALE-06-z-index	apps/renderer/domains/editor/styles/components/AnnotationHandle.css
-1	MOTION-02-non-compositor-motion	apps/renderer/domains/editor/styles/components/AnnotationPanel.css
-1	SCALE-05-spacing	apps/renderer/domains/editor/styles/components/AnnotationPanel.css
-1	SCALE-06-z-index	apps/renderer/domains/editor/styles/components/AnnotationPanel.css
 2	SCALE-05-spacing	apps/renderer/domains/editor/styles/components/Block.css
 1	SCALE-06-z-index	apps/renderer/domains/editor/styles/components/Block.css
 1	SCALE-06-z-index	apps/renderer/domains/editor/styles/components/BlockVersionHandle.css
@@ -72,8 +69,6 @@
 1	SCALE-05-spacing	apps/renderer/domains/editor/styles/features/block-history/BlockHistoryLayout.css
 1	MOTION-02-non-compositor-motion	apps/renderer/domains/editor/styles/features/outline/OutlineItem.css
 2	MOTION-02-non-compositor-motion	apps/renderer/domains/editor/styles/features/outline/OutlineToggleButton.css
-1	MOTION-02-non-compositor-motion	apps/renderer/domains/editor/styles/features/review/ReviewDashboard.css
-2	SCALE-05-spacing	apps/renderer/domains/editor/styles/features/review/ReviewDashboard.css
 1	MOTION-02-non-compositor-motion	apps/renderer/domains/editor/styles/features/review/ReviewProcessing.css
 1	SCALE-05-spacing	apps/renderer/domains/editor/styles/features/review/ReviewSetup.css
 1	SCALE-06-z-index	apps/renderer/domains/editor/styles/features/revision/BlockChromeHostRevisionToolbar.css

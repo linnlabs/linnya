@@ -31,6 +31,8 @@ export function observeProject(projectId: string, refresh: () => void) {
       refresh();
   });
   const workspace = subscribeWorkspaceMutations(event => {
+    // 项目管理页不显示评论，评论改动不用重读整页。
+    if (event.type === 'workspace.comments.updated') return;
     if (
       ('projectId' in event && event.projectId === projectId) ||
       (event.type === 'workspace.node.transferred' &&

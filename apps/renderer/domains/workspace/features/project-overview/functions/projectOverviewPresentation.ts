@@ -52,6 +52,7 @@ export function formatProjectOverviewActor(
     case 'run': return names.agentName;
     case 'subrun': return formatSubrunActorLabel(names.rootAgentName, message);
     case 'user': return message('workspace.projectOverview.actor.user');
+    case 'automation': return message('workspace.actor.automation');
     case 'external': return names.externalExecutor ?? message('workspace.projectOverview.actor.external');
     case 'plugin': return names.pluginName ?? message('workspace.projectOverview.actor.plugin');
   }

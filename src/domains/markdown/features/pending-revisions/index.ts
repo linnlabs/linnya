@@ -18,7 +18,7 @@ export {
 export { PendingRevisionApplyService } from './orchestration/pendingRevisionApplyService';
 export { isMarkdownRevisionExpectationCurrent } from './functions/assertMarkdownRevisionExpectation';
 export { importPendingMarkdownRootBlock } from './orchestration/importPendingMarkdownRootBlock';
-export type { MarkdownImporter } from './definitions/pendingRevisionApply';
+export type { MarkdownImporter, MarkdownRevisionProposal } from './definitions/pendingRevisionApply';
 
 export { projectMarkdownEditorPendingRevisions } from './functions/projectMarkdownEditorPendingRevisions';
 export { resolvePendingOperation } from './functions/pendingRevisionApplyRules';

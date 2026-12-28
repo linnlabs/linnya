@@ -65,6 +65,14 @@ describe('ShellTool', () => {
     expect(cwd.description).toContain('empty string');
   });
 
+  it('公开 description 为可选的用户说明，不改变必填参数', () => {
+    const description = new ShellTool().parameters.properties.description;
+
+    expect(description).toMatchObject({ type: 'string', maxLength: 200 });
+    expect(description?.description).toContain('Render the third slide');
+    expect(new ShellTool().parameters.required).toEqual(['command']);
+  });
+
   it('只向 host runtime 传递已校验参数和当前调用身份', async () => {
     const requests: ExecuteShellToolRequest[] = [];
     const runtime: ShellToolRuntimePort = {
@@ -104,6 +112,7 @@ describe('ShellTool', () => {
 
     const output = await new ShellTool().run({
       command: 'printf hello',
+      description: '  打印问候  ',
       cwd: '/tmp',
       interactive: false,
       requires_write_access: true,
@@ -115,6 +124,7 @@ describe('ShellTool', () => {
     expect(requests[0]).toMatchObject({
       arguments: {
         command: 'printf hello',
+        description: '打印问候',
         cwd: '/tmp',
         interactive: false,
         requires_write_access: true,
@@ -183,6 +193,36 @@ describe('ShellTool', () => {
       shellToolRuntime: runtime,
     })).rejects.toThrow();
     expect(called).toBe(false);
+  });
+
+  it('空白或多行 description 不拒绝命令，仍向 runtime 传递原始命令', async () => {
+    const commands: string[] = [];
+    const runtime: ShellToolRuntimePort = {
+      async executeShell(request) {
+        commands.push(request.arguments.command);
+        expect(request.arguments.description).toBeUndefined();
+        return {
+          status: 'rejected',
+          code: 'approval_denied',
+          observation: 'not approved',
+        };
+      },
+      async executeProcess() {
+        throw new Error('unexpected process call');
+      },
+    };
+    const context: ToolContext = {
+      conversationId: 'conv_shell_description',
+      runId: RunIdSchema.parse('run_shell_description'),
+      parentToolCallId: ToolCallIdSchema.parse('call_shell_description'),
+      commandRunPermission: createPermissionContext(),
+      shellToolRuntime: runtime,
+    };
+
+    for (const description of ['', '   ', '第一行\n第二行']) {
+      await new ShellTool().run({ command: 'pwd', description }, context);
+    }
+    expect(commands).toEqual(['pwd', 'pwd', 'pwd']);
   });
 
   it('缺少 host runtime 时明确失败，不回退到 Plugin CLI', async () => {

@@ -21,8 +21,8 @@ import {
   SqliteToolResultReceipts,
 } from 'src/app-hosts/linnya/adapters/persistence/execution-commit';
 import {
+  APPLICATION_RESTART_PAUSE_REASON,
   ExecutionCheckpointBindings,
-  PROCESS_RESTART_PAUSE_REASON,
   releaseTerminalRunRecovery,
   restoreCheckpointInteraction,
 } from 'src/app-hosts/linnya/application/run-resumption';
@@ -33,6 +33,11 @@ import {
   createWorkspaceRunCostStore,
 } from 'src/app-hosts/linnya/adapters/token-accounting';
 import type { AgentInvokeRequest } from 'src/app-hosts/linnya/context/agent/contracts';
+import { createUserAgentDefinitionSource } from 'src/app-hosts/linnya/application/custom-agents';
+import {
+  clearUserAgentDefinitionSourceForTest,
+  registerUserAgentDefinitionSource,
+} from 'src/app-hosts/linnya/agent-registry/userAgentDefinitionSource';
 import type { LinnyaAgentRuntimeScope } from 'src/app-hosts/linnya/adapters/runtime-assembly/agentRuntimeScope';
 import {
   createLinnyaAuditRuntime,
@@ -44,6 +49,7 @@ import {
 type DefaultRunSupervisor = runSupervisor.DefaultRunSupervisor<AgentInvokeRequest>;
 
 export interface ConfigureAgentRuntimeSingletonsOptions {
+  readonly inboxChanged?: (projectId: string) => void;
   db: Database.Database;
   eventStore: IEventStore;
   /** 来自已验证的 Backend bootstrap；生产包不能靠环境变量打开开发审计。 */
@@ -161,7 +167,9 @@ export async function bootstrapAgentRuntimeSingletons(
   runtime: LinnyaAgentRuntimeScope;
   recoveredRuns: runSupervisor.RunOutcome[];
 }> {
-  const executionCommit = new SqliteExecutionCommit(options.db);
+  // 必须先登记用户 Agent 来源：恢复运行与随后的定时任务都可能按 promptKey 解析定义。
+  registerUserAgentDefinitionSource(createUserAgentDefinitionSource(options.db));
+  const executionCommit = new SqliteExecutionCommit(options.db, options.inboxChanged);
   const registry = new SQLiteRunRegistryStore(options.db);
   const recoveryCheckpointer = new SqliteCheckpointer(options.db);
   const runtime = configureAgentRuntimeSingletons({
@@ -179,7 +187,7 @@ export async function bootstrapAgentRuntimeSingletons(
     },
   });
   const recoveredRuns = await runtime.supervisor.recoverOnBoot(
-    PROCESS_RESTART_PAUSE_REASON
+    APPLICATION_RESTART_PAUSE_REASON,
   );
   // 独立运行没有可恢复输入。异常退出可能留在工具执行中，常规 GC 会保留带待执行工具的断点。
   // 只检查现存断点，不按所有历史运行逐条尝试删除。
@@ -285,6 +293,7 @@ export function getRunDescriptorStore(): LinnyaAgentRuntimeScope['runDescriptors
 export function resetAgentRuntimeSingletonsForTest(): void {
   singletons = null;
   fallbackEventStore = null;
+  clearUserAgentDefinitionSourceForTest();
   resetLlmAuditForTest();
 }
 

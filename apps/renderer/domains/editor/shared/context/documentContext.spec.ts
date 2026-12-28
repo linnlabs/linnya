@@ -10,7 +10,6 @@
 
 import { createPinia, setActivePinia } from 'pinia';
 import { Editor, type JSONContent } from '@tiptap/core';
-import { ref } from 'vue';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 
 vi.hoisted(() => Object.defineProperty(window, 'electronAPI', { configurable: true, value: {} }));
@@ -21,7 +20,6 @@ import { getAllExtensions } from '../../core/extensionRegistry';
 import {
   getContextAroundSelection,
   getDefaultBlockContext,
-  getAnnotationContext,
   getViewportContext,
   getViewportDocumentView,
   getAutocompleteContext
@@ -36,11 +34,6 @@ describe('aiContextUtils（基础行为）', () => {
   it('getDefaultBlockContext: editor 无效时应返回 null 上下文', () => {
     const result = getDefaultBlockContext(null, { blocksBefore: 1, blocksAfter: 1 });
     expect(result).toEqual({ contextBefore: null, contextAfter: null });
-  });
-
-  it('getAnnotationContext: blockId 为空时应返回 null', () => {
-    const result = getAnnotationContext(null, '', { blocksBefore: 1, blocksAfter: 1 });
-    expect(result).toBeNull();
   });
 
   it('getViewportContext: editor 或 view 无效时应回退为默认块上下文', () => {
@@ -80,14 +73,6 @@ describe('aiContextUtils（基础行为）', () => {
     );
   });
 
-  it('getAnnotationContext: 未传 options 时应抛出明确错误', () => {
-    const fakeEditor = {};
-    // @ts-expect-error 故意不传 options，验证错误分支
-    expect(() => getAnnotationContext(fakeEditor, 'block-id-1')).toThrowError(
-      '[aiContextUtils] getAnnotationContext 需要传入配置选项，请使用 Annotation/config/contextConfig.ts'
-    );
-  });
-
   it('getAutocompleteContext: 未传 options 时应抛出明确错误', () => {
     const fakeEditor = { state: {} };
     // @ts-expect-error 故意不传 options，验证错误分支
@@ -108,7 +93,7 @@ describe('块级上下文的段落边界', () => {
   function open(content: JSONContent[]) {
     setActivePinia(createPinia());
     const editor = new Editor({
-      extensions: getAllExtensions({ layoutManagerInstance: ref(null), findReplaceStore: null }),
+      extensions: getAllExtensions({ findReplaceStore: null }),
       content: { type: 'doc', content },
     });
     editors.push(editor);
@@ -122,16 +107,6 @@ describe('块级上下文的段落边界', () => {
     expect(getDefaultBlockContext(editor, { blocksBefore: 5, blocksAfter: 5 })).toEqual({
       contextBefore: '第一段\n\n第二段',
       contextAfter: '第三段\n\n第四段',
-    });
-  });
-
-  it('批注上下文保留前后文的段落边界，当前块单独返回', () => {
-    const editor = open([root('a', '第一段'), root('b', '第二段'), root('c', '第三段'), root('d', '第四段'), root('e', '第五段')]);
-
-    expect(getAnnotationContext(editor, 'c', { blocksBefore: 5, blocksAfter: 5, separateCurrentBlock: true })).toEqual({
-      contextBefore: '第一段\n\n第二段',
-      currentBlockContent: '第三段',
-      contextAfter: '第四段\n\n第五段',
     });
   });
 });

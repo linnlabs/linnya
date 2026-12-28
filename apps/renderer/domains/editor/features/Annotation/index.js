@@ -1,16 +1,3 @@
-// src/renderer/extensions/annotation/index.js
-/**
- * 批注功能模块导出文件
- */
-
-export { default as useAnnotationStore } from './useAnnotationStore';
-export { useAnnotationLayoutManager } from './position/AnnoLayoutManager';
-export { setupBlockEventHandler } from './BlockEventHandler';
-
-// --- Tiptap 扩展 ---
+// Annotation 给编辑器装配用的入口：Tiptap 扩展。运行期能力见 runtime.ts，界面组件由使用处直接引用。
 export { default as AnnotationKeyboardExtension } from './extensions/AnnoKeyboardExtension';
-export { default as AnnoLayoutPlugin } from './AnnoLayoutPlugin';
-
-
-// 导出命令
-export * from './commands'; 
+export { AnnotationAnchorExtension } from './extensions/AnnotationAnchorExtension';

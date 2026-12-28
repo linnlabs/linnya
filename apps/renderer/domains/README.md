@@ -209,9 +209,12 @@ apps/renderer/domains/<domain>/
   - 相关全局文档：`apps/renderer/docs/STREAMING_PARSER_GUIDE.md`、`apps/renderer/docs/PLUGIN_INTERACTION_GUIDE.md`、`apps/renderer/docs/KEYBOARD_HANDLING_GUIDE.md`
 - **Workspace**：`apps/renderer/domains/workspace/README.md`
   - 文件管理与会话打开：`apps/renderer/domains/workspace/services/file-manager/README.md`
+- **Inbox**：`apps/renderer/domains/inbox/README.md`（总览收件列表、项目弹层、待处理计数、安全外链与已有对话引用）
+- **Scheduled Tasks**：`apps/renderer/domains/scheduled-tasks/README.md`（定时 Agent 与本地命令、目录变化触发及运行记录）
 - **Conversation（AI 助手）**：`apps/renderer/domains/conversation/docs/README.md`
 - **KnowledgeBase**：`packages/plugins/knowledge/src/renderer/README.md`
 - **Settings**：`apps/renderer/domains/settings/`（设置壳、contribution registry、Settings Kit 与本地化集成）
+- **Workbench（跨项目工作台）**：`apps/renderer/domains/workbench/README.md`
 - **Model Configuration**：`apps/renderer/domains/model-configuration/`（Provider 连接、自定义模型注册、目录 projection 与用途绑定；不拥有推理运行时）
 
 ---

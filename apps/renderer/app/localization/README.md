@@ -61,6 +61,8 @@ owner 目录可以按自身复杂度选择 `locales/messageCatalog.ts`、feature
 
 Vue 组件使用 `useLocalization`，以便切换语言和动态注册 catalog 时自动更新。非 Vue 代码使用 `resolveLocalizedText` 并显式提供 locale、fallbackLocale 与 resolver；不要在纯函数中读取 Pinia store。
 
+日历导航与按天分组需要独立的“今天”“昨天”和日期时，使用 [`formatCalendarDay`](./functions/formatCalendarDay.ts)，传入 `useHistoryTime` 的当前时刻和界面语言。日期沿用 `formatScheduledDate` 的跨年规则。日期范围和图表刻度只写年、月、日、星期中的几部分时，使用 [`formatCalendarLabel`](./functions/formatCalendarLabel.ts)。
+
 字节大小统一用公开入口 `formatStorageBytes(bytes, locale)`：以 1024 进位，单位 B/KB/MB/GB/TB，最多一位小数；语言由调用方传入。未知、未保存等业务状态由 owner 先判断，不向格式化函数添加业务开关。知识库、媒体属性、插件商店和存储概览使用同一规则。
 
 ## 跨进程错误

@@ -19,7 +19,7 @@ const activity = {
   runs: { readCandidates: async () => { throw new Error('unused'); } },
   approvals: { readControlPending: () => { throw new Error('unused'); } },
 };
-const cli = createCoreCli(db, 4000, createNodePhysicalFileReader(), createVisionForegroundMask(), activity);
+const cli = createCoreCli(db, 4000, createNodePhysicalFileReader(), createVisionForegroundMask(), activity, { environment: 'agent_shell' });
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -39,7 +39,8 @@ async function workDirectory(): Promise<string> {
 }
 
 async function run(root: string, argv: readonly string[]): Promise<BackendPluginCliResult & { access?: string }> {
-  const preparation = cli.prepare({ argv: ['image', ...argv], invocationId: 'test', conversationRoot: root });
+  const preparation = await cli.prepare({ argv: ['image', ...argv], invocationId: 'test', conversationRoot: root });
+  if (preparation.status === 'requires_file') throw new Error('Unexpected file request');
   if (preparation.status === 'completed') return preparation.result;
   const result = await preparation.plan.execute({ hostContext: null, signal: new AbortController().signal });
   return { ...result, access: preparation.plan.access.conversationFiles };
@@ -176,8 +177,16 @@ describe('linnya image', () => {
     expect((await run(root, ['rotate', 'src/拓片.jpg'])).exitCode).toBe(2);
   });
 
-  it('linnya --help 列出 image 的用法', () => {
-    const preparation = cli.prepare({ argv: ['--help'], invocationId: 'test', conversationRoot: '/tmp/none' });
-    expect(preparation.status === 'completed' && preparation.result.stdout).toContain('linnya image grid <图片>');
+  it('linnya image --help 列出每个子命令的用法，写在子命令后面只讲那一条', () => {
+    const help = (...argv: string[]) => {
+      const preparation = cli.prepare({ argv: ['image', ...argv], invocationId: 'test', conversationRoot: '/tmp/none' });
+      if (preparation.status !== 'completed') throw new Error('Expected help');
+      expect(preparation.result.exitCode).toBe(0);
+      return preparation.result.stdout;
+    };
+    expect(help('--help')).toContain('linnya image grid <图片>');
+    expect(help('--help')).toContain('linnya image trim <图片>');
+    expect(help('trim', '--help')).toMatch(/^linnya image trim <图片>[^\n]*\n$/u);
+    expect(help('trim', '照片.png', '-h')).toBe(help('trim', '--help'));
   });
 });

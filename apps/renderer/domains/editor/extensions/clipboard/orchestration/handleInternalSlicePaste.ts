@@ -17,7 +17,7 @@ function readPayloadSlice(view: EditorView, raw: string): Slice | null {
 
 /**
  * Linnya 内部粘贴：直接还原复制时的根块（图片、批注、表格结构原样），不经过外部用的 Markdown/HTML。
- * 仍依次执行各块注册的 transformPasted（图片、引用、文献身份换新），再给批注换新编号。
+ * 仍依次执行各块注册的 transformPasted（图片、引用、文献身份换新），再定批注的编号。
  */
 export function handleInternalSlicePaste(view: EditorView, event: ClipboardEvent): boolean {
   const raw = event.clipboardData?.getData(INTERNAL_SLICE_MIME) ?? ''
@@ -31,7 +31,7 @@ export function handleInternalSlicePaste(view: EditorView, event: ClipboardEvent
     // 第三个参数表示“按纯文本粘贴”；这里是结构化内容。
     slice = transform(slice, view, false)
   })
-  slice = remapPastedAnnotations(slice)
+  slice = remapPastedAnnotations(slice, view.state, view.state.tr.deleteSelection().doc)
   event.preventDefault()
   view.dispatch(view.state.tr.replaceSelection(slice).scrollIntoView().setMeta('paste', true).setMeta('uiEvent', 'paste'))
   return true

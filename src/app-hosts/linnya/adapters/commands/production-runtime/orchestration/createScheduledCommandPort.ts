@@ -1,0 +1,106 @@
+import path from 'node:path';
+import { runOwnedCommand } from 'src/domains/commands';
+import { prepareMacOsSeatbeltCommandInvocation } from 'src/infra/adapters/command-runtime/macos/seatbelt';
+import { createLocalProcessPlatformLauncher } from 'src/infra/adapters/local-process-runtime/production-runtime';
+import type { ScheduledCommandPort } from '../../../../application/scheduled-tasks';
+import type { CommandRuntimeFacts } from '../definitions/commandRuntimeFacts';
+import {
+  checkScheduledCommandWatchEligibility,
+  evaluateScheduledCommandRisk,
+  locateScheduledCommand,
+} from '../functions/scheduledCommandLocation';
+import type { ProjectScriptFolders } from './createProjectScriptFolders';
+
+interface CommandHost {
+  readonly folders: ProjectScriptFolders;
+  openDataEntry?(scope: { projectId: string; taskId: string; runId: string; signal: AbortSignal }): {
+    readonly environment: Readonly<Record<string, string>>;
+    close(): void;
+  };
+  readonly runtime: Pick<CommandRuntimeFacts, 'platformRuntime' | 'environment'> & {
+    shell: Pick<CommandRuntimeFacts['shell'], 'platform' | 'shell_semantics_id'>;
+  };
+}
+
+export function createScheduledCommandPort({ folders, openDataEntry, runtime }: CommandHost): ScheduledCommandPort {
+  const { platform, shell_semantics_id: shellSemanticsId } = runtime.shell;
+  const launch = createLocalProcessPlatformLauncher(runtime.platformRuntime);
+
+  return {
+    scriptFolder: folders.ensure,
+    checkWatchEligibility({ projectId, command, permission }) {
+      return checkScheduledCommandWatchEligibility({
+        folders,
+        projectId,
+        command,
+        permission,
+        platform,
+        shellSemanticsId,
+      });
+    },
+    async bind(projectId, command) {
+      const folder = await folders.ensure(projectId);
+      if (!folder) {
+        return { ok: false, code: 'directory_unavailable', message: 'The local folder of this project cannot be opened. Choose it again by editing the project.' };
+      }
+      const place = await locateScheduledCommand(folder, command);
+      if (place.kind === 'ready') return { ok: true, command: { ...command, cwd: place.cwd } };
+      if (place.kind === 'program_unavailable') {
+        return { ok: false, code: place.kind, message: 'The program must be node or the absolute path of an executable file.' };
+      }
+      const missingEntry = place.kind === 'entry_unavailable';
+      const lookedFor = path.resolve(folder.path, command.cwd, (missingEntry && command.entry) || '');
+      return { ok: false, code: place.kind, path: lookedFor,
+        message: `The ${missingEntry ? 'script must be a readable file' : 'working directory must be an existing folder'} inside ${folder.path} (looked for ${lookedFor})` };
+    },
+    async execute({ projectId, taskId, runId, permission, command, signal, requestApproval }) {
+      const folder = await folders.read(projectId);
+      if (!folder) return { kind: 'directory_unavailable' };
+      const place = await locateScheduledCommand(folder, command);
+      if (place.kind !== 'ready') return place;
+      const { cwd, executablePath, argv } = place;
+      if (command.cwd !== cwd) return { kind: 'directory_unavailable' };
+      let permissionLevel = permission;
+      if (permission !== 'full_access') {
+        const risk = evaluateScheduledCommandRisk({
+          platform,
+          shellSemanticsId,
+          executablePath,
+          argv,
+        });
+        if (risk.status === 'unavailable') return { kind: 'permission_denied' };
+        if (permission === 'read_only' || risk.status === 'matched') {
+          const approved = await requestApproval('standard');
+          if (signal.aborted) return { kind: 'interrupted' };
+          if (!approved) return { kind: 'approval_rejected' };
+          permissionLevel = 'standard';
+        }
+      }
+      const dataEntry = openDataEntry?.({ projectId, taskId, runId, signal });
+      try {
+        const environment = { ...runtime.environment.entries, ...dataEntry?.environment };
+        const base = { executablePath, argv, environment };
+        const invocation =
+          platform === 'macos'
+            ? await prepareMacOsSeatbeltCommandInvocation({
+                ...base,
+                permissionLevel,
+                ...(folder.source === 'project'
+                  ? { conversationRoot: await folders.managed(projectId), localFolder: folder.path }
+                  : { conversationRoot: folder.path }),
+                abortSignal: signal,
+              })
+            : base;
+        if (signal.aborted) return { kind: 'interrupted' };
+        return await runOwnedCommand({
+          launch,
+          spec: { ...invocation, cwd },
+          signal,
+          timeoutMs: command.timeout_seconds * 1000,
+        });
+      } finally {
+        dataEntry?.close();
+      }
+    },
+  };
+}

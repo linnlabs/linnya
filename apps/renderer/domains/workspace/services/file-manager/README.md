@@ -142,4 +142,4 @@ handler 保存成功代表其快照已持久化，dirty 是否清除由 owner �
 
 导航调用 `isFileSessionOpen` 判断能否复用正文。打开过程中 `getActiveFileSession` 已能提供目标身份，供同一流程读取上下文。只有 handler 成功完成的会话才会让 `isFileSessionOpen` 返回真。
 
-Markdown 的主动保存和离开流程先通过文档会话的 `flushMarkdownSourceDraft` 提交原位源码，再检查 dirty。提交失败时沿用保存失败的离开拦截。定时保存不结束原位编辑。文档节点或正文版本已被删除时，后端返回稳定错误码 `DOCUMENT_NOT_FOUND`，保存按取消收尾，不阻塞后续离开。
+Markdown 的主动保存和离开流程先通过文档会话的 `flushMarkdownSourceDraft` 提交原位源码，再检查 dirty。提交失败时沿用保存失败的离开拦截。定时保存不结束原位编辑。正在写的评论在切换、关闭文档和调用 Agent 前由 `settleMarkdownCommentDraft` 写进正文，写不成时同样留在原文档；手动保存和定时保存不动它。文档节点或正文版本已被删除时，后端返回稳定错误码 `DOCUMENT_NOT_FOUND`，保存按取消收尾，不阻塞后续离开。

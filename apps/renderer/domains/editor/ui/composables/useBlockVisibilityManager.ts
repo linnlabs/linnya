@@ -51,12 +51,6 @@ export interface BlockVisibilityManager {
   cleanup: () => void;
 }
 
-export const OBSERVE_BLOCK_KEY: InjectionKey<(el: HTMLElement) => void> =
-  Symbol('OBSERVE_BLOCK_KEY');
-
-export const UNOBSERVE_BLOCK_KEY: InjectionKey<(el: HTMLElement) => void> =
-  Symbol('UNOBSERVE_BLOCK_KEY');
-
 export const GET_BLOCK_VISIBILITY_STATE_KEY: InjectionKey<
   (blockId: string) => BlockVisibilityState
 > = Symbol('GET_BLOCK_VISIBILITY_STATE_KEY');

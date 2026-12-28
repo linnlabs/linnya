@@ -95,7 +95,7 @@ it('opens a record the grouped view filters out and pages the detail in on-scree
     vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800);
 
     // 从别处跳到“丙”：它被当前视图筛掉，详情仍要按全表读出这一条，并说明它不在当前结果里。
-    await baseFileHandler.open({ ...session, payload: { navigationParameters: { rowId: rows.get('丙') } } });
+    await baseFileHandler.open({ ...session, payload: { navigationParameters: { recordId: rows.get('丙') } } });
     app.mount(node);
     const title = () => node.querySelector('[data-detail-title]')?.textContent?.trim();
     const position = () => node.querySelector('[data-detail-position]')?.textContent ?? '';

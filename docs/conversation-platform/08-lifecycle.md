@@ -230,6 +230,16 @@ Renderer 发送 → POST /runs/:runId/steer（校验 conversation、root、foreg
 
 ---
 
+#### 3.8.2 持久送达和主控唤醒
+
+[后台送达](../../src/app-hosts/linnya/application/conversation-delivery/README.md)处理用户选择、主控指令和系统提醒。前台工具批次只能带入 `next_step`。`when_idle` 等空闲，同一对话积压项合并到一次 Host 起轮，或随用户本次发话送达。`with_next_round` 不单独起轮，只随下一轮送达。回复起点使用持久围栏，时间线按系统通知展示真实来源。自动操作不得恢复用户停止的工作、越过审批、回答原生交互，也不得替换用户主动暂停或命令结果不明（`tool_reconciliation_required`）的断点。因模型报错或应用重启而中断时，决策答复和主控续派可以在接纳事务里取代旧断点。提交时必须核对同一个暂停运行及其停下时间。若用户已先行停止或继续，接纳撤销，消息保留待送达。见 [13 §1](./13-retry-and-resumption.md#1-先区分五种动作)。
+
+[主控派活](../../src/app-hosts/linnya/application/conversation-delegation/README.md)使用独立对话的前台根运行。运行和审批变化触发重读，等原执行收口后按交互、审批、中断或终态登记唤醒，用户主动暂停除外。重启从未完成登记补查。主控可停止当前归本关系所有的运行，用户暂停或命令结果不明时只能由用户处理。主控停止后可改派，未送达的续派仍可起轮，收口时免发结果提醒。用户运行实际接收续派时仅在终态提醒一次，给用户的答复不计作派单结果。
+
+决策答复和派单消息均可在单次失败或中断后起轮，连续同因仍需用户处理；被取代或被主控停掉的中断仍计入。根运行或后代的命令被拒后，续派和主控代答不能自动起轮。主控代答照常登记，等用户发话或本人答卡。仅有结果提醒时不因失败或中断自动起轮，主控换成不能担任主控的角色后也不起轮。主控角色变更影响直接派出的未转交开放卡时，发出决策卡重读信号。
+
+被派对话由 Host 起轮时，本批有新派单就用新派单的上限，没有就沿用最近一次派单的上限。再与同批其他派单、主控代答的上限和目标当前权限分别取档位与内部数据访问权的交集。主控代答以当次运行的权限为限，只会进一步收紧。用户本人答复不附加上限。项目名额检查发生在写事务内，用户主动操作不受拦截。
+
 ## 4. HITL
 
 ### 4.1 事实由 Host 创建（[INV-03](./00-invariants.md#inv-03--事实身份只在-durable-commit-后成立)）
@@ -332,12 +342,11 @@ cancel response 明确区分两种结果：
 
 ## 6. 跨 domain 执行态隔离（[INV-33](./00-invariants.md#inv-33--跨-domain-执行态隔离)）
 
-聊天、Annotation、外部 Input Extension **各自持有** controller 与同步状态：
+聊天、外部 Input Extension **各自持有** controller 与同步状态：
 
 | 域 | 执行态 owner |
 |---|---|
 | 正文聊天 | `features/interactive-run/` |
-| 编辑器批注 | `features/annotation-run/store/annotationRunExecutionStore.ts` |
 | 表格 AI 填写 | 后台运行在 `features/interactive-run/`；写入权在 Editor `table-ai-mode` 与 `table-fill-write` 的会话 |
 | 插件发起的对话子运行、历史隔离运行 | `features/interactive-run/`，没有另外的执行态 |
 
@@ -345,23 +354,13 @@ Conversation 宿主只通过**窄 contract** 聚合展示与取消能力。任�
 
 `store/executionState.ts` 只保存不属于任何一次运行的错误提示（例如发送前校验），不保存运行状态，也不提供取消。
 
-写入对话的批注（默认）、表格 AI 填写、插件发起的子运行和历史隔离运行，在 Host 侧都是该对话的前台运行，只有一条取消路径：按运行编号调用 `cancelInteractiveRun`。发起方用 `cancelInteractiveRunStartedBy` 只停自己那一次；它与输入区停止同时发生时合并成一条取消命令。非正文入口统一经 `services/orchestration/invokeForegroundRun.ts` 登记、收尾，不直接断开连接来“取消”。
+表格 AI 填写、插件发起的子运行和历史隔离运行，在 Host 侧都是该对话的前台运行，只有一条取消路径：按运行编号调用 `cancelInteractiveRun`。发起方用 `cancelInteractiveRunStartedBy` 只停自己那一次；它与输入区停止同时发生时合并成一条取消命令。非正文入口统一经 `services/orchestration/invokeForegroundRun.ts` 登记、收尾，不直接断开连接来“取消”。
 
-批注和表格填写还会写回编辑器，所以两件事分开持有：
+表格填写还会写回编辑器，所以后台运行与写入权分开持有：
 
 - **后台运行**的登记、取消和断线对账使用 `features/interactive-run/` 的公开动作，与正文同一条路。只断开本地连接停不下后台：旧的一次会继续请求模型并写进对话，还会占住前台位置，让新的一次被 Host 拒绝。
-- **能否写回编辑器**由各自的 owner 持有（批注是 `annotationRunExecutionStore`，表格见 [Table Fill Workflow](../../apps/renderer/app/workflows/table-fill/README.md)），停止或换新一次时立即收回，不等后台收口。
+- **能否写回编辑器**由各自的 owner 持有（表格见 [Table Fill Workflow](../../apps/renderer/app/workflows/table-fill/README.md)），停止或换新一次时立即收回，不等后台收口。
 
-| 场景 | 批注运行怎样处理 |
-|---|---|
-| 换新一次（含旧的属于另一个对话） | 先按运行编号取消旧的并等它收口，再开始新的；取消失败则保留旧的身份、报错，不开始新的一次 |
-| 用户点停止 | 走前台运行取消；运行编号还没到时保持连接等它，不先断开 |
-| 关闭文档或切走 | 编辑器销毁后不再写回；运行按 §1 继续，结果留在对话里，可在对话中停止 |
-| 删除对话 | Host 先停下全部运行，再由前端丢弃本地状态、断开连接 |
-
-对话里正在进行的是正文回复时，批注不取消它，本次批注报错结束。
-
-Annotation 的 `persistToConversation=false` 必须显式发送 `persist=false`：不物化会话、不注入消息投影端口、不等待 ack（[02 §7.2](./02-event-pipeline.md)）。
 
 ---
 
@@ -390,7 +389,7 @@ plugin contribution agentId
 - **先持久化后提交 read model**：Renderer 只有在 Host mutation 成功后才更新目标 conversation；失败保留原选择，不做乐观写入或 fallback。
 - **会话 ID 一次性捕获**：编排在用户动作发起时捕获 `conversationId` 与 `projectId`，任何 `await` 之后只能按该身份提交结果，禁止重读 `activeConversation`（[INV-31](./00-invariants.md#inv-31--请求--流实例作用域并发模型)）。
 - **失败显式**：未知或停用的 agent 返回协议错误，不退回默认 agent。只有会话本来没有选择时，Host 才按默认 agent 规则执行。
-- **合法例外**：批注、表格填充等内部 Agent 和 subrun worker 可以使用内部 `promptKey`；它们不是会话级 agent 选择，不得写回 `selected_agent_id` 或 Conversation metadata。
+- **合法例外**：表格填充等内部 Agent 和 subrun worker 可以使用内部 `promptKey`；它们不是会话级 agent 选择，不得写回 `selected_agent_id` 或 Conversation metadata。
 
 研究入口保留 `research_v1` 身份。新根运行由主模型在普通 Conversation 中报告进展、维护
 TaskState、委派独立 child 并判断交付；TaskState 是模型的工作记录，不是调度或通过事实。

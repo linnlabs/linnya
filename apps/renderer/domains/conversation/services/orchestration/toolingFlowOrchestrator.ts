@@ -16,7 +16,7 @@ import { useConversationProjectionActions } from '@/domains/conversation/project
  * - ✅ 处理工具调用后的用户交互流程
  * - ✅ 管理问卷工具的生命周期
  * - ❌ 不处理直接聊天交互（由 chatFlowOrchestrator 负责）
- * - ❌ 不处理编辑器任务流程（由 annotationRunOrchestrator 负责）
+ * - ❌ 不处理编辑器任务流程
  */
 
 import { continueWithToolOutput } from '../assistantService';

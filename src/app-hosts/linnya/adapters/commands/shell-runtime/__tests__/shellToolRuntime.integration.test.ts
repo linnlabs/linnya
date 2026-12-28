@@ -264,6 +264,7 @@ function runPermission(
 
 function shellRequest(input: {
   readonly command: string;
+  readonly description?: string;
   readonly interactive?: boolean;
   readonly initialWaitMs?: number;
   readonly hardTimeoutSeconds?: number;
@@ -276,6 +277,7 @@ function shellRequest(input: {
   return {
     arguments: {
       command: input.command,
+      ...(input.description === undefined ? {} : { description: input.description }),
       initial_wait_ms: input.initialWaitMs ?? 250,
       ...(input.interactive ? { interactive: true } : {}),
       ...(input.requiresWriteAccess ? { requires_write_access: true } : {}),
@@ -927,8 +929,14 @@ describe('ShellToolRuntime production orchestration', () => {
 
   it('后续相同命令复用已持久化的对话批准，并保留来源差异', async () => {
     const f = fixture({ approvalChoice: 'allow_for_conversation', immediate: true });
-    const first = await f.runtime.executeShell(shellRequest({ command: 'rm -r old-output' }));
-    const second = await f.runtime.executeShell(shellRequest({ command: 'rm -r old-output' }));
+    const first = await f.runtime.executeShell(shellRequest({
+      command: 'rm -r old-output',
+      description: '清理旧输出',
+    }));
+    const second = await f.runtime.executeShell(shellRequest({
+      command: 'rm -r old-output',
+      description: '再次清理旧输出',
+    }));
 
     expect(first).toMatchObject({
       status: 'completed',
@@ -946,7 +954,10 @@ describe('ShellToolRuntime production orchestration', () => {
     const page = approval.openRendererPage(71);
     if (!page) return;
     const f = fixture({ approval, immediate: true });
-    const execution = f.runtime.executeShell(shellRequest({ command: 'rm -r old-output' }));
+    const execution = f.runtime.executeShell(shellRequest({
+      command: 'rm -r old-output',
+      description: '清理旧输出',
+    }));
 
     await expect.poll(() => (
       approval.readRendererPage({
@@ -959,6 +970,10 @@ describe('ShellToolRuntime production orchestration', () => {
       pageTicket: page.page_ticket,
     })?.pending[0];
     if (!pending) return;
+    expect(pending).toMatchObject({
+      command: 'rm -r old-output',
+      description: '清理旧输出',
+    });
     expect(f.lifecycle).not.toContain('prepare:pipe');
     expect(approval.submitRendererReply({
       ownerId: 71,

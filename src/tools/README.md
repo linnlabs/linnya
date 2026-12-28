@@ -72,8 +72,8 @@ projector 共同消费。禁止为了统一物理目录把插件业务字段塞�
 
 ### 插件 CLI 与 Shell 的边界
 
-Agent 通过既有 `shell` 调用 enabled 插件的 CLI facade，例如
-`linnya-slides`，再按插件 Skill 指引使用 `read_file`
+Agent 通过既有 `shell` 运行已启用插件的命令，例如
+`linnya slides render`，再按插件 Skill 指引使用 `read_file`
 读取对话目录中的产物。Agent 工具协议、Commands domain 和 Shell
 schema 都不增加插件 ID 或插件参数字段；命令名、argv、exit
 code 和领域错误仍由插件自己的 parser 与 orchestration 拥有。

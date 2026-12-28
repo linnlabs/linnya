@@ -2,7 +2,6 @@
 import { Editor, type JSONContent } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { createPinia, setActivePinia } from 'pinia';
-import { ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MarkdownRevisionCommit, MarkdownRevisionSnapshot } from '@app/schemas';
 import { importMarkdownToDocJson } from 'src/domains/markdown';
@@ -46,7 +45,7 @@ let version: number;
 let longDocument = false;
 async function open(content: JSONContent, pending: Pending = [], prepare?: (editor: Editor) => void): Promise<Editor> {
   setActivePinia(createPinia());
-  const editor = new Editor({ extensions: getAllExtensions({ layoutManagerInstance: ref(null), findReplaceStore: null }), content: documentOf([['x', '']]) });
+  const editor = new Editor({ extensions: getAllExtensions({ findReplaceStore: null }), content: documentOf([['x', '']]) });
   editors.push(editor);
   mocks.read.mockResolvedValueOnce({ success: true, data: { content, pendingRevisions: pending, versionNumber: version } });
   await loadMarkdownDocumentSession(editor, beginMarkdownDocumentSession(editor, 'doc', { setDirty: mocks.dirty, reportError: mocks.report,

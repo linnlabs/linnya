@@ -217,6 +217,7 @@ function createRevisionStoreMock(params: {
     bindCommit: vi.fn(),
     installPendingSnapshot: vi.fn(async () => {}),
     readBaseline: () => { throw new Error('Not used in UI fixture'); },
+    assertInsertionsUnedited: () => { throw new Error('Not used in UI fixture'); },
     projectPendingRevisionsForBlocks: vi.fn(async () => emptyProjectionResult),
   }
 }

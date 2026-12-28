@@ -210,9 +210,9 @@
 
 /* 
  * 批注高亮样式
- * 作用：当鼠标悬停在批注面板或关联块上时，高亮显示相关联的块
+ * 作用：正在看的评论说的是整段、或原文已改动时没有字可标，高亮它所在的段落
  */
-/* 段落批注卡片打开期间，该段保持与悬停批注时相同的高亮。 */
+/* 弹出卡片打开期间，该段保持同样的高亮。 */
 .annotation-highlight-block .root-block,
 .root-block:has(> .annotation-handle.is-open) {
   /* 移除了 outline 和 box-shadow，替换为背景色高亮 */

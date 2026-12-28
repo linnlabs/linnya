@@ -14,6 +14,7 @@ import {
   COMMAND_APPROVAL_SCHEMAS,
   SqliteConversationCommandApprovalPort,
 } from '../../../adapters/persistence/command-approvals';
+import { createSqliteConversationDecisions } from '../../../adapters/persistence/conversation-decisions';
 import { COMMAND_CARD_SETTLEMENT_SCHEMAS } from '../../../adapters/persistence/command-card-settlements/commandCardSettlements.schema';
 import { SqliteCommandCardSettlementPort } from '../../../adapters/persistence/command-card-settlements/sqliteCommandCardSettlementPort';
 import {
@@ -131,6 +132,16 @@ describe('Project deletion through the shared conversation lifecycle', () => {
         "INSERT INTO assets (id, uri, storage_status, created_at) VALUES ('shared', '/Resources/Attachments/shared', 'local', 1)"
       )
       .run();
+    const decisions = createSqliteConversationDecisions(f.db);
+    for (const conversationId of ['project-chat-a', 'project-chat-b', 'other-chat']) {
+      decisions.insert({
+        id: `card-${conversationId}`, conversationId, runId: `run-${conversationId}`, externalSender: null, createdAt: 1,
+        proposal: {
+          title: '选择方案', body: '调整对比', recommended_option_id: null, meanwhile: null, materials: [],
+          options: [{ id: 'a', label: '方案一', detail: null }, { id: 'b', label: '方案二', detail: null }],
+        },
+      });
+    }
     const link = f.db.prepare(
       "INSERT INTO project_asset_links (project_id, asset_id, created_at) VALUES (?, 'shared', 1)"
     );
@@ -157,6 +168,7 @@ describe('Project deletion through the shared conversation lifecycle', () => {
       'conversation_ui_messages',
       'conversation_ui_projection_state',
       'conversation_command_card_settlements',
+      'conversation_decisions',
     ]) {
       expect(
         f.db
@@ -183,6 +195,7 @@ describe('Project deletion through the shared conversation lifecycle', () => {
     expect(
       f.db.prepare("SELECT 1 FROM document_asset_links WHERE document_node_id = 'doc'").get()
     ).toBeUndefined();
+    expect(decisions.listOpen().map(card => card.id)).toEqual(['card-other-chat']);
     expect(f.stop.mock.calls.map(([id]) => id)).toEqual(['project-chat-a', 'project-chat-b']);
     for (const removed of removedPaths)
       await expect(fs.stat(removed)).rejects.toMatchObject({ code: 'ENOENT' });

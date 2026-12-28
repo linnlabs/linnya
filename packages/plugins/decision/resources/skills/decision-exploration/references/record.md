@@ -1,22 +1,22 @@
 # 版本化决策记录与计算
 
-在 Shell 中调用 `linnya-decision`，它连接本次运行所在 App 和项目。记录由插件保存到数据库；普通文件工具保存的是面向用户的说明。两者用途不同。CLI 返回 JSON，失败要按错误信息修正后再继续。
+在 Shell 中运行 `linnya decision`，它连接本次运行所在 App 和项目。单条命令的参数用 `linnya decision <命令> --help` 查。记录由插件保存到数据库；普通文件工具保存的是面向用户的说明。两者用途不同。CLI 返回 JSON，失败要按错误信息修正后再继续。
 
 ## 命令
 
 | 命令 | 用途 |
 | --- | --- |
-| `linnya-decision list` | 列出当前项目的记录 id、标题、revision 与建议状态 |
-| `linnya-decision create --json '<model>'` | 建立条件与选项，返回 id 和 revision=1 |
-| `linnya-decision read <id>` | 读取当前版、重算结果和建议状态 |
-| `linnya-decision read <id> --revision 1` | 读取指定历史版本 |
-| `linnya-decision delivery <id> --expected-revision <n>` | 生成当前建议的交付预览文件；不结束运行 |
-| `linnya-decision export <id> --expected-revision <n>` | 导出该当前版的程序报告到会话文件，记录不变 |
-| `linnya-decision compare <id> --from <revision> --to <revision>` | 对比两个保存版本的声明、结果及旧选择状态 |
-| `linnya-decision update <id> --expected-revision <n> --json '<update>'` | 更新条件；生成新版，旧建议进入待复核 |
-| `linnya-decision recommend <id> --expected-revision <n> --json '<recommendation>'` | 记录对当前条件重新判断后的建议 |
+| `linnya decision list` | 列出当前项目的记录 id、标题、revision 与建议状态 |
+| `linnya decision create --json '<model>'` | 建立条件与选项，返回 id 和 revision=1 |
+| `linnya decision read <id>` | 读取当前版、重算结果和建议状态 |
+| `linnya decision read <id> --revision 1` | 读取指定历史版本 |
+| `linnya decision delivery <id> --expected-revision <n>` | 生成当前建议的交付预览文件；不结束运行 |
+| `linnya decision export <id> --expected-revision <n>` | 导出该当前版的程序报告到会话文件，记录不变 |
+| `linnya decision compare <id> --from <revision> --to <revision>` | 对比两个保存版本的声明、结果及旧选择状态 |
+| `linnya decision update <id> --expected-revision <n> --json '<update>'` | 更新条件；生成新版，旧建议进入待复核 |
+| `linnya decision recommend <id> --expected-revision <n> --json '<recommendation>'` | 记录对当前条件重新判断后的建议 |
 
-优先把 JSON 写到当前会话目录的相对文件，如 `decision-model.json`，用 `linnya-decision create --input decision-model.json` 提交。update/recommend 同样可将末尾 `--json '<...>'` 换成 `--input relative-file.json`。App 在权限通过后读取文件，路径须位于当前会话目录；它不是 `workspace:/` 文档。文件输入避免把完整模型塞进单个命令参数，也无需分拆成多个条件版本。
+优先把 JSON 写到当前会话目录的相对文件，如 `decision-model.json`，用 `linnya decision create --input decision-model.json` 提交。update/recommend 同样可将末尾 `--json '<...>'` 换成 `--input relative-file.json`。App 在权限通过后读取文件，路径须位于当前会话目录；它不是 `workspace:/` 文档。文件输入避免把完整模型塞进单个命令参数，也无需分拆成多个条件版本。
 
 小修改可用 `--json`，它是一个完整参数，现有 bridge 单参数上限为 4096 字符，命令总长度仍受 Shell 上限约束。Shell 单引号内的文字若包含单引号，使用 Python 等方式正确构造 argv。长研究材料放 Workspace，记录只存影响决策的条件与定位。
 
@@ -98,7 +98,7 @@ is的value为boolean或string，对应input须有相同类型的已知值。已�
 
 ## 写建议和行动文字之前取得数值
 
-建立或更新记录后，先运行 `linnya-decision check <id> --expected-revision <n> --json '{"optionIds":["本轮选项id"]}'`，收到成功回执后再写建议JSON、行动计划或复核计划的文字。check不需要建议草稿、不保存版本；即使还没有建议或旧建议已待复核，也会预览当前模型。
+建立或更新记录后，先运行 `linnya decision check <id> --expected-revision <n> --json '{"optionIds":["本轮选项id"]}'`，收到成功回执后再写建议JSON、行动计划或复核计划的文字。check不需要建议草稿、不保存版本；即使还没有建议或旧建议已待复核，也会预览当前模型。
 
 先读默认回执的changeConditions（边界与同点算值），再读calculations算值文字数组核对基线。numericBasis给出既有引用，按本轮需要选择后提交recommend。需要numericPreview、输入、完整检查或optionRanges时，在check命令最后加--full；不要把默认calculations文字当作result对象。已声明的当天时刻会同时给出分钟数和HH:MM，普通耗时保持原单位。预览不是现实事实变化或执行授权。
 
@@ -108,7 +108,7 @@ is的value为boolean或string，对应input须有相同类型的已知值。已�
 
 ## 程序报告原件
 
-执行 `linnya-decision export <id> --expected-revision <n>` 时，Shell使用`requires_write_access: true`，因为它会写当前会话文件。成功回执的artifact包含conversation locator、UTF-8字节sha256和bytes，以及源decision/revision/inputRevision。artifact.markdownLink是本次原件的可粘贴Markdown链接；deliveryNote是程序生成的记录id、revision、inputRevision和链接附注。用read_file读取该locator，交付时粘贴deliveryNote；原件由程序生成，无需再次抄数。每次导出新文件，旧文件保留，记录和建议均不变。
+执行 `linnya decision export <id> --expected-revision <n>` 时，Shell使用`requires_write_access: true`，因为它会写当前会话文件。成功回执的artifact包含conversation locator、UTF-8字节sha256和bytes，以及源decision/revision/inputRevision。artifact.markdownLink是本次原件的可粘贴Markdown链接；deliveryNote是程序生成的记录id、revision、inputRevision和链接附注。用read_file读取该locator，交付时粘贴deliveryNote；原件由程序生成，无需再次抄数。每次导出新文件，旧文件保留，记录和建议均不变。
 
 报告分开列登记输入（含来源说明/状态）、所有计算及公式、全部声明检查、当前建议所选程序边界、行动状态，以及未经语义认证的作者原文。输入名称和单位仍属声明；算式正确不证明模型或建议正确。旧建议待复核时，旧边界不在新输入上重建。导出不自动改写错误的作者原文。
 
@@ -123,7 +123,7 @@ is的value为boolean或string，对应input须有相同类型的已知值。已�
 
 ## 只读情景试算
 
-`linnya-decision simulate <id> --expected-revision <n> --json '<scenarios>'` 可在临时输入上重算；也可用 `--input relative-file.json`。JSON格式如下，id与inputId对应已有模型：
+`linnya decision simulate <id> --expected-revision <n> --json '<scenarios>'` 可在临时输入上重算；也可用 `--input relative-file.json`。JSON格式如下，id与inputId对应已有模型：
 
 ```json
 {"cases":[{"id":"higher_price","label":"报价提高的假设","inputs":[{"inputId":"price","value":210}]}]}
@@ -138,7 +138,7 @@ is的value为boolean或string，对应input须有相同类型的已知值。已�
 当一个未知需要完整调查而非几次查找时，先用当前 decision revision 准备委托：
 
 ```bash
-linnya-decision research prepare <decision-id> --expected-revision <n> --json '<scope>'
+linnya decision research prepare <decision-id> --expected-revision <n> --json '<scope>'
 ```
 
 也可用 `--input relative-scope.json` 从当前会话文件读取同一 JSON。
@@ -147,7 +147,7 @@ scope 含 `question`、`reader`、`task_type`（`open`、`fixed` 或 `update`）
 
 用普通 `subagent`，type 为 `decision_research`，把回执的 prompt 原样传入。该协调角色使用正式研究父提示与 Skill，调用自己的调查/评审叶子，父子沿用当前模型与思考档位。它不继承决策聊天历史，所需的限制、读者、问题与材料应在 scope 里明确。
 
-完成后调用 `linnya-decision research receive <request-id>`。接纳程序读取原运行的已提交 subagent 事实，不接收自行粘贴的研究结果。`research read <request-id>` 查看委托与失效状态，`research list <decision-id>` 找回已有委托，避免重复启动。
+完成后调用 `linnya decision research receive <request-id>`。接纳程序读取原运行的已提交 subagent 事实，不接收自行粘贴的研究结果。`research read <request-id>` 查看委托与失效状态，`research list <decision-id>` 找回已有委托，避免重复启动。
 
 `received` 表示结果已绑定原输入版本并观察了保存稿；还须阅读文章与两份原始评审，判断调查是否解决了真正的未知。没有正式产物或两份已完成评审会报告 `partial`。条件、原材料或已接回稿件变化会报告 `needs_review`；暂停沿原运行继续。取消保留已存文档，重新调查应显式新建委托。重复 receive 复用原接回事实，不自动重跑，也不覆盖新建议。
 
@@ -179,7 +179,7 @@ recommendationBasis的optionRanges按所有已选边界输入交付全选项范�
 ## 对比两个保存版本
 
 ```bash
-linnya-decision compare <id> --from 2 --to 4
+linnya decision compare <id> --from 2 --to 4
 ```
 
 明确提供同一记录的两个revision；可正向、反向或相同版，只读，不增加版本。changes给出输入值/来源状态/口径/偏好等声明变化，以及选项、公式、检查的新增/移除/修改；effects给出前后计算与检查差异。dependencies是两个模型中的输入引用，不表示已发生数值变化或现实因果。旧选择在目标模型中的pass/fail/undetermined/removed仅用于复核，不是自动新建议。
@@ -205,7 +205,7 @@ whenNonePass/whenUndetermined原文在保存字段内；投影仅在相应outcom
 
 ## 行动计划与最终结果
 
-`linnya-decision action plan <id> --expected-revision <n> --input plan.json`保存计划。小JSON可用--json。格式如下，inputIds指向本模型的输入；发现新选项时可为空数组：
+`linnya decision action plan <id> --expected-revision <n> --input plan.json`保存计划。小JSON可用--json。格式如下，inputIds指向本模型的输入；发现新选项时可为空数组：
 
 ```json
 {"label":"核对一个尚未知的条件","purpose":"确定是否值得继续比较","inputIds":[],"executor":"user","estimatedCost":"预计5分钟、0CNY"}
@@ -213,7 +213,7 @@ whenNonePass/whenUndetermined原文在保存字段内；投影仅在相应outcom
 
 回执record.actions最后一项含程序分配的id、basedOnInputRevision和plan。保存计划不执行或授权行动，不改变事实和inputRevision，预计费用未发生。
 
-`linnya-decision action resolve <id> <action-id> --expected-revision <n> --input result.json`接回范围完成/明确停止的一次最终结果；部分进度见下节：
+`linnya decision action resolve <id> <action-id> --expected-revision <n> --input result.json`接回范围完成/明确停止的一次最终结果；部分进度见下节：
 
 ```json
 {"outcome":"completed","summary":"用户已核对，暂无新增条件","origin":"用户本轮报告，原件未核","actualCost":"实际3分钟、0CNY"}
@@ -227,7 +227,7 @@ update有实际模型变化时才提供，沿上述update格式；新发现选�
 
 ## 更正错误的行动结果报告
 
-`linnya-decision action withdraw <id> <action-id> --expected-revision <n> --input withdrawal.json`用于明确撤回错配或不再可信的一份报告：
+`linnya decision action withdraw <id> <action-id> --expected-revision <n> --input withdrawal.json`用于明确撤回错配或不再可信的一份报告：
 
 ```json
 {"reason":"这份结果对应的是另一项行动，原归属不成立","origin":"用户本轮明确更正"}
@@ -244,7 +244,7 @@ read的actionStates分开planned、reported_completed、reported_cancelled和rep
 
 conversation_input_quote只表示原句出现在本次接纳的用户角色输入；核对summary与原句的含义、人数、金额和行动对应关系仍由作者完成。它不证明真实执行或人工认证。撤回提供本轮更正原句，原报告及原出处保留。摘录随决策记录保存，不随原会话删除而自动消失。
 
-在明确准备比较/执行的候选上，用linnya-decision check <id> --expected-revision <n> --json '{"optionIds":["a","b"]}'读取同版全部声明条件；也支持--input。返回blocked、undetermined或declared_checks_pass，并列具体检查。失败优先；未知/撤回/无检查不通过。它不改变记录，authorization始终not_evaluated。检查通过仍须判断真实条件、偏好及执行权限；不能把被预算拦下的备选写成可直接执行。
+在明确准备比较/执行的候选上，用linnya decision check <id> --expected-revision <n> --json '{"optionIds":["a","b"]}'读取同版全部声明条件；也支持--input。返回blocked、undetermined或declared_checks_pass，并列具体检查。失败优先；未知/撤回/无检查不通过。它不改变记录，authorization始终not_evaluated。检查通过仍须判断真实条件、偏好及执行权限；不能把被预算拦下的备选写成可直接执行。
 
 
 ## 部分进度与计划重新确认
@@ -252,7 +252,7 @@ conversation_input_quote只表示原句出现在本次接纳的用户角色输�
 部分执行用action progress，不把整项计划结为完成：
 
 ```bash
-linnya-decision action progress <decision-id> <action-id> --expected-revision <n> --input progress.json
+linnya decision action progress <decision-id> <action-id> --expected-revision <n> --input progress.json
 ```
 
 progress.json必填planRevision、summary、origin、actualCost，可选sourceQuote、update，沿原格式；没有outcome。回执record.actions[].progressReports新增程序分配的id，basedOnPlanRevision指向你明确给出的实际依据计划版，receivedAgainstPlanRevision另记接纳时的最新版。迟到事实可引用同一行动历史版，程序核对版本存在，不把最新版冒充实际依据。各次actualCost分别写“本次”的真实成本，程序不把文字自动累加。收到进度也推进inputRevision，使旧建议与活动计划待复核；真实成本保留，未发生部分仍未完成。
@@ -267,7 +267,7 @@ progress.json必填planRevision、summary、origin、actualCost，可选sourceQu
 {"reason":"按当前条件重新核对行动范围和依据","origin":"作者复核或本轮用户输入","plan":{"label":"继续核对未知","purpose":"旧转述已撤回，按未知信息重新核对","inputIds":[],"executor":"user","estimatedCost":"预计5分钟、0元"}}
 ```
 
-命令为linnya-decision action review <decision-id> <action-id> --expected-revision <n> --input review.json，可选sourceQuote。inputIds引用当前存在且未withdrawn的输入，未知null可保留；purpose和范围按实际条件重写。回执actionStates.plan为最新计划，planRevision增加、planStatus=current/continuation=open；原plan及各次reviews仍保留，新报告会绑定实际计划版。review不改用户事实/inputRevision，不恢复旧建议，不认证内容或执行权限。
+命令为linnya decision action review <decision-id> <action-id> --expected-revision <n> --input review.json，可选sourceQuote。inputIds引用当前存在且未withdrawn的输入，未知null可保留；purpose和范围按实际条件重写。回执actionStates.plan为最新计划，planRevision增加、planStatus=current/continuation=open；原plan及各次reviews仍保留，新报告会绑定实际计划版。review不改用户事实/inputRevision，不恢复旧建议，不认证内容或执行权限。
 
 有progress/reviews的行动，resolve载荷也须明确planRevision且等于当前计划版。旧范围完成不能关闭新范围，迟到事实先progress；历史plain action可省略，但实际依据保持未观察。全部当前范围确实结束后才resolve(completed)；决定放弃未完成部分用resolve(cancelled)并如实保留已花成本。最终报告存在后行动closed，撤回该报告也不自动重开，后续新行动另建。程序不理解自然语言范围是否实际完成，最终说明仍须忠于报告。
 
@@ -275,4 +275,4 @@ progress.json必填planRevision、summary、origin、actualCost，可选sourceQu
 
 保存当前建议后，调用 `decision_finish`，只传 `decisionId` 与 `expectedRevision`。它同时保存本版简明交付delivery.md和完整原件report.md，并直接结束本轮。答复先给选项名称、作者理由与下一步，再列程序算值和重算情景；检查、输入、付款表和自由补充条件在链接原件中。回执artifact指摘要、originalArtifact指完整原件，各有字节hash；deliveryNote链接完整原件。继续前先完成需要保存的说明或行动记录；这个工具不替你修改记录，也不执行下单等外部行动。版本过期或建议待复核时，先 read、重新判断并 recommend，再收口。
 
-如需先查看交付内容，`linnya-decision delivery <id> --expected-revision <n>` 使用 Shell 的写权限生成会话文件，按回执 locator 读取。CLI 预览不结束运行；旧 export 仍是完整审计报告。
+如需先查看交付内容，`linnya decision delivery <id> --expected-revision <n>` 使用 Shell 的写权限生成会话文件，按回执 locator 读取。CLI 预览不结束运行；旧 export 仍是完整审计报告。

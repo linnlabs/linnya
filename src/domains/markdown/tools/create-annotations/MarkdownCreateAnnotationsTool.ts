@@ -1,90 +1,56 @@
 /**
  * @file MarkdownCreateAnnotationsTool.ts
- * @description AI 批量创建批注工具 - 用于 Review 审阅功能
- *
- * 功能：
- * - 接收多条批注创建请求，批量写入文档 rootBlock attrs
- * - 后端读取文档并解析 ref -> blockId
- * - 支持 Review 元信息（reviewRunId、agentId、chunkIndex 等）
- *
- * 设计约束：
- * - 模型只输出 ref（如 #aZ3kP9），不输出 blockId
- * - 模型不传 document_id / author：由后端根据当前审阅上下文自动注入
- * - 工具负责 ref → blockId 的映射
- * - 映射失败的 item 会被丢弃（禁止"瞎写块"）
+ * @description 审阅用的 Markdown 评论工具：按段落短编号和可选原文写入一条或多条评论。
+ * 定位复用评论定位器，写入经统一批注用例提交为一个文档版本；找不到的编号跳过，原文对不上的改为评论整段。
  */
 
-import { BaseTool, type ToolContext, type ToolParameterSchema } from '../../../../tools/types';
-import type { StructuredToolResult } from '../../../../tools/types';
+import { DocumentCommentBodySchema } from '@app/schemas';
+import { z } from 'zod';
+import { DocumentCommentError } from 'src/domains/comments';
+import {
+  BaseTool,
+  type StructuredToolResult,
+  type ToolContext,
+  type ToolParameterSchema,
+} from '../../../../tools/types';
 import {
   createMarkdownAnnotations,
-  resolveMarkdownAnnotationTarget,
   type MarkdownAnnotationCreationDraft,
 } from '../../features/annotations';
+import { createMarkdownCommentLocator } from '../../features/document-comments';
 import { MarkdownDocumentService } from '../../features/document-storage';
-import {
-  flattenMarkdownDocumentBlocks,
-} from '../../shared';
 
-// ============================================================================
-// 类型定义
-// ============================================================================
+const MarkdownCommentInputSchema = z.object({
+  ref: z.string().trim().min(1),
+  quote: z.string().trim().optional(),
+  comment: DocumentCommentBodySchema,
+}).strict();
 
-/**
- * 单条批注创建项（模型输出格式）
- */
-interface AnnotationItem {
-  /** 目标块的 ref ID（如 #aZ3kP9） */
-  target_ref: string;
-  /** 批注内容 */
-  content: string;
-}
+const MarkdownCreateAnnotationsArgsSchema = z.object({
+  comments: z.array(MarkdownCommentInputSchema).min(1),
+}).strict();
 
-/**
- * 单条批注创建结果
- */
 interface AnnotationResult {
-  /** 批注 ID（成功时） */
+  ref: string;
+  status: 'created' | 'skipped';
   annotationId?: string;
-  /** 目标 ref */
-  targetRef: string;
-  /** 状态 */
-  status: 'created' | 'skipped' | 'error';
-  /** 状态说明 */
-  message?: string;
+  quoteMatched?: boolean;
 }
 
-/**
- * 工具返回数据结构
- */
 interface MarkdownCreateAnnotationsResultData {
-  /** 文档 ID */
   documentId: string;
-  /** 创建结果列表 */
   results: AnnotationResult[];
-  /** 成功创建的批注数 */
   createdCount: number;
-  /** 跳过的批注数（ref 无效） */
   skippedCount: number;
 }
 
-/**
- * ToolContext 中 Review 相关的扩展字段
- */
 interface ReviewToolContextFields {
-  /** 当前文档 ID（由 ReviewRequestEnricher 注入，模型无需传参） */
   document_id?: string;
-  /** Review fragment 对应的正式文档版本，用于阻止覆盖并发修改 */
   expected_document_version?: number;
-  /** 本次审阅的唯一标识 */
   review_run_id?: string;
-  /** 当前角色 ID */
   agent_id?: string;
-  /** 当前角色名（由 ReviewRequestEnricher 注入，用作批注 author） */
   agent_name?: string;
-  /** 当前 chunk 索引（从 0 开始） */
   chunk_index?: number;
-  /** 总 chunk 数 */
   total_chunks?: number;
 }
 
@@ -119,76 +85,74 @@ function readReviewToolContextFields(context: ToolContext): ReviewToolContextFie
   return fields;
 }
 
-// ============================================================================
-// 工具实现
-// ============================================================================
+function formatArgumentIssues(error: z.ZodError): string {
+  const details = error.issues
+    .map(issue => `${issue.path.length > 0 ? issue.path.map(String).join('.') : 'arguments'}: ${issue.message}`)
+    .join('；');
+  return `comments 参数不符合要求：${details}`;
+}
 
 export class MarkdownCreateAnnotationsTool extends BaseTool {
   readonly name = 'markdown_create_annotations';
 
   get description() {
-    return [
-      '在文档的指定块上批量创建批注。',
-      '',
-      '使用方式：',
-      '- 仅支持批量文本参数：annotations_markdown',
-      '- 每行格式为：[#ref] 批注内容',
-      '',
-      '示例（批量创建 2 条批注）：',
-      '{',
-      '  "annotations_markdown": "[#aZ3kP9] 这里论证跳跃，建议补充推导或引用依据。\\n[#m2L0Ab] 该段术语定义不清晰，建议给出边界与示例。"',
-      '}',
-      '- target_ref 必须来自当前 document_fragment 中出现的 ref（不要猜测）',
-      '- 每条批注会自动关联到对应的块',
-      '',
-      '注意事项：',
-      '- 只能使用系统提供的 [#ref] 引用，不要猜测',
-      '- 如果 ref 无效，该条批注会被跳过',
-      '- 批注与正文写入同一个文档版本，支持后续审阅和修改',
-      '- 不要使用markdown格式写批注',
-      '- 一个块只能创建一条批注，不要创建多条批注'
-    ].join('\n');
+    return `在当前审阅的文档里写评论，一次可以写多条。
+
+参数 comments 是一个列表，每条包含：
+- ref：要评论的段落，用 document_fragment 里的短编号，例如 #aZ3kP9。不要猜测编号。
+- quote（可选）：这一段里被评论的原文，从几个字到一两句。照抄原文，不要改写，不要跨段。针对某几个字或某句话时填写；针对整段时不填。
+- comment：评论内容，直接写问题和建议，不使用 Markdown 格式。
+
+同一段里有几个不同的问题，就写成几条，各自给出 quote。
+编号找不到的那条不会写入；quote 对不上原文的那条会改为评论整段。结果里会说明是哪几条。`;
   }
 
   readonly parameters: ToolParameterSchema = {
     type: 'object',
+    additionalProperties: false,
     properties: {
-      /**
-       * 批量文本模式（唯一入参）：多行文本
-       * 每行：[#ref] 批注内容
-       */
-      annotations_markdown: {
-        type: 'string',
-        description: '批量批注文本，每行格式为 "[#ref] 批注内容"（可多行）'
-      }
+      comments: {
+        type: 'array',
+        minItems: 1,
+        description: '要写的评论，按在文档里出现的先后排列',
+        items: {
+          type: 'object',
+          description: '单条评论',
+          additionalProperties: false,
+          properties: {
+            ref: { type: 'string', description: '段落的短编号，例如 #aZ3kP9' },
+            quote: { type: 'string', description: '这一段里被评论的原文，照抄；评论整段时不填' },
+            comment: { type: 'string', description: '评论内容' },
+          },
+          required: ['ref', 'comment'],
+        },
+      },
     },
-    required: ['annotations_markdown']
+    required: ['comments'],
   };
 
+  protected override validateArguments(args: Record<string, unknown>): {
+    success: boolean;
+    error?: string;
+  } {
+    const parsed = MarkdownCreateAnnotationsArgsSchema.safeParse(args);
+    return parsed.success
+      ? { success: true }
+      : { success: false, error: formatArgumentIssues(parsed.error) };
+  }
+
   async run(args: Record<string, unknown>, context: ToolContext): Promise<string> {
-    // 1. 参数校验（必填：annotations_markdown）
     const validation = this.validateArguments(args);
     if (!validation.success) {
       return this.buildErrorResult(validation.error ?? 'Invalid arguments');
     }
+    const { comments } = MarkdownCreateAnnotationsArgsSchema.parse(args);
 
-    const annotationsMarkdown = args.annotations_markdown;
-    if (typeof annotationsMarkdown !== 'string' || annotationsMarkdown.trim().length === 0) {
-      return this.buildErrorResult('annotations_markdown 必须是非空字符串');
-    }
-
-    const items = this.parseAnnotationsMarkdown(annotationsMarkdown);
-    if (items.length === 0) {
-      return this.buildErrorResult('annotations_markdown 解析失败：请使用多行 "[#ref] 批注内容" 格式');
-    }
-
-    // 2. 获取数据库服务
     const databaseService = context.databaseService;
     if (!databaseService) {
       return this.buildErrorResult('Workspace database not available in tool context.');
     }
 
-    // 3. 获取 Review 相关的上下文
     const reviewContext = readReviewToolContextFields(context);
     const documentId = reviewContext.document_id;
     const expectedDocumentVersion = reviewContext.expected_document_version;
@@ -214,37 +178,55 @@ export class MarkdownCreateAnnotationsTool extends BaseTool {
     try {
       const db = databaseService.getDb();
       const documentService = new MarkdownDocumentService(db);
-      // 3.1 读取文档并展平 blocks；批注工具只接受 ref，由后端解析到真实 blockId。
-      const content = documentService.getDocument(documentId);
-      const baseBlocks = flattenMarkdownDocumentBlocks(content);
+      const locate = await createMarkdownCommentLocator({ store: documentService, documentId });
 
-      // 4. 工具只负责 ref -> blockId；身份、初态与持久化统一交给 Annotation 用例。
       const results: AnnotationResult[] = [];
       const drafts: MarkdownAnnotationCreationDraft[] = [];
       const createdResultIndexes: number[] = [];
-      let skippedCount = 0;
+      const unmatchedQuoteRefs: string[] = [];
+      const ambiguousQuoteRefs: string[] = [];
+      const skippedRefs: string[] = [];
 
-      for (const item of items) {
-        const resolved = resolveMarkdownAnnotationTarget({
-          ref: item.target_ref,
-          baseBlocks,
-        });
-        if (resolved.status !== 'ok') {
-          console.warn(
-            `[MarkdownCreateAnnotationsTool] ref 解析失败: ${item.target_ref} | ${resolved.message}`
-          );
-          results.push({
-            targetRef: item.target_ref,
-            status: 'skipped',
-            message: resolved.message,
-          });
-          skippedCount++;
+      for (const item of comments) {
+        const quote = item.quote && item.quote.length > 0 ? item.quote : null;
+        let located: Awaited<ReturnType<typeof locate>>;
+        try {
+          located = await locate(item.ref, quote);
+        } catch (error) {
+          if (error instanceof DocumentCommentError && error.code === 'part_not_found') {
+            results.push({
+              ref: item.ref,
+              status: 'skipped',
+              ...(quote !== null ? { quoteMatched: false } : {}),
+            });
+            skippedRefs.push(item.ref);
+            continue;
+          }
+          throw error;
+        }
+
+        if (quote === null) {
+          const resultIndex = results.length;
+          results.push({ ref: item.ref, status: 'created' });
+          createdResultIndexes.push(resultIndex);
+          drafts.push({ blockId: located.part, content: item.comment });
           continue;
         }
 
-        createdResultIndexes.push(results.length);
-        drafts.push({ blockId: resolved.resolvedId, content: item.content });
-        results.push({ targetRef: item.target_ref, status: 'created' });
+        if (located.match?.status === 'ok') {
+          const resultIndex = results.length;
+          results.push({ ref: item.ref, status: 'created', quoteMatched: true });
+          createdResultIndexes.push(resultIndex);
+          drafts.push({ blockId: located.part, content: item.comment, quote: located.match.quote });
+          continue;
+        }
+
+        if (located.match?.status === 'not_found') unmatchedQuoteRefs.push(item.ref);
+        else if (located.match?.status === 'ambiguous') ambiguousQuoteRefs.push(item.ref);
+        const resultIndex = results.length;
+        results.push({ ref: item.ref, status: 'created', quoteMatched: false });
+        createdResultIndexes.push(resultIndex);
+        drafts.push({ blockId: located.part, content: item.comment });
       }
 
       const creation = createMarkdownAnnotations({
@@ -264,96 +246,68 @@ export class MarkdownCreateAnnotationsTool extends BaseTool {
         const resultIndex = createdResultIndexes[index];
         const result = resultIndex === undefined ? undefined : results[resultIndex];
         if (!result) return;
-        results[resultIndex] = {
-          ...result,
-          annotationId: created.annotation.id,
-          message: `已为 ${result.targetRef} 创建批注`,
-        };
+        results[resultIndex] = { ...result, annotationId: created.annotation.id };
       });
-      const createdCount = creation.created.length;
 
-      // 5. 返回结果
+      const createdCount = creation.created.length;
+      const skippedCount = skippedRefs.length;
       const resultData: MarkdownCreateAnnotationsResultData = {
         documentId,
         results,
         createdCount,
-        skippedCount
+        skippedCount,
       };
-
       const toolResult: StructuredToolResult<MarkdownCreateAnnotationsResultData> = {
         data: resultData,
-        observation: this.buildObservationText(createdCount, skippedCount)
+        observation: this.buildObservationText({
+          createdCount,
+          unmatchedQuoteRefs,
+          ambiguousQuoteRefs,
+          skippedRefs,
+        }),
       };
-
       return JSON.stringify(toolResult, null, 2);
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      console.error('[MarkdownCreateAnnotationsTool] 执行失败:', error);
-      return this.buildErrorResult(message);
+      return this.buildErrorResult(error instanceof Error ? error.message : 'Unknown error');
     }
   }
 
-  /**
-   * 解析批量批注文本（多行 "[#ref] 内容"）
-   */
-  private parseAnnotationsMarkdown(input: string): AnnotationItem[] {
-    const lines = input
-      .split(/\r?\n/g)
-      .map((l) => l.trim())
-      .filter((l) => l.length > 0);
-
-    const items: AnnotationItem[] = [];
-    for (const line of lines) {
-      const m = line.match(/^\s*\[(#[^\]]+)\]\s*(.+)\s*$/);
-      if (!m) continue;
-      const targetRef = m[1]?.trim();
-      const content = m[2]?.trim();
-      if (!targetRef || !content) continue;
-      items.push({ target_ref: targetRef, content });
-    }
-    return items;
-  }
-
-  /**
-   * 构建错误结果
-   */
   private buildErrorResult(message: string): string {
     const data: MarkdownCreateAnnotationsResultData = {
       documentId: '',
       results: [],
       createdCount: 0,
-      skippedCount: 0
+      skippedCount: 0,
     };
     const result: StructuredToolResult<MarkdownCreateAnnotationsResultData> = {
       data,
-      observation: `创建批注失败: ${message}`
+      observation: `写评论失败: ${message}`,
     };
     return JSON.stringify(result, null, 2);
   }
 
-  /**
-   * 构建给 AI 的 observation 文本
-   */
-  private buildObservationText(createdCount: number, skippedCount: number): string {
-    const parts: string[] = [];
-
-    if (createdCount > 0) {
-      parts.push(`成功创建 ${createdCount} 条批注`);
+  private buildObservationText(input: {
+    readonly createdCount: number;
+    readonly unmatchedQuoteRefs: readonly string[];
+    readonly ambiguousQuoteRefs: readonly string[];
+    readonly skippedRefs: readonly string[];
+  }): string {
+    const lines: string[] = [];
+    if (input.createdCount > 0) {
+      lines.push(`已写入 ${input.createdCount} 条评论。`);
     }
-    if (skippedCount > 0) {
-      parts.push(`跳过 ${skippedCount} 条（ref 无效或块不存在）`);
+    if (input.unmatchedQuoteRefs.length > 0) {
+      lines.push(`其中 ${input.unmatchedQuoteRefs.join('、')} 的 quote 在原文里找不到，已改为评论整段，不用重写。`);
     }
-
-    if (parts.length === 0) {
-      return '未创建任何批注';
+    if (input.ambiguousQuoteRefs.length > 0) {
+      lines.push(`其中 ${input.ambiguousQuoteRefs.join('、')} 的 quote 在原文里出现多次，已改为评论整段，不用重写。`);
     }
-
-    return parts.join('，') + '。';
+    if (input.skippedRefs.length > 0) {
+      lines.push(`${input.skippedRefs.join('、')} 在当前文档里找不到，没有写入。`);
+    }
+    return lines.join('\n');
   }
 
-  /**
-   * 生成执行摘要（用于历史压缩）
-   */
   getExecutionSummary(output: string): string {
     try {
       const parsed: unknown = JSON.parse(output);
@@ -365,11 +319,10 @@ export class MarkdownCreateAnnotationsTool extends BaseTool {
           && 'createdCount' in data
           && typeof data.createdCount === 'number'
         ) {
-          return `已创建 ${data.createdCount} 条批注。`;
+          return `已写入 ${data.createdCount} 条评论。`;
         }
       }
-
-      return '执行了批注创建工具。';
+      return '执行了评论创建工具。';
     } catch {
       return '执行 markdown_create_annotations 工具。';
     }

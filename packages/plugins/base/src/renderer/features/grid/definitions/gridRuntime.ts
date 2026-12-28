@@ -1,5 +1,5 @@
 import type { Ref } from 'vue';
-import type { BaseView, BaseViewOrder, BaseWindowRow } from '@plugin/base/shared';
+import type { BaseFilter, BaseView, BaseViewOrder, BaseWindowRow } from '@plugin/base/shared';
 import type { GridCellEditorRegistry } from './cellEditorRegistry';
 import type { GridTranslateFn } from './gridMessages';
 import type {
@@ -37,6 +37,8 @@ export interface GridRuntimeOptions {
   readonly hiddenColumns?: Ref<readonly BaseGridColumn[] | undefined>;
   readonly titleColumnId: Ref<string | null>;
   readonly frozenColumnCount?: Ref<number | undefined>;
+  /** 正在编辑、可能还没保存完的筛选；缺省时用表数据源当前的筛选。 */
+  readonly filter?: Ref<BaseView['filter'] | undefined>;
   readonly groupColumnId?: Ref<string | undefined>;
   readonly groupDateUnit?: Ref<BaseGridDateGroupUnit | undefined>;
   readonly collapsedGroupKeys?: Ref<readonly string[] | undefined>;
@@ -56,6 +58,8 @@ export interface GridRuntimeOptions {
   readonly onUpdateCollapsedGroupKeys?: (keys: readonly string[]) => void;
   readonly onUpdateFrozenColumnCount?: (count: number) => void;
   readonly onFilterByColumn?: (columnId: string) => void;
+  readonly onUpdateFilter?: (filter: BaseFilter) => void;
+  readonly onManageIngestSource?: (sourceId: string) => void;
   readonly onInsertColumn?: (request: {
     readonly column: BaseGridColumn;
     readonly side: 'left' | 'right';

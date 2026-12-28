@@ -4,6 +4,7 @@ import type {
   ConversationCompleteVisualTurnId,
   ConversationUiMessage,
   ConversationUiWindowLeadingTurn,
+  ConversationUiWindowTurnAgents,
 } from '@app/schemas';
 import { ConversationUiWindowCollapseQueryShape } from '@app/schemas';
 import {
@@ -46,9 +47,14 @@ export const UiMessagesCursorQuerySchema = UiMessagesLimitQuerySchema.extend({
   cursor: z.coerce.number().int().positive(),
 });
 
-export const UiMessagesAroundQuerySchema = UiMessagesLimitQuerySchema.extend({
-  anchor_message_id: z.string().trim().min(1),
-});
+export const UiMessagesAroundQuerySchema = z.xor([
+  UiMessagesLimitQuerySchema.extend({
+    anchor_message_id: z.string().trim().min(1),
+  }),
+  UiMessagesLimitQuerySchema.extend({
+    run_id: z.string().trim().min(1),
+  }),
+]);
 
 export const SubrunTraceQuerySchema = z.object({
   parent_tool_call_id: z.string().trim().min(1),
@@ -80,6 +86,7 @@ export type UiMessagesWindowResponse =
       readonly messages: readonly UiMessageResponse[];
       readonly leading_turn: ConversationUiWindowLeadingTurn | null;
       readonly foldable_turn_ids: readonly string[];
+      readonly turn_agents?: readonly ConversationUiWindowTurnAgents[];
       readonly citation_dependencies: Readonly<Record<string, ConversationCitationDependencySnapshot>>;
       readonly has_more_before: boolean;
       readonly has_more_after: boolean;
@@ -94,7 +101,8 @@ export type UiMessagesWindowResponse =
   | {
       readonly status: 'anchor-not-found';
       readonly conversation_id: string;
-      readonly anchor_message_id: string;
+      readonly anchor_message_id?: string;
+      readonly run_id?: string;
     };
 
 export type UiMessagesRefreshResponse = UiMessagesWindowResponse | {

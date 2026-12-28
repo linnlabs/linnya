@@ -29,9 +29,6 @@ export interface BlockMenuContext {
   
   /** 内容块在文档中的位置 */
   contentBlockPos: number;
-
-  /** 块是否已有批注 */
-  hasAnnotations?: boolean;
 }
 
 /**

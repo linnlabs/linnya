@@ -133,6 +133,11 @@ export interface RevisionStore {
   /** 显示当前清单里还没展开的修订；大文档留给可见窗口按需展开。 */
   projectPendingSnapshot: () => Promise<void>
   readBaseline: (document?: ProseMirrorNode) => ProseMirrorNode
+  /**
+   * 安装别处来的更新前调用：会被换掉的建议里有用户在新增文字中的输入时抛错，保住屏幕上的草稿。
+   * 没变的建议由 updateDocument 原样留着，不受影响。
+   */
+  assertInsertionsUnedited: (document: ProseMirrorNode, pending: readonly WorkspacePendingRevisionDTO[]) => void
   /** 某个块在投影前的原始根块（来自投影账本）；未投影或没有账本时为 null。仅供展示，不可用于提交。 */
   readProjectionBaseline: (blockId: string) => ProseMirrorNode | null
   // ---- Canonical 事实源 ----

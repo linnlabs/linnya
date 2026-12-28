@@ -3,7 +3,6 @@ export {
   getContextAroundSelection,
   getBlockContextByCounts,
   getDefaultBlockContext,
-  getAnnotationContext,
   getViewportContext,
   getViewportDocumentView,
   getAutocompleteContext,

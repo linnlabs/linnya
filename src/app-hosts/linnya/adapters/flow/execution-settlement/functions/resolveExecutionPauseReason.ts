@@ -8,7 +8,9 @@ export function resolveExecutionPauseReason(input: {
   readonly error: unknown;
   readonly failureFact?: graph.RuntimeFailureFact;
 }): string {
-  if (graph.isRunPauseSignal(input.signal)) return 'user_pause';
+  // 暂停请求自己带着原因：用户暂停还是应用退出，收口时不能改写。
+  const requested: unknown = input.signal.reason;
+  if (graph.isRunPauseSignal(input.signal) && requested instanceof Error) return requested.message;
   const error = input.error;
   if (typeof error === 'object' && error !== null && 'code' in error
     && error.code === 'RUN_RECOVERY_BLOCKED') return 'tool_reconciliation_required';

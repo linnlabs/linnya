@@ -63,7 +63,7 @@ flowchart TB
 5. **假底补页**：`hasMoreAfter=true` 的窗口底部是假底，即使 `follow-bottom` 也放行 `loadAfter` 链式补到权威尾部；`loadBefore` 在 follow-bottom 下只有一种情况放行：内容不足一屏（过程收起后常见）。这时用户没法滚动，由界面自己往前补，补到够一屏、没有更早的消息或窗口装满为止。规则在 `resolveLoadBeforeRequest`。
    - **收起的过程不裁尾部**：内容不足一屏，或窗口开头就是一轮收起的过程时，往前补页带 `keepTail`，窗口装满（320 行）就停。此时最终回答紧贴在顶部下面，照常从尾部淘汰会把用户正在看的回答裁掉。用户展开过程后再往上滚，按平常方式翻页。
    - **按收起的轮次读取**：窗口请求带上收起范围（用户点开的轮次、算交付成果的工具名），后端跳过收起轮次的过程行，容量只算看得见的行；ready 窗口带 `foldable_turn_ids`。点开或收起一轮用 `reloadWindowScope`（加载相位 `scope`，和翻页一样保留已读的行）从窗口第一行起重读；重读期间不触发补页，也不判定“内容不足一屏”。此时滚动意图定在用户点击的位置，virtual-core 的追加跟随只在 `follow-bottom` 下开启。细节见 [turn-work-fold](../features/turn-work-fold/README.md)。
-   - **窗口之前最近的一轮**：每个 ready 窗口带 `leading_turn`（第一行之前最近一条开启轮次的用户消息的身份与结算）。长运行只加载尾部时，折叠靠它判断开头那些行所属的一轮是否正常结束。`messageWindowStore.leadingTurn` 随翻页移动：往前接页取那一页的值；往后翻裁掉开头时，从被裁掉的行里取最后一条用户消息。
+   - **窗口之前最近的一轮**：每个 ready 窗口带 `leading_turn`（第一行之前最近一条开启轮次的消息的身份与结算）。长运行只加载尾部时，折叠靠它判断开头那些行所属的一轮是否正常结束。`messageWindowStore.leadingTurn` 随翻页移动：往前接页取那一页的值；往后翻裁掉开头时，从被裁掉的行里取最后一条开启轮次的消息。
 6. **落底是显式编排意图**：普通发送先 `ensureHistoryWindowTailForBottom` 回真实尾窗再落底；编辑 / 重新生成先截断为新逻辑尾部再落底。禁止用「末条消息 role」等列表形态启发式反推用户意图。
 7. **加载竞态防线**：loader 按 store 实例维护请求世代，所有 `await` 后校验所有权（`store.conversationId === conversationId && generation 未变`）再 apply；store action 内另做 conversation 归属断言作底线。切换 conversationId 开始加载时立即清空旧窗口 rows / cursor / revision。
 8. **响应式边界**：window rows 是不可变历史快照，单行用 `markRaw` 阻止 Vue 深代理递归 JSON payload，外层 rows 数组仍响应替换。分页、truncate 和 revision 更新必须替换行/数组，禁止原地修改 raw row。live `conversation.messages` 仍保持深层响应式；metadata 合同收紧没有改变 message ID、visual row key、估高或滚动补偿。
@@ -82,6 +82,7 @@ flowchart TB
 - **prepend post-render 事务**：稳定首 key 被头插后移到 `index>0` 时开启事务；`anchorTo:'end'` 的显式目标先与同批尺寸残差合并，Vue 完成画布 patch 后**只写一次** DOM `scrollTop`，避免目标被旧画布最大滚动范围钳位。
 - **增量 builder**：尾部 append / 流式尾更新只处理尾行；prepend / truncate / edit replay 才属于语义结构全量重建。宽度是 geometry estimate 输入；当前阶段只允许 settled width 一次性触发全窗口重新估高，禁止把连续 resize 帧当作消息结构变化。append-only 派生链（`useAppendOnlyConversationVisualRows` + 增量 builder）与虚拟化正交，尾部增量不得退化为全量 turn / card 双投影。
 - **终态折叠是 builder 之后的投影**：`features/turn-work-fold` 在增量 builder 的消息行之上插入或去掉折叠行、隐去过程行，没变的行沿用原对象，builder 本身不感知折叠。折叠行估高取 `registry.message.min`，真实高度仍由 `measureElement` 测。折叠或展开会删去视口内的行，TanStack `anchorTo:'end'` 只按视口顶部的行锚定，正在读的回答会跳；因此非吸底模式下由 `functions/removalViewportAnchor.ts` 记住被删行之后第一条保留行相对视口的位置，测量后用同一条 anchor 恢复路径写回。旧几何取 `onChange` 时记下的可见行（删行的同步 watcher 里 items 已是新数组，virtualizer 还停在旧选项上，按新下标读 `measurementsCache` 会对不上行）；恢复时用行的真实起点而不是 `getOffsetForIndex`，后者会把“行顶对齐视口顶”钳到最大滚动量，锚定行在视口下方时正在读的回答仍会下跳。吸底模式、首尾 key 改变（换窗、prepend）不走这条路径。
+- **中段插入行也要贴底**：决策卡等行在对话打开后才读到，插在某一轮末尾，首尾行都没变，virtual-core 不当作追加。意图是跟随底部时，行数提交后由 adapter 再贴底一次；用户已离开底部时不动。
 - **选项是一份行数组快照**：传给 virtualizer 的 `count`、`estimateSize`、`getItemKey` 必须闭包同一份 items 数组，不能读实时 ref。virtual-core 的测量是惰性视图，没渲染过的行在被读到时才用构建它的那份选项算 key；`setOptions` 在 `anchorTo:'end'` 下还会按旧行数向旧选项要旧末行的 key。闭包读实时 items 时，一轮刷新里连续两次同步、第二次行数变少（本轮结束收起过程、换窗），就会按已不存在的行号取 key 抛错，选项同步中断、该对话停在旧几何上直到重新挂载。
 - **任意位置 revision**：消息数量不变时也要按对象引用与 `message_id` 找出被修订实体，定点重投对应 row。父工具卡、subrun trace、交互表单和工具 completion 即使不在尾部，也不能依赖“只检查最后一条”。
 - **稳定实体 key**：virtual row、timeline marker、动画账本与列表项必须使用正式 message/entity ID。禁止数组 index、内容文本、工具名+序号或随机 fallback；seal、loading→complete 与 reload 不得换 key。

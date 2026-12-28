@@ -62,6 +62,10 @@ export function markRemoteDocumentTransaction(tr: Transaction): Transaction {
   return markEphemeralTransaction(tr, 'remote-document-update')
 }
 
+export function isRemoteDocumentTransaction(tr: Transaction): boolean {
+  return tr.getMeta(EDITOR_EPHEMERAL_TRANSACTION_META) === 'remote-document-update'
+}
+
 export function markRenderVirtualizationTransaction(tr: Transaction): Transaction {
   return markEphemeralTransaction(tr, 'render-virtualization')
 }

@@ -1,0 +1,54 @@
+/* EditorComments.css - 正文旁的评论：右侧一列与弹出卡片的摆放。卡片本身的样式在评论域。 */
+
+/* 挂在 .annotation-layer 里，浮层自己不接收鼠标，只有卡片接收。 */
+.editor-comment-column {
+  position: absolute;
+  top: 0;
+}
+
+.editor-comment-column__group {
+  position: absolute;
+  inset: 0 0 auto;
+  pointer-events: auto;
+}
+
+/* 正在看的一组有阴影，让位途中压在别的组上面。 */
+.editor-comment-column__group.is-held {
+  z-index: 1;
+}
+
+.editor-comment-column.is-yielding > .editor-comment-column__group {
+  transition: transform var(--duration-medium) var(--ease-standard);
+}
+
+/* 定位、层级、阴影与进出场来自 DropdownPanel，内容超出时在卡片内滚动。 */
+.linnya-dropdown-panel.editor-comment-popover {
+  width: 300px;
+  max-height: 480px;
+  padding: var(--space-3);
+  background-color: var(--color-bg-elevated);
+}
+
+/* 几条时每行自带左右边距，卡片少留一点，文字与只有一条时左右对齐。 */
+.linnya-dropdown-panel.editor-comment-popover:has(.comment-group) {
+  padding: var(--space-1-5);
+}
+
+/* 评论自带回复框，再写一条放在它下面隔开一点。 */
+.editor-comment-popover__add {
+  margin-top: var(--space-1-5);
+  margin-left: calc(-1 * var(--space-2));
+}
+
+.editor-comment-popover:has(.comment-group) .editor-comment-popover__add {
+  margin-top: var(--space-0-5);
+  margin-left: 0;
+}
+
+/* 隐藏评论时正文标记也不显示，只留正在看的那一条。 */
+.hides-comment-marks .ProseMirror .annotation-mark:not(.is-active) {
+  padding: 0;
+  cursor: inherit;
+  background-color: transparent;
+  border-bottom: 0;
+}

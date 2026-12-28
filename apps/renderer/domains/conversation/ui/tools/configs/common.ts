@@ -100,7 +100,6 @@ const subagentToolUiConfig: ToolUiConfig = {
   component: SubrunProgressCard,
   activity: 'delegate',
   titleComponent: SubrunCompactStepTitle,
-  icon: BulletListIcon,
   presentation: projectSingleSubrunPresentation,
   compactStep: compactStep.subrun,
   runtime: { subrunTrace: true },

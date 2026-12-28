@@ -19,7 +19,7 @@ import { createDocumentReferenceExtension } from '../features/document-reference
 import { readMarkdownDocumentSessionId } from '../features/document-session';
 import AiWritingExtension from '../features/AiWriting'
 import {
-  AnnoLayoutPlugin,
+  AnnotationAnchorExtension,
   AnnotationKeyboardExtension,
 } from '../features/Annotation'
 import createAutocompleteExtension from '../features/AutoComplete/Autocomplete'
@@ -100,7 +100,7 @@ export type { ExtensionDependencies } from './types'
  * @returns 配置好的扩展数组
  */
 export function getAllExtensions(dependencies: ExtensionDependencies): Extensions {
-  const { layoutManagerInstance, findReplaceStore } = dependencies
+  const { findReplaceStore } = dependencies
   const lowlight = getLowlight()
 
   return [
@@ -149,17 +149,6 @@ export function getAllExtensions(dependencies: ExtensionDependencies): Extension
     // RootBlock 拖拽只允许一个视觉 owner，避免与 Tiptap Dropcursor 叠出蓝绿双线。
     CustomDropCursorExtension,
     CharacterCount.configure({}),
-    AnnoLayoutPlugin.configure({
-      layoutManager: {
-        recalculateAllPositions: (...args: any[]) => {
-          if (layoutManagerInstance.value) {
-            return layoutManagerInstance.value.recalculateAllPositions(...args)
-          }
-          return false
-        }
-      },
-      throttleDelay: 200
-    }),
     
     // 精选 StarterKit 插件（保护上游 Bold/Italic/Strike markInputRule 免受多字符插入越界影响）
     guardExtensionMarkInputRules(StarterKit.configure({
@@ -234,6 +223,7 @@ export function getAllExtensions(dependencies: ExtensionDependencies): Extension
     createAutocompleteExtension(),
     ...coreAppExtensions,
     AiWritingExtension,
+    AnnotationAnchorExtension,
     AnnotationKeyboardExtension,
     TableCellContentBlock,
     TableSelectionDecoratorExtension,

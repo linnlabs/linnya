@@ -4,6 +4,7 @@ import {
   conversationVisualTurnIdFromUserMessageId,
   type ConversationVisualTurnId,
 } from '@app/schemas';
+import { isTurnRootMessage } from '../../../functions/isTurnRootMessage';
 import {
   isBlankFinalAnswerMessage,
   isHiddenConversationMessage,
@@ -72,8 +73,9 @@ export function appendVisualTurnAssignment(
       userMessageId: message.id,
       sourceMessageIds: [],
     });
-  } else if (state.currentVisualTurnId === null) {
-    // 窗口从 assistant 中段开始时只能创建局部布局身份，不能伪装成可持久化完整轮次。
+  } else if (state.currentVisualTurnId === null || isTurnRootMessage(message)) {
+    // 两种情况只需要布局分组，用局部身份，不进时间轴索引：窗口从 assistant 中段开始；
+    // 系统提醒叫醒的一轮。后者不另起一组的话，回答操作、改动清单和决策卡会一直被推到后面各轮之后。
     state.currentVisualTurnId = conversationPartialVisualTurnIdFromMessageId(message.id);
     state.turnContextById.set(state.currentVisualTurnId, {
       id: state.currentVisualTurnId,

@@ -51,8 +51,8 @@ export async function createEditorSeed(cli, session, project, cdp) {
   const wait = (expression, label) => waitFor(() => evaluate(cdp, expression), label, 5000);
   const second = '.editor-main-content .root-block-outer:nth-child(2)';
   await open('article');
-  // 窗格放不下批注列时，批注收成段落右侧的常驻把手，两种摆法都说明批注已经载入。
-  await wait('document.querySelector(".annotation-panel")?.innerText.includes("核对采样日期") || document.querySelector(".annotation-handle.is-pinned") !== null', '正文批注');
+  // 窗格放不下评论列时，评论收成段落右侧的常驻图标，两种摆法都说明批注已经载入。
+  await wait('document.querySelector(".editor-comment-column")?.innerText.includes("核对采样日期") || document.querySelector(".annotation-handle.is-pinned") !== null', '正文批注');
   for (const suffix of ['', '第二次采样。']) {
     if (suffix) {
       await input('click', `${second} .content`);

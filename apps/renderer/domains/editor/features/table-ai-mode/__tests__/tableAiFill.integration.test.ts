@@ -2,7 +2,7 @@
 import { Editor } from '@tiptap/core';
 import { CellSelection, TableMap } from '@tiptap/pm/tables';
 import { createPinia, setActivePinia } from 'pinia';
-import { computed, effectScope, ref, type EffectScope } from 'vue';
+import { computed, effectScope, type EffectScope } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useNotificationStore } from '@/app/notification';
 import { findTableIdentityByRootBlockId } from '../../../blocks/TableBlock/position/tableIdentity';
@@ -50,7 +50,7 @@ afterEach(() => {
 function setup(tableRows: readonly (readonly string[])[] = TASKS) {
   const editor = new Editor({
     content: documentWithTable(tableRows),
-    extensions: getAllExtensions({ layoutManagerInstance: ref(null), findReplaceStore: null }),
+    extensions: getAllExtensions({ findReplaceStore: null }),
   });
   editors.push(editor);
   const scope = effectScope();

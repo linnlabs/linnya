@@ -57,17 +57,65 @@
       "require": "./dist/color-palette.js",
       "default": "./dist/esm/color-palette.js"
     },
+    "./agent-icons": {
+      "types": "./dist/agent-icons.d.ts",
+      "import": "./dist/esm/agent-icons.js",
+      "require": "./dist/agent-icons.js",
+      "default": "./dist/esm/agent-icons.js"
+    },
+    "./custom-agents": {
+      "types": "./dist/custom-agents.d.ts",
+      "import": "./dist/esm/custom-agents.js",
+      "require": "./dist/custom-agents.js",
+      "default": "./dist/esm/custom-agents.js"
+    },
+    "./custom-agent-requests": {
+      "types": "./dist/custom-agent-requests.d.ts",
+      "import": "./dist/esm/custom-agent-requests.js",
+      "require": "./dist/custom-agent-requests.js",
+      "default": "./dist/esm/custom-agent-requests.js"
+    },
     "./scheduled-task-clock": {
       "types": "./dist/scheduled-task-clock.d.ts",
       "import": "./dist/esm/scheduled-task-clock.js",
       "require": "./dist/scheduled-task-clock.js",
       "default": "./dist/esm/scheduled-task-clock.js"
     },
+    "./inbox": {
+      "types": "./dist/inbox.d.ts",
+      "import": "./dist/esm/inbox.js",
+      "require": "./dist/inbox.js",
+      "default": "./dist/esm/inbox.js"
+    },
     "./scheduled-tasks": {
       "types": "./dist/scheduled-tasks.d.ts",
       "import": "./dist/esm/scheduled-tasks.js",
       "require": "./dist/scheduled-tasks.js",
       "default": "./dist/esm/scheduled-tasks.js"
+    },
+    "./conversation-decisions": {
+      "types": "./dist/conversation-decisions.d.ts",
+      "import": "./dist/esm/conversation-decisions.js",
+      "require": "./dist/conversation-decisions.js",
+      "default": "./dist/esm/conversation-decisions.js"
+    },
+    "./conversation-delegations": {
+      "types": "./dist/conversation-delegations.d.ts",
+      "import": "./dist/esm/conversation-delegations.js",
+      "require": "./dist/conversation-delegations.js",
+      "default": "./dist/esm/conversation-delegations.js"
+    },
+    "./workbench": {
+      "types": "./dist/workbench.d.ts",
+      "import": "./dist/esm/workbench.js",
+      "require": "./dist/workbench.js",
+      "default": "./dist/esm/workbench.js"
+    },
+    "./workbench-batch": {
+      "types": "./dist/workbench-batch.d.ts",
+      "import": "./dist/esm/workbench-batch.js",
+      "require": "./dist/workbench-batch.js",
+      "default": "./dist/esm/workbench-batch.js"
     },
     "./conversation-attention": {
       "types": "./dist/conversation-attention.d.ts",
@@ -86,6 +134,12 @@
       "import": "./dist/esm/linnya-commands.js",
       "require": "./dist/linnya-commands.js",
       "default": "./dist/esm/linnya-commands.js"
+    },
+    "./linnya-command-usage": {
+      "types": "./dist/linnya-command-usage.d.ts",
+      "import": "./dist/esm/linnya-command-usage.js",
+      "require": "./dist/linnya-command-usage.js",
+      "default": "./dist/esm/linnya-command-usage.js"
     },
     "./file-locator": {
       "types": "./dist/file-locator.d.ts",
@@ -266,6 +320,12 @@
       "import": "./dist/esm/provider-outbound-audit/index.js",
       "require": "./dist/provider-outbound-audit/index.js",
       "default": "./dist/esm/provider-outbound-audit/index.js"
+    },
+    "./conversation/file-link": {
+      "types": "./dist/conversation/file-link.d.ts",
+      "import": "./dist/esm/conversation/file-link.js",
+      "require": "./dist/conversation/file-link.js",
+      "default": "./dist/esm/conversation/file-link.js"
     },
     "./conversation/selected-agent": {
       "types": "./dist/conversation/selected-agent.d.ts",

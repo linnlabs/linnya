@@ -117,7 +117,7 @@ function startElectron() {
         LINNYA_SCHEDULED_TASKS_CLOCK: options.scheduledTasksClock ?? '',
         ...(options.scheduledTasksTimezone === undefined ? {} : { TZ: options.scheduledTasksTimezone }),
         LINNYA_DISABLE_UPDATE_CHECKS: '1', LINNYA_API_PORT: '',
-        LINNYA_WORKSPACE_DIR: join(root, 'workspace'), LINNYA_CONVERSATION_ROOT: '',
+        LINNYA_WORKSPACE_DIR: join(root, 'workspace'),
         LINNYA_PLUGIN_ROOT: join(root, 'plugins'),
         LINNYA_CLI_CONNECTION_FILE: session.connectionFile,
         // 验收“不随包分发的插件”时可换成去掉某些插件的随包目录副本。

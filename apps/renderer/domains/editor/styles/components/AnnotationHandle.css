@@ -55,22 +55,25 @@ body:not([data-suppress-handle-hover]) .root-block-outer:hover .annotation-handl
 }
 
 /*
- * 窗格放不下批注列（卡片模式）时，有批注的段落常驻图标：批注被收起后只能靠它找到。
- * 全部已解决的用更淡的颜色；卡片打开时保持按下的底色。
+ * 评论收成图标时，有评论的段落常驻图标：卡片不在旁边，要靠它找到。
+ * 弹出卡片打开时保持按下的底色。
  */
 .annotation-handle.is-pinned {
   opacity: 1;
   color: var(--color-text-secondary);
 }
 
-.annotation-handle.is-pinned.is-resolved {
-  color: var(--color-text-muted);
-}
-
 .annotation-handle.is-open {
   opacity: 1;
   color: var(--color-text-primary);
   background-color: var(--annotation-entry-hover-bg);
+}
+
+/* 文档窗格说右侧留白被评论列表盖住时收起：列表里已有这些评论，留着会从卡片边上的缝里露出一角，还能被键盘选到。 */
+@container style(--document-pane-right-covered: 1) {
+  .annotation-handle {
+    visibility: hidden;
+  }
 }
 
 /* 两条及以上在图标旁显示条数：按钮向右加宽，左沿与单图标时一致。 */
@@ -84,6 +87,18 @@ body:not([data-suppress-handle-hover]) .root-block-outer:hover .annotation-handl
   font-size: var(--font-size-caption);
   line-height: var(--line-height-caption);
   font-variant-numeric: tabular-nums;
+}
+
+/* Agent 在等用户处理：与侧栏对话行同一个强调色圆点，压在图标右上角。 */
+.annotation-handle__alert {
+  position: absolute;
+  top: 2px;
+  left: 17px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background-color: var(--color-accent);
+  box-shadow: 0 0 0 1.5px var(--color-bg-default);
 }
 
 /* 

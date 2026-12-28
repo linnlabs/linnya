@@ -51,6 +51,8 @@ live 槽为空只说明本次运行还没投影过东西，不说明会话是新
 | `loadAfter` | 向下补齐 |
 | `loadAround` | timeline 跳转到窗口外轮次 |
 
+`around` 可用 `anchor_message_id` 或 `run_id` 指定锚点，二者必须且只能给一个；给 `run_id` 时取这段对话中该运行最后一条可见消息作为锚点换窗。
+
 ### 2.1 响应式边界
 
 不可变 window row 使用 `markRaw`，**只有外层数组参与响应式**。更新只能替换行 / 替换数组，禁止原地改 row 或 message。
@@ -94,7 +96,7 @@ mapper 把 snapshot 绑定到不可变 message row。store 不解析 citation、
 
 ### 2.5 窗口附带的轮次信息
 
-所有 ready 窗口响应携带 `leading_turn`（窗口第一行之前最近一轮的 `user_message_id` 与 `agent_work`，或 null），供界面在窗口从一轮中段开始时按整轮呈现。
+所有 ready 窗口响应携带 `leading_turn`（窗口第一行之前最近一轮的 `root_message_id` 与 `agent_work`，或 null），供界面在窗口从一轮中段开始时按整轮呈现。
 窗口读取还可以声明按收起的轮次读取（`collapse`、`full_turns`、`kept_tools`）：正常结束的轮次不返回过程行，窗口容量只算看得见的行，响应携带 `foldable_turn_ids`；不声明时返回全部行。规则见 UI projection README。
 输入框的当前用量由独立估算请求提供。
 
@@ -195,7 +197,7 @@ live 列表里，它后面还有一条窗口里也有的消息  → 插到那一
 按收起读取的窗口不含收起轮次的过程行，而 live 仍留着它们，所以“live 里有、窗口里没有”不等于“比窗口新”。
 一律接到末尾会让前一轮的过程落进后一轮。窗口不在尾部时追加 live 尾巴会让用户看到"中间历史 + 最新消息"的错乱拼接。
 
-两边都有的用户消息带着本轮结算 `agent_work`。等用户回答时结算一次，答完跑完再结算一次，
+两边都有的消息里，开启一轮的那条带着本轮结算 `agent_work`。等用户回答时结算一次，答完跑完再结算一次，
 两边不一致时取 `ended_at` 较晚的一份，否则在别的窗口作答后，本窗口的旧结算会让这一轮一直显示成等待回答。
 
 ### 3.5 Composer 上下文用量派生

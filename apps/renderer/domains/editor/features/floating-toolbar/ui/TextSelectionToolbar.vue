@@ -9,6 +9,13 @@
         <LinnyaIcon class="ai-icon" />
         <span>{{ editorMessage('editor.floatingToolbar.aiReference') }}</span>
       </button>
+      <button
+        class="ai-quote-button"
+        @click="annotateSelection"
+      >
+        <CommentAddIcon class="ai-icon" />
+        <span>{{ editorMessage('editor.floatingToolbar.annotate') }}</span>
+      </button>
     </ToolbarGroup>
 
     <!-- 文本格式化按钮组；下拉都用共享的 ToolbarMenuButton，位置、动效、箭头与其他工具条一致。 -->
@@ -193,6 +200,7 @@ import { computed, ref, watch, onBeforeUnmount } from 'vue';
 import {
   BoldIcon,
   CodeIcon,
+  CommentAddIcon,
   DeleteIcon,
   HeadingIcon,
   ItalicIcon,
@@ -205,6 +213,7 @@ import {
 } from '@linnya/renderer-ui/icons';
 import { addComposerReference } from '@plugin/renderer/composerCommandPort';
 import { useNotificationStore } from '@/app/notification';
+import { resolveAnnotationTarget } from '../../Annotation/runtime';
 import { applyHeadingLevel } from '../../../orchestration/applyHeadingLevel';
 import { resolveTextHighlightColor } from '../../../marks/textHighlightColor';
 import { generateBlockId } from '../../../../../shared/utils/idUtils';
@@ -617,6 +626,11 @@ onBeforeUnmount(() => {
 // 选择标题级别（与 Markdown 命令条共用同一条规则；正文选项映射为 null 转回普通段落）
 const selectHeadingLevel = (value) => {
   applyHeadingLevel(editor.value, parseFloatingToolbarHeadingOption(value));
+};
+
+const annotateSelection = () => {
+  const target = resolveAnnotationTarget(editor.value.state);
+  if (target) editor.value.emit('requestAnnotationCreate', target);
 };
 
 const handleAiQuote = () => {

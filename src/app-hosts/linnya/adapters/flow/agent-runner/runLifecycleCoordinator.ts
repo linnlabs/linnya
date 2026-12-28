@@ -1,4 +1,4 @@
-import type { ConversationNextRequest } from '@app/schemas';
+import { OPENING_NOTIFICATION_METADATA_KEY, type ConversationNextRequest } from '@app/schemas';
 import type { events, runContext } from '@linnlabs/linnkit/runtime-kernel';
 import {
   toSerializableJsonRecord,
@@ -37,6 +37,8 @@ export interface RunLifecycleCoordinatorOptions {
   options: ConversationNextRequest['options'];
   /** 当前 execution 对应的正式用户消息；只用于绑定产品 read model，不参与 routing。 */
   userMessageId?: RuntimeEventId;
+  /** 这次运行没有用户消息、由系统提醒叫醒时，开启它的那条提醒。与 userMessageId 只会有一个。 */
+  openingNotificationId?: RuntimeEventId;
   /** 本次运行的停止信号；用来区分工具是真的失败，还是随运行一起被取消。 */
   signal: AbortSignal;
 }
@@ -69,6 +71,7 @@ export class RunLifecycleCoordinator {
     const enriched = withRuntimeEventMetadata(markToolOutputCancelledByRun(event, this.options.signal), {
       ...this.mappingContext.metadata,
       ...(isNotice ? { notice_execution_id: this.options.executionId } : {}),
+      ...this.openingNotificationMetadata(event),
     });
     if (enriched.type !== 'context_usage_snapshot' || !this.options.userMessageId) {
       return enriched;
@@ -77,6 +80,14 @@ export class RunLifecycleCoordinator {
       ...enriched,
       user_message_id: this.options.userMessageId,
     };
+  }
+
+  /** 提醒、用量快照和结算带同一个绑定，界面才知道结果该写在哪一条消息上。 */
+  private openingNotificationMetadata(event: RuntimeEvent): SerializableJsonRecord {
+    const id = this.options.openingNotificationId;
+    const bound = event.type === 'context_usage_snapshot' || event.type === 'run_execution_metrics'
+      || (event.type === 'context_injection' && event.id === id);
+    return id && bound ? { [OPENING_NOTIFICATION_METADATA_KEY]: id } : {};
   }
 
   configureRunContext(finalRunContext: runContext.RunContext): SerializableJsonRecord | undefined {

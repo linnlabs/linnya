@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { Editor, type JSONContent } from '@tiptap/core';
 import { createPinia, setActivePinia } from 'pinia';
-import { ref } from 'vue';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MarkdownRevisionCommitSchema, type MarkdownRevisionSnapshot } from '@app/schemas';
 import { importMarkdownToDocJson } from 'src/domains/markdown';
@@ -40,7 +39,7 @@ const PROPOSED_TABLE = BASELINE_TABLE
 function createEditor() {
   setActivePinia(createPinia());
   const editor = new Editor({
-    extensions: getAllExtensions({ layoutManagerInstance: ref(null), findReplaceStore: null }),
+    extensions: getAllExtensions({ findReplaceStore: null }),
     content: { type: 'doc', content: [{ type: 'rootBlock', attrs: { id: 'placeholder' }, content: [{ type: 'baseBlock', attrs: { id: 'placeholder-content', blockType: 'base' } }] }] },
   });
   editors.push(editor);

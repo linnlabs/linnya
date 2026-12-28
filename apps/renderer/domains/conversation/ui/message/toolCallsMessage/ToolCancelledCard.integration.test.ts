@@ -13,7 +13,7 @@ import { CONVERSATION_RENDER_SCOPE_KEY } from '../../../definitions/conversation
 import { registerToolCompactStepProjectionPort } from '../../../ports/toolCompactStepProjectionPort';
 import { createTestToolMessage } from '../../../testing/functions/createConversationTestMessage';
 import { commonToolConfigs } from '../../tools/configs/common';
-import { pluginCliToolConfigs } from '../../tools/configs/pluginCli';
+import { linnyaCommandToolConfigs } from '../../tools/configs/linnyaCommand';
 import { webToolConfigs } from '../../tools/configs/web';
 import ToolCallsMessage from '../ToolCallsMessage.vue';
 
@@ -58,13 +58,13 @@ beforeEach(() => {
   clearRendererPluginRegistryForTest();
   registerRendererPlugin({
     meta: { id: 'cancelled-tools', name: 'Cancelled tools', version: '1', description: 'Cancelled tool fixture', developer: 'Linnya', builtin: true, required: true },
-    toolCards: { ...commonToolConfigs, ...webToolConfigs, ...pluginCliToolConfigs },
+    toolCards: { ...commonToolConfigs, ...webToolConfigs, ...linnyaCommandToolConfigs },
   });
   useEnabledPluginsStore().seedFromRegisteredRendererPlugins();
   releaseCompactPort = registerToolCompactStepProjectionPort(createToolCompactStepProjectionPort());
   registerWorkspaceNavigationPort({
     openWorkspace: async () => true, openEmptyProjectFiles: async () => true, openKnowledgeBase: async () => true,
-    openPluginStore: async () => true, openProjectOverview: async () => true, openScheduledTasks: async () => true, openDocumentTarget: async () => true, openDocumentByNodeType: async () => true,
+    openPluginStore: async () => true, openProjectOverview: async () => true, openScheduledTasks: async () => true, openWorkbench: async () => true, openDocumentTarget: async () => true, openDocumentByNodeType: async () => true,
     openConversation: async () => true, openDocument: async () => true, closeWorkspaceDocument: async () => {},
     toggleWorkspacePanePlacement: () => {}, toggleWorkspaceRightPaneVisibility: () => {},
     returnToWorkspace: async () => true, openDraftConversation: async () => true,
@@ -90,7 +90,7 @@ describe('随运行一起被取消的工具调用', () => {
   it.each([
     ['并行子任务', 'subrun_batch', batchArgs, '并行子任务 · 2 个 · 已取消'],
     ['派出的子任务', 'subagent', { description: '核对来源', prompt: '核对来源' }, '子任务 · 核对来源 · 已取消'],
-    ['插件命令', 'plugin_cli', { plugin_id: 'slides', argv: ['render', 'deck.js'] }, '运行插件命令“linnya-slides render deck.js” · 已取消'],
+    ['终端命令', 'linnya_command', { argv: ['slides', 'render', 'deck.js'] }, '运行“linnya slides render deck.js” · 已取消'],
     ['图片搜索', 'image_search', { query: '潮汐' }, '搜索图片 · 已取消'],
     ['研究流程', 'research_run', {}, '研究流程 · 已取消'],
   ])('%s写“已取消”，不写失败，也不露出内核说明', async (_name, toolName, args, expected) => {

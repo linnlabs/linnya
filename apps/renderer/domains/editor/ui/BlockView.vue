@@ -65,9 +65,7 @@ import type { Node as ProseMirrorNode } from 'prosemirror-model';
 import {
   createDefaultBlockVisibilityState,
   GET_BLOCK_VISIBILITY_STATE_KEY,
-  OBSERVE_BLOCK_KEY,
   REGISTER_BLOCK_VISIBILITY_KEY,
-  UNOBSERVE_BLOCK_KEY,
   UNREGISTER_BLOCK_VISIBILITY_KEY,
   type BlockVisibilityState,
 } from './composables/useBlockVisibilityManager';
@@ -113,8 +111,6 @@ const historyMountRef = ref<HTMLElement | null>(null);
 
 // ==================== 可见性（来自 blockVisibilityManager） ====================
 
-const observeBlock = inject(OBSERVE_BLOCK_KEY, () => {});
-const unobserveBlock = inject(UNOBSERVE_BLOCK_KEY, () => {});
 const getBlockVisibilityState = inject<(blockId: string) => BlockVisibilityState>(
   GET_BLOCK_VISIBILITY_STATE_KEY,
   createDefaultBlockVisibilityState
@@ -201,8 +197,6 @@ useBlockViewLifecycle({
   getRootBlockOuterEl,
   refreshRootBlockRuntimeHandle,
   cleanupRootBlockRuntimeHandle,
-  observeBlock,
-  unobserveBlock,
   registerBlockVisibility,
   unregisterBlockVisibility,
   requestBlockChromeMount,

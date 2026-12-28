@@ -17,7 +17,7 @@ export type SemanticRecordValue =
   | { readonly kind: 'assets'; readonly assetIds: readonly string[]; readonly selectedAssetId: string | null }
   | {
     readonly kind: 'actor';
-    readonly actor: { readonly kind: 'user' | 'agent'; readonly id: string } | { readonly kind: 'external' };
+    readonly actor: { readonly kind: 'user' | 'agent'; readonly id: string } | { readonly kind: 'external' | 'automation' | 'plugin' };
   }
   | { readonly kind: 'schedule'; readonly schedule: ScheduledTaskSchedule | null; readonly nextAt: number | null };
 
@@ -87,6 +87,13 @@ export interface SemanticRecordGeneratedSource {
   readonly inputRevision: number;
   readonly modelId: string;
 }
+export interface SemanticRecordAutomationSource {
+  readonly kind: 'automation';
+  readonly sourceId: string;
+  readonly sourceLabel?: string;
+  readonly ruleId: string;
+  readonly batchId: string;
+}
 /** 每次调用从 Host 的执行范围读取；agentId 是当前运行所用定义的稳定 ID。 */
 export interface SemanticRecordCaller extends Pick<SemanticCreator, 'kind' | 'conversationId' | 'agentId'> {
   readonly runId: string | null;
@@ -95,13 +102,16 @@ export interface SemanticRecordCaller extends Pick<SemanticCreator, 'kind' | 'co
 export type SemanticRecordCellSource = { readonly writtenAt?: number } & (
   | { readonly kind: 'user' }
   | { readonly kind: 'run'; readonly runId: string; readonly toolCallId?: string }
-  | SemanticRecordGeneratedSource);
+  | { readonly kind: 'external'; readonly runId?: string; readonly toolCallId?: string }
+  | { readonly kind: 'plugin'; readonly pluginId: string }
+  | SemanticRecordGeneratedSource
+  | SemanticRecordAutomationSource);
 
 export interface SemanticRecordCellWrite {
   /** null 清空值。值与来源同提交；只换来源时交回原值，不占内容版本。 */
   readonly value: SemanticRecordValue | null;
   /** 省略时由宿主绑定的用户或运行身份填入。来源的 UTF-8 JSON 上限为 4 KiB。 */
-  readonly source?: SemanticRecordGeneratedSource;
+  readonly source?: SemanticRecordGeneratedSource | SemanticRecordAutomationSource;
 }
 
 type CellWrites = Readonly<Record<string, SemanticRecordCellWrite>>;
@@ -171,7 +181,7 @@ export interface SemanticRecordRelationTarget {
 
 /** 改动记录里的执行者，只给身份；显示名由读取方按 Agent 目录和对话标题取。 */
 export interface SemanticRecordHistoryActor {
-  readonly kind: 'user' | 'run' | 'subrun' | 'plugin' | 'external';
+  readonly kind: 'user' | 'run' | 'subrun' | 'plugin' | 'external' | 'automation';
   readonly conversationId: string | null;
   readonly agentId: string | null;
   /** 子运行没有面向用户的名字，读取方用根运行的 Agent 说“XX 的子任务”。 */
@@ -247,9 +257,11 @@ export interface SemanticRecordPort {
   readHistory(id: string, page: { readonly limit: number; readonly before?: number }): SemanticRecordHistoryPage;
   /**
    * 各行最后一次改值（新建或改格子）的 Unix 毫秒，按账本取。移动、领取、回收和改列定义都不算，
+   * 指定字段时只取该字段值真正发生变化的账目，写入同值只换来源不算。
+   * lastActor 只筛最后一笔的执行者，不会向前寻找该执行者的其他账目。
    * 所以能拿来判断“这行在某张卡改过之后有没有再动”。不可见或没有账目的行省略。
    */
-  readValuesChangedAt(ids: readonly string[]): ReadonlyMap<string, number>;
+  readValuesChangedAt(ids: readonly string[], fieldId?: string, lastActor?: SemanticRecordHistoryActor['kind']): ReadonlyMap<string, number>;
   /** 仅接受本次界面操作的原始事件。清除领取和写入格子共用一个版本，可加入插件外层事务。 */
   revokeClaim(event: unknown, change: SemanticRecordClaimRevocation): SemanticRecordWriteResult;
   write(change: SemanticRecordChange, options?: SemanticRecordWriteOptions): SemanticRecordWriteResult;

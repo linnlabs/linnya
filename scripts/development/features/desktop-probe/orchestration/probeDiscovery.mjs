@@ -116,7 +116,7 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, edit
         : element.closest('.slides-element-property-toolbar [data-property]')?.getAttribute('data-property')) : undefined,
       slidesIntent: slidesRegion && element.matches('.source-selection-prompt__submit') ? 'model' : undefined,
       editorSubmenu: editorRegion && Boolean(element.closest('.custom-select__submenu,[role=menu] [role=menu]')),
-      editorHover: editorRegion && element.matches('.outline-toggle-button,.editor-citation-popover,.chart-surface__actions,.annotation-panel,.table-structure-handle,.bibliography-entry'),
+      editorHover: editorRegion && element.matches('.outline-toggle-button,.editor-citation-popover,.chart-surface__actions,.comment-thread,.table-structure-handle,.bibliography-entry'),
       editorDrag: editorRegion && element.matches('.timeline-handle,.image-container .resize-handle'),
       editorInput: editorRegion && element.matches('.latex-panel-textarea') ? 'formula' : undefined,
       editorField: editorRegion && element.closest('.chart-edit-modal__grid,.chart-edit-modal__source-host,.custom-language-select')?.classList[0],

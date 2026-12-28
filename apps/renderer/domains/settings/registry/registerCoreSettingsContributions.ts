@@ -16,6 +16,7 @@ import { SETTINGS_MESSAGE_FALLBACKS } from '../definitions/settingsMessageCatalo
 // 注册时只保留组件入口，用户进入对应 Tab 时再加载页面依赖。
 const AboutTab = defineAsyncComponent(() => import('../ui/tabs/AboutTab.vue'));
 const AppearanceTab = defineAsyncComponent(() => import('../ui/tabs/AppearanceTab.vue'));
+const ConversationTab = defineAsyncComponent(() => import('../ui/tabs/ConversationTab.vue'));
 const AiFeaturesTab = defineAsyncComponent(() => import('../ui/tabs/AiFeaturesTab.vue'));
 const KitGalleryTab = defineAsyncComponent(() => import('../ui/tabs/KitGalleryTab.vue'));
 const WebSearchTab = defineAsyncComponent(() => import('../ui/tabs/WebSearchTab.vue'));
@@ -37,6 +38,14 @@ export function ensureCoreSettingsContributionsRegistered(): void {
     group: 'general',
     order: 10,
     component: AppearanceTab,
+  });
+  registerSettingsContribution({
+    id: 'conversation',
+    title: SETTINGS_MESSAGE_FALLBACKS['settings.tabs.conversation'],
+    titleMessageKey: 'settings.tabs.conversation',
+    group: 'general',
+    order: 20,
+    component: ConversationTab,
   });
   registerSettingsContribution({
     id: 'command-permission',

@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { Editor } from '@tiptap/core';
 import { createPinia, setActivePinia } from 'pinia';
-import { ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMarkdownAnnotation, MarkdownRevisionCommitSchema, type MarkdownAnnotation, type MarkdownRevisionSnapshot } from '@app/schemas';
 import { importMarkdownToDocJson } from 'src/domains/markdown';
@@ -39,7 +38,7 @@ async function setup(original: string, proposal: string) {
   let saved: MarkdownRevisionSnapshot = { content: content([]), versionNumber: 1, pendingRevisions: [{
     id: 'pending', revision: 1, blockId, newMarkdown: proposal, source: 'ai', operation: 'update',
     metaJson: JSON.stringify({ operation: 'update' }), createdAt: 1, updatedAt: 1 }] };
-  const editor = new Editor({ extensions: getAllExtensions({ layoutManagerInstance: ref(null), findReplaceStore: null }) });
+  const editor = new Editor({ extensions: getAllExtensions({ findReplaceStore: null }) });
   editors.push(editor);
   mocks.read.mockImplementation(async () => ({ success: true, data: saved }));
   mocks.commit.mockImplementation(async (input: unknown) => {

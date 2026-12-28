@@ -36,13 +36,13 @@ function editorSurfaces(run, seed) {
       await press('Meta+f');
       await run.fill('查找潮位', { selector: '.find-replace-input[placeholder=查找]' }, '潮位');
     }],
-    ['段落操作', 'article', '.block-action-menu-wrapper,.new-annotation,.history-timeline,.shared-color-picker-panel', blockMenu(paragraph)],
+    ['段落操作', 'article', '.block-action-menu-wrapper,[data-comment-draft],.history-timeline,.shared-color-picker-panel', blockMenu(paragraph)],
     ['目录', 'article', '.outline-toggle-button,.outline-sidebar', () => hover('悬停目录', '.outline-toggle-button')],
     ['选区工具条', 'article', '[data-editor-floating-toolbar]', () => selectParagraph(run)],
     ['块版本', 'article', '.history-timeline', async () => {
       await enterBlockHistory(run);
     }],
-    ['批注', 'article', '.annotation-layer,.annotation-popover', () => showExistingAnnotation(run)],
+    ['批注', 'article', '.annotation-layer,.editor-comment-popover', () => showExistingAnnotation(run)],
     ['文献卡片', 'sources', '.editor-citation-popover,.bibliography-block', () => click('点开文献序号', '.citation-mark')],
     ['文档引用', 'sources', '.document-reference-return', () => click('打开引用文档', '.markdown-document-reference')],
     ['插入文献', 'scratch', '.citation-panel', async () => {

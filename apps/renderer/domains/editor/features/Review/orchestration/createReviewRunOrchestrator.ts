@@ -1,12 +1,13 @@
 import { PromptKeys } from '@app/schemas';
 import type { streamAgentRun } from '@app/model-inference';
-import type { UiEditorInstance, UiAnnotationStore } from '@shared/types/ai-ui';
+import type { UiEditorInstance } from '@shared/types/ai-ui';
 import type { EditorMessageResolver } from '../../../definitions/editorMessages';
+import { readAnnotationsFromDocument } from '../../Annotation/runtime';
 import { readMarkdownDocumentSessionId, type syncMarkdownDocumentSession } from '../../document-session';
 import { getReviewContextConfig } from '../config/contextConfig';
 import {
   describeReviewFailure,
-  hasReviewAnnotations,
+  hasReviewAnnotationsForRun,
   ReviewWorkflowError,
 } from '../functions/reviewRunPolicy';
 import type { useReviewStore } from '../store/reviewStore';
@@ -21,15 +22,23 @@ interface ReviewRunOrchestratorDeps {
   readonly requestSaveBeforeAiInvoke: () => Promise<boolean>;
   readonly syncDocument: typeof syncMarkdownDocumentSession;
   readonly streamAgentRun: typeof streamAgentRun;
+  readonly openCommentsList: () => void;
   readonly notifyError: (message: string) => void;
   readonly resolveMessage: EditorMessageResolver;
   readonly generateRunId: () => string;
 }
 
+export interface StartReviewOptions {
+  /** 本次审阅写出新评论时关闭审阅面板，复用顶栏开关。 */
+  readonly onClosePanel?: () => void;
+}
+
 interface ActiveReviewRun {
   readonly editor: NonNullable<UiEditorInstance>;
   readonly documentId: string;
+  readonly runId: string;
   readonly controller: AbortController;
+  readonly onClosePanel?: () => void;
 }
 
 export function createReviewRunOrchestrator(
@@ -60,12 +69,15 @@ export function createReviewRunOrchestrator(
     return version;
   }
 
-  function showExistingResults(store: UiAnnotationStore, failed = false) {
+  function hasNewCommentsFromRun(run: ActiveReviewRun): boolean {
+    return hasReviewAnnotationsForRun(readAnnotationsFromDocument(run.editor.state.doc), run.runId);
+  }
+
+  /** 本次审阅写出了新评论：回到选角色初态、关掉审阅面板、打开右侧评论列表。 */
+  function openReviewResults(run: ActiveReviewRun): void {
     state.resetReview();
-    if (hasReviewAnnotations(store.annotations?.value)) {
-      if (failed) state.finishReview('failed');
-      else state.setStatus('results');
-    }
+    run.onClosePanel?.();
+    deps.openCommentsList();
   }
 
   function handleDocumentSwitch(nextDocumentId: string | null): void {
@@ -81,23 +93,26 @@ export function createReviewRunOrchestrator(
     handleDocumentSwitch(deps.getCurrentDocumentId());
     if (!activeRun) return;
     activeRun.controller.abort(reason);
-    const store = activeRun.editor.annotationStore;
-    if (store && runStatus(activeRun) === 'cancelled') showExistingResults(store);
-    else state.resetReview();
+    state.resetReview();
   }
 
-  async function startReview(): Promise<void> {
+  async function startReview(options?: StartReviewOptions): Promise<void> {
     const selectedAgents = [...state.selectedAgents];
     const editor = deps.getEditor();
-    const store = editor?.annotationStore;
     const documentId = deps.getCurrentDocumentId();
-    if (!selectedAgents.length || !editor || !store || !documentId || !isCurrentDocument(editor, documentId)) return;
+    if (!selectedAgents.length || !editor || !documentId || !isCurrentDocument(editor, documentId)) return;
 
     activeRun?.controller.abort('superseded');
-    const run = { editor, documentId, controller: new AbortController() };
+    const runId = deps.generateRunId();
+    const run: ActiveReviewRun = {
+      editor,
+      documentId,
+      runId,
+      controller: new AbortController(),
+      onClosePanel: options?.onClosePanel,
+    };
     activeRun = run;
     lastDocumentId = documentId;
-    const runId = deps.generateRunId();
     const { reviewBackground, reviewGoal } = state;
     state.beginReview(runId);
 
@@ -123,7 +138,7 @@ export function createReviewRunOrchestrator(
           if (chunk) {
             try {
               await deps.streamAgentRun({
-                prompt: '请审阅你收到的 document_fragment，并严格通过 tool_calls 创建批注。',
+                prompt: '请审阅你收到的 document_fragment，只通过工具调用写评论。',
                 promptKey: PromptKeys.REVIEW,
                 enableTools: true,
                 persist: false,
@@ -145,18 +160,27 @@ export function createReviewRunOrchestrator(
           state.setProgress(Math.round((++completed / totalCalls) * 100));
         }
       }
-      state.finishReview('completed');
+      if (runStatus(run) !== 'running') return;
+      activeRun = null;
+      if (hasNewCommentsFromRun(run)) {
+        openReviewResults(run);
+      } else {
+        state.resetReview({ emptyResult: true });
+      }
     } catch (error: unknown) {
       if (runStatus(run) !== 'running') return;
       console.error('[ReviewOrchestrator] 审阅执行失败:', error);
-      showExistingResults(store, true);
+      activeRun = null;
+      if (hasNewCommentsFromRun(run)) {
+        openReviewResults(run);
+      } else {
+        state.resetReview();
+      }
       deps.notifyError(describeReviewFailure(error, deps.resolveMessage));
     } finally {
       if (activeRun === run) {
-        const status = runStatus(run);
         activeRun = null;
-        if (status === 'cancelled') showExistingResults(store);
-        if (status === 'obsolete') state.resetReview();
+        state.resetReview();
       }
     }
   }

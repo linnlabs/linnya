@@ -24,7 +24,9 @@
         class="ui-card-header"
         @click="$emit('toggle')"
       >
+        <slot name="leading" />
         <span
+          v-if="headerText"
           class="ui-card-header-text"
           :class="{ 'is-streaming': isActive }"
         >

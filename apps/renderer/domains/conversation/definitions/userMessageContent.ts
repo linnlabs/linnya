@@ -2,6 +2,7 @@ import type { RendererAiInvocationUserQuote } from '@plugin/renderer/aiInvocatio
 import type {
   ConversationAttachmentRef,
   ConversationAttachmentSelection,
+  MentionedAgents,
 } from '@app/schemas';
 
 /**
@@ -13,6 +14,7 @@ import type {
 export interface UserMessageContent {
   readonly text: string;
   readonly userQuote?: RendererAiInvocationUserQuote;
+  readonly mentionedAgents?: MentionedAgents;
   readonly attachments?: readonly ConversationAttachmentRef[];
 }
 

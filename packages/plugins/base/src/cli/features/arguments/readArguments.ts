@@ -7,6 +7,9 @@ import { closestIssues, readableIssues } from '../../../backend/features/inputIs
  */
 export class CliInputError extends Error {}
 
+/** `--file` 的值。能读哪里的文件归宿主管：对话里是会话目录，外部终端里是本机文件；这里只要求写了路径。 */
+export const inputFilePath = z.string().min(1);
+
 function read<S extends z.ZodType>(
   schema: S,
   value: unknown,

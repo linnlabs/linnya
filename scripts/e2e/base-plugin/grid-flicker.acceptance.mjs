@@ -296,23 +296,10 @@ try {
     '--args-json',
     JSON.stringify({ locator, content: '' }),
   ]);
+  const payloadFile = path.join(tmpDir, 'payload.json');
   const base = async (argv, payload) => {
-    const input = path.join(tmpDir, 'payload.json');
-    if (payload) await fs.writeFile(input, JSON.stringify(payload));
-    const response = await cli([
-      'tools',
-      'call',
-      'plugin_cli',
-      '--conversation',
-      created.conversation_id,
-      '--args-json',
-      JSON.stringify({ plugin_id: 'base', argv }),
-      ...(payload ? ['--input-file', input] : []),
-    ]);
-    const raw = response.tool?.payload?.data?.stdout ?? response.tool?.content;
-    const parsed = JSON.parse(raw);
-    assert.equal(parsed.ok, true, raw);
-    return parsed.result;
+    if (payload) await fs.writeFile(payloadFile, JSON.stringify(payload));
+    return (await cli(['base', ...argv, '--conversation', created.conversation_id])).result;
   };
   const structure = await base(['read', 'structure', locator]);
   const { tableId } = structure;
@@ -320,10 +307,9 @@ try {
   const viewId = structure.views[0].id;
   const title = structure.columns[0].columnId;
   let revision = structure.revision;
-  const attachment = 'conversation:/inputs/payload.json';
   const addColumn = async name => {
     const result = await base(
-      ['structure', 'column-add', tableId, String(revision), '--file', attachment],
+      ['structure', 'column-add', tableId, String(revision), '--file', payloadFile],
       {
         viewId,
         name,
@@ -337,7 +323,7 @@ try {
   const owner = await addColumn('负责人');
   const alternate = 'alternate-grid';
   revision = (
-    await base(['structure', 'view-add', tableId, String(revision), '--file', attachment], {
+    await base(['structure', 'view-add', tableId, String(revision), '--file', payloadFile], {
       id: alternate,
       name: '备用表格',
       type: 'grid',
@@ -348,7 +334,7 @@ try {
       group: null,
     })
   ).revision;
-  revision = (await base(['structure', 'view-add', tableId, String(revision), '--file', attachment], {
+  revision = (await base(['structure', 'view-add', tableId, String(revision), '--file', payloadFile], {
     id: 'gallery-flicker',
     name: '验收画廊',
     type: 'gallery',
@@ -358,7 +344,7 @@ try {
     order: { hasSort: false, sorts: [] },
     group: null,
   })).revision;
-  await base(['structure', 'view-add', tableId, String(revision), '--file', attachment], {
+  await base(['structure', 'view-add', tableId, String(revision), '--file', payloadFile], {
     id: 'board-flicker',
     name: '验收看板',
     type: 'kanban',
@@ -369,7 +355,7 @@ try {
     group: null,
   });
   const writeBatch = operations =>
-    base(['write', 'batch', tableId, '--file', attachment, '--mode', 'atomic'], operations);
+    base(['write', 'batch', tableId, '--file', payloadFile, '--mode', 'atomic'], operations);
   await writeBatch(
     ['乙组', '乙组', '甲组', '甲组', '丙组', '丙组'].map((value, index) => ({
       op: 'add',
@@ -678,7 +664,7 @@ try {
   ]);
   const other = await base(['read', 'structure', otherLocator]);
   await base(
-    ['write', 'batch', other.tableId, '--file', attachment, '--mode', 'atomic'],
+    ['write', 'batch', other.tableId, '--file', payloadFile, '--mode', 'atomic'],
     ['一', '二', '三'].map(value => ({ op: 'add', cells: { [other.columns[0].columnId]: value } }))
   );
   await evaluate(`(() => {

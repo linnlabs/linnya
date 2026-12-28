@@ -229,9 +229,12 @@ export function createHistoryRouter(service: HistoryService): Router {
         return sendInvalidQuery(res, parsed.error.message);
       }
 
+      const anchor = 'run_id' in parsed.data
+        ? { runId: parsed.data.run_id }
+        : parsed.data.anchor_message_id;
       const result = await service.readUiMessagesAround(
         conversationId,
-        parsed.data.anchor_message_id,
+        anchor,
         parsed.data.limit,
         readConversationUiWindowCollapseScope(parsed.data),
       );
@@ -668,7 +671,8 @@ function sendUiMessagesWindow(res: Response, result: UiMessagesWindowHttpRespons
       success: false,
       error: 'Anchor message not found',
       conversation_id: result.conversation_id,
-      anchor_message_id: result.anchor_message_id,
+      ...(result.anchor_message_id === undefined ? {} : { anchor_message_id: result.anchor_message_id }),
+      ...(result.run_id === undefined ? {} : { run_id: result.run_id }),
     });
   }
 
@@ -679,6 +683,7 @@ function sendUiMessagesWindow(res: Response, result: UiMessagesWindowHttpRespons
     citation_dependencies: result.citation_dependencies,
     leading_turn: result.leading_turn,
     foldable_turn_ids: result.foldable_turn_ids,
+    ...(result.turn_agents ? { turn_agents: result.turn_agents } : {}),
     has_more_before: result.has_more_before,
     has_more_after: result.has_more_after,
     prev_cursor: result.prev_cursor,

@@ -5,6 +5,7 @@ import { useConversationAgentChoices } from '@/app/plugins/composables';
 import { useEnabledPluginsStore } from '@/app/plugins/enabledPluginsStore';
 import { resolveConversationAgentChoiceTextPresentation } from '@/app/plugins/functions/pluginContributionPresentation';
 import { listRetiredConversationAgentNames } from '@/domains/conversation/features/agent-choice';
+import { findUserAgentDirectoryPort } from '@/domains/conversation/features/user-agents';
 import { useConversationLocalization } from '@/domains/conversation/ui/useConversationLocalization';
 import {
   formatProjectOverviewActor,
@@ -25,6 +26,7 @@ export interface ActorDisplayNames {
  */
 export function useActorDisplayNames(): ComputedRef<ActorDisplayNames> {
   const agentChoices = useConversationAgentChoices();
+  const userAgentDirectory = findUserAgentDirectoryPort();
   const pluginsStore = useEnabledPluginsStore();
   const { t } = useLocalization();
   const { workspaceMessage } = useWorkspaceLocalization();
@@ -38,6 +40,7 @@ export function useActorDisplayNames(): ComputedRef<ActorDisplayNames> {
         choice.agentId,
         resolveConversationAgentChoiceTextPresentation(choice, t).pillText,
       ] as const),
+      ...userAgentDirectory.agents.value.map(agent => [agent.agentId, agent.name] as const),
     ]);
     return {
       pluginName: pluginId => pluginNames.get(pluginId) ?? null,

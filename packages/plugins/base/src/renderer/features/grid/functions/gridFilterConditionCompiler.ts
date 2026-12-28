@@ -445,10 +445,10 @@ export function compileFilterDraftToCondition(
     }
 
     case 'actor_is': {
-      if (draft.actorKind === 'external') {
+      if (draft.actorKind !== 'user' && draft.actorKind !== 'agent') {
         return {
           ok: true,
-          condition: { kind: 'actor_is', fieldId: column.id, actor: { kind: 'external' } },
+          condition: { kind: 'actor_is', fieldId: column.id, actor: { kind: draft.actorKind } },
         };
       }
       const actorId = draft.actorId.trim();

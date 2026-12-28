@@ -18,13 +18,13 @@ host UI（工具卡、header、pageContext 等）显示文档类型信息时必�
 
 这里的 surface 是通用 **Document Surface** contribution。平台 Markdown 文档的具体实现名为 `MarkdownDocumentSurface`，其 Tiptap/ProseMirror 实例通过独立的 `markdownDocumentEditorRuntimePort` 交给 Markdown file handler；这个 port 不是插件合同。插件应拥有自己的 renderer runtime，并在通用 surface ready 后由本类型 file handler 完成进一步准入。
 
-有本地可编辑状态的文档应贡献 `fileSessionType` 与 `fileHandler`，复用 Host 的保存→关闭→切换／窗口关闭流程。`documentRuntimeLoaders` 只加载运行时，不能代替离开前保存。工具卡的 `openDocumentTarget` 对 file session 同样走保存生命周期，并把定位参数放入 `payload.navigationParameters`。插件的 `save` 只有在修改持久化后才返回成功；自动保存若需要保留输入所有权，可以返回 false 延后，不能先清掉 dirty。
+有本地可编辑状态的文档应贡献 `fileSessionType` 与 `fileHandler`，复用 Host 的保存→关闭→切换／窗口关闭流程。`documentRuntimeLoaders` 只加载运行时，不能代替离开前保存。工具卡的 `openDocumentTarget` 对 file session 同样走保存生命周期，并把定位参数放入 `payload.navigationParameters`。参数由各文档类型自己定义，只有 `recordId` 是通用的：通过 `projectWorkItems` 提供任务的文档类型必须认它，总览不知道具体是哪种表，只会用它打开某一条记录。插件的 `save` 只有在修改持久化后才返回成功；自动保存若需要保留输入所有权，可以返回 false 延后，不能先清掉 dirty。
 
 ## 后端 DocumentTypeBackendHook
 
 类型契约真源在契约包 `packages/plugin-host-contract/backend/documentTypeBackendHook.ts`（插件经 `@plugin/backend/documentTypeBackendHook` 消费）；宿主注册表在 `src/plugin-sdk/backend/documentTypeBackendHook.ts`。hook 负责：
 
-- `createDocument` / `writeDocument` / `duplicateDocument`：创建、写入、复制。`createDocument` / `writeDocument` 的参数可带 `recordDocumentChange`（文件工具调用时由 Host 绑定执行者与项目）：插件在新建或提交版本的同一事务里登记一次，`afterRef` 用自己的版本身份，文档历史据此说出每一版是谁改的；只写草稿等未产生版本的改动由 Host 记粗账。插件可在写入结果报告 `changed`；确认无变化时返回 `false`，不登记版本，Host 也不记粗账。
+- `createDocument` / `writeDocument` / `duplicateDocument`：创建、写入、复制。`createDocument` / `writeDocument` 的参数可带 `recordDocumentChange`（文件工具调用时由 Host 绑定执行者与项目）：插件在新建或提交版本的同一事务里登记一次，`afterRef` 用自己的版本身份，文档历史据此说出每一版是谁改的；只写草稿等未产生版本的改动由 Host 记操作摘要。插件可在写入结果报告 `changed`；确认无变化时返回 `false`，不登记版本，Host 也不记操作摘要。
 - `readDocument`：给 `read_file(view="document")` 的结构化读取模式读取。
 - `readVfsContent`：给 VFS/read/grep 读取事实文本。
 - `readEditorDocument` / `writeEditorDocument`：编辑器 surface 的读写入口（与给 tool/VFS 用的 `readDocument`/`readVfsContent` 是不同入口，sheet/slides 均实现）。
@@ -38,7 +38,7 @@ host UI（工具卡、header、pageContext 等）显示文档类型信息时必�
 后端 hook 的 `history` 提供元数据 list 和带 expectedCurrentVersionId 的 restore，公共类型位于
 `@plugin/backend/documentHistory`。list 必须来自单次一致快照；恢复编译前与事务提交时都校验 current，
 成功恢复新建版本并发布标准文档更新事件，不倒退当前指针。Host 只校验和分发，不读插件版本载荷。
-`core_cli restore` 也走同一能力，按保留列表中的版本号选择目标，使用命令桥提供的执行者。依赖真实编辑会话的类型应保持原有校验。
+`linnya restore` 也走同一能力，按保留列表中的版本号选择目标，使用命令桥提供的执行者。依赖真实编辑会话的类型应保持原有校验。
 Renderer 同一文档类型可贡献 `historyPreviewComponent`，接收 documentId/versionId，承担只读预览及资源释放。
 组件按历史面板给的高度排版并自行滚动，不写死高度，否则矮窗口里会盖住底部的恢复按钮。
 Core Header 自动提供统一 More 入口和面板。未启用或缺少贡献时不显示，后端也必须通过 enabled hook 分派。
@@ -48,10 +48,20 @@ Core Header 自动提供统一 More 入口和面板。未启用或缺少贡献�
 
 后端 hook 还可贡献只读 `versionDiff`（`DocumentVersionDiffCapability`，合同在 `@plugin/backend/documentVersionDiff`，共享纯文本行/词差异引擎见 [Text Diff Core](../../../packages/text-diff-core/README.md)）：
 
-- **职责分离**：`versionDiff` 只服务无恢复副作用的 `linnya history` / `linnya diff` 与 `core_cli`，不读写数据库也不修改 `DocumentHistoryCapability` 面板语义；`listRetained` 返回全量仍保留的已提交版本（不经面板精选裁剪），可透传 owner 真实产生原因（`revisionKind`）和未提交草稿标记（`hasPendingChanges`）。
+- **职责分离**：`versionDiff` 只服务无恢复副作用的 `linnya history` / `linnya diff`（对话 Shell 与外部终端都能运行），不读写数据库也不修改 `DocumentHistoryCapability` 面板语义；`listRetained` 返回全量仍保留的已提交版本（不经面板精选裁剪），可透传 owner 真实产生原因（`revisionKind`）和未提交草稿标记（`hasPendingChanges`）。
 - **原子双版投影**：`resolveAndReadDiffPair` 必须在文档 owner 自己的单次只读事务或并发安全作用域内解析目标版本并读取两版快照，禁止外层先 `list` 再分次读取，防止窗口期版本清理或重链造成错配；版本解析复用宿主导出的 `resolveDocumentDiffVersionPair` 与 `DocumentVersionDiffError`（区分 `no_previous_version`、`version_not_found`、`invalid_version_range`、`version_corrupt`、`mode_unsupported` 等错误码）。
 - **模式与等价声明**：支持 `normalized`（默认，只比较语义或用户可见规范字段）与可选 `raw`；每次返回必须附带 `comparedScope` 与 `equivalenceNotice`，明确说明比较对象与被忽略项（例如内部锚点、几何排布、未提交 pending 修订）。
 - **有界摘要与身份脱敏**：可选 `domainSummary` 必须服从 `DocumentDiffDomainSummarySchema`（带 `kind`/`schemaVersion`/`truncated`/`totalItemCount`/`omittedItemCount` 及纯 JSON 载荷，总长不超过 64 KiB UTF-8），且在 `normalized` 与 `raw` 模式下都遵循 owner 既定脱敏规则（绝不把内部 `conversationId` 或 `runId` 泄漏进跨文档输出）。
+
+### 可选评论（comments）
+
+后端 hook 贡献 `comments`（[`DocumentCommentsCapability`](../../../packages/plugin-host-contract/backend/documentComments.ts)）后，这种文档就能写评论。插件只回答“这些编号现在叫什么、是什么文字、排在哪”：
+
+- 一次给全部编号，插件用一次查询读完，不逐个查整份文档；只读，不开事务。
+- 已经没有的、进了插件自己回收站的不返回，评论会写明内容已删除，恢复后自动接回。
+- `text` 给现在的全部文字，写评论和读取时都用它判断原文有没有改动。同样的内容每次要给出同样的文字。
+
+存储、权限、回复、撤回与通知由 Host 提供，插件不建评论表。完整规则见 [评论](../../../src/domains/comments/README.md)。
 
 ### 通用读写
 

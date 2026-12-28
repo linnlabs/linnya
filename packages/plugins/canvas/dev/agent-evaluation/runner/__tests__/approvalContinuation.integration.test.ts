@@ -169,26 +169,26 @@ async function fixture(taskId: 'T9' | 'T12' = 'T9') {
     shell(
       1,
       'first',
-      `cat > ops.json <<'JSON'\nbad\nJSON\nlinnya-canvas apply ${target} --ops-file ops.json --dry-run`,
+      `cat > ops.json <<'JSON'\nbad\nJSON\nlinnya canvas apply ${target} --ops-file ops.json --dry-run`,
       { error: { code: 'invalid_operations', message: 'invalid fixture' } }
     ),
     shell(
       2,
       'first',
-      `cat > ops.json <<'JSON'\n[]\nJSON\nlinnya-canvas apply ${target} --ops-file ops.json --dry-run`,
+      `cat > ops.json <<'JSON'\n[]\nJSON\nlinnya canvas apply ${target} --ops-file ops.json --dry-run`,
       { status: 'dry-run', tentative: true, results: [] }
     ),
-    shell(3, 'first', `linnya-canvas apply ${target} --ops-file ops.json --request-id proposal`, {
+    shell(3, 'first', `linnya canvas apply ${target} --ops-file ops.json --request-id proposal`, {
       status: 'pending',
       requestId: 'proposal',
       operationCount: taskId === 'T9' ? 60 : 24,
       reason: 'approval',
     }),
-    shell(4, 'unlisted-run', `linnya-canvas check ${target}`, {
+    shell(4, 'unlisted-run', `linnya canvas check ${target}`, {
       ...checkCanvas(after),
       sequence: 999,
     }),
-    shell(5, 'second', `linnya-canvas check ${target}`, checkCanvas(after)),
+    shell(5, 'second', `linnya canvas check ${target}`, checkCanvas(after)),
   ];
   const ports: EvaluationRunnerPorts = {
     verifyRevision: async () => undefined,
@@ -302,7 +302,7 @@ async function fixture(taskId: 'T9' | 'T12' = 'T9') {
         shell(
           0,
           'first',
-          `cat > ops.json <<'JSON'\nbad\nJSON\nlinnya-canvas apply ${target} --ops-file ops.json --request-id first-rejected`,
+          `cat > ops.json <<'JSON'\nbad\nJSON\nlinnya canvas apply ${target} --ops-file ops.json --request-id first-rejected`,
           {
             error: {
               code: 'invalid_operations',

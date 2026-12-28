@@ -7,6 +7,7 @@ import Text from '@tiptap/extension-text';
 import { Placeholder, UndoRedo as History } from '@tiptap/extensions';
 import { history } from '@tiptap/pm/history';
 import HardBreak from '@tiptap/extension-hard-break';
+import type { MentionedAgent } from '@app/schemas';
 import { useAssistantStore } from '../../../store/assistantStore';
 import {
   offerComposerInputFocus,
@@ -17,6 +18,10 @@ import {
   createRegisteredConversationInputEditorExtensions,
   type ConversationInputInlineToken,
 } from '../../input-extensions';
+import {
+  AgentMentionNode,
+  extractMentionedAgentsFromEditor,
+} from '../extension/AgentMentionNode';
 import { getEditorPlainText, plainTextToTiptapContent } from '../functions/composerPlainText';
 
 /**
@@ -46,9 +51,19 @@ export interface ComposerEditorOptions {
   readonly onTextChange: (text: string) => void;
 }
 
+function sameMentionedAgents(
+  left: readonly MentionedAgent[],
+  right: readonly MentionedAgent[],
+): boolean {
+  if (left.length !== right.length) return false;
+  return left.every((item, index) => (
+    item.agent_id === right[index]?.agent_id && item.name === right[index]?.name
+  ));
+}
+
 /**
  * 输入框的 Tiptap 编辑器：创建与销毁、草稿 store 与编辑器正文的双向同步、可编辑状态、键盘与粘贴入口。
- * 草稿的真值在 assistantStore.inputText；编辑器只是它的一个视图，所以回写编辑器时不再触发 update。
+ * 草稿的真值在 assistantStore（inputText + inputMentionedAgents）；编辑器只是它的一个视图，所以回写编辑器时不再触发 update。
  */
 export function useComposerEditor(options: ComposerEditorOptions) {
   const assistantStore = useAssistantStore();
@@ -78,8 +93,17 @@ export function useComposerEditor(options: ComposerEditorOptions) {
     return getEditorPlainText(editor.value);
   }
 
+  /** 按出现顺序从编辑器里读取去重后的 @ Agent 名单。 */
+  function readMentionedAgents(): MentionedAgent[] {
+    return extractMentionedAgentsFromEditor(editor.value);
+  }
+
+  function writeDraftToStore(text: string, mentionedAgents: readonly MentionedAgent[]): void {
+    assistantStore.setInputDraft({ text, mentionedAgents });
+  }
+
   function clearComposerText(): void {
-    assistantStore.setInputText('');
+    writeDraftToStore('', []);
     editor.value?.commands.clearContent();
   }
 
@@ -122,27 +146,37 @@ export function useComposerEditor(options: ComposerEditorOptions) {
     current.registerPlugin(history());
   }
 
-  function renderDraftText(current: ComposerEditor, newText: string): void {
+  function renderDraftContent(
+    current: ComposerEditor,
+    newText: string,
+    newMentions: readonly MentionedAgent[],
+  ): void {
     /**
      * 根因修复：
      * - 之前用 `editor.getText()` 做比较，遇到 hard_break/原子节点时序列化规则不一致，导致误判“内容不同”；
      * - 随后 `setContent(string)` 会把 '\n' 当作普通文本/HTML 解析掉，直接抹掉换行节点；
-     * - 这里改为：用同一套序列化函数 `getEditorPlainText` 对齐比较口径，并用 JSON content 回写，确保换行稳定。
+     * - 这里改为：用同一套序列化函数 `getEditorPlainText` 与 `extractMentionedAgentsFromEditor`
+     *   对齐比较口径，并用 JSON content 回写，确保换行与 @ Agent 节点稳定还原。
      */
     const currentText = getEditorPlainText(current);
-    if (currentText === newText) return;
+    const currentMentions = extractMentionedAgentsFromEditor(current);
+    if (currentText === newText && sameMentionedAgents(currentMentions, newMentions)) return;
 
     // emitUpdate=false：避免“回写编辑器”再次触发 onUpdate，引发不必要的状态抖动
-    current.commands.setContent(plainTextToTiptapContent(newText), { emitUpdate: false });
+    current.commands.setContent(plainTextToTiptapContent(newText, newMentions), { emitUpdate: false });
   }
 
   // 监听来自 store 的草稿变化，并同步到编辑器
   watch(
-    () => [assistantStore.composerDraftOwner, assistantStore.inputText] as const,
-    ([owner, text], [previousOwner]) => {
+    () => [
+      assistantStore.composerDraftOwner,
+      assistantStore.inputText,
+      assistantStore.inputMentionedAgents,
+    ] as const,
+    ([owner, text, mentionedAgents], [previousOwner]) => {
       const current = editor.value;
       if (!current) return;
-      renderDraftText(current, text);
+      renderDraftContent(current, text, mentionedAgents);
       // 换到另一段对话的草稿后，不能把上一段对话的字撤销回来。
       if (owner !== previousOwner) resetUndoHistory(current);
     }
@@ -163,6 +197,7 @@ export function useComposerEditor(options: ComposerEditorOptions) {
         }),
         Text,
         HardBreak,
+        AgentMentionNode,
         options.suggestionExtension,
         ...createRegisteredConversationInputEditorExtensions(),
         History,
@@ -172,7 +207,10 @@ export function useComposerEditor(options: ComposerEditorOptions) {
       ],
       // Surface 在主区与右侧之间切换时会按生命周期重建编辑器；草稿真值在 store，
       // 初始化必须从同一真值恢复，不能等待一次不会发生的 inputText 变更。
-      content: plainTextToTiptapContent(assistantStore.inputText),
+      content: plainTextToTiptapContent(
+        assistantStore.inputText,
+        assistantStore.inputMentionedAgents,
+      ),
       autofocus: takesFocus ? 'end' : false,
       editable: !options.isDisabled.value,
       editorProps: {
@@ -211,9 +249,10 @@ export function useComposerEditor(options: ComposerEditorOptions) {
         handlePaste: (_view, event) => options.onPaste(event),
       },
       onUpdate: ({ editor }) => {
-        // 使用统一序列化逻辑，确保换行稳定保留
+        // 使用统一序列化逻辑，确保换行与 @ Agent 名单稳定保留
         const currentText = getEditorPlainText(editor);
-        assistantStore.setInputText(currentText);
+        const currentMentions = extractMentionedAgentsFromEditor(editor);
+        writeDraftToStore(currentText, currentMentions);
         options.onTextChange(currentText);
 
         // 根因修复：
@@ -238,5 +277,11 @@ export function useComposerEditor(options: ComposerEditorOptions) {
     current.destroy();
   });
 
-  return { editor, insertInlineToken, readPlainText, clearComposerText };
+  return {
+    editor,
+    insertInlineToken,
+    readPlainText,
+    readMentionedAgents,
+    clearComposerText,
+  };
 }

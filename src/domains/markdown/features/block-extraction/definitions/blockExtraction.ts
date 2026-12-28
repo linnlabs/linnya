@@ -17,7 +17,8 @@ export interface BlockExtractionSelection {
   /** 抽到哪一块之前；后面没有正文时为 null。 */
   readonly endBefore: string | null;
   readonly subsections: readonly string[];
-  readonly annotationCount: number;
+  /** 跟着抽走的批注。 */
+  readonly annotationIds: readonly string[];
   readonly suggestedName: string;
 }
 

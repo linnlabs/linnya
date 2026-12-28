@@ -74,8 +74,12 @@ tail region，以及主时间线的运行状态行是否归属于该 region；an
 [`shared/execution-presentation`](../../apps/renderer/domains/conversation/shared/execution-presentation/README.md)。
 
 正常结束且有最终回答的轮次，主时间线把本轮思考、叙述与工具调用收成一行“已工作 x 分 x 秒”，点击原地展开；
-插话、最终回答与交付成果（生成的图片）留在折叠外，失败与停止的轮次不折叠。折叠是 visual-row 之后的一层
+插话、最终回答与交付成果（生成的图片）留在折叠外，失败与停止的轮次不折叠。系统提醒叫醒的一轮和用户发起的一轮同样处理。折叠是 visual-row 之后的一层
 投影，不改消息事实；规则见 [`features/turn-work-fold`](../../apps/renderer/domains/conversation/features/turn-work-fold/README.md)。
+
+折叠投影之后，主时间线再把决策卡插到提出它的那次运行末尾，自成一行，键不随新步骤变化；卡片不是消息，
+不进消息事实与历史窗口容量。卡片说明复用正文渲染器，经 `conversationMarkdownResources.ts` 注入自带的图片和文件，
+正文消息不注入。规则见 [`features/decision-cards`](../../apps/renderer/domains/conversation/features/decision-cards/README.md)。
 
 ---
 
@@ -299,6 +303,7 @@ locator 显示 disabled 状态；普通 Web 链接和其它协议仍是独立的
 `features/timeline/` 管全量 turn index 与窗口内 / 外导航。
 
 - timeline index **只接受完整 visual turn 身份**（[INV-12](./00-invariants.md#inv-12--runtime-与视觉轮次身份隔离)）。
+- 系统提醒叫醒的一轮没有自己的刻度，滚到那里时仍停在前一条用户消息上。
 - 窗口外跳转经 `loadAround`（见 [06 §2](./06-read-model.md)）。
 - 滚动 / 定位链路（`navigateToTimelineVisualTurn` / `waitForTimelineVisualTurnMounted`）属**冻结区**，只允许增加错误上报。
 

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import Database from 'better-sqlite3';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CommandAgentRunIdSchema,
   CommandConversationIdSchema,
@@ -35,6 +35,7 @@ import { COMMAND_APPROVAL_SCHEMAS } from 'src/app-hosts/linnya/adapters/persiste
 import { COMMAND_CARD_SETTLEMENT_SCHEMAS } from 'src/app-hosts/linnya/adapters/persistence/command-card-settlements';
 import { CONVERSATION_SCHEMAS } from 'src/app-hosts/linnya/adapters/persistence/event-store/conversation.schema';
 import { COMMAND_RUNNER_READY_FRAME } from 'src/infra/adapters/command-runtime/runner';
+import { pathManager } from 'src/shared/utils/pathManager';
 import { createCommandApprovalHost } from '../../approval-host';
 import { createCommandCardControlHost } from '../../command-card-control-host';
 import type { ExecuteShellToolRequest } from '../../shell-runtime';
@@ -45,6 +46,7 @@ const tempRoots: string[] = [];
 const databases: Database.Database[] = [];
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   for (const db of databases.splice(0)) db.close();
   await Promise.all(tempRoots.splice(0).map(root => (
     fsp.rm(root, { recursive: true, force: true })
@@ -191,6 +193,7 @@ function openScope(input: {
   return createCommandProductionScope({
     credentialFilePath: path.join(input.root, '.credential-fixture', 'config', 'credentials.json'),
     db: input.db,
+    readUserCustomizations: () => { throw new Error('unused'); },
     conversationAdmission: createAdmission(input),
     approvalHost: createCommandApprovalHost(),
     commandExecutionAudit: { async record() {} },
@@ -217,7 +220,7 @@ function openScope(input: {
     ...(input.runnerPrewarm === undefined ? {} : { runnerPrewarm: input.runnerPrewarm }),
     artifactStorageRoot: path.join(input.root, 'artifacts'),
     resolveToolOutputBlobsDirectory: () => path.join(input.root, 'blobs'),
-    resolvePluginCli: () => undefined,
+    listPluginClis: () => [],
   });
 }
 
@@ -340,6 +343,39 @@ describe('createCommandProductionScope 与项目的本地文件夹', () => {
 
     expect(runner.launches.map(launch => launch.local_folder))
       .toEqual([undefined, admitted.path, undefined, admitted.path, undefined]);
+    await scope.endOwnerAndWait();
+  });
+
+  it('项目没登记本地文件夹时，取过定时脚本目录之后的命令能写进那个目录；登记了却打不开时不换成它', async () => {
+    const root = await createRoot();
+    const conversationRoot = path.join(root, 'conversation');
+    const folder = path.join(root, '合同');
+    await Promise.all([conversationRoot, folder].map(directory => fsp.mkdir(directory)));
+    vi.spyOn(pathManager, 'getAppDataPath').mockReturnValue(path.join(root, 'data'));
+    const conversationId = CommandConversationIdSchema.parse(`conv-${randomUUID()}`);
+    const runner = createReadyAwareFakeRunner();
+    const db = createDatabase(conversationId);
+    const localFolders = createHostProjectLocalFolders(db);
+    const projectId = createProjectLifecycle(db).create({ name: '热点' });
+    db.prepare('UPDATE conversations SET project_id = ? WHERE conversation_id = ?').run(projectId, conversationId);
+    const scope = await openScope({ root, conversationRoot, conversationId, runner, db });
+
+    const steps: Array<() => unknown> = [
+      () => undefined,
+      () => scope.scheduledCommand.scriptFolder(projectId),
+      async () => localFolders.save(projectId, (await localFolders.admit(folder)).path),
+      () => fsp.rename(folder, path.join(root, '改名了')),
+    ];
+    for (const [index, step] of steps.entries()) {
+      await step();
+      await expect(scope.shellToolRuntime.executeShell(standardRequest(conversationId, index)))
+        .resolves.toMatchObject({ status: 'completed' });
+    }
+
+    const managed = path.join(await fsp.realpath(root), 'data', 'scheduled-commands');
+    expect(runner.launches.map(launch => launch.local_folder)).toEqual([
+      undefined, expect.stringContaining(managed + path.sep), path.join(await fsp.realpath(root), '合同'), undefined,
+    ]);
     await scope.endOwnerAndWait();
   });
 });

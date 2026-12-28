@@ -15,6 +15,7 @@ import type {
   SemanticRecordClaimRevocation,
   SemanticRecordAssertion,
   SemanticRecordChange,
+  SemanticRecordHistoryActor,
   SemanticRecordPort,
   SemanticRecordWriteResult,
 } from '@linnya/plugin-host-contract/backend/semanticRecords';
@@ -22,7 +23,7 @@ import { currentActionActor, readRecordValueChanges } from '../../../../action-l
 import { readRecordHistory } from './recordHistory';
 import type { SqliteSemanticLayer } from '../createSqliteSemanticLayer';
 import type { RecordContainerAccess } from '../../../features/records/definitions/recordStorage';
-import { cellSource, generatedSource } from '../../../features/records/definitions/recordReceipts';
+import { cellSource, suppliedSource } from '../../../features/records/definitions/recordReceipts';
 import { recordCaller } from '../../../features/records/functions/recordRequestIdentity';
 import { createSqliteRecordCollection } from './createSqliteRecordCollection';
 import { createRecordBatchWriter } from './recordBatchWriter';
@@ -103,7 +104,7 @@ export function createSqliteRecordPort(
       const source = cell.source ?? caller.source;
       const json = JSON.stringify(source);
       if (Buffer.byteLength(json) > 4096) return { kind: 'source_too_large', fieldId };
-      if (cell.source !== undefined && !generatedSource.safeParse(cell.source).success)
+      if (cell.source !== undefined && !suppliedSource.safeParse(cell.source).success)
         return { kind: 'invalid_cell', fieldId };
       sources.set(fieldId, source);
     }
@@ -257,12 +258,18 @@ export function createSqliteRecordPort(
       if (!row || !active(row.containerId)) return { entries: [], nextBefore: null };
       return readRecordHistory(db, project, id, page);
     }).deferred,
-    readValuesChangedAt: db.transaction((ids: readonly string[]) =>
-      readRecordValueChanges(db, ids.filter(id => {
-        const row = lookup.get(id);
-        return !!row && active(row.containerId);
-      }))
-    ).deferred,
+    readValuesChangedAt: db.transaction((ids: readonly string[], fieldId?: string, lastActor?: SemanticRecordHistoryActor['kind']) => {
+      // 同表成批读取时只核对一次容器归属，不能为每一行再打开一次文档或翻阅历史。
+      const rows = db.prepare<[{ ids: string; field: string | null }], { id: string; container: string }>(`
+        SELECT r.id, r.container_id AS container FROM json_each($ids) ids
+        JOIN semantic_records r ON r.id=ids.value
+        WHERE $field IS NULL OR (EXISTS (SELECT 1 FROM semantic_properties WHERE id=$field AND deleted_at IS NULL)
+          AND ${recordFieldVisible('r.id', "'record'", '$field')})
+      `).all({ ids: JSON.stringify(ids), field: fieldId ?? null });
+      const containers = new Set(rows.map(row => row.container));
+      const visible = new Set([...containers].filter(active));
+      return readRecordValueChanges(db, rows.filter(row => visible.has(row.container)).map(row => row.id), fieldId, lastActor);
+    }).deferred,
     readCellSource: db.transaction((id: string, fieldId: string) => {
       const row = lookup.get(id);
       if (!row || !active(row.containerId)) return null;

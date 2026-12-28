@@ -5,6 +5,7 @@ import path from 'node:path';
 import express from 'express';
 import { createConversationControlBridgeRouter } from '../../../adapters/conversation-control-bridge/conversationControlBridge.router';
 import { createLinnyaAuditRuntime } from 'src/domains/audit';
+import { ProjectNotFoundError } from 'src/domains/projects';
 import { createCommandApprovalHost } from 'src/app-hosts/linnya/adapters/commands/approval-host';
 import { parseCommandApprovalRequest, CommandApprovalReplySubmissionV1Schema } from '@app/schemas/commands';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -12,12 +13,14 @@ import {
   ConversationSelectedAgentIdSchema,
   ConversationControlSendRequestSchema,
   ConversationUiMessageSchema,
+  type ConversationControlCommandsRequest,
   type ConversationHistoryListItem,
   type ConversationInteractionResponseRequest,
   type ConversationNextRequest,
   type ConversationUiMessage,
 } from '@app/schemas';
 import {
+  conversationBusyError,
   createConversationControlUseCase,
   type ConversationControlExecutionProgressSnapshot,
   type ConversationControlFlowAcceptance,
@@ -26,6 +29,7 @@ import {
   type ExternalCommandApprovalPolicy,
 } from '..';
 import type { ExecutionAuditExport } from '../../execution-audit-export';
+import { LinnyaCommandTool } from 'src/tools/commands/linnya_command';
 import { ReadFileTool } from 'src/tools/workspace/read_file/ReadFileTool';
 import { resetWorkspaceRootToDefault, setWorkspaceRoot } from 'src/shared/utils/pathManager';
 import {
@@ -359,10 +363,12 @@ function contextCompactionAuditFixture(): ExecutionAuditExport['contextCompactio
 
 const readFileTool = new ReadFileTool();
 const toolOutputRead = new ToolOutputReadTool();
+const linnyaCommand = new LinnyaCommandTool();
 
 function fixture(
   initialRuns: ConversationControlRunRecord[] = [],
   options: {
+    pendingExecution?: Promise<void>;
     auditAllowed?: boolean;
     tailMessages?: ReturnType<typeof activeInteractionMessage>[];
     attachmentImages?: ConversationControlUseCasePorts['attachmentImages'];
@@ -372,6 +378,8 @@ function fixture(
     noChatModels?: boolean;
     /** 外部命令行能否代批；缺省与产品默认一致（桌面端、开关关闭）。 */
     externalApproval?: ExternalCommandApprovalPolicy;
+    /** 命令运行前的核对；缺省是能运行、不读本机文件。 */
+    checkCommand?: ConversationControlUseCasePorts['commands']['check'];
   } = {}
 ) {
   const externalApproval: { policy: ExternalCommandApprovalPolicy } = {
@@ -393,9 +401,12 @@ function fixture(
   const selectedAgentWrites: string[] = [];
   const stopRequests: string[] = [];
   let finalAnswer: ReturnType<typeof finalAnswerMessage> | null = finalAnswerMessage();
-  let conversationProjectId: string | null | undefined = 'project-1';
+  const project = { id: 'project-1', name: 'Slides', description: null, icon: null,
+    system_role: null, can_delete: true, created_at: 1, updated_at: 1, deleted_at: null };
+  let conversationProjectId: string | null | undefined = project.id;
   let clock = 115;
   let nextConversationIndex = 0;
+  let takenAtStart: string | undefined;
   const cliSessions: ConversationHistoryListItem[] = [];
   const cliSessionWrites: Array<{ conversationId: string; projectId: string; title: string }> = [];
   const sendConversationWrites: Array<{ conversationId: string; projectId: string; title: string }> = [];
@@ -405,7 +416,9 @@ function fixture(
     commandApprovals,
     externalCommandApproval: { read: () => externalApproval.policy },
     flow: {
+      pendingExecution: () => options.pendingExecution,
       async start(request) {
+        if (takenAtStart && request.conversation_id === takenAtStart) throw conversationBusyError(takenAtStart);
         startRequests.push(request);
         runs = [run('pending')];
         return accepted(request.conversation_id ?? 'missing');
@@ -468,9 +481,11 @@ function fixture(
       },
     },
     projects: {
-      list: () => [{ id: 'project-1', name: 'Slides', description: null, icon: null,
-        system_role: null, can_delete: true, created_at: 1, updated_at: 1, deleted_at: null }],
-      get: () => { throw new Error('Project details are covered by project CLI integration'); },
+      list: () => [project],
+      get: projectId => {
+        if (projectId !== project.id) throw new ProjectNotFoundError(projectId);
+        return project;
+      },
       create: () => { throw new Error('Project creation is covered by project CLI integration'); },
       update: () => { throw new Error('Project updates are covered by project CLI integration'); },
       deleteEmpty: () => { throw new Error('Project deletion is covered by project CLI integration'); },
@@ -583,6 +598,7 @@ function fixture(
       },
     },
     readToolOutputSourceName: readToolOutputSourceNameByContext,
+    commands: { check: options.checkCommand ?? (() => ({ status: 'runnable', inputFiles: [] })) },
     tools: {
       describe(toolNames) {
         return toolNames.map(name => ({
@@ -593,6 +609,7 @@ function fixture(
       },
       validateArguments(toolName, args) {
         if (toolName === 'tool_output_read') return toolOutputRead['validateArguments']({ ...args });
+        if (toolName === 'linnya_command') return linnyaCommand['validateArguments']({ ...args });
         return toolName === 'read_file' ? readFileTool['validateArguments']({ ...args }) : { success: true };
       },
     },
@@ -705,6 +722,10 @@ function fixture(
           },
         },
       ));
+    },
+    /** 选会话时这段会话还空闲，提交运行时已被另一次调用占住。 */
+    takeConversationAtStart(conversationId: string) {
+      takenAtStart = conversationId;
     },
     setExecutionProgress(next: typeof executionProgress) {
       executionProgress = next;
@@ -871,7 +892,7 @@ describe('conversation-control use case', () => {
     });
   });
 
-  it('默认列出 Workspace、命令和归档续读工具，隐藏联网工具', async () => {
+  it('默认列出 Workspace 和归档续读工具，隐藏联网工具；命令直接运行，不在这份清单里', async () => {
     const response = await fixture().useCase.tools({
       schema_version: 1,
       command: 'tools',
@@ -888,65 +909,110 @@ describe('conversation-control use case', () => {
         { name: 'grep', description: 'grep description' },
         { name: 'write_file', description: 'write_file description' },
         { name: 'edit_file', description: 'edit_file description' },
-        { name: 'plugin_cli', description: 'plugin_cli description' },
-        { name: 'core_cli', description: 'core_cli description' },
         { name: 'tool_output_read', description: 'tool_output_read description' },
       ],
     });
   });
 
-  it('plugin_cli 和 core_cli 的回执都带会话目录本机路径，write_file 不带', async () => {
+  it('外部一并确认的 HTTP 请求断开时，停止它接纳的那次运行', async () => {
+    const test = fixture([], { pendingExecution: new Promise<void>(() => {}) });
+    const app = express().use(createConversationControlBridgeRouter({
+      useCase: test.useCase, auditControl: test.auditControl, sourceCheckout: null,
+      appInstanceId: 'test', appVersion: 'test', diagnostics: { error: vi.fn() },
+    }));
+    const server = app.listen(0, '127.0.0.1');
+    onTestFinished(() => { server.close(); });
+    await new Promise<void>(resolve => server.once('listening', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Missing test port');
+    const controller = new AbortController();
+    const request = fetch(`http://127.0.0.1:${address.port}/commands`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, signal: controller.signal,
+      body: JSON.stringify({ schema_version: 1, command: 'commands',
+        argv: ['needs', 'confirm'], project_id: 'project-1' }),
+    });
+    await vi.waitFor(() => expect(test.startRequests).toHaveLength(1));
+    controller.abort();
+    await expect(request).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.waitFor(() => expect(test.stopRequests).toEqual(['run-1']));
+  });
+
+  it('帮助、写错的参数和不能从外面运行的命令当场回答：不需要项目，不留对话，也不开始运行', async () => {
+    const test = fixture([], {
+      checkCommand: argv => ({ status: 'finished', result: { exitCode: argv.includes('--help') ? 0 : 2, stdout: 'usage\n', stderr: '' } }),
+    });
+    const request = { schema_version: 1, command: 'commands' } as const;
+    const answer = { ...request, ok: true, status: 'finished', stdout: 'usage\n', stderr: '' };
+    expect(await test.useCase.execute({ ...request, argv: ['base', '--help'] })).toEqual({ ...answer, exit_code: 0 });
+    expect(await test.useCase.execute({ ...request, argv: ['base', 'raed'], project_id: 'typo' })).toEqual({ ...answer, exit_code: 2 });
+    expect(test.startRequests).toEqual([]);
+    expect(test.cliSessionWrites).toEqual([]);
+  });
+
+  it('命令在一段 CLI 会话里运行，与文件类工具续用同一段；回执带会话目录的本机路径', async () => {
+    const test = fixture([], { conversationIds: ['cli-a', 'cli-b'] });
+    const argv = ['slides', 'render', 'workspace:/季度汇报.slides', '--slides', '1-3'];
+    const request = { schema_version: 1, command: 'commands', argv, project_id: 'project-1' } as const;
+    expect(await test.useCase.commands(request)).toEqual({
+      schema_version: 1, ok: true, command: 'commands', status: 'accepted', conversation_reused: false,
+      receipt: expect.objectContaining({ conversation_id: 'cli-a', run_id: 'run-1' }),
+      conversation_directory: '/linnya-data/conversations/cli-a',
+    });
+    // 命令同样走无模型的工具批次，参数原样交给工具；对话里写的是实际运行的命令，选项之后的内容不进消息。
+    expect(test.startRequests[0]).toMatchObject({
+      project_id: 'project-1',
+      new_events: [{ content: 'CLI 运行命令：linnya slides render workspace:/季度汇报.slides' }],
+      options: { host_tool_call: { tool_name: 'linnya_command', args: { argv }, completion_mode: 'yield_after_batch' } },
+    });
+
+    test.registerStartedRuns();
+    const file = await test.useCase.tools({ schema_version: 1, command: 'tools', action: 'call', tool_name: 'write_file',
+      args: { locator: 'workspace:/notes.md', content: '# Notes' }, project_id: 'project-1' });
+    expect(file).toMatchObject({ conversation_reused: true, receipt: { conversation_id: 'cli-a' } });
+    expect(file).not.toHaveProperty('conversation_directory');
+
+    test.registerStartedRuns();
+    expect(await test.useCase.commands({ ...request, new_session: true })).toMatchObject({ conversation_reused: false, receipt: { conversation_id: 'cli-b' } });
+  });
+
+  it('命令要读本机文件时先列出来；带上内容再发，才放进会话目录并开始运行', async () => {
+    const test = fixture([], {
+      checkCommand: () => ({ status: 'runnable', inputFiles: [{ option: '--file', path: './数据.json' }] }),
+    });
+    const request: ConversationControlCommandsRequest = { schema_version: 1, command: 'commands', project_id: 'project-1',
+      argv: ['base', 'write', 'rows', 'workspace:/选题.base', '--file', './数据.json'] };
+    expect(await test.useCase.commands(request)).toEqual({
+      schema_version: 1, ok: true, command: 'commands', status: 'input_files_required', paths: ['./数据.json'],
+    });
+    expect(test.startRequests).toEqual([]);
+    expect(test.cliSessionWrites).toEqual([]);
+
+    expect(await test.useCase.commands({ ...request, input_files: [{ path: './数据.json', text: '[]' }] })).toMatchObject({ status: 'accepted' });
+    expect(test.startRequests[0]?.options?.host_tool_call?.args).toEqual({
+      argv: ['base', 'write', 'rows', 'workspace:/选题.base', '--file', 'inputs/数据.json'],
+      input_files: [{ name: '数据.json', text: '[]' }],
+    });
+  });
+
+  it('能运行的命令要写明是哪个项目；没写时说明怎么写', async () => {
     const test = fixture();
-    const pluginCall = await test.useCase.tools({
-      schema_version: 1,
-      command: 'tools',
-      action: 'call',
-      tool_name: 'plugin_cli',
-      args: { plugin_id: 'slides', argv: ['render', '--presentation', 'deck-1'] },
-      project_id: 'project-1',
+    await expect(test.useCase.commands({ schema_version: 1, command: 'commands', argv: ['history', 'workspace:/notes.md'] })).rejects.toMatchObject({
+      code: 'invalid_request',
+      message: 'Say which Linnya project this is for: add --project ID (linnya projects list shows the IDs), or --conversation ID.',
     });
-    expect(pluginCall).toMatchObject({
-      action: 'call',
-      tool_name: 'plugin_cli',
-      conversation_directory: '/linnya-data/conversations/conversation-1',
-    });
-    // 插件命令同样走无模型的工具批次：参数原样交给工具，控制面不改写也不据此做准入。
-    expect(test.startRequests[test.startRequests.length - 1]?.options).toMatchObject({
-      host_tool_call: { tool_name: 'plugin_cli', args: { plugin_id: 'slides', argv: ['render', '--presentation', 'deck-1'] } },
-    });
-    // 对话里留下的那条消息写实际运行的命令与子命令，不写通道工具名；选项之后的长 ID 不进消息。
-    expect(test.startRequests[test.startRequests.length - 1]?.new_events).toMatchObject([
-      { content: 'CLI 运行命令：linnya-slides render' },
-    ]);
-    test.setRuns([run('completed')]);
-    const fileCall = await test.useCase.tools({
-      schema_version: 1,
-      command: 'tools',
-      action: 'call',
-      tool_name: 'write_file',
-      args: { locator: 'workspace:/notes.md', content: '# Notes' },
-      project_id: 'project-1',
-      new_session: true,
-    });
-    expect(fileCall).not.toHaveProperty('conversation_directory');
-    test.setRuns([run('completed')]);
-    const coreCall = await test.useCase.tools({
-      schema_version: 1,
-      command: 'tools',
-      action: 'call',
-      tool_name: 'core_cli',
-      args: { argv: ['history', 'workspace:/notes.md'] },
-      project_id: 'project-1',
-      new_session: true,
-    });
-    expect(coreCall).toMatchObject({
-      action: 'call',
-      tool_name: 'core_cli',
-      conversation_directory: '/linnya-data/conversations/conversation-1',
-    });
-    expect(test.startRequests[test.startRequests.length - 1]?.new_events).toMatchObject([
-      { content: 'CLI 运行命令：linnya history workspace:/notes.md' },
-    ]);
+    expect(test.startRequests).toEqual([]);
+  });
+
+  it('项目不存在时说明原因和怎么查项目，不留下对话也不开始运行', async () => {
+    const test = fixture();
+    const target = { schema_version: 1, project_id: 'typo' } as const;
+    const refused = { code: 'project_not_found', message: 'Project not found: typo. Run linnya projects to list the projects.' };
+    await expect(test.useCase.tools({ ...target, command: 'tools', action: 'call',
+      tool_name: 'write_file', args: { locator: 'workspace:/a.md', content: '' } })).rejects.toMatchObject(refused);
+    await expect(test.useCase.commands({ ...target, command: 'commands', argv: ['schedules', 'list'] })).rejects.toMatchObject(refused);
+    await expect(test.useCase.send({ ...target, command: 'send', message: '你好' })).rejects.toMatchObject(refused);
+    expect([...test.cliSessionWrites, ...test.sendConversationWrites]).toEqual([]);
+    expect(test.startRequests).toEqual([]);
   });
 
   it('按项目创建可见工具会话，并要求 ToolNode 在批次后直接结算', async () => {
@@ -1014,6 +1080,23 @@ describe('conversation-control use case', () => {
     const later = await test.useCase.tools(call);
     expect(later).toMatchObject({ conversation_reused: false, receipt: { conversation_id: 'cli-d' } });
     expect(test.cliSessionWrites.map(write => write.conversationId)).toEqual(['cli-a', 'cli-b', 'cli-c', 'cli-d']);
+  });
+
+  it('两次调用同时选中一段空闲会话：后提交的另起一段；明确指定这段会话的报正忙', async () => {
+    const test = fixture([], { conversationIds: ['cli-a', 'cli-b'] });
+    const request: ConversationControlCommandsRequest = { schema_version: 1, command: 'commands', argv: ['base', 'read'], project_id: 'project-1' };
+    await test.useCase.commands(request);
+    test.registerStartedRuns();
+    test.takeConversationAtStart('cli-a');
+
+    expect(await test.useCase.commands(request)).toMatchObject({ conversation_reused: false, receipt: { conversation_id: 'cli-b' } });
+    expect(test.cliSessionWrites.map(write => write.conversationId)).toEqual(['cli-a', 'cli-b']);
+    expect(test.startRequests.map(started => started.conversation_id)).toEqual(['cli-a', 'cli-b']);
+
+    test.registerStartedRuns();
+    await expect(test.useCase.commands({ ...request, project_id: undefined, conversation_id: 'cli-a' }))
+      .rejects.toMatchObject({ code: 'conversation_busy', retryable: true });
+    expect(test.cliSessionWrites).toHaveLength(2);
   });
 
   it('只给项目时各执行者续用自己创建的 CLI 会话：名称不同、报与没报名称都不混用', async () => {

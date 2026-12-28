@@ -3,7 +3,8 @@ import { createUserFacingMessage, type UserFacingMessage } from '@app/schemas';
 
 type DocumentRebaseConflictMessageKey =
   | 'workspace.fileManager.markdown.overlappingEditConflict'
-  | 'workspace.fileManager.markdown.concurrentReorderConflict';
+  | 'workspace.fileManager.markdown.concurrentReorderConflict'
+  | 'workspace.fileManager.markdown.editedInsertionConflict';
 
 /**
  * 本地草稿与远端基线无法自动合并。`message` 可带块身份等内部编号，只供日志排查；
@@ -64,7 +65,10 @@ function roots(doc: ProseMirrorNode): Map<string, ProseMirrorNode> {
   return result;
 }
 
-/** 按 rootBlock identity 合并；独立的正文、批注和新增块不互相覆盖。并发重排不猜测意图。 */
+/**
+ * 按 rootBlock identity 合并；独立的正文和新增块不互相覆盖。并发重排不猜测意图。
+ * 批注在这里只是一个普通属性，两边都改就是冲突；带批注的整篇文档要用批注模块的 `rebaseAnnotatedDocument`。
+ */
 export function rebaseEditorDocument(base: ProseMirrorNode, local: ProseMirrorNode, remote: ProseMirrorNode): ProseMirrorNode {
   if (local.eq(base) || local.eq(remote)) return remote;
   if (remote.eq(base)) return local;

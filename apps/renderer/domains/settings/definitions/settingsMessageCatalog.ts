@@ -46,6 +46,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.groups.agents': 'Agent',
   'settings.groups.documentTypes': '文档与插件',
   'settings.groups.development': '开发',
+  'settings.tabs.conversation': '对话',
   'settings.tabs.appearance': '外观与语言',
   'settings.tabs.chatModels': '对话模型',
   'settings.tabs.imageGeneration': '图片生成',
@@ -158,6 +159,8 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
     '对文档正文的修改将标记为待确认修订，需逐项接受或拒绝；对演示文稿的修改直接生效，可通过版本历史恢复。',
   'settings.agentSkill.trust.approval':
     '外部 Agent 在 Linnya 中执行需审批命令时，默认仅限你在应用内批准，可在“命令权限”中调整。',
+  'settings.agentSkill.trust.schedules':
+    '外部 Agent 可以新建、修改和暂停定时任务。由它新建的任务，以及被它改过运行内容的任务，需要你启用后才会运行。',
   'settings.agentSkill.trust.sameUser':
     '以你的系统账户在本机运行的任何程序都能调用这条命令，Linnya 无法区分调用来源。请只交给可信任的 Agent。',
   'settings.tabs.skills': 'Skill',
@@ -321,6 +324,19 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.appearance.language.description': '切换 Linnya 的界面语言。',
   'settings.appearance.language.zhCN': '简体中文',
   'settings.appearance.language.enUS': 'English',
+  'settings.conversation.revisions.title': '改动修订',
+  'settings.conversation.revisions.description':
+    'Agent 修改 Markdown 文档时直接写入正文，需要退回时可以让 Agent 恢复到之前的版本。关闭时，改动先标为修订，由你确认。',
+  'settings.conversation.revisions.autoAccept': '自动接受所有 AI 的改动',
+  'settings.conversation.revisions.unavailable': '改动修订设置当前不可用。',
+  'settings.conversation.revisions.saveFailed': '改动修订设置保存失败，已恢复原来的设置。',
+  'settings.conversation.notifications.title': '通知',
+  'settings.conversation.notifications.label': '需要你处理时发送通知',
+  'settings.conversation.notifications.description':
+    '对话停下等你批准命令、回答提问或处理决策卡时提醒你。Linnya 不在前台时发系统通知，在前台时显示应用内提示。定时任务的完成、失败和暂停通知不受影响。',
+  'settings.conversation.notifications.unavailable': '通知设置当前不可用。',
+  'settings.conversation.notifications.saveFailed': '通知设置保存失败，请稍后重试。',
+  'settings.modelGroups.system': '系统模型',
   'settings.modelGroups.provider': '模型供应商',
   'settings.modelGroups.custom': '自定义模型',
   'settings.modelCapability.imageInput': '支持视觉识别',
@@ -343,7 +359,6 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.modelConfig.auxiliary.purposes.translation.label': '翻译',
   'settings.modelConfig.auxiliary.purposes.audioSummary.label': '音频摘要',
   'settings.modelConfig.auxiliary.purposes.writing.label': 'AI 写作',
-  'settings.modelConfig.auxiliary.purposes.annotation.label': '批注',
   'settings.modelConfig.auxiliary.purposes.review.label': '审阅',
   'settings.modelConfig.auxiliary.purposes.conversationTitle.label': '标题使用的模型',
   'settings.modelConfig.imageGeneration.placeholder': '请选择图片生成模型',
@@ -618,6 +633,7 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.groups.agents': 'Agents',
       'settings.groups.documentTypes': 'Documents & plugins',
       'settings.groups.development': 'Development',
+      'settings.tabs.conversation': 'Conversation',
       'settings.tabs.appearance': 'Appearance & Language',
       'settings.tabs.chatModels': 'Chat Models',
       'settings.tabs.imageGeneration': 'Image Generation',
@@ -735,6 +751,8 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
         'Edits to document text appear as pending revisions to accept or reject individually. Edits to presentations take effect immediately and can be restored from version history.',
       'settings.agentSkill.trust.approval':
         'When a command it runs in Linnya needs approval, only you can approve it by default. You can change that under Command permissions.',
+      'settings.agentSkill.trust.schedules':
+        'It can create, change and pause scheduled tasks. A task it creates, or whose work it changes, runs only after you turn it on.',
       'settings.agentSkill.trust.sameUser':
         'Any program running under your system account on this computer can invoke this command, and Linnya cannot distinguish between callers. Share it only with trusted agents.',
       'settings.tabs.skills': 'Skills',
@@ -914,6 +932,19 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.appearance.language.description': 'Change the Linnya interface language.',
       'settings.appearance.language.zhCN': '简体中文',
       'settings.appearance.language.enUS': 'English',
+      'settings.conversation.revisions.title': 'Change review',
+      'settings.conversation.revisions.description':
+        'Agent edits to Markdown documents are applied directly. Ask an agent to restore an earlier version if needed. When off, changes are marked for your review first.',
+      'settings.conversation.revisions.autoAccept': 'Automatically accept all AI changes',
+      'settings.conversation.revisions.unavailable': 'Change review settings are currently unavailable.',
+      'settings.conversation.revisions.saveFailed': 'Couldn’t save the change review setting. Your previous setting has been restored.',
+      'settings.conversation.notifications.title': 'Notifications',
+      'settings.conversation.notifications.label': 'Notify when your attention is needed',
+      'settings.conversation.notifications.description':
+        'Notify when a conversation pauses for command approval, a question, or a decision card awaiting your choice. Sends system notifications in the background and in-app notices while viewing elsewhere. Does not affect scheduled tasks’ own completion, failure, or pause notifications.',
+      'settings.conversation.notifications.unavailable': 'Notification settings are currently unavailable.',
+      'settings.conversation.notifications.saveFailed': 'Failed to save notification settings. Try again later.',
+      'settings.modelGroups.system': 'System models',
       'settings.modelGroups.provider': 'Model providers',
       'settings.modelGroups.custom': 'Custom models',
       'settings.modelCapability.imageInput': 'Supports vision',
@@ -937,7 +968,6 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.modelConfig.auxiliary.purposes.translation.label': 'Translation',
       'settings.modelConfig.auxiliary.purposes.audioSummary.label': 'Audio summary',
       'settings.modelConfig.auxiliary.purposes.writing.label': 'AI writing',
-      'settings.modelConfig.auxiliary.purposes.annotation.label': 'Annotation',
       'settings.modelConfig.auxiliary.purposes.review.label': 'Review',
       'settings.modelConfig.auxiliary.purposes.conversationTitle.label': 'Model for titles',
       'settings.modelConfig.imageGeneration.placeholder': 'Choose image generation model',

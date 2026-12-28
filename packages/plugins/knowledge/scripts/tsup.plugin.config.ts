@@ -6,7 +6,8 @@ import { zodLocalePlugin } from '../../../../scripts/build/orchestration/zodLoca
 import { knowledgeBundleMetadata } from './build/knowledgeBundleMetadata';
 
 const repositoryRoot = path.resolve(import.meta.dirname, '../../../..');
-const bundledDependencies = ['zod', '@linnya/foundation', 'uuid', 'adler-32', 'iconv-lite', 'crc-32', '@qdrant/js-client-rest'];
+// 命令行共用的小函数（@app/schemas/linnya-commands）宿主不提供，和第三方库一样随包带上。
+const bundledDependencies = ['zod', '@app/schemas/linnya-commands', '@linnya/foundation', 'uuid', 'adler-32', 'iconv-lite', 'crc-32', '@qdrant/js-client-rest'];
 // 与 Desktop 已有 native/解析运行依赖相同；源码与许可仍由正式生产包持有。
 const workerExternals = ['better-sqlite3', 'pdfjs-dist', '@napi-rs/canvas', '@node-rs/jieba', 'sharp'];
 

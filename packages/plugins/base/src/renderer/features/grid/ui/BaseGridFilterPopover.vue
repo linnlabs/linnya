@@ -309,6 +309,12 @@ function addConditionForColumn(columnId: string): void {
   }
 }
 
+/** 从列头菜单进来：这一列已有条件就接着改它，没有才新加一条，反复点不会叠出重复条件。 */
+function showConditionForColumn(columnId: string): void {
+  if (drafts.value.some(draft => draft.fieldId === columnId)) return;
+  addConditionForColumn(columnId);
+}
+
 function replaceDraft(index: number, nextDraft: GridFilterDraftRow): void {
   drafts.value = drafts.value.map((item, idx) => (idx === index ? nextDraft : item));
   commitCurrentFilter();
@@ -375,7 +381,7 @@ function formatPreservedGroupSummary(group: GridConditionGroup): string {
 const hasAnyEntries = computed(() => drafts.value.length > 0 || preservedGroups.value.length > 0);
 
 defineExpose({
-  addConditionForColumn,
+  showConditionForColumn,
 });
 </script>
 

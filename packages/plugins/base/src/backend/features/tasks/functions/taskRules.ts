@@ -72,24 +72,25 @@ export function assignedTo(value: SemanticRecordValue | undefined) {
     : null;
 }
 /**
- * 等人处理的任务：待审核、退回给人的待办，以及进行中却没有对话领取的行。
- * 最后一种只有人能移回待办或改状态，不列在这里就只能切到“全部”或“进行中”才看得到。
+ * 等人处理的任务：待审核，以及退回给人的待办。
+ * 进行中却没有执行者的行不算：该去核对进度、重新领取的是 Agent，列给用户他也无事可做。
+ * 这种行只在项目管理页标出（见 strandedKind）。
  */
 export function waitingForUser(
   category: string | null | undefined,
   assignee: ReturnType<typeof assignedTo>,
-  reviewAction: string | undefined,
-  claimed: boolean
+  reviewAction: string | undefined
 ) {
   return (
     category === 'review' ||
-    (category === 'todo' && assignee?.kind === 'user' && reviewAction === 'return') ||
-    strandedKind(category, claimed, true, assignee) === 'unclaimed'
+    (category === 'todo' && assignee?.kind === 'user' && reviewAction === 'return')
   );
 }
 /**
  * 手动改格和外部同步只更新状态。项目窗口、待处理列表与写入回执按相同的领取、交付事实标记行。
  * 负责人是用户时由用户自己执行，不经过领取和交付，两种标记都不适用。
+ * 负责人是外部执行者时，它可以在自己的环境里做，不来领取，所以进行中算有人在做；
+ * 负责人是 Linnya Agent 时，没有领取就是没有在做。
  */
 export function strandedKind(
   category: string | null | undefined,
@@ -98,7 +99,7 @@ export function strandedKind(
   assignee: ReturnType<typeof assignedTo>
 ): 'unclaimed' | 'undelivered' | null {
   if (assignee?.kind === 'user') return null;
-  if (category === 'doing' && !claimed) return 'unclaimed';
+  if (category === 'doing' && !claimed && assignee?.kind !== 'external') return 'unclaimed';
   if (category === 'review' && !delivered) return 'undelivered';
   return null;
 }
@@ -308,7 +309,8 @@ export function guardAgentWrite(
     return { change: requested };
   }
   const status = bindings.status;
-  const approved = statusContext.gated && !!current && categoryOf(bindings, current) === 'done';
+  const category = current && categoryOf(bindings, current);
+  const approved = statusContext.gated && category === 'done';
   let change = withoutUnchangedCells(
     requested,
     current,
@@ -354,11 +356,16 @@ export function guardAgentWrite(
       '任务状态不可清空，请选择一个状态。',
       status.columnId
     );
-  if (next?.category === 'done' && statusContext.gated)
+  // 待审核本身就要求人通过。只拦“改成已完成”不够：先改回待办、再改成已完成，就绕开了审核，
+  // 所以直接改格不能离开待审核，要重做走 task return 留下原因。CSV 预检也要把这格作为受保护格，保留同一行的其他可写更新。
+  const leavesReview = category === 'review' && !!next && next.category !== 'review';
+  if (leavesReview || (next?.category === 'done' && statusContext.gated))
     protect(
       status.columnId,
       'approval_required',
-      '本表设有验收列，仅用户可将任务改为已完成。请使用 task submit 交付后等待审核。'
+      leavesReview
+        ? '任务待审核，请等待用户通过。用户明确要求一并同意时，可用 linnya needs confirm 请用户确认；需要重做时用 task return 写明原因退回。'
+        : '本表设有验收列，仅用户可将任务改为已完成。请使用 task submit 交付后等待审核。'
     );
   if (!next || !providedCell(change, status.columnId)) {
     if (change.kind === 'set') return { change };

@@ -45,6 +45,7 @@ export function prepareEditorRootEdit(
   return serializeVersion(documentContent, charCount ?? countDocumentTextUnits(documentContent));
 }
 
-function serializeVersion(documentContent: MarkdownDocJson, charCount?: number) {
+/** 正文已经过校验，只改了批注等根块属性时不必重做一遍。块身份由调用方保证，这里不再核对。 */
+export function serializeVersion(documentContent: MarkdownDocJson, charCount?: number) {
   return { documentContent, normalizedContentJson: JSON.stringify(documentContent), charCount };
 }

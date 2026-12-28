@@ -312,7 +312,6 @@ interface ManualBenchmarkHistories {
   blockActivation: unknown[]
   editorListeners: unknown[]
   blockActionMenu: unknown[]
-  annotationInteraction: unknown[]
 }
 
 interface IdleDeadlineLike {
@@ -583,12 +582,6 @@ function callNoArg(value: unknown, methodName: string): unknown {
   if (!isObjectLike(value)) return null
   const method = value[methodName]
   return typeof method === 'function' ? method() : null
-}
-
-function callWithArgs(value: unknown, methodName: string, ...args: unknown[]): unknown {
-  if (!isObjectLike(value)) return null
-  const method = value[methodName]
-  return typeof method === 'function' ? method(...args) : null
 }
 
 function readWindowRecord(): Record<string, unknown> | null {
@@ -901,7 +894,6 @@ function collectManualHistories(): ManualBenchmarkHistories {
     blockActivation: readArray(callNoArg(win?.__BLOCK_ACTIVATION_PERF__, 'getHistory')),
     editorListeners: readArray(callNoArg(win?.__EDITOR_LISTENER_PERF__, 'getHistory')),
     blockActionMenu: readArray(callNoArg(win?.__BLOCK_ACTION_MENU_PERF__, 'getHistory')),
-    annotationInteraction: readArray(callNoArg(win?.__ANNOTATION_INTERACTION_PERF__, 'getHistory')),
   }
 }
 
@@ -1233,15 +1225,6 @@ function findFirstHydratedRootBlock(): HTMLElement {
   }
 
   throw new Error('未找到已 hydrated 的 rootBlock，请先生成文档并等待页面稳定')
-}
-
-function resetBenchmarkAnnotations(editor: unknown): void {
-  if (!isObjectLike(editor)) return
-  const annotationStore = editor.annotationStore
-  const result = callWithArgs(annotationStore, 'loadAnnotations', [])
-  if (result !== null) {
-    console.info('[PerfBench] 已清空当前 annotationStore，保证压测批注基线干净')
-  }
 }
 
 async function dispatchRootBlockHover(rootBlock: HTMLElement): Promise<void> {
@@ -1754,7 +1737,7 @@ export async function runAutomatedAnnotationBenchmark(
     blockCount,
     scenario: 'custom',
     notes: options.notes?.trim()
-      || '自动点击批注按钮；激进压测，会写入 annotationStore 并可能触发持久化',
+      || '自动点击批注按钮；激进压测，会打开一条新评论的输入框',
   })
   startManualBenchmarkOperation('auto-create-annotation')
 
@@ -1882,7 +1865,6 @@ export function runBenchmark(
         })
       })
     }
-    resetBenchmarkAnnotations(editor)
     emitBenchmarkFileContentLoaded(editor, opts)
   } catch (err) {
     setVirtualRootBlockRenderingActiveForOwner(editor, false)

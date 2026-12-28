@@ -25,8 +25,11 @@
 /* 导入批注手柄样式 */
 @import './AnnotationHandle.css';
 
-/* 导入批注面板样式 */
-@import './AnnotationPanel.css'; 
+/* 正文旁的评论列与弹出卡片 */
+@import './EditorComments.css';
+
+/* 导入正文上的批注标记样式 */
+@import './AnnotationMark.css';
 
 /* 导入修订标记样式 */
 @import './RevisionMark.css';

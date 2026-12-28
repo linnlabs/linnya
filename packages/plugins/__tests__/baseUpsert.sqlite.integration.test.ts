@@ -311,6 +311,29 @@ it('repeats a sync over approved and held rows, skips their unchanged cells and 
   });
 });
 
+it('keeps a task under review until the user decides, even when an agent tries to go through todo', async ({
+  onTestFinished,
+}) => {
+  const p = await attachProjectCli(await taskTable());
+  onTestFinished(p.close);
+  const { table, roles, command, records } = p;
+  const options = p.layout().columns.find(c => c.columnId === roles.status)?.options ?? [];
+  const option = (category: string) => {
+    const found = options.find(o => o.category === category);
+    if (!found) throw new Error(`Missing ${category} option`);
+    return found;
+  };
+  const waiting = p.seed({ [roles.instructions]: '待审稿', [roles.status]: option('review').id });
+  const before = records.read(waiting);
+  const upsert = ['write', 'upsert', table, '--key', '提纲', '--file', p.locator];
+  for (const category of ['todo', 'doing', 'canceled', 'done'])
+    expect(await command(upsert, [{ 提纲: '待审稿', 交付环节: option(category).name }], 1)).toMatchObject({
+      code: 'approval_required',
+      committed: 0,
+    });
+  expect(records.read(waiting)).toEqual(before);
+});
+
 it('reports only synced rows in add, matched CSV and replay, and restarts duplicates and linked tasks in todo', async ({
   onTestFinished,
 }) => {
@@ -606,4 +629,33 @@ it('counts user edits and required approvals past the shared preview sample limi
       rows.map(({ 提纲, 交期 }) => ({ 提纲, 交期 }))
     )
   ).toMatchObject(summary);
+});
+
+it('没有验收列时，所有 Agent 写入入口也不能替用户通过待审核任务，CSV 可只跳过受保护格', async ({ onTestFinished }) => {
+  const p = await attachProjectCli(await taskTable());
+  onTestFinished(p.close);
+  const { table, command, locator, roles } = p;
+  const row = p.seed({ [roles.instructions]: '待校稿', [roles.status]: p.review });
+  const refused = { code: 'approval_required' };
+  for (const external of [true, false]) {
+    expect(await p.cli(['write', 'set', table, row, '1', roles.status, JSON.stringify(p.done)], 'editor', external)).toMatchObject(refused);
+  }
+  expect(await command(['write', 'batch', table, '--file', locator], [
+    { op: 'set', rowId: row, revision: 1, cells: { 交付环节: '定稿' } },
+  ], 1)).toMatchObject(refused);
+  expect(await command(['write', 'set-column', table, '交付环节', '--file', locator], {
+    rows: [{ rowId: row, expectedVersion: 1 }], value: '定稿',
+  }, 1)).toMatchObject(refused);
+  expect(await command(['write', 'upsert', table, '--key', '提纲', '--file', locator], {
+    提纲: '待校稿', 交付环节: '定稿',
+  }, 1)).toMatchObject(refused);
+  await writeFile(join(p.directory, 'updates.csv'), '提纲,交付环节,交期\n待校稿,定稿,2026-12-23');
+  const args = [table, '--file', 'conversation:/updates.csv', '--match', '提纲'];
+  expect(await command(['csv', 'preview', ...args])).toMatchObject({ approvalRequiredCount: 1, issues: [refused] });
+  const load = ['csv', 'import', ...args, '--key', 'sync-review', '--revision', String(p.layout().revision)];
+  expect(await command(load, undefined, 1)).toMatchObject(refused);
+  expect(await command([...load, '--skip-invalid'])).toMatchObject({ skippedCells: [refused] });
+  expect(p.records.read(row)?.values).toMatchObject({ [roles.status]: p.review, [roles.due]: '2026-12-23' });
+  expect(p.ui({ table, rowId: row, revision: 2, key: 'review', action: 'approve' })).toMatchObject({ ok: true });
+  expect(p.records.read(row)?.values[roles.status]).toBe(p.done);
 });

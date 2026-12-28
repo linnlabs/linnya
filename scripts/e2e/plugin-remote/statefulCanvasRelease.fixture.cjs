@@ -12,10 +12,13 @@ module.exports = function instrumentCanvas(original, version, migration, release
       : original.pluginMigrations,
     pluginCli: {
       prepare: placeholder ?? (input => {
-        if (input.argv[0] === 'upgrade-state') return {
-          status: 'completed',
-          result: { exitCode: 0, stdout: JSON.stringify({ pid: process.pid, version, waiting, settled }), stderr: '' },
-        };
+        if (input.argv[0] === 'upgrade-state') return { status: 'ready', plan: {
+          access: { internalDataAccess: 'none', conversationFiles: 'none', externalFiles: 'denied',
+            network: 'denied', guiControl: 'denied', localIpcControl: 'denied' },
+          async execute() {
+            return { exitCode: 0, stdout: JSON.stringify({ pid: process.pid, version, waiting, settled }), stderr: '' };
+          },
+        } };
         const prepared = original.pluginCli.prepare(input);
         if (migration || heldOnce || input.argv[0] !== 'apply' || input.argv.at(-1) !== 'in-flight' || prepared.status !== 'ready') return prepared;
         return { status: 'ready', plan: { ...prepared.plan, async execute(ctx) {

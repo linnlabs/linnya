@@ -4,19 +4,31 @@ import {
   getAllRegisteredAgentDefinitionsForStaticCatalog,
   getRegisteredAgentDefinitions,
 } from 'src/app-hosts/linnya/plugin-registry/builtin';
+import {
+  isCustomAgentDefinitionId,
+  isCustomAgentPromptKey,
+} from './userAgentIdentity';
+import { getUserAgentDefinitionSource } from './userAgentDefinitionSource';
 
 export function listRegisteredAgentDefinitions(): AgentDefinition[] {
-  return getRegisteredAgentDefinitions();
+  const source = getUserAgentDefinitionSource();
+  return [...getRegisteredAgentDefinitions(), ...(source?.listCurrent() ?? [])];
 }
 
 export function findRegisteredAgentDefinitionByPromptKey(
   promptKey: string
 ): AgentDefinition | undefined {
-  return listRegisteredAgentDefinitions().find(definition => definition.promptKey === promptKey);
+  if (isCustomAgentPromptKey(promptKey)) {
+    return getUserAgentDefinitionSource()?.findByPromptKey(promptKey);
+  }
+  return getRegisteredAgentDefinitions().find(definition => definition.promptKey === promptKey);
 }
 
 export function findRegisteredAgentDefinitionById(agentId: string): AgentDefinition | undefined {
-  return listRegisteredAgentDefinitions().find(definition => definition.id === agentId);
+  if (isCustomAgentDefinitionId(agentId)) {
+    return getUserAgentDefinitionSource()?.findCurrentById(agentId);
+  }
+  return getRegisteredAgentDefinitions().find(definition => definition.id === agentId);
 }
 
 export function listRegisteredAgentPromptKeys(): string[] {
@@ -30,6 +42,8 @@ const retiredInternalAgentIds = [
   PromptKeys.TRANSLATION,
   PromptKeys.AUDIO_SUMMARY,
   PromptKeys.CONVERSATION_TITLE,
+  // 旧版编辑器批注运行只为读取历史记录保留身份。
+  'annotation',
 ];
 
 /** 统计对话参与者时，同时排除已退役和已停用插件留下的内部运行。 */

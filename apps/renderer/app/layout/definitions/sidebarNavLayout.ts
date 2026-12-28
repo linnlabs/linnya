@@ -8,6 +8,7 @@ export const SIDEBAR_NAV_LAYOUT_VERSION = 1;
  * 读取已有本机偏好时，新入口会默认显示并按这里的相对位置插入。
  */
 export const DEFAULT_SIDEBAR_NAV_IDS = [
+  'workbench',
   'knowledge-base',
   'plugins',
   'scheduled-tasks',
@@ -32,6 +33,8 @@ export interface SidebarNavEntryDescriptor {
   readonly icon: Component;
   readonly selected: boolean;
   readonly unread?: number;
+  /** 数字读不全时显示的短说明，代替未读数；这时已知部分不能当作总数。 */
+  readonly unreadNote?: string;
   /** 点入口或从“更多”里选它时打开对应页面。 */
   readonly open: () => void;
   readonly testId?: string;

@@ -14,8 +14,6 @@ ui/blockChromeHost/
 ├─ BlockChromeHost.vue
 ├─ BlockChromeHostSurfaceTeleport.vue
 ├─ BlockChromeHostLeftHandle.vue
-├─ BlockChromeHostAnnotationHandle.vue
-├─ BlockChromeHostAnnotationPanel.vue
 ├─ BlockChromeHostRevisionIndicator.vue
 ├─ BlockChromeHostRevisionToolbar.vue
 ├─ BlockChromeHostHistoryPanel.vue
@@ -49,13 +47,13 @@ ui/blockChromeHost/
 - 把 active block 转成明确的 `BlockChromeRenderPlan`。
 - 在 `useBlockChromeHostSurfaceTargets.ts` 中连接 runtime 只读端口、虚拟化 snapshot 与 hydrated pending ids。
 - 通过 RenderVirtualization public runtime query 读取当前 block 的 `chromeAnchor`、revision header mount、rootBlock DOM 等 action-time handle；Host 不能 import registry 写能力。
-- 通过 Teleport 渲染轻量 surface：left handle、annotation handle、annotation panel mount、revision indicator、revision toolbar、history panel。
+- 通过 Teleport 渲染轻量 surface：left handle、annotation handle、revision indicator、revision toolbar、history panel。
 - 暴露 `window.__BLOCK_CHROME_HOST_PERF__`，用于检查 Host 当前 active block、target ready 和 missing target 状态。
 
 ## 非职责
 
 - 不直接读写 Annotation / Revision / BlockHistory / blockActionMenu 的内部 store。
-- 不实现批注面板定位、修订接受/拒绝、历史版本恢复、菜单项生成等业务规则。
+- 不实现评论的摆放、修订接受/拒绝、历史版本恢复、菜单项生成等业务规则。
 - 不扫描全文 DOM，不做窗口规划，不维护 hydrated 状态副本。
 - 不替代 RenderVirtualization 的 keep-alive 事实源，也不直接操作 `pinnedSet`。
 - 不把旧 `BlockChrome.vue` 的 props 链整套搬进 Host。
@@ -82,8 +80,7 @@ flowchart LR
 | Surface | Host 负责 | 业务回流 |
 |---------|-----------|----------|
 | `left-handle` | 拖拽柄、菜单入口、历史入口挂载 | 菜单通过 `blockActionMenu/orchestration`；历史通过 `BlockHistory/orchestration` |
-| `annotation-handle` | 右侧批注入口按钮和轻量摘要 | 创建批注走 Annotation feature 的 `TRIGGER_ANNOTATION_CREATE_KEY` 注入契约 |
-| `annotation-panel` | 把全局面板挂到当前 Editor 布局管理器解析出的 owner-scoped `.annotation-layer` | 面板编辑、删除、重叠避让和持久化留在 Annotation feature |
+| `annotation-handle` | 段落右侧的评论图标 | 按钮由 Annotation feature 提供，显示什么、点了做什么都读 `EDITOR_COMMENTS_KEY` |
 | `revision-indicator` | 当前 hydrated pending header 的文档流状态行 | canonical pending 摘要由 Revision read-model / functions 提供 |
 | `revision-toolbar` | hover / selection 后出现的接受、拒绝按钮 | 点击走 `Revision/orchestration/applyBlockRevisionToolbarAction.ts` |
 | `history-panel` | 历史头部、右侧对比面板、时间轴挂载 | 恢复、删除、保存当前版本等规则留在 BlockHistory feature |
@@ -98,7 +95,7 @@ flowchart LR
 6. Teleport 外壳只处理挂载，不接收业务 props，不决定渲染哪个 feature UI；同一个 blockId 换 DOM target 时必须换 key，避免文档切换时复用旧组件实例。不要用 `isConnected` 过滤 target：ProseMirror NodeView 可能先注册 runtime handle、随后才把 DOM 接入文档，提前过滤会让 pending header 错过挂载机会。
 7. 与虚拟化协作时只消费 runtime 只读端口和 engine snapshot，不自行维护 hydrated / pinned 副本，也不 import `RenderVirtualization/internal`。
 8. 如果需要 keep-alive，使用 `useRenderVirtualizationKeepAliveLease` 或对应公开入口，不能直接改 plugin state。
-9. Annotation 面板禁止用字符串 Teleport target（如 `to=".annotation-layer"`）。Workspace 外壳和 Document Surface 可能存在同名容器，目标元素必须由 Annotation layout contract 显式提供，确保挂载目标与坐标原点是同一个 DOM 元素。
+9. 评论列与弹出卡片（`EditorCommentSurface`）不属于某个块，由 Host 模板直接挂一份。它们禁止用字符串 Teleport target：Workspace 外壳和 Document Surface 可能存在同名容器，目标元素从当前 Editor 向上找。
 
 ## 测试与观测
 
@@ -123,7 +120,7 @@ window.__BLOCK_CHROME_HOST_PERF__?.getHistory()
 
 - 1500 首开后 `finalNodeView.vue` 不回到每块一个 Vue。
 - left handle 菜单、拖拽、历史入口正常。
-- annotation handle / panel 创建与 hover 保活正常。
+- 评论图标、弹出卡片打开期间的保活正常。
 - revision indicator 保持文档流宽度，toolbar hover / selection 正常。
 - history panel 恢复流程仍走 BlockHistory orchestration。
 

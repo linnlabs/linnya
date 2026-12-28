@@ -18,6 +18,7 @@ describe('createLinnyaFenceRegistry', () => {
       'project-context',
       'document-context',
       'user-quote',
+      'document-comments',
       'review-context',
     ]);
   });

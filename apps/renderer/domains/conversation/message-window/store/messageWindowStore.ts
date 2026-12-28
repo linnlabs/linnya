@@ -9,10 +9,10 @@ import type {
   WindowMessageRow,
 } from '../definitions/messageWindow';
 import { WINDOW_MAX_ROWS } from '../definitions/messageWindow';
-import type { ConversationUiWindowLeadingTurn } from '@app/schemas';
+import type { ConversationUiWindowLeadingTurn, ConversationUiWindowTurnAgents } from '@app/schemas';
 import type { BaseMessage } from '../../types';
 import { cloneConversationMessage } from '../../functions/cloneConversationMessage';
-import { isTurnRootUserMessage } from '../../functions/isTurnRootUserMessage';
+import { isTurnRootMessage } from '../../functions/isTurnRootMessage';
 import {
   isConversationPerfEnabled,
   publishConversationPerf,
@@ -40,6 +40,16 @@ function mergeRows(
   return [...byId.values()].sort((left, right) => left.sortSeq - right.sortSeq);
 }
 
+function mergeTurnAgents(
+  existing: readonly ConversationUiWindowTurnAgents[],
+  incoming: readonly ConversationUiWindowTurnAgents[],
+): readonly ConversationUiWindowTurnAgents[] {
+  const byRootMessage = new Map<string, ConversationUiWindowTurnAgents>();
+  for (const entry of existing) byRootMessage.set(entry.root_message_id, entry);
+  for (const entry of incoming) byRootMessage.set(entry.root_message_id, entry);
+  return [...byRootMessage.values()];
+}
+
 function readFirstSortSeq(rows: readonly WindowMessageRow[]): number | undefined {
   return rows[0]?.sortSeq;
 }
@@ -58,9 +68,9 @@ function resolveLeadingTurnAfterHeadTrim(
 ): ConversationUiWindowLeadingTurn | null {
   for (let index = trimmedRows.length - 1; index >= 0; index -= 1) {
     const message = trimmedRows[index]?.message;
-    if (!message || !isTurnRootUserMessage(message)) continue;
+    if (!message || !isTurnRootMessage(message)) continue;
     const agentWork = message.metadata?.agent_work;
-    return { user_message_id: message.id, ...(agentWork ? { agent_work: agentWork } : {}) };
+    return { root_message_id: message.id, ...(agentWork ? { agent_work: agentWork } : {}) };
   }
   return leadingTurn;
 }
@@ -123,6 +133,7 @@ function resetToNotReadyWindow(
   state.rows = [];
   state.leadingTurn = null;
   state.foldableTurnIds = [];
+  state.turnAgents = [];
   state.hasMoreBefore = false;
   state.hasMoreAfter = false;
   state.prevCursor = undefined;
@@ -161,6 +172,7 @@ export const useMessageWindowStore = defineStore('messageWindow', {
     rows: [],
     leadingTurn: null,
     foldableTurnIds: [],
+    turnAgents: [],
     hasMoreBefore: false,
     hasMoreAfter: false,
     prevCursor: undefined,
@@ -195,6 +207,7 @@ export const useMessageWindowStore = defineStore('messageWindow', {
         this.rows = [];
         this.leadingTurn = null;
         this.foldableTurnIds = [];
+        this.turnAgents = [];
         this.hasMoreBefore = false;
         this.hasMoreAfter = false;
         this.prevCursor = undefined;
@@ -229,6 +242,7 @@ export const useMessageWindowStore = defineStore('messageWindow', {
       const rows = cloneRows(snapshot.rows).slice(-WINDOW_MAX_ROWS);
       this.leadingTurn = resolveLeadingTurnAfterHeadTrim(snapshot.rows.slice(0, overflow), snapshot.leadingTurn);
       this.foldableTurnIds = snapshot.foldableTurnIds;
+      this.turnAgents = snapshot.turnAgents ?? [];
       this.conversationId = snapshot.conversationId;
       this.status = 'ready';
       this.loadingMode = null;
@@ -264,6 +278,7 @@ export const useMessageWindowStore = defineStore('messageWindow', {
       // 更早的一页接在前面，窗口第一行就是这一页的第一行。
       this.leadingTurn = snapshot.leadingTurn;
       this.foldableTurnIds = [...new Set([...snapshot.foldableTurnIds, ...this.foldableTurnIds])];
+      this.turnAgents = mergeTurnAgents(snapshot.turnAgents ?? [], this.turnAgents);
       publishWindowPrependMergePerf({
         beforeCount,
         incomingCount: snapshot.rows.length,
@@ -282,6 +297,7 @@ export const useMessageWindowStore = defineStore('messageWindow', {
 
       this.leadingTurn = resolveLeadingTurnAfterHeadTrim(mergedRows.slice(0, trimmedCount), this.leadingTurn);
       this.foldableTurnIds = [...new Set([...this.foldableTurnIds, ...snapshot.foldableTurnIds])];
+      this.turnAgents = mergeTurnAgents(this.turnAgents, snapshot.turnAgents ?? []);
       this.conversationId = snapshot.conversationId;
       this.status = 'ready';
       this.loadingMode = null;
@@ -340,6 +356,7 @@ export const useMessageWindowStore = defineStore('messageWindow', {
       this.rows = [];
       this.leadingTurn = null;
       this.foldableTurnIds = [];
+      this.turnAgents = [];
       this.hasMoreBefore = false;
       this.hasMoreAfter = false;
       this.prevCursor = undefined;

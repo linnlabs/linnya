@@ -35,7 +35,7 @@ const snapshot = (content: JSONContent, operation: 'insert' | 'update' | 'delete
 });
 function createEditor() {
   setActivePinia(createPinia());
-  const editor = new Editor({ extensions: getAllExtensions({ layoutManagerInstance: ref(null), findReplaceStore: null }), content: documentOf(empty) });
+  const editor = new Editor({ extensions: getAllExtensions({ findReplaceStore: null }), content: documentOf(empty) });
   editors.push(editor);
   return editor;
 }
@@ -132,7 +132,7 @@ it('相同公式不修改节点、不登记增删；多块提议保留原式与�
 
 it('真实 LatexBlockView 渲染提议和原式，Pending 期间点击公式不会打开编辑面板', async () => {
   setActivePinia(createPinia());
-  const editor = new VueEditor({ extensions: getAllExtensions({ layoutManagerInstance: ref(null), findReplaceStore: null }), content: documentOf(empty) });
+  const editor = new VueEditor({ extensions: getAllExtensions({ findReplaceStore: null }), content: documentOf(empty) });
   editors.push(editor);
   const container = document.createElement('div');
   document.body.append(container);

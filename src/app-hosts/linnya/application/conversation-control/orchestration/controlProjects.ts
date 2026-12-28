@@ -17,6 +17,19 @@ import { projectControlRecord } from '../functions/projectControlRecord';
 const MANUAL_PROJECT_DELETION_HINT =
   'Ask the user to delete this project manually in the Linnya desktop app.';
 
+/** 新对话只能建在现有项目里。不先查，写库时只剩外键错误，调用方看不出是项目 ID 写错了。 */
+export function requireProject(projects: Pick<ProjectLifecyclePort, 'get'>, projectId: string): void {
+  try {
+    projects.get(projectId);
+  } catch (error: unknown) {
+    if (!(error instanceof ProjectNotFoundError)) throw error;
+    throw new ConversationControlError(
+      'project_not_found',
+      `${error.message}. Run linnya projects to list the projects.`
+    );
+  }
+}
+
 /** 外部控制动作只委托项目 owner，不复制重名、默认项目或持久化规则。 */
 export function controlProjects(
   projects: Pick<ProjectLifecyclePort, 'list' | 'get' | 'create' | 'update' | 'deleteEmpty'>,

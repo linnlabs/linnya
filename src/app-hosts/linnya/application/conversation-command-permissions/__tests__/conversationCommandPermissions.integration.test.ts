@@ -20,7 +20,8 @@ function createFixture() {
   const db = new Database(':memory:');
   db.exec(`
     CREATE TABLE conversations (
-      conversation_id TEXT PRIMARY KEY, project_id TEXT, created_at INTEGER, last_event_at INTEGER
+      conversation_id TEXT PRIMARY KEY, project_id TEXT, created_at INTEGER, last_event_at INTEGER,
+          title TEXT, selected_agent_id TEXT
     );
     CREATE TABLE runs (id TEXT PRIMARY KEY, conversation_id TEXT);
     CREATE TABLE events (id TEXT PRIMARY KEY, run_id TEXT);
@@ -174,7 +175,8 @@ describe('conversation command permission lifecycle', () => {
     try {
       db.exec(`
         CREATE TABLE conversations (
-          conversation_id TEXT PRIMARY KEY, project_id TEXT, created_at INTEGER, last_event_at INTEGER
+          conversation_id TEXT PRIMARY KEY, project_id TEXT, created_at INTEGER, last_event_at INTEGER,
+          title TEXT, selected_agent_id TEXT
         );
         CREATE TABLE runs (id TEXT PRIMARY KEY, conversation_id TEXT);
         CREATE TABLE events (id TEXT PRIMARY KEY, run_id TEXT);

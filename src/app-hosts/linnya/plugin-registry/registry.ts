@@ -98,6 +98,7 @@ export function toHostAgentDefinition(
     description: definition.description,
     displayName: definition.displayName,
     assignable: definition.assignable,
+    conversationSelectable: definition.conversationSelectable,
     config: definition.config,
     task:
       definition.task === undefined
@@ -425,6 +426,10 @@ class BackendPluginRegistry {
   getProjectTemplates(enabledIds: ReadonlySet<PluginId> | null) {
     return this.effective(enabledIds).flatMap(({ meta, projectTemplates }) =>
       (projectTemplates ?? []).map(template => ({ pluginId: meta.id, template })));
+  }
+
+  getProjectWorkItems(enabledIds: ReadonlySet<PluginId> | null) {
+    return this.effective(enabledIds).flatMap(({ projectWorkItems }) => projectWorkItems ? [projectWorkItems] : []);
   }
 
   getAgentDefinitions(enabledIds: ReadonlySet<PluginId> | null): AgentDefinition[] {

@@ -678,26 +678,9 @@ export async function drainBackendPluginRuntimeForRemoval(pluginId: PluginId): P
   await syncRegisteredBackendPluginRuntimeResources(remaining);
 }
 
-export function getRegisteredBackendPluginCli(
-  pluginId: PluginId
-): import('../registry').BackendPluginCliRegistration | undefined {
-  ensureBuiltinBackendPluginsRegistered({ requireComplete: true });
-  return backendPluginRegistry
-    .getPluginCliRegistrations(resolveEnabledIds())
-    .find(registration => registration.pluginId === pluginId);
-}
-
 export function listRegisteredBackendPluginClis(): readonly import('../registry').BackendPluginCliRegistration[] {
   ensureBuiltinBackendPluginsRegistered({ requireComplete: true });
   return backendPluginRegistry.getPluginCliRegistrations(resolveEnabledIds());
-}
-
-/** 只供受管 launcher 清理旧版本精确文件名；不代表当前 enabled 状态。 */
-export function listAllBackendPluginCliIdsForLauncherCleanup(): readonly PluginId[] {
-  ensureBuiltinBackendPluginsRegistered({ requireComplete: true });
-  return backendPluginRegistry
-    .getPluginCliRegistrations(null)
-    .map(registration => registration.pluginId);
 }
 
 export function getRegisteredBackendPluginIpcChannels(

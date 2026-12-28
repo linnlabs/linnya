@@ -8,7 +8,6 @@
  * - 易于扩展新的文档类型
  */
 
-import { ref } from 'vue';
 import { loadDocumentFromDatabase } from '@/domains/editor/services/editorService';
 
 /**
@@ -34,14 +33,8 @@ class MarkdownDocumentLoader {
 
     try {
       throwIfCancelled?.();
-      // 构造 stores 对象
-      const storesWithAnnotation = {
-        ...stores,
-        annotationStore: ref(editor.annotationStore),
-      };
-
       // 调用编辑器服务加载文档
-      await loadDocumentFromDatabase({ editor, stores: storesWithAnnotation, documentId, documentName, throwIfCancelled, openSignal });
+      await loadDocumentFromDatabase({ editor, stores, documentId, documentName, throwIfCancelled, openSignal });
 
       console.log(`[MarkdownDocumentLoader] Document ${documentId} loaded successfully`);
     } catch (error) {

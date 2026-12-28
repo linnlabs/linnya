@@ -10,11 +10,10 @@
       :editor="props.editor"
       :block-id="target.blockId"
     />
-    <BlockChromeHostAnnotationHandle
+    <AnnotationHandle
       v-else-if="target.kind === 'annotation-handle'"
       :key="target.key"
       :block-id="target.blockId"
-      :root-block-outer-element="target.rootBlockOuterElement"
     />
     <BlockChromeHostRevisionIndicator
       v-else-if="target.kind === 'revision-indicator'"
@@ -38,7 +37,7 @@
     />
   </BlockChromeHostSurfaceTeleport>
 
-  <BlockChromeHostAnnotationPanel />
+  <EditorCommentSurface :editor="props.editor" />
 </template>
 
 <script setup lang="ts">
@@ -63,8 +62,8 @@ import { useActiveChromeBlocks } from './useActiveChromeBlocks';
 import { recordBlockChromeHostShadowSnapshot } from './debug/blockChromeHostRuntimePerf';
 import BlockChromeHostSurfaceTeleport from './BlockChromeHostSurfaceTeleport.vue';
 import BlockChromeHostLeftHandle from './BlockChromeHostLeftHandle.vue';
-import BlockChromeHostAnnotationHandle from './BlockChromeHostAnnotationHandle.vue';
-import BlockChromeHostAnnotationPanel from './BlockChromeHostAnnotationPanel.vue';
+import AnnotationHandle from '../../features/Annotation/ui/AnnotationHandle.vue';
+import EditorCommentSurface from '../../features/Annotation/ui/EditorCommentSurface.vue';
 import BlockChromeHostRevisionIndicator from './BlockChromeHostRevisionIndicator.vue';
 import BlockChromeHostRevisionToolbar from './BlockChromeHostRevisionToolbar.vue';
 import BlockChromeHostHistoryPanel from './BlockChromeHostHistoryPanel.vue';
@@ -78,7 +77,6 @@ import {
 } from './sources/useAnnotationChromeSource';
 import { useRevisionToolbarChromeSource } from './sources/useRevisionToolbarChromeSource';
 import { useRootBlockHoverChromeSource } from './sources/useRootBlockHoverChromeSource';
-import { useAnnotationBlockHoverHighlight } from '../../features/Annotation/ui/useAnnotationBlockHoverHighlight';
 import { useBlockChromeHostSurfaceTargets } from './useBlockChromeHostSurfaceTargets';
 
 const props = defineProps<{
@@ -93,10 +91,6 @@ onBeforeUnmount(() => {
 });
 
 const hoveredBlockId = useRootBlockHoverChromeSource(props.editor);
-
-useAnnotationBlockHoverHighlight({
-  hoveredBlockId,
-});
 
 const { activeChromeBlocks } = useActiveChromeBlocks({
   hoveredBlockId,

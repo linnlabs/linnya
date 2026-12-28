@@ -23,7 +23,7 @@
 
 - 已自动化：首开 / 注入、标准滚动、块操作菜单打开、批注创建、渲染虚拟化探针采样；
 - 暂不自动化：真实拖拽，因为它最依赖鼠标命中、拖拽反馈和主观跟手感；
-- 这套工具是开发环境激进压测：会覆盖当前编辑器内容，会清空当前 annotationStore，会创建批注，并可能触发真实自动保存。跑之前默认当前文档就是压测沙袋。
+- 这套工具是开发环境激进压测：会覆盖当前编辑器内容，会打开一条新评论的输入框，并可能触发真实自动保存。跑之前默认当前文档就是压测沙袋。
 
 ---
 
@@ -356,12 +356,10 @@ window.__EDITOR_PERF_BENCH__.manual.copy(report)
 
 记录重点：
 
-- `histories.annotationInteraction[*].totalMs`
-- `histories.annotationInteraction[*].triggerMs`
 - `finalSnapshot.blockChrome.activation`
 - `finalSnapshot.renderVirtualization`
 
-这个动作会真实点击批注按钮，写入 annotationStore，并可能随自动保存写回当前开发文档。
+这个动作会真实点击段落右侧的评论图标，打开输入框，不写正文。
 
 ### 5.5 当前块输入
 

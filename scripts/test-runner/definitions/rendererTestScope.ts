@@ -35,15 +35,21 @@ export const RENDERER_HOST_INTEGRATION_TESTS = [
   'apps/renderer/domains/editor/blocks/ChartBlock/orchestration/useChartRevisionView.test.ts',
   'apps/renderer/domains/editor/features/Revision/utils/pending/chart/__test__/chartPendingRevisionApplier.test.ts',
   'apps/renderer/domains/editor/services/editorService.integration.test.ts',
-  'apps/renderer/domains/editor/features/Annotation/useAnnotationStore.test.js',
-  // 批注弹出卡片全流程：用真实文档 schema 建正文，确认新建、编辑、删除落在同一份批注数据上。
-  'apps/renderer/domains/editor/features/Annotation/ui/annotationPopoverFlow.test.js',
+  // 批注跟着正文走：生产扩展、真实 Markdown 解析器和文档会话一起跑，确认编辑、修订与保存后仍指着原来的字。
+  'apps/renderer/domains/editor/features/Annotation/annotationAnchoring.test.ts',
+  // 段落没了以后的评论：编辑器接真实后端的保存、转存与取回，确认删除、撤销和别处改动时列表不丢不重。
+  'apps/renderer/domains/editor/features/Annotation/deletedParagraphComments.integration.test.ts',
+  // 编辑器和别处同时改评论：接真实后端存取，确认两边写的都留下、正文照样存得进去。
+  'apps/renderer/domains/editor/features/Annotation/concurrentComments.integration.test.ts',
+  // 正文旁的评论从打开、写新的、换显示方式到窗格变窄：真实正文、会话与组件一起跑。
+  'apps/renderer/domains/editor/features/Annotation/ui/editorCommentFlow.test.ts',
   'apps/renderer/domains/editor/extensions/clipboard/PlainTextMarkdownHandler.spec.ts',
   'apps/renderer/domains/editor/services/markdownRuntime/inlineProjection.spec.ts',
   'apps/renderer/domains/editor/services/markdownRuntime/materializer.spec.ts',
   'apps/renderer/domains/editor/blocks/ChartBlock/functions/chartBlockTransactions.test.ts',
   'apps/renderer/domains/editor/blocks/ChartBlock/functions/collectRemovedChartBlockIds.test.ts',
   'apps/renderer/domains/editor/features/Annotation/functions/annotationDocumentState.test.ts',
+  'apps/renderer/domains/editor/features/Annotation/functions/resolveAnnotationTarget.test.ts',
   'apps/renderer/domains/editor/features/FindReplace/plugin/findReplacePlugin.test.js',
   'apps/renderer/domains/editor/features/Revision/utils/diffApplier.spec.ts',
   'apps/renderer/domains/editor/features/citation/__tests__/bibliographyAutoMaintain.spec.ts',

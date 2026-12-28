@@ -13,7 +13,7 @@ import { baseWorkspace } from './baseProject';
 
 /**
  * 一张写稿任务表：状态（排队/写作中/校稿/定稿/弃稿）、提纲（说明）、执笔、交期、级别、依赖章节、稿件。
- * cli 以指定对话的身份跑 linnya-base，ui 以界面上的人的身份发任务请求。
+ * cli 以指定对话的身份跑 linnya base，ui 以界面上的人的身份发任务请求。
  */
 export async function taskTable(path?: string) {
   const p = await baseWorkspace(path),
@@ -77,8 +77,8 @@ export async function taskTable(path?: string) {
     assert(result.kind === 'written', JSON.stringify(result));
     return result.receipt.id;
   }
-  /** subrun 给出时，命令由这个对话里主运行派出的子运行执行。 */
-  async function cli(argv: string[], conversationId = 'editor', external = false, subrun?: string) {
+  /** external 为 'unnamed' 时，外部执行者没有自报名称。subrun 给出时，命令由这个对话里主运行派出的子运行执行。 */
+  async function cli(argv: string[], conversationId = 'editor', external: boolean | 'unnamed' = false, subrun?: string) {
     const command = commandLine.prepare({
       argv,
       conversationRoot: process.cwd(),
@@ -96,7 +96,7 @@ export async function taskTable(path?: string) {
         projectId,
         conversationId,
         agentRunId: run.runId,
-        externalSender: external ? { entry: 'linnya_cli', name: '编辑' } : undefined,
+        externalSender: external ? { entry: 'linnya_cli', ...(external === 'unnamed' ? {} : { name: '编辑' }) } : undefined,
         signal: new AbortController().signal,
       })
     );

@@ -17,7 +17,6 @@ export interface BlockMenuContextEditor {
 export interface BuildBlockMenuContextFromRootBlockIdInput<TEditor extends BlockMenuContextEditor> {
   editor: TEditor;
   rootBlockId: string | null | undefined;
-  hasAnnotations?: boolean;
 }
 
 export interface BlockMenuContextParts {
@@ -151,7 +150,6 @@ export function buildBlockMenuContextFromRootBlockId<TEditor extends BlockMenuCo
     context: {
       editor: input.editor,
       ...resolved.parts,
-      hasAnnotations: input.hasAnnotations ?? false,
     },
   };
 }

@@ -65,6 +65,7 @@ function createUseCase(
     result: unused,
     audit: unused,
     tools: unused,
+    commands: unused,
     commandApprovals: unused,
   };
 }
@@ -103,6 +104,7 @@ describe('conversation-control bridge router', () => {
     expect(handshake.capabilities).toContain('resume');
     expect(handshake.capabilities).toContain('audit');
     expect(handshake.capabilities).toContain('tools');
+    expect(handshake.capabilities).toContain('commands');
   });
 
   it('生产 runtime 关闭审计时不声明 audit capability', async () => {

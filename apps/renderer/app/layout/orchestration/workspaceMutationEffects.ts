@@ -138,6 +138,9 @@ export function createWorkspaceMutationEffects(): WorkspaceMutationEffectsPort {
         case 'workspace.document.updated':
           await handleDocumentUpdated(event);
           return;
+        case 'workspace.comments.updated':
+          // 内容和文件树都没变，由显示评论的界面自己订阅。
+          return;
       }
     },
   };

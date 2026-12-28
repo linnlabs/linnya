@@ -72,15 +72,15 @@ export function applyMarkdownAnnotationMutations(params: {
 
     for (const annotationId of deletionIds) {
       if (!existingIds.has(annotationId)) {
-        throw new Error(`[MarkdownAnnotation] 待删除批注不存在: ${annotationId}`);
+        throw new Error(`[MarkdownAnnotation] 待删除评论不存在: ${annotationId}`);
       }
       if (updateById.has(annotationId)) {
-        throw new Error(`[MarkdownAnnotation] 同一批注不能同时编辑和删除: ${annotationId}`);
+        throw new Error(`[MarkdownAnnotation] 同一条评论不能同时编辑和删除: ${annotationId}`);
       }
     }
     for (const annotationId of updateById.keys()) {
       if (!existingIds.has(annotationId)) {
-        throw new Error(`[MarkdownAnnotation] 待编辑批注不存在: ${annotationId}`);
+        throw new Error(`[MarkdownAnnotation] 待编辑评论不存在: ${annotationId}`);
       }
     }
 

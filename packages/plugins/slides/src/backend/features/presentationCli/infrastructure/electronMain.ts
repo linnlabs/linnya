@@ -1,15 +1,11 @@
 import { app } from 'electron';
 import path from 'node:path';
 import {
-  formatConversationFileLocator,
-} from '@app/schemas/file-locator';
-import {
   SlidesCliError,
   SlidesCliExitCode,
   type SlidesCliExecutionResult,
 } from '../definitions/slidesCli';
 import { parseSlidesCliArgs, STANDALONE_EXPORT_ERROR } from '../functions/parseSlidesCliArgs';
-import { createManagedSlidesRenderDirectory } from '../functions/createManagedSlidesRenderDirectory';
 import { openSlidesCliDatabase } from './openSlidesCliDatabase';
 import { resolveStandaloneDatabaseDataRoot } from '../functions/resolveStandaloneDatabaseDataRoot';
 
@@ -30,22 +26,7 @@ void main().then(
 async function main(): Promise<number> {
   let invocation;
   try {
-    const conversationRoot = process.env.LINNYA_CONVERSATION_ROOT
-      ? readConversationRoot(process.env.LINNYA_CONVERSATION_ROOT)
-      : undefined;
-    invocation = parseSlidesCliArgs(process.argv.slice(2), {
-      ...(conversationRoot
-        ? {
-            resolveManagedRenderOutput(presentationId: string) {
-              const relativeRoot = createManagedSlidesRenderDirectory(presentationId);
-              return {
-                root: path.join(conversationRoot, ...relativeRoot.split('/')),
-                directoryReference: formatConversationFileLocator(relativeRoot),
-              };
-            },
-          }
-        : {}),
-    });
+    invocation = parseSlidesCliArgs(process.argv.slice(2));
   } catch (error) {
     const result = resultFromStartupError(error);
     await writeResult(result);
@@ -165,17 +146,6 @@ async function main(): Promise<number> {
     fontRuntime.dispose();
     db.close();
   }
-}
-
-function readConversationRoot(value: string | undefined): string {
-  if (!value || !path.isAbsolute(value)) {
-    throw new SlidesCliError(
-      'slides.cli.invalid_arguments',
-      SlidesCliExitCode.INVALID_ARGUMENTS,
-      'Managed Slides invocation requires an absolute conversation root',
-    );
-  }
-  return path.resolve(value);
 }
 
 function resultFromStartupError(error: unknown): SlidesCliExecutionResult {

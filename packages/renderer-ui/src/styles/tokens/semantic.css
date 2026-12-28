@@ -10,6 +10,8 @@
   --color-bg-elevated: var(--color-bg-surface);
   --color-bg-sidebar: var(--color-gray-50);
   --color-bg-subtle: var(--color-gray-100);
+  /* 图片自己的底色，各主题都是浅色：透明底的图多按白纸画，黑线条落在深色背景上会看不见。 */
+  --color-bg-image: var(--color-gray-100);
   --color-bg-disabled: var(--color-gray-100);
   --color-bg-search: var(--color-gray-125);
   --color-bg-search-light: var(--color-gray-100);
@@ -86,6 +88,7 @@
   --color-bg-elevated: var(--color-gray-775);
   --color-bg-sidebar: var(--color-gray-800);
   --color-bg-subtle: var(--color-gray-775);
+  --color-bg-image: var(--color-gray-100);
   --color-bg-disabled: var(--color-gray-750);
   --color-bg-search: var(--color-gray-750);
   --color-bg-search-light: var(--color-gray-700);
@@ -166,6 +169,7 @@
   --color-bg-elevated: var(--color-bg-surface);
   --color-bg-sidebar: var(--color-moon-75);
   --color-bg-subtle: var(--color-moon-100);
+  --color-bg-image: var(--color-gray-100);
   --color-bg-disabled: var(--color-moon-120);
   --color-bg-search: var(--color-moon-110);
   --color-bg-search-light: var(--color-moon-90);

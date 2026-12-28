@@ -25,7 +25,9 @@ export const LINNYA_CONVERSATION_CONTROL_CAPABILITIES = [
   'audit',
   'audit_level',
   'tools',
+  'commands',
   'command_approvals',
+  'decisions',
 ] satisfies readonly ConversationControlCapability[];
 
 export interface ConversationControlBridgeDiagnosticPort {

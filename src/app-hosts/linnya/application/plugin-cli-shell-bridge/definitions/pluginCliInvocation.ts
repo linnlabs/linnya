@@ -1,5 +1,5 @@
 import type { ConversationExternalSender, ModelPurposeSnapshot } from '@app/schemas';
-import type { BackendPluginCliContribution, BackendPluginCliExecutionContext } from '@linnya/plugin-host-contract/backend';
+import type { BackendPluginCliContribution, BackendPluginCliExecutionContext, BackendPluginCliInputFile, BackendPluginCliPreparation } from '@linnya/plugin-host-contract/backend';
 import type { ActionActor, ActionLedgerEntryInput } from 'src/domains/action-ledger';
 import type { PluginInferenceOperation, PluginInferencePort } from '@linnya/plugin-host-contract/backend/inferenceRuntime';
 
@@ -11,8 +11,8 @@ import type {
 } from './pluginCliShellBridgeRuntime';
 
 /**
- * 一次插件命令调用由谁发起、以什么权限运行。Shell 桥从父 Shell 的冻结 launch 取得，
- * plugin_cli 工具从当前 run 的权限快照取得；两条入口之后走同一份准入与执行规则。
+ * 一次命令由谁发起、以什么权限运行。Shell 桥从父 Shell 的冻结 launch 取得，
+ * 外部终端的 linnya_command 工具从当前 run 的权限快照取得；两条入口之后走同一份准入与执行规则。
  */
 export interface PluginCliInvocationScope {
   readonly conversationId: string;
@@ -39,14 +39,14 @@ export interface PluginCliInvocationScope {
   /** 任一信号取消都会中止本次调用：父执行结束、客户端断开、工具调用被停止等。 */
   readonly signals: readonly AbortSignal[];
   /**
-   * 只有外部入口（plugin_cli 工具）传：运行登记时冻结的发件人，原样交给插件标出执行者。
+   * 只有外部入口（linnya_command 工具）传：运行登记时冻结的发件人，原样交给插件标出执行者。
    * Shell 桥不传——Shell 里调用插件命令的是 Linnya 自己的 Agent，即使那次运行是外部 `send` 发起的。
    * 显示用，权限判断不读它。
    */
   readonly externalSender?: ConversationExternalSender;
   /**
-   * 插件命令改用户文档时记到谁名下（行动账本的执行者），只用于登记，不参与准入。
-   * plugin_cli 工具按工具上下文给出：外部命令行接纳的那次 Host 工具调用记为 external，带运行身份。
+   * 命令改用户文档时记到谁名下（行动账本的执行者），只用于登记，不参与准入。
+   * linnya_command 工具按工具上下文给出：外部命令行接纳的那次 Host 工具调用记为 external，带运行身份。
    * Shell 桥不给，执行规则按 Host 冻结的运行编号查运行记录，与 Shell 里的内建命令相同。
    */
   readonly actionActor?: ActionActor;
@@ -64,8 +64,20 @@ export interface PluginCliActionLedgerPort {
   record(actor: ActionActor, entry: ActionLedgerEntryInput): void;
 }
 
+/** 内建命令可先从已准入的对话目录读取参数文件，再根据实际引用申报权限。插件仍使用同步 prepare。 */
+export interface CoreCliFilePreparation {
+  readonly status: 'requires_file';
+  readonly inputFiles: readonly BackendPluginCliInputFile[];
+  /** 终端预检只列出输入文件，实际执行时在会话目录准入内读取一次，再核对材料权限。 */
+  prepare(): Promise<BackendPluginCliPreparation>;
+}
+
+export interface CoreCliContribution {
+  prepare(input: Parameters<BackendPluginCliContribution['prepare']>[0]): BackendPluginCliPreparation | CoreCliFilePreparation;
+}
+
 export interface PluginCliInvocationDependencies {
-  readonly coreCli?: BackendPluginCliContribution;
+  readonly coreCli?: CoreCliContribution;
   readonly resolveCli: (pluginId: string) => BackendPluginCliRegistration | undefined;
   readonly internalDataContext: unknown;
   readonly createInferenceSession?: (input: {

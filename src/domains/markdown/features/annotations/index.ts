@@ -1,9 +1,4 @@
 export {
-  resolveMarkdownAnnotationTarget,
-  type ResolveBlockIdResult,
-  type ResolveParams as ResolveMarkdownAnnotationTargetParams,
-} from './functions/resolveMarkdownAnnotationTarget';
-export {
   appendMarkdownAnnotations,
   type MarkdownAnnotationInsertion,
 } from './functions/appendMarkdownAnnotations';
@@ -14,16 +9,17 @@ export {
 } from './functions/applyMarkdownAnnotationMutations';
 export {
   admitWrittenAnnotationComment,
-  agentAnnotationWriter,
   type MarkdownAnnotationWriter,
 } from './functions/agentWrittenAnnotation';
 export {
   planMarkdownFileAnnotationChanges,
   type MarkdownFileAnnotationChangePlan,
-  type RetainedUserAnnotations,
+  type RetainedAnnotations,
 } from './functions/planMarkdownFileAnnotationChanges';
 export {
   applyMarkdownAnnotationChanges,
+  commitMarkdownAnnotationChanges,
+  prepareMarkdownAnnotationChanges,
   type ApplyMarkdownAnnotationChangesResult,
   type MarkdownAnnotationMutationStore,
 } from './orchestration/applyMarkdownAnnotationChanges';

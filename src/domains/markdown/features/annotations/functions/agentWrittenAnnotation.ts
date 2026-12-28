@@ -7,11 +7,6 @@ import { generateEditorAnnotationId } from '../../../../../shared/utils/idUtils'
 
 export type MarkdownAnnotationWriter = Pick<MarkdownAnnotationAdmission, 'author' | 'meta'>;
 
-/** Agent 与命令行都经文件工具写文档，两者写出的批注用同一个写入者身份。 */
-export function agentAnnotationWriter(runId: string | undefined): MarkdownAnnotationWriter {
-  return { author: 'AI', meta: { source: 'agent', ...(runId ? { runId } : {}) } };
-}
-
 /**
  * 接纳文件工具新建文档时带的批注。
  *
@@ -27,5 +22,12 @@ export function admitWrittenAnnotationComment(
     id: generateEditorAnnotationId(),
     timestamp: new Date().toISOString(),
   });
-  return { ...annotation, ...writer };
+  // 讨论和每条回复都是本次写入的内容。只有用户能在文档里解决讨论。
+  return {
+    ...annotation,
+    ...writer,
+    state: 'confirmed',
+    resolvedAt: null,
+    replies: annotation.replies.map(reply => ({ ...reply, ...writer })),
+  };
 }

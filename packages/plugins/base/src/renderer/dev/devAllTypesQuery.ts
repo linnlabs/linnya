@@ -147,7 +147,7 @@ function matchesCondition(
       ) {
         return false;
       }
-      if (cond.actor.kind === 'external') return val.actor.kind === 'external';
+      if (!('id' in cond.actor)) return val.actor.kind === cond.actor.kind;
       return val.actor.kind === cond.actor.kind && val.actor.id === cond.actor.id;
   }
 }

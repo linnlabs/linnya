@@ -3,7 +3,8 @@ import type {
   ConversationInteractionResponseRequest,
   JsonValue,
 } from '@app/schemas';
-import type { ConversationControlRunRecord } from '../definitions/conversationControlUseCase';
+import { projectQuestionnaireResponse } from './questionnaireResponse';
+import type { ConversationControlRunRecord, QuestionnaireReply } from '../definitions/conversationControlUseCase';
 import type { PendingInteractionControl } from './readPendingInteraction';
 
 function responsePayload(response: ConversationControlRespondRequest['response']): JsonValue {
@@ -18,21 +19,9 @@ function responsePayload(response: ConversationControlRespondRequest['response']
   }
 }
 
-export function projectInteractionResponse(
-  request: ConversationControlRespondRequest,
-  run: ConversationControlRunRecord,
-  interaction: PendingInteractionControl,
-  submittedAt: number,
-): ConversationInteractionResponseRequest {
+function projectControlResponse(request: ConversationControlRespondRequest) {
   const payload = responsePayload(request.response);
   return {
-    conversation_id: request.conversation_id,
-    run_id: run.runId,
-    interaction_id: interaction.interactionId,
-    resume_token: interaction.resumeToken,
-    checkpoint_revision: interaction.checkpointRevision,
-    tool_call_id: interaction.toolCallId,
-    tool_name: interaction.toolName,
     observation: JSON.stringify(payload),
     data: payload,
     interaction_status:
@@ -43,8 +32,28 @@ export function projectInteractionResponse(
           : request.response.kind === 'modify'
             ? 'modified'
             : 'submitted',
-    interaction_submitted_at: submittedAt,
     interaction_response: payload,
+  } as const;
+}
+
+export function projectInteractionResponse(
+  request: (ConversationControlRespondRequest | QuestionnaireReply) & { project_id?: string },
+  run: ConversationControlRunRecord,
+  interaction: PendingInteractionControl,
+  submittedAt: number,
+): ConversationInteractionResponseRequest {
+  return {
+    conversation_id: request.conversation_id,
+    run_id: run.runId,
+    interaction_id: interaction.interactionId,
+    resume_token: interaction.resumeToken,
+    checkpoint_revision: interaction.checkpointRevision,
+    tool_call_id: interaction.toolCallId,
+    tool_name: interaction.toolName,
+    ...(request.command === 'answer_questionnaire'
+      ? projectQuestionnaireResponse(interaction, request.answers)
+      : projectControlResponse(request)),
+    interaction_submitted_at: submittedAt,
     project_id: request.project_id,
     project_metadata: request.project_id ? { id: request.project_id } : undefined,
   };

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceEditFileResultSchema, WorkspaceWriteFileResultSchema } from '@app/schemas';
 import { MarkdownDocumentService } from 'src/domains/markdown';
+import { appendCurrentTextMetrics } from 'src/tools/workspace/shared/textMetricsObservation';
 import type { ScriptedToolCall } from '@linnlabs/linnkit/testkit';
 import { resetAgentRuntimeSingletonsForTest } from 'src/electron-main/services/agentRuntimeSingletons';
 import { readTail } from '../../persistence/event-store/ui-projection/sqliteUiMessagesReader';
@@ -106,10 +107,10 @@ describe('file edit feedback through durable Flow and the next model request', (
       data: output('equivalent').data, observation: output('equivalent').observation,
     });
     expect(equivalent.data.replaced).toBe(1);
-    expect(equivalent.observation).toContain('本次规范化后正文和批注无变化');
+    expect(equivalent.observation).toContain('本次规范化后正文和评论无变化');
     expect(equivalent.observation).toContain('正文修订 1 块待确认');
     expect(equivalent.data.text_metrics).toEqual({ characters: 8, han_characters: 5 });
-    expect(equivalent.observation).toContain('当前全文（含待确认修订）：8 字符');
+    expect(equivalent.observation).toContain(appendCurrentTextMetrics('', equivalent.data.text_metrics));
 
     expect(pending.get('real-edit')).toHaveLength(1);
     expect(pending.get('real-edit')?.[0]?.revision).toBe(
@@ -119,7 +120,7 @@ describe('file edit feedback through durable Flow and the next model request', (
     expect(pending.get('restore')).toEqual([]);
     expect(output('restore').observation).toContain('已撤回 1 块正文修订');
     expect(pending.get('annotate')).toEqual([]);
-    expect(output('annotate').observation).toContain('批注 1 条已创建');
+    expect(output('annotate').observation).toContain('评论 1 条已创建');
     for (const id of ['first-edit', 'real-edit', 'restore', 'annotate']) {
       expect(output(id).observation).not.toContain('无变化');
     }
@@ -260,7 +261,7 @@ describe('file edit feedback through durable Flow and the next model request', (
     );
   });
 
-  it('成功差异、失效错误与回读进入下一轮；恢复内容后相同编辑仍真实执行', async () => {
+  it.each(['review', 'auto_accept'] as const)('%s 模式下成功差异、失效错误与回读进入下一轮，恢复内容后相同编辑仍真实执行', async mode => {
     const replacement = { old_string: '计算值是10。', new_string: '计算值是12。' };
     const calls = [
       call('create', 'write_file', { content: '# 报告\n\n计算值是10。\n' }),
@@ -278,7 +279,7 @@ describe('file edit feedback through durable Flow and the next model request', (
     fixture = await createDurableFlowHarness(join(directory, 'workspace.sqlite'), [
       ...calls.map(tool => ({ toolCalls: [tool] })),
       { contentChunks: ['已完成并回读。'] },
-    ]);
+    ], [], true, { readMarkdownRevisionSettings: () => ({ mode }) });
     const conversationId = 'file-edit-feedback';
     const projectId = createProjectLifecycle(fixture.db).create({ name: 'Edit feedback' });
     await fixture.eventStore.ensureConversation(conversationId, [], projectId);
@@ -315,6 +316,10 @@ describe('file edit feedback through durable Flow and the next model request', (
       data: succeeded.data,
       observation: succeeded.observation,
     });
+    const store = new MarkdownDocumentService(fixture.db);
+    // 成功、还原、再次成功产生三次实际编辑。过期的替换不能写入版本或修改修订。
+    expect(store.getLatestVersion(result.data.documentId)?.version_number).toBe(mode === 'auto_accept' ? 4 : 1);
+    expect(store.getPendingRevisions(result.data.documentId)).toHaveLength(mode === 'auto_accept' ? 0 : 1);
     expect(result.observation).toContain(result.data.diff);
     expect(result.data.diff).toContain('-计算值是10。\n+计算值是12。');
     const failed = outputs.find(event => event.tool_call_id === 'stale-edit');

@@ -16,7 +16,6 @@ export interface OpenBlockActionMenuForRootBlockIdInput {
   rootBlockId: string | null | undefined;
   anchorElement: HTMLElement;
   mode: OpenBlockActionMenuMode;
-  hasAnnotations?: boolean;
 }
 
 export type OpenBlockActionMenuForRootBlockIdResult =
@@ -47,7 +46,6 @@ export async function openBlockActionMenuForRootBlockId(
   const contextResult = buildBlockMenuContextFromRootBlockId({
     editor: input.editor,
     rootBlockId: input.rootBlockId,
-    hasAnnotations: input.hasAnnotations,
   });
 
   if (!contextResult.ok) {

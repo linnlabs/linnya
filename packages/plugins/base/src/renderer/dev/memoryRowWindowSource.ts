@@ -159,19 +159,21 @@ export function createMemoryRowWindowSource(options: MemorySourceOptions) {
         listeners.delete(listener);
       };
     },
-    async writeCell({ containerId: id, rowId, columnId, expectedVersion, value }) {
+    async writeCell({ containerId: id, rowId, columnId, expectedVersion, value, expectedValue }) {
       const index = rowNumber(rowId);
-      if (id !== containerId || index === null || !columnIndex.has(columnId)) {
+      const column = columnIndex.get(columnId);
+      if (id !== containerId || index === null || column === undefined) {
         return { ok: false, code: 'not_found', message: '找不到目标单元格。' };
       }
       const current = edited.get(index);
-      if (expectedVersion !== (current?.version ?? 1)) {
+      const currentVersion = current?.version ?? 1;
+      if (expectedVersion !== currentVersion && valueAt(index, column) !== expectedValue) {
         return { ok: false, code: 'version_conflict', message: '行版本已变化，请重新读取。' };
       }
       if (value !== null && typeof value !== 'number' && typeof value !== 'string') {
         return { ok: false, code: 'invalid_value', message: '合成数据只接受文字、数字或空值。' };
       }
-      const version = expectedVersion + 1;
+      const version = currentVersion + 1;
       const cells = current?.cells ?? new Map<string, SampleValue>();
       cells.set(columnId, value);
       edited.set(index, { version, cells });

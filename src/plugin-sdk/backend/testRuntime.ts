@@ -49,7 +49,11 @@ export function installPluginHostTestRuntime(
       publishPluginInstallProgress: ignoreNotification,
       publishModelsChanged: ignoreNotification,
       publishConversationActivityChanged: ignoreNotification,
+      publishInboxChanged: ignoreNotification,
+      publishWorkbenchChanged: ignoreNotification,
+      publishConversationDecisionsChanged: ignoreNotification,
       publishScheduledTasksChanged: ignoreNotification,
+    publishCustomAgentsChanged: () => undefined,
     });
     ownsRendererPush = true;
     // 推送只校验直接依赖的登记和启用状态。按调用方的安装事实登记空贡献，避免加载内置插件。

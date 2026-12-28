@@ -6,6 +6,8 @@
 
 每个编辑器各调用一次 `createMarkdownDocumentExtensions`，不要让多个编辑器复用同一份扩展数组。返回的 Markdown 扩展带着这个编辑器自己的 marked 实例（`createIsolatedMarked`），本包模块级的转换也用自己的一份。原因：`@tiptap/markdown` 默认把每个编辑器的分词函数登记到全局 marked 单例上，并且从不注销，销毁的编辑器连同它所在的界面（例如关掉的画布）都回收不了，全局分词表也越来越长。上游问题与修复见 ueberdosis/tiptap#8316、#8772、PR #8317；上游合并后，扩展选项可以直接接受 `new Marked()`，届时删掉这层包装。`createMarkdownDocumentFragment` 只使用调用方给出的 Document，生成的内容应放入 `.markdown-document-content`，并加载公开 `style.css`。
 
+`@linnya/markdown-document-core/marked` 仅导出 `createIsolatedMarked`。需要按 Markdown 语义遍历引用而无需编辑器的后端入口可直接使用它，避免把示例代码当成真实链接。地址归属、读取权限和版本由调用方负责。
+
 独立实例使用 [marked-cjk-friendly](https://github.com/tats-u/markdown-cjk-friendly)，让中文标点、代码和链接紧邻汉字时的星号强调与双波浪删除线正常闭合。下划线仍按原生规则处理，单波浪下标仍优先由自定义分词器处理。与其他解析入口共用[文字及样式范围用例](../parser-wasm/fixtures/cjk-emphasis.json)，变体选择符与前面的基字一起判定闭合条件。
 
 此包不拥有文档 ID/路径解析、引用权限、保存、修订、图片接管或模型调用。HTML 块默认显示源文，不执行嵌入内容；Host 如需 HTML 预览，应在自己的 NodeView 使用既有净化器。
@@ -46,9 +48,23 @@ Tiptap 固定为 3.31.3，mathematics 的 peer 仅接受 KaTeX 0.16～0.18。本
 
 - 前后文（`readSentenceContext`）：取命中所在的一句（句号、问号、叹号、分号、换行，以及后跟空白的英文句点为界），同一句里命中前不足 8 个字时带上前一句，两侧各最多 60 字，截断处加省略号。行内引用、公式等节点按调用方给的文字（`InlineAtomText`）拼进句子。
 - 引用位置（`readReferenceOccurrences`）：按 referenceId 找到每个引用所在的根块与前后文。
-- 可能提及（`readMentionPhrase` / `findTextMentions` / `locateTextMention` / `linkTextMention`）：按文档名去掉 `.md` 找；含汉字的名字两个字起找，纯 ASCII 三个字起找，ASCII 只做大小写折叠并要求词边界。只找普通文字，代码和链接里的不算；写成“名字.md”时扩展名一并算进去。第几处（ordinal）在每个根块里从 0 数起，列表、跳转选中和设为引用都按同一个函数数，序号才对得上。放行内内容的块类型列在 `inlineText.ts`，schema 新增这类块时要同步加上。
+- 可能提及（`readMentionPhrase` / `findTextMentions` / `locateTextMention` / `linkTextMention`）：按文档名去掉 `.md` 找；含汉字的名字两个字起找，纯 ASCII 三个字起找，ASCII 只做大小写折叠并要求词边界。只找普通文字，代码和链接里的不算；写成“名字.md”时扩展名一并算进去。第几处（ordinal）在每个根块里从 0 数起，列表、跳转选中和设为引用都按同一个函数数，序号才对得上。放行内内容的块类型列在 `definitions/workspaceInlineBlocks.ts`，与评论的文字位置共用，schema 新增这类块时要同步加上。
 
 当前限制：名字被格式拆成几段文字（例如一半加粗）时认不出；只在基线正文里找，待审修订里的文字不算提及。
+
+## 评论的文字位置
+
+`./block-text` 的 `readBlockText` 给出一个根块里可以被选中评论的文字，评论定位（`@app/schemas` 的 `DocumentCommentQuote`）按它的 UTF-16 下标记位置。编辑器传 ProseMirror 节点，后端传 JSON，两边共用这一份，不另取 `textContent` 或 `textBetween`：
+
+- 文字原样，换行是 `\n`，行内引用、公式等其他行内节点各占一位 `DOCUMENT_COMMENT_INLINE_ATOM`。
+- 表格按单元格的出现顺序用 `\n` 连接，空单元格也占一行。
+- 代码、HTML、图片、图表、公式块没有可选的文字，返回 null；空段落返回空字符串。
+- `describeBlockName` 给出这一块叫什么（本地化消息，文案在 Renderer 的 workspace 目录里），图片、图表等没有文字的块靠它说清评论的是什么。
+- 只看节点结构，不解释修订标记：编辑器正显示待审修订时，正文里同时有删除和新增的文字，调用方先还原成要比对的那一版再取。
+
+## 收起时的文字
+
+`./plain-text` 的 `markdownToPlainText` 把一段 Markdown 变成一行看得见的文字，给收起的评论卡片这类只显示摘要的地方用。它只分词，和正文解析用同一份 marked 与中文强调规则，不登记正文扩展，也不带编辑器和公式排版，可以同步调用。公式、`==高亮==` 等扩展写法原样显示。
 
 ## 用户触发的正文降级
 

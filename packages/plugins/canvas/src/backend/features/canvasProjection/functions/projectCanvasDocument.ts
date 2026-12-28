@@ -55,7 +55,7 @@ export function projectCanvasDocument(
   const groups = groupCanvasProjectionRegions(cards.filter(card => !members.has(card.id))),
     connections = readCanvasCardConnections(snapshot.elements);
   const lines = [
-    '这是 Linnya 画布，不是 JSON Canvas。修改使用 linnya-canvas，先读取 Skill canvas。',
+    '这是 Linnya 画布，不是 JSON Canvas。修改使用 linnya canvas，先读取 Skill canvas。',
     `# 画布：${context.name}（${cards.length} 张卡，${edges.length} 条线）`,
     `提交序号：${snapshot.sequence}；卡片 ID 只在这张画布内有效。`,
   ];
@@ -66,7 +66,7 @@ export function projectCanvasDocument(
     );
   const summary = cards.length > 250;
   if (summary)
-    lines.push('大画布先列各卡摘要；用 linnya-canvas show <画布路径> <卡片ID> 读取全文。');
+    lines.push('大画布先列各卡摘要；用 linnya canvas show <画布路径> <卡片ID> 读取全文。');
   for (const region of canvasProjectionRegions) {
     const group = groups.get(region);
     if (!group) continue;

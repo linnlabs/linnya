@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { ToolCallIdSchema } from '@linnlabs/linnkit/contracts';
-import { ONE_SHOT_PURPOSES, PromptKeys } from '@app/schemas';
+import { ONE_SHOT_PURPOSES } from '@app/schemas';
 import { platformBackendPlugin } from 'src/app-hosts/linnya/plugin-registry/builtin/platform.backend';
 import { backendPlugin as baseBackendPlugin } from '@plugin/base/backend';
 import { slidesBackendPlugin } from '@plugin/slides/backend';
@@ -50,7 +50,6 @@ describe('Core Agent 与插件工具的边界', () => {
     function checkEnabled() {
       const definitions = backendPluginRegistry.getAgentDefinitions(enabled);
       for (const id of roles.flatMap(role => role.ids)) expect(definitions.some(agent => agent.id === id), id).toBe(true);
-      expect(definitions.find(agent => agent.id === PromptKeys.ANNOTATION)?.config?.availableTools).toEqual([]);
       for (const purpose of ONE_SHOT_PURPOSES) {
         expect(definitions.some(agent => agent.promptKey === purpose), purpose).toBe(false);
       }

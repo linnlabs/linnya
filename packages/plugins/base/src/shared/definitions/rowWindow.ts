@@ -1,6 +1,7 @@
 import type { BaseAgentReviewPort } from '../features/agentReview/messages';
 import type { BaseClaimEndOptions, BaseGridTaskRowState } from './tasks';
 import type { BaseGenerationOperations } from './generation';
+import type { BaseIngestOperations } from './ingest';
 import type {
   SemanticRecordCellSource,
   SemanticRecordGroupKey,
@@ -83,6 +84,12 @@ export interface BaseCellWrite {
   readonly columnId: string;
   readonly expectedVersion: number;
   readonly value: JsonValue;
+  /**
+   * 写入方依据的这一格的值：改格传开始编辑时的值，撤销传写入后的值，重做传写入前的值。
+   * 行版本变了但这一格仍是这个值，说明别人改的是同一行的其他格，后端按当前版本写入；
+   * 不给时只认行版本。
+   */
+  readonly expectedValue?: JsonValue;
 }
 export type BaseCellWriteReceipt =
   | {
@@ -91,7 +98,12 @@ export type BaseCellWriteReceipt =
     }
   | {
       readonly ok: false;
-      readonly code: 'not_found' | 'version_conflict' | 'invalid_value' | 'unique_conflict';
+      readonly code:
+        | 'not_found'
+        | 'version_conflict'
+        | 'invalid_value'
+        | 'unique_conflict'
+        | 'source_column_locked';
       readonly message: string;
       /** unique_conflict 时占用这个值的记录，界面据此说明并打开它；无标题时 title 为 null。 */
       readonly conflict?: BaseUniqueConflict;
@@ -124,14 +136,7 @@ export type BaseRowEditReceipt = BaseCommandReceipt<{
   readonly version: number;
 }>;
 export const MAX_BULK_EDIT_ROWS = 5000;
-export type BaseGridCellInput = Omit<BaseCellWrite, 'containerId'> & {
-  /**
-   * 撤销/重做写回时给出这一格的值：撤销传写入后的值，重做传写入前的值。
-   * 行版本变了但这一格仍是这个值时，说明这一格没被别人动过，后端按当前版本写回；
-   * 只有撤销和重做会给。
-   */
-  readonly expectedValue?: JsonValue;
-};
+export type BaseGridCellInput = Omit<BaseCellWrite, 'containerId'>;
 /** writeCellChunks 不接受期望值，批量粘贴不会按格判断是否被改过。 */
 export type BaseGridCellChunkInput = Omit<BaseGridCellInput, 'expectedValue'>;
 export type BaseGridCellAddress = Pick<BaseGridCellInput, 'rowId' | 'columnId'>;
@@ -191,6 +196,8 @@ export interface BaseCreateLinkedRow extends BaseGridRowTarget {
   readonly columnId: string;
   readonly targetTableId: string;
   readonly title: string;
+  /** 开始编辑时这一格的关联，含义同 BaseCellWrite.expectedValue。 */
+  readonly expectedValue?: JsonValue;
 }
 export type BaseLinkedRowReceipt = BaseCommandReceipt<{ readonly targetRowId: string; readonly version: number }>;
 export interface BaseGridOperations {
@@ -204,11 +211,7 @@ export interface BaseGridOperations {
   setColumnValues?(request: BaseSetColumnRequest): Promise<BaseSetColumnReceipt>;
   /** 手动排序下跨泳道落到指定卡位，分列值和位置须同时提交。 */
   moveBoardCard?(
-    request: BaseCellWrite & {
-      readonly afterRowId: string | null;
-      /** 撤销/重做看板拖动时传当前列值的期望值，含义同 writeCells 的 expectedValue。 */
-      readonly expectedValue?: JsonValue;
-    }
+    request: BaseCellWrite & { readonly afterRowId: string | null }
   ): Promise<BaseRowEditReceipt>;
   /** 同表一至五百行全成或全退；移动后的块内顺序与请求一致。 */
   deleteRows?(request: BaseGridRowBatch): Promise<BaseRowBatchReceipt>;
@@ -276,7 +279,7 @@ export interface BaseRowBacklink {
 
 /** 改动记录里的“谁”：Agent 带当前显示名和所在对话，插件带插件 ID，外部执行者带自报名称。 */
 export interface BaseRowHistoryActor {
-  readonly kind: 'user' | 'agent' | 'plugin' | 'external';
+  readonly kind: 'user' | 'agent' | 'plugin' | 'external' | 'automation';
   readonly name: string | null;
   readonly conversationId: string | null;
 }
@@ -326,6 +329,8 @@ export interface BaseRowWindowSource {
     readonly columns: Readonly<Record<string, BaseColumnStatistics>>;
   }>;
   readonly generation?: BaseGenerationOperations;
+  /** 自动录入来源、规则与批次管理端口，仅在正式表提供。 */
+  readonly ingest?: BaseIngestOperations;
   /** 独立合成源可只实现窗口与单格编辑；正式表通过此端口交付结构操作。 */
   readonly columnOperations?: BaseColumnOperations;
   /** 省略行 ID 时查询表文档本身的被引用记录。 */

@@ -39,7 +39,6 @@ describe('useBlockViewPostMountWork', () => {
 
   it('执行 post-mount 注册并在初始视口内请求挂载 BlockChrome', () => {
     const el = createVisibleElement();
-    const observeBlock = vi.fn();
     const registerBlockVisibility = vi.fn();
     const requestBlockChromeMount = vi.fn();
 
@@ -48,12 +47,10 @@ describe('useBlockViewPostMountWork', () => {
       shouldMountBlockChrome: computed(() => false),
       isUnmounted: () => false,
       getRootBlockOuterEl: () => el,
-      observeBlock,
       registerBlockVisibility,
       requestBlockChromeMount,
     });
 
-    expect(observeBlock).toHaveBeenCalledWith(el);
     expect(registerBlockVisibility).toHaveBeenCalledWith('root-a', el);
     expect(requestBlockChromeMount).toHaveBeenCalledTimes(1);
   });
@@ -63,7 +60,6 @@ describe('useBlockViewPostMountWork', () => {
       disableInitialBlockChromeMount: true,
     };
     const el = createVisibleElement();
-    const observeBlock = vi.fn();
     const registerBlockVisibility = vi.fn();
     const requestBlockChromeMount = vi.fn();
 
@@ -72,12 +68,10 @@ describe('useBlockViewPostMountWork', () => {
       shouldMountBlockChrome: computed(() => false),
       isUnmounted: () => false,
       getRootBlockOuterEl: () => el,
-      observeBlock,
       registerBlockVisibility,
       requestBlockChromeMount,
     });
 
-    expect(observeBlock).toHaveBeenCalledWith(el);
     expect(registerBlockVisibility).toHaveBeenCalledWith('root-a', el);
     expect(requestBlockChromeMount).not.toHaveBeenCalled();
   });
@@ -86,18 +80,15 @@ describe('useBlockViewPostMountWork', () => {
     const el = createVisibleElement();
     el.getBoundingClientRect = () => new DOMRect(0, 10000, 100, 40);
     const requestBlockChromeMount = vi.fn();
-    const observeBlock = vi.fn();
     const cancel = scheduleBlockViewPostMountWork({
       blockId: computed(() => 'offscreen'),
       shouldMountBlockChrome: computed(() => false),
       isUnmounted: () => false,
       getRootBlockOuterEl: () => el,
-      observeBlock,
       registerBlockVisibility: vi.fn(),
       requestBlockChromeMount,
     });
     vi.advanceTimersByTime(0);
-    expect(observeBlock).toHaveBeenCalledWith(el);
     cancel?.();
     el.getBoundingClientRect = () => new DOMRect(0, 0, 100, 40);
     vi.runAllTimers();
@@ -106,21 +97,20 @@ describe('useBlockViewPostMountWork', () => {
 
   it('队列执行前 blockId 变化时取消旧 post-mount job', () => {
     const blockId = ref('root-a');
-    const observeBlock = vi.fn();
+    const registerBlockVisibility = vi.fn();
 
     scheduleBlockViewPostMountWork({
       blockId: computed(() => blockId.value),
       shouldMountBlockChrome: computed(() => false),
       isUnmounted: () => false,
       getRootBlockOuterEl: () => createVisibleElement(),
-      observeBlock,
-      registerBlockVisibility: vi.fn(),
+      registerBlockVisibility,
       requestBlockChromeMount: vi.fn(),
     });
 
     blockId.value = 'root-b';
     vi.runOnlyPendingTimers();
 
-    expect(observeBlock).not.toHaveBeenCalled();
+    expect(registerBlockVisibility).not.toHaveBeenCalled();
   });
 });

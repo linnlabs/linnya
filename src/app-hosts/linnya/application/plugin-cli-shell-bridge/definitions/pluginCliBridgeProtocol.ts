@@ -1,10 +1,10 @@
 import { Buffer } from 'node:buffer';
 import { z } from 'zod';
 
-export const PLUGIN_CLI_BRIDGE_PROTOCOL_VERSION = 1 as const;
+export const PLUGIN_CLI_BRIDGE_PROTOCOL_VERSION = 2 as const;
 export const PLUGIN_CLI_MAX_ARG_COUNT = 64;
 export const PLUGIN_CLI_MAX_ARG_LENGTH = 4_096;
-/** bridge v1 仍是有界的 buffered plugin contract；预算按 stdout + stderr 的 UTF-8 bytes 计算。 */
+/** 桥仍是有界的 buffered plugin contract；预算按 stdout + stderr 的 UTF-8 bytes 计算。 */
 export const PLUGIN_CLI_MAX_OUTPUT_BYTES = 8 * 1_024 * 1_024;
 /** 与 Commands raw output event 使用同一安全帧量级，但协议所有权仍留在 bridge。 */
 export const PLUGIN_CLI_OUTPUT_FRAME_BYTES = 64 * 1_024;
@@ -12,25 +12,20 @@ const PLUGIN_CLI_OUTPUT_FRAME_BASE64_LENGTH = Math.ceil(
   PLUGIN_CLI_OUTPUT_FRAME_BYTES / 3,
 ) * 4;
 
-const PluginCliIdSchema = z.string()
-  .min(1)
-  .max(128)
-  .regex(/^[a-z0-9][a-z0-9._-]*$/u);
+/** 一行命令里 `linnya` 后面的词。对话 Shell 与外部终端用同一组上限，同一行命令不会只在一边放得下。 */
+export const LinnyaCommandArgvSchema = z.array(
+  z.string()
+    .max(PLUGIN_CLI_MAX_ARG_LENGTH, `One argument can have at most ${PLUGIN_CLI_MAX_ARG_LENGTH} characters. Put long input in a file.`)
+    .refine(value => !value.includes('\0'), 'Arguments must not contain NUL.'),
+).max(PLUGIN_CLI_MAX_ARG_COUNT, `A command can have at most ${PLUGIN_CLI_MAX_ARG_COUNT} arguments.`);
 
-const PluginCliArgSchema = z.string()
-  .max(PLUGIN_CLI_MAX_ARG_LENGTH)
-  .refine(value => !value.includes('\0'), 'plugin CLI arguments must not contain NUL');
-
-const PluginInvocation = z.object({
+/** 客户端只转交整行参数；放不放得下、由谁执行都在 Host 判断（`resolveLinnyaCommandTarget`）。 */
+const PluginCliBridgeInvocationRequestSchema = z.object({
   protocol_version: z.literal(PLUGIN_CLI_BRIDGE_PROTOCOL_VERSION),
-  kind: z.literal('plugin_cli_invoke'),
-  plugin_id: PluginCliIdSchema,
-  argv: z.array(PluginCliArgSchema).max(PLUGIN_CLI_MAX_ARG_COUNT),
+  argv: z.array(z.string()),
 }).strict();
-const CoreInvocation = PluginInvocation.omit({ plugin_id: true }).extend({ kind: z.literal('core_cli_invoke') });
-export const PluginCliBridgeInvocationRequestV1Schema = z.discriminatedUnion('kind', [PluginInvocation, CoreInvocation]);
-export type PluginCliBridgeInvocationRequestV1 = z.infer<
-  typeof PluginCliBridgeInvocationRequestV1Schema
+export type PluginCliBridgeInvocationRequest = z.infer<
+  typeof PluginCliBridgeInvocationRequestSchema
 >;
 
 const PluginCliExecutionResultShapeSchema = z.object({
@@ -65,20 +60,21 @@ export class PluginCliOutputLimitExceededError extends Error {
   }
 }
 
-const PluginCliBridgeOutputFrameV1Schema = z.object({
+const PluginCliBridgeOutputFrameSchema = z.object({
   protocol_version: z.literal(PLUGIN_CLI_BRIDGE_PROTOCOL_VERSION),
   kind: z.literal('plugin_cli_output'),
   channel: z.enum(['stdout', 'stderr']),
   bytes_base64: z.string().max(PLUGIN_CLI_OUTPUT_FRAME_BASE64_LENGTH),
 }).strict();
 
-const PluginCliBridgeTerminalFrameV1Schema = z.object({
+const PluginCliBridgeTerminalFrameSchema = z.object({
   protocol_version: z.literal(PLUGIN_CLI_BRIDGE_PROTOCOL_VERSION),
   kind: z.literal('plugin_cli_terminal'),
   exit_code: z.number().int().min(0).max(255).safe(),
 }).strict();
 
 export const PluginCliBridgeFailureCodeSchema = z.enum([
+  'invalid_arguments',
   'plugin_unavailable',
   'permission_denied',
   'cancelled',
@@ -89,7 +85,7 @@ export type PluginCliBridgeFailureCode = z.infer<
   typeof PluginCliBridgeFailureCodeSchema
 >;
 
-const PluginCliBridgeFailureFrameV1Schema = z.object({
+const PluginCliBridgeFailureFrameSchema = z.object({
   protocol_version: z.literal(PLUGIN_CLI_BRIDGE_PROTOCOL_VERSION),
   kind: z.literal('plugin_cli_failure'),
   code: PluginCliBridgeFailureCodeSchema,
@@ -97,17 +93,17 @@ const PluginCliBridgeFailureFrameV1Schema = z.object({
   exit_code: z.number().int().min(1).max(255).safe(),
 }).strict();
 
-export const PluginCliBridgeFrameV1Schema = z.discriminatedUnion('kind', [
-  PluginCliBridgeOutputFrameV1Schema,
-  PluginCliBridgeTerminalFrameV1Schema,
-  PluginCliBridgeFailureFrameV1Schema,
+export const PluginCliBridgeFrameSchema = z.discriminatedUnion('kind', [
+  PluginCliBridgeOutputFrameSchema,
+  PluginCliBridgeTerminalFrameSchema,
+  PluginCliBridgeFailureFrameSchema,
 ]);
-export type PluginCliBridgeFrameV1 = z.infer<typeof PluginCliBridgeFrameV1Schema>;
+export type PluginCliBridgeFrame = z.infer<typeof PluginCliBridgeFrameSchema>;
 
 export function parsePluginCliBridgeInvocationRequest(
   value: unknown,
-): PluginCliBridgeInvocationRequestV1 {
-  return PluginCliBridgeInvocationRequestV1Schema.parse(value);
+): PluginCliBridgeInvocationRequest {
+  return PluginCliBridgeInvocationRequestSchema.parse(value);
 }
 
 export function parsePluginCliExecutionResult(value: unknown): PluginCliExecutionResult {
@@ -122,6 +118,6 @@ export function parsePluginCliExecutionResult(value: unknown): PluginCliExecutio
   return result;
 }
 
-export function parsePluginCliBridgeFrame(value: unknown): PluginCliBridgeFrameV1 {
-  return PluginCliBridgeFrameV1Schema.parse(value);
+export function parsePluginCliBridgeFrame(value: unknown): PluginCliBridgeFrame {
+  return PluginCliBridgeFrameSchema.parse(value);
 }

@@ -1,6 +1,5 @@
 import { getSchema } from '@tiptap/core'
 import type { Node as ProseMirrorNode, Schema } from '@tiptap/pm/model'
-import { ref } from 'vue'
 import { parseEditorDocumentJson } from '../../../functions/parseEditorDocumentJson'
 
 let cachedSchema: Promise<Schema> | null = null
@@ -15,7 +14,6 @@ let cachedSchema: Promise<Schema> | null = null
 export function getMarkdownDocumentExportSchema(): Promise<Schema> {
   cachedSchema ??= import('../../../core/extensionRegistry').then(({ getAllExtensions }) =>
     getSchema(getAllExtensions({
-      layoutManagerInstance: ref(null),
       findReplaceStore: null,
     })))
   cachedSchema.catch(() => { cachedSchema = null })

@@ -604,7 +604,7 @@ it('arranges sections on one line with members following cross-section links, bo
     // 越界的每行个数在解析时拒绝，画布不变。
     const sequence = runtime.read(id).sequence;
     const rejected = await run(['arrange', 'workspace:/流程.canvas', '--request-id', 'bad', '--sections-per-line', '0']);
-    expect(rejected.exitCode).toBe(8);
+    expect(rejected.exitCode).toBe(2);
     expect(runtime.read(id).sequence).toBe(sequence);
   } finally { await computation.dispose(); await rm(root, { recursive: true, force: true }); }
 });

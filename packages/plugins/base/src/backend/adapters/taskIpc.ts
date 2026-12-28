@@ -4,6 +4,7 @@ import { assertPluginRuntimeEnabled } from '@plugin/backend/pluginRuntime';
 import { basePluginMeta } from '../../shared/manifest/basePlugin';
 import { taskMessage } from '../../shared/features/tasks/messages';
 import { readTaskNotes } from '../features/tasks/noteHistory';
+import { defaultReviewNote } from '../features/tasks/functions/reviewNotes';
 import { actOnTask } from '../features/tasks/actions';
 import { TaskFailure } from '../features/tasks/functions/resolveTaskBindings';
 import { queryTasks } from '../features/tasks/query';
@@ -50,13 +51,7 @@ export function handleTaskRequest(
             handoffCaller(access.records),
             {
               ...request,
-              note:
-                ('note' in request && request.note) ||
-                (request.action === 'reclaim'
-                  ? '用户已将任务移回待办。'
-                  : request.action === 'cancel'
-                    ? '用户已取消任务。'
-                    : ''),
+              note: ('note' in request && request.note) || defaultReviewNote(request.action),
             },
             event
           );

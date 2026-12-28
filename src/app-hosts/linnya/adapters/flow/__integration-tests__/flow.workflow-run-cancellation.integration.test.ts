@@ -411,7 +411,7 @@ describe('插件的历史隔离运行的取消', () => {
   beforeEach(() => { dispose = installBuiltinRendererPluginPorts(); });
   afterEach(() => dispose());
   const start = () => requireRendererAiInvocationPort().startHistoryIsolatedRun({
-    prompt: '生成文档', promptKey: 'annotation', activityFeature: 'fixture',
+    prompt: '生成文档', promptKey: 'system_batch_summarizer', activityFeature: 'fixture',
   });
 
   it('运行编号还没到就点停止，后台同样停下，再次发起能正常完成', async () => {

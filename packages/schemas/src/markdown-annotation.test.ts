@@ -51,6 +51,21 @@ describe('Markdown Annotation comment profile', () => {
     expect(decodeMarkdownAnnotationComment(encoded)).toEqual(annotation);
   });
 
+  it('只批注几个字、带来源的回复，导出后能原样读回', () => {
+    const quoted = {
+      ...annotation,
+      quote: { start: 4, text: '成本上升', before: '第一季度', after: '，主要来自原料。' },
+      replies: [{
+        id: 'reply-1',
+        content: '已核对，上升 3%。',
+        author: 'Linnya',
+        createdAt: '2026-09-04T01:00:00.000Z',
+        meta: { source: 'agent' as const, conversationId: 'conversation-1' },
+      }],
+    };
+    expect(decodeMarkdownAnnotationComment(encodeMarkdownAnnotationComment(quoted))).toEqual(quoted);
+  });
+
   it('把普通 HTML comment 解析为无身份 draft', () => {
     expect(parseMarkdownAnnotationComment('<!-- 建议补充依据。 -->')).toEqual({
       kind: 'plain',
@@ -64,7 +79,7 @@ describe('Markdown Annotation comment profile', () => {
     expect(anchor).toBe('<!-- linnya-annotation-anchor:v1 empty-block -->');
     expect(isMarkdownEmptyBlockAnnotationAnchorComment(`\n${anchor}\n`)).toBe(true);
     expect(isMarkdownEmptyBlockAnnotationAnchorComment('<!-- 普通批注 -->')).toBe(false);
-    expect(() => parseMarkdownAnnotationComment(anchor)).toThrow('空块锚点不是批注正文');
+    expect(() => parseMarkdownAnnotationComment(anchor)).toThrow('空块锚点不是评论正文');
     expect(() => parseMarkdownAnnotationComment(
       '<!-- linnya-annotation-anchor:v2 empty-block -->'
     )).toThrow('不支持的空块锚点 profile');

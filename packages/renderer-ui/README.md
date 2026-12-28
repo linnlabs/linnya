@@ -18,10 +18,10 @@ deep import，或重新建立 Host 级通用组件杂物目录。完整消费示
 
 ## 公开入口
 
-- 包根：BaseButton、IconButton、`resolveIconButtonElement`、LinkButton、Skeleton、SkeletonBlock、SkeletonRows、StatusBadge、CommandBar、FloatingToolbar、ToolbarGroup、ToolbarButton、ToolbarColorButton、ToolbarColorSymbol、ToolbarMenuButton、`containsWithControlledPopups`、DropdownPanel、DropdownTransition、PopoverList、PopoverRow、PopoverText、PopoverSeparator、PopoverFooter（及 `POPOVER_INSET_CLASSES`，见“浮层里的内容”）、ActionButtons、CharacterCount、CustomCheckbox、CustomRadio、Switch、TagChip、SegmentedTabs、OptionGroup、PageSectionHeader、ScrollToBottomButton、MiddleTruncateText（及 `renderMiddleTruncateText`、`isMiddleTruncateTextTruncated`、纯函数 `splitMiddleTruncateText`；单行名称截中间，见[使用指南](./docs/usage-guide.md)“名称的中间截断”）、CustomTextInput、InlineTextInput、SecretInput、CustomTextarea、CustomNumberInput、CustomSlider、CustomSelect、BaseDropdown、TextPopover、Modal、AlertDialog、ImagePreviewModal、DataGrid（及纯函数 `parseTabularText`）、FilterMenu、FilterConditionChip、看板与详情栏样式原语（`BOARD_CLASSES` 等、`DETAIL_PANE_CLASSES`，见“看板与详情栏”）、NavList、NavListItem、`useModalPresence`、MonthCalendar、SimpleDatePicker、TimePicker、RecurrenceFields（及纯函数 `localDateTimeToDate`、`toLocalTime`、`toggleRecurrenceWeekday`）、ColorSwatchGrid、ColorPickerPanel、ColorEditor、DraggablePanel、HoverTooltip、NotificationBar、`useCopyFeedback`、`useActionFeedback`、`applyTextareaAutoResize`、锚定浮层定位（`useAnchoredPosition` 等，见“锚定浮层定位”）、颜色/面板/Tooltip 定位纯函数、Tooltip 窗口焦点 port、`useHoverTooltipService`、浮层栈（`useModalOverlay`、`useEscapeLayer`，弃用的 `useModalFocus`，见“浮层栈”）、`useImagePreviewSource`、界面调度函数（见“界面时序”）、Renderer UI overlay layer 常量/纯函数，以及对应公开 props/value/variant/option/section/geometry/notification/classNames 类型。`CustomSelect` 可通过 `optionLabelOverflow` 为受宽度约束的选项启用省略（末尾或中间，`middle-ellipsis` 用于文件名、文档名）或 hover 滚动，通过 `showOptionLabelTooltip` 控制被截断的长选项是否使用浏览器原生 tooltip（只在悬停时标签确实被截断才出现，文字完整可见的选项没有提示；信息面板的值也不拿值本身当提示），通过 `optionsMotionDirection` 指定面板在触发器下方还是上方（Portal 面板以它为首选、放不下翻到另一侧），`optionsGap` 指定面板离触发器的距离（默认 4px，工具条与底栏上的按钮式菜单传 8），`optionsAlign` 指定面板左沿（`start`，默认）还是右沿（`end`）对齐触发器，入场按它从对应的角长出来；`showSelectedCheckmark` 在可直接选中的选项右侧为选中项显示对勾（预留定宽槽位，默认关闭）；选项的 `toggle`（自 3.41.0）表示开关项，动作菜单里按 `menuitemcheckbox` 暴露，开着时只打勾、不铺选中底色；`searchable` 在菜单顶部加搜索框按选项文字与 `keywords` 筛选（自 3.35.0，见使用指南“菜单与下拉”）。`CustomSelect` 默认把面板挂到 body（`usePortalToBody` 默认 `true`）：弹窗、设置页和滚动容器里的菜单不会被祖先 `overflow` 裁切，层级用 `portalMenu` 盖过弹窗，Escape 与外部点击仍按浮层栈先后处理；确实需要留在原位的菜单显式传 `usePortalToBody: false`。挂到 body 时面板默认与触发器同宽，以像素给出的 `minWidth` 可以撑宽（不超过视口），翻转与收边都按这个宽度计算。选项可用 `description` 在标签下方加一行说明；`variant` 除 `danger` 外还有 `warning`，用警示色加粗标签，表达需要留意但不是破坏性的选项。`selected-value` 插槽可把触发器内容换成图标等；`triggerTooltip` 让触发器改用共享提示服务的悬停提示（不再有原生 `title`），没有 `triggerAriaLabel` 时它也是可访问名称。新增导出必须属于跨业务稳定 UI 能力，并同步 runtime entry catalog。
+- 包根：BaseButton、IconButton、`resolveIconButtonElement`、LinkButton、Skeleton、SkeletonBlock、SkeletonRows、StatusBadge、CommandBar、FloatingToolbar、ToolbarGroup、ToolbarButton、ToolbarColorButton、ToolbarColorSymbol、ToolbarMenuButton、`containsWithControlledPopups`、DropdownPanel、DropdownTransition、PopoverList、PopoverRow、PopoverText、PopoverSeparator、PopoverFooter（及 `POPOVER_INSET_CLASSES`，见“浮层里的内容”）、ActionButtons、CharacterCount、CustomCheckbox、CustomRadio、Switch、TagChip、SegmentedTabs、OptionGroup、PageSectionHeader、ScrollToBottomButton、MiddleTruncateText（及 `renderMiddleTruncateText`、`isMiddleTruncateTextTruncated`、纯函数 `splitMiddleTruncateText`；单行名称截中间，见[使用指南](./docs/usage-guide.md)“名称的中间截断”）、CustomTextInput、InlineTextInput、SecretInput、CustomTextarea、CustomNumberInput、CustomSlider、CustomSelect、BaseDropdown、TextPopover、Modal、AlertDialog、ImagePreviewModal、CodePreview（及 `canRunCodePreview`，见“代码运行预览”）、DataGrid（及纯函数 `parseTabularText`）、FilterMenu、FilterConditionChip、看板与详情栏样式原语（`BOARD_CLASSES` 等、`DETAIL_PANE_CLASSES`，见“看板与详情栏”）、NavList、NavListItem、`useModalPresence`、MonthCalendar、SimpleDatePicker、TimePicker、RecurrenceFields（及纯函数 `localDateTimeToDate`、`toLocalTime`、`toggleRecurrenceWeekday`）、ColorSwatchGrid、ColorPickerPanel、ColorEditor、DraggablePanel、HoverTooltip、NotificationBar、`useCopyFeedback`、`useActionFeedback`、`applyTextareaAutoResize`、锚定浮层定位（`useAnchoredPosition` 等，见“锚定浮层定位”）、颜色/面板/Tooltip 定位纯函数、Tooltip 窗口焦点 port、`useHoverTooltipService`、浮层栈（`useModalOverlay`、`useEscapeLayer`，弃用的 `useModalFocus`，见“浮层栈”）、`useImagePreviewSource`、界面调度函数（见“界面时序”）、Renderer UI overlay layer 常量/纯函数，以及对应公开 props/value/variant/option/section/geometry/notification/classNames 类型。`CustomSelect` 可通过 `optionLabelOverflow` 为受宽度约束的选项启用省略（末尾或中间，`middle-ellipsis` 用于文件名、文档名）或 hover 滚动，通过 `showOptionLabelTooltip` 控制被截断的长选项是否使用浏览器原生 tooltip（只在悬停时标签确实被截断才出现，文字完整可见的选项没有提示；信息面板的值也不拿值本身当提示），通过 `optionsMotionDirection` 指定面板在触发器下方还是上方（Portal 面板以它为首选、放不下翻到另一侧），`optionsGap` 指定面板离触发器的距离（默认 4px，工具条与底栏上的按钮式菜单传 8），`optionsAlign` 指定面板左沿（`start`，默认）还是右沿（`end`）对齐触发器，入场按它从对应的角长出来；`showSelectedCheckmark` 在可直接选中的选项右侧为选中项显示对勾（预留定宽槽位，默认关闭）；选项的 `toggle`（自 3.41.0）表示开关项，动作菜单里按 `menuitemcheckbox` 暴露，开着时只打勾、不铺选中底色；选项的 `keepOpen`（自 3.51.0）让选中后菜单保持打开，用于连续勾选；`searchable` 在菜单顶部加搜索框按选项文字与 `keywords` 筛选（自 3.35.0，见使用指南“菜单与下拉”）。`CustomSelect` 默认把面板挂到 body（`usePortalToBody` 默认 `true`）：弹窗、设置页和滚动容器里的菜单不会被祖先 `overflow` 裁切，层级用 `portalMenu` 盖过弹窗，Escape 与外部点击仍按浮层栈先后处理；确实需要留在原位的菜单显式传 `usePortalToBody: false`。挂到 body 时面板默认与触发器同宽，以像素给出的 `minWidth` 可以撑宽（不超过视口），翻转与收边都按这个宽度计算。选项可用 `description` 在标签下方加一行说明；`variant` 除 `danger` 外还有 `warning`，用警示色加粗标签，表达需要留意但不是破坏性的选项。`selected-value` 插槽可把触发器内容换成图标等；`triggerTooltip` 让触发器改用共享提示服务的悬停提示（不再有原生 `title`），没有 `triggerAriaLabel` 时它也是可访问名称。新增导出必须属于跨业务稳定 UI 能力，并同步 runtime entry catalog。
 - 包根还导出[文本搜索](#文本搜索)纯函数 `matchSearchText`、`matchesSearchQuery`、按需加载拼音读音表的 `loadSearchPinyin` 与类型 `SearchMatchOptions`、`SearchTextMatch`、`SearchMatchRange`。
 - `/font-stack`：Office/CJK/Latin 候选字体栈、CSS `font-family` 格式化与公开结果类型；这是无 Vue、DOM、CSS、Host 状态的纯叶子入口。
-- `/icons`：无业务语义的平台图标。3.31.0 新增 `ArrowSortIcon`（排序）、`ChevronCircleIcon`（下拉选择）、`GridIcon`（网格）、`GroupListIcon`（分组列表）、`LineSpacingIcon`（行距）、`NumberSymbolIcon`（数字）、`PersonIcon`（人员）和 `StopCircleIcon`（停止）。
+- `/icons`：无业务语义的平台图标。内容锁定使用 `LockIcon`，命令权限的盾牌仍用 `ShieldKeyholeIcon`。3.31.0 新增 `ArrowSortIcon`（排序）、`ChevronCircleIcon`（下拉选择）、`GridIcon`（网格）、`GroupListIcon`（分组列表）、`LineSpacingIcon`（行距）、`NumberSymbolIcon`（数字）、`PersonIcon`（人员）和 `StopCircleIcon`（停止）。
 - `/localization`：组件 message、fallback、resolver 与注入合同。
 - `/scroll`：scroll viewport runtime、类型和 preset。
 - `/theme`：内置主题 ID、selector 与纯函数。
@@ -36,7 +36,7 @@ deep import，或重新建立 Host 级通用组件杂物目录。完整消费示
 `LinnyaIcon` 品牌标识也从 `/icons` 提供；`variant="compact"`（默认）用于小尺寸，
 `variant="display"` 用于 32px 及以上的展示尺寸。图形使用 `currentColor`，默认品牌色由包样式提供；
 调用方可在图标根节点通过自己的 class 设置颜色。组件不绘制背景，首页空态由页面 owner 布局。由 Linnya 执行的
-操作（AI 引用、AI 创建、AI 批注等）用 compact 稿作入口图标；放在品牌色实底按钮里时，调用方把颜色改为按钮文字色。
+操作（AI 引用、AI 创建、AI 评论等）用 compact 稿作入口图标；放在品牌色实底按钮里时，调用方把颜色改为按钮文字色。
 
 `LinnyaLoadingIcon` 是 Linnya 正在工作时的加载图标，按 `activity` 表达在做什么：`thinking`（默认，摇曳）等待回复、推理中，
 以及转写、翻译、审阅、摘要等处理已有材料；`generating`（生长）生成新内容。`processing` 已弃用，显示为摇曳，下一个 major 删除。
@@ -170,6 +170,17 @@ feature 拥有。
 工作、样式如何扩展、哪些是公共合同、哪些是私有实现、怎样验证 Host 与插件没有回归。任一问题没有明确答案时，
 先把能力留在原 owner 或补设计，不通过增加开关和 fallback 推迟决定。
 
+## 整页页头
+
+`PageSectionHeader` 有大小两档，由 `size` 选择。
+
+- `default`（大号）：22px 标题，可带一句说明和主要操作，用于知识库、插件、定时任务这类以浏览和新建为主的整页。
+- `compact`（小号，自 3.49.0 起）：18px 标题与图标按钮同一行，页签紧跟在下面，用于总览这类内容密集、经常打开的整页。不写说明，操作只放图标按钮。
+
+`icon` 插槽在标题前放一个 20px 图标，与侧栏入口用同一个。`titleSize="compact"` 只缩小字号、不改留白，用于面板分区。
+
+`SegmentedTabs` 的 `size` 默认 `default`（12px，选中文字为强调色），`page` 为 14px，选中文字为主文字色，两者共用同一根强调色指示线。
+
 ## 按钮
 
 `BaseButton`（自 2.6.0）是所有按钮的唯一视觉 owner：七种语义 variant（primary、secondary、ghost、plain、danger、tint、outline；`soft` 自 3.6.0 起弃用并按 tint 渲染，下一个 major 删除）、作用于 outline 与 plain 的 accent / info / neutral / danger tone（ghost 只认 danger，自 3.21.0：错误色文字常显）、与 `--control-height-sm/md/lg` 对应的三档尺寸、胶囊形与占满宽度。组件只拥有展示、原生禁用与焦点环，不理解保存、提交或加载等业务状态；调用方通过 `disabled` 和文案投影进行中的状态。图标通过 `icon` 插槽放入 14px 槽位并对辅助技术隐藏，按钮文字或 `aria-label` 是可访问名称。普通属性、`aria-*`、`data-*`、`class`、`style` 与事件都落在唯一的原生 `button`；业务只能定制外围位置与宽度，不覆盖 `.linnya-ui-button*` 内部选择器。
@@ -258,9 +269,9 @@ Alert 与 portal menu 同为 2100，视觉前后仍由同层 DOM 顺序决定；
 
 ## 日期与时间
 
-`MonthCalendar` 是平铺的月历：周一开头、固定 6 周，换月和切到月份选择时高度不变；点标题切到月份选择。`selectable: false` 时只用来看，可以翻月、不能选日；`minDate` 之前的日子淡显且不可选（只比较年月日）；`isMarked` 标出调用方指定的日期，标注规则属于业务；`v-model:month` 是当前展示的月份（挂载时也报告一次），调用方可以按月取数，也可以切到别的月份；不传时展示选中日期或今天所在的月份。整个月历只占一个 Tab 位，方向键按天移动，Home/End 到本周首尾，PageUp/PageDown 换月。
+`MonthCalendar` 是平铺的月历：周一开头、固定 6 周，换月和切到月份选择时高度不变；点标题切到月份选择。`selectable: false` 时只用来看，可以翻月、不能选日；`minDate` 之前、`maxDate` 之后的日子淡显且不可选（只比较年月日）；`isMarked` 标出调用方指定的日期，标注规则属于业务；`v-model:month` 是当前展示的月份（挂载时也报告一次），调用方可以按月取数，也可以切到别的月份；不传时展示选中日期或今天所在的月份。整个月历只占一个 Tab 位，方向键按天移动，Home/End 到本周首尾，PageUp/PageDown 换月。
 
-`SimpleDatePicker` 由图标打开日期面板，面板内容就是 `MonthCalendar`；选中日期只替换年月日，保留原有时间。业务需要调整触发器视觉时只能通过 `classNames.trigger` 注入自己的命名空间 class。
+`SimpleDatePicker` 由图标打开日期面板，面板内容就是 `MonthCalendar`；选中日期只替换年月日，保留原有时间。需要把当前日期或范围直接写在按钮上时，用 `trigger` 插槽换掉图标，文字同时是按钮的可访问名称，`align="start"` 让面板左对齐。业务需要调整触发器视觉时只能通过 `classNames.trigger` 注入自己的命名空间 class。
 
 `TimePicker` 是可以直接输入的时间框：9、930、0930、9:30 和全角冒号都认，回车或离开时生效，认不出或超出一天就退回原值。点开是半小时一格的列表，选中即生效；列表以外的分钟直接输入，已有值不舍入。生效时只替换时分并清零秒与毫秒，没有变化时不发事件。
 
@@ -314,9 +325,15 @@ Alert 与 portal menu 同为 2100，视觉前后仍由同层 DOM 顺序决定；
 
 如果只是想推迟一下等某个状态生效，先找到它真正就绪的信号（事件、Promise、watch），不要用定时器猜时间。
 
+## 代码运行预览
+
+`CodePreview` 在沙箱里运行一段 HTML 或 SVG，供文档代码块、对话正文和决策卡共用；`canRunCodePreview(language)` 判断要不要给出运行入口。组件挂载即运行、卸载即停止，因此使用方要等用户点击才挂载，不能在打开内容时自动运行；内容还在流式输出时不给入口。
+
+代码按不可信内容处理：iframe 只有 `allow-scripts`，在独立来源里运行，读不到应用页面、存储和应用能力；内容安全策略写在代码之前，禁止联网，外面再套一层只有策略的框架，拦下代码把框架跳转到外部网站；图片和字体只认写在代码里的数据地址。代码引用了网络资源时底部会说明不会加载。不要为了让某段代码跑起来放宽这两处，需要联网的页面请用文件链接交给浏览器打开。
+
 ## 悬浮提示
 
-`HoverTooltip` 与 `IconButton` 的 `label` 只承载简短、不可交互的说明，二者由同一个共享提示服务绘制：服务在 `document.body` 下维护一个全局气泡（`.hover-tooltip`，tooltip 4000 层级），按事件委托服务带 `data-linnya-tooltip` 的元素，不给触发器包额外元素。真实指针移动到触发器时显示（首次等待 500ms，在相邻控件之间或提示刚消失 300ms 内无延迟）；键盘导航形成 `focus-visible` 时立即显示；触摸移动不显示；点击触发器或按 Esc 收起。窗口失焦会清除当前提示和输入来源，重新激活窗口本身不会恢复旧提示，必须等待下一次真实指针或键盘输入。默认放在触发器下方、8px 间距、水平视口约束，下方放不下而上方放得下时自动翻到上方；`IconButton` 不再使用原生 `title`。任何元素加上 `data-linnya-tooltip="文字"`（可选 `data-linnya-tooltip-placement`、`data-linnya-tooltip-offset`）即可获得同一套提示，Host 在应用根组件调用 `useHoverTooltipService()` 启动服务；自己写样式的图标按钮用这个属性替代 `title`，并同时提供 `aria-label`。
+`HoverTooltip` 与 `IconButton` 的 `label` 只承载简短、不可交互的说明，二者由同一个共享提示服务绘制：服务在 `document.body` 下维护一个全局气泡（`.hover-tooltip`，tooltip 4000 层级），按事件委托服务带 `data-linnya-tooltip` 的元素，不给触发器包额外元素。真实指针移动到触发器时显示（首次等待 500ms，在相邻控件之间或提示刚消失 300ms 内无延迟）；键盘导航形成 `focus-visible` 时立即显示；触摸移动不显示；点击触发器或按 Esc 收起。窗口失焦会清除当前提示和输入来源，重新激活窗口本身不会恢复旧提示，必须等待下一次真实指针或键盘输入。默认放在触发器下方、8px 间距、水平视口约束，下方放不下而上方放得下时自动翻到上方；`IconButton` 不再使用原生 `title`。任何元素加上 `data-linnya-tooltip="文字"`（可选 `data-linnya-tooltip-placement`、`data-linnya-tooltip-offset`）即可获得同一套提示；提示只用来补全被截断的文字时再加 `data-linnya-tooltip-truncated-only`，弹出前量元素与其后代的横向溢出，文字完整就不弹（不判断多行截断），Host 在应用根组件调用 `useHoverTooltipService()` 启动服务；自己写样式的图标按钮用这个属性替代 `title`，并同时提供 `aria-label`。
 
 包内只监听标准 browser 事件，不读取 Electron preload。Electron Host 在 app composition 中通过 `HOVER_TOOLTIP_WINDOW_FOCUS_PORT_KEY` 提供 `HoverTooltipWindowFocusPort`；Host 组件树中的插件自然继承该 port，无需也不得自行接触 Electron。独立 browser consumer 未注入时直接使用 browser-only 语义。该端口只传递窗口焦点事实，不得扩展为 Host UI 状态或权限入口。
 

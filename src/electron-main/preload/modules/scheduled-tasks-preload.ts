@@ -9,6 +9,7 @@ export function buildScheduledTasksPreloadApi(ipc: IpcRenderer) {
     update: (request: contract.ScheduledTaskUpdateRequest): Promise<unknown> => ipc.invoke(contract.SCHEDULED_TASKS_UPDATE_CHANNEL, request),
     setEnabled: (request: contract.ScheduledTaskSetEnabledRequest): Promise<unknown> => ipc.invoke(contract.SCHEDULED_TASKS_SET_ENABLED_CHANNEL, request),
     runNow: (request: contract.ScheduledTaskRunNowRequest): Promise<unknown> => ipc.invoke(contract.SCHEDULED_TASKS_RUN_NOW_CHANNEL, request),
+    controlCommand: (request: contract.ScheduledCommandControl): Promise<unknown> => ipc.invoke(contract.SCHEDULED_TASKS_COMMAND_CONTROL_CHANNEL, request),
     delete: (request: contract.ScheduledTaskDeleteRequest): Promise<unknown> => ipc.invoke(contract.SCHEDULED_TASKS_DELETE_CHANNEL, request),
     markViewed: (request: contract.ScheduledTaskMarkViewedRequest): Promise<unknown> => ipc.invoke(contract.SCHEDULED_TASKS_MARK_VIEWED_CHANNEL, request),
     previewSchedule: (request: contract.ScheduledTaskPreviewScheduleRequest): Promise<unknown> => ipc.invoke(contract.SCHEDULED_TASKS_PREVIEW_SCHEDULE_CHANNEL, request),

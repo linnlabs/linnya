@@ -48,6 +48,12 @@ export interface WorkspaceDocumentFileWriteResult {
   readonly diagnostics?: readonly WorkspaceDocumentFileWriteDiagnostic[];
 }
 
+/** 全文里的一段，按 UTF-16 下标，不含 `end`。 */
+export interface WorkspaceDocumentTextRange {
+  readonly start: number;
+  readonly end: number;
+}
+
 /**
  * 通用文件工具只依赖这一窄合同，不感知 Markdown pending 或插件 hook。
  */
@@ -60,10 +66,16 @@ export interface WorkspaceDocumentFileWriteProvider {
     readonly identity: WorkspaceDocumentFileIdentity;
     readonly currentText: string;
   }) => Promise<{ readonly text: string; readonly sourceKey?: string }>;
-  /** 文档 owner 可接纳唯一、语义相同的转义拼写；未声明时只允许 exact。 */
+  /**
+   * 编辑文本里哪些范围不是正文，只是跟着正文走的附带内容（例如批注，里面记着正文的原话）。
+   * 工具先在正文里找旧文字，一处都没有时才看这些范围；未声明时全文都是正文。
+   */
+  readonly locateAttachedText?: (text: string) => readonly WorkspaceDocumentTextRange[];
+  /** 文档 owner 可接纳唯一、语义相同的转义拼写；未声明时只允许 exact。`ignoredRanges` 里的命中不算。 */
   readonly resolveEquivalentEditText?: (params: {
     readonly source: string;
     readonly oldString: string;
+    readonly ignoredRanges: readonly WorkspaceDocumentTextRange[];
   }) => Promise<string | null>;
   readonly write: (
     request: WorkspaceDocumentFileWriteRequest

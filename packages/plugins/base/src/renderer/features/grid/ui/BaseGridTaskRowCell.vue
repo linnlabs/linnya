@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { BaseButton, TagChip } from '@linnya/renderer-ui';
-import { ClockIcon, LinnyaIcon } from '@linnya/renderer-ui/icons';
 import { computed } from 'vue';
 import type { GridTranslateFn } from '../definitions/gridMessages';
 import {
@@ -12,6 +11,7 @@ import type {
   BaseGridHumanTaskActionKind,
   BaseGridTaskRowState,
 } from '../definitions/taskTypes';
+import { agentLabelBesideConversation, handlerAgentLabel } from '../functions/taskAgentLabel';
 import { formatTaskLastActivity } from '../orchestration/useGridTasks';
 
 const props = withDefaults(
@@ -41,22 +41,21 @@ function tTask(
 
 const claimantText = computed(() => {
   const handler = props.state.handler;
-  // 行尾只有一行宽度：进行中给“Agent · 对话标题”，交付后给“Agent 已交付”，时间放在右边。
+  // 只有一行宽度：进行中给“Agent · 对话标题”，交付后给“Agent 已交付”，时间放在右边。
   if (handler) {
     const conversation = handler.conversationTitle ?? tTask('base.grid.task.untitledConversation');
-    // 外部终端没有登记的 Agent 时只剩对话，交付后用“对话 已交付”。
-    const agent = handler.agentLabel ?? conversation;
-    return handler.kind === 'delivered'
-      ? tTask('base.grid.task.handlerDelivered', { agent })
-      : handler.agentLabel
-        ? tTask('base.grid.task.handlerInConversation', { agent, conversation })
-        : conversation;
+    const agentLabel = handlerAgentLabel(handler, props.translate);
+    // 早期交接没有执行者身份时只剩对话，交付后用“对话 已交付”。
+    if (handler.kind === 'delivered') {
+      return tTask('base.grid.task.handlerDelivered', { agent: agentLabel ?? conversation });
+    }
+    const agent = agentLabelBesideConversation(agentLabel, handler.conversationTitle);
+    return agent
+      ? tTask('base.grid.task.handlerInConversation', { agent, conversation })
+      : conversation;
   }
-  const label = props.state.claimantLabel;
-  if (!label) return tTask('base.grid.task.unclaimed');
-  return props.state.claimedByOther
-    ? tTask('base.grid.task.claimedByOther', { claimant: label })
-    : tTask('base.grid.task.claimedBy', { claimant: label });
+  // 没人领取也没有交付时留空：大多数待办都是这样，逐行写“未领取”只会淹没有内容的行。
+  return props.state.claimantLabel ?? '';
 });
 
 const activityText = computed(() =>
@@ -66,6 +65,21 @@ const activityText = computed(() =>
       : props.state.lastActivityAt,
     props.translate
   )
+);
+
+const outputChanged = computed(() =>
+  Boolean(props.state.reviewOutputs?.changedDocumentIds.length)
+);
+
+// 时间在有按钮的行上会让位，名称和提醒也可能被省略，悬停提示里始终给全。
+const metaTooltip = computed(() =>
+  [
+    outputChanged.value ? tTask('base.grid.task.outputChanged') : '',
+    claimantText.value,
+    activityText.value,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 );
 
 const reclaimAction = computed(() => props.state.actions.reclaim);
@@ -83,6 +97,11 @@ const hasAnyHumanAction = computed(() =>
   )
 );
 
+// 待审核的行在等人处理，按钮常显；进行中的动作会打断 Agent，悬停或选中该行时才出现。
+const awaitingReview = computed(() =>
+  Boolean(approveAction.value?.visible || returnAction.value?.visible)
+);
+
 function triggerAction(kind: BaseGridHumanTaskActionKind, event: MouseEvent): void {
   const anchorEl = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
   emit('action', kind, anchorEl);
@@ -93,39 +112,35 @@ function triggerAction(kind: BaseGridHumanTaskActionKind, event: MouseEvent): vo
   <div
     class="base-grid-task__row-cell"
     :class="{
-      'base-grid-task__row-cell--actions-visible': showActions || busy,
+      'base-grid-task__row-cell--actions-visible': hasAnyHumanAction && (showActions || busy),
+      'base-grid-task__row-cell--review': awaitingReview,
     }"
     :data-task-row="state.rowId"
     :data-task-claimed-other="state.claimedByOther ? 'true' : undefined"
-    :data-task-actions-visible="showActions || busy ? 'true' : undefined"
+    :data-task-actions-visible="awaitingReview || showActions || busy ? 'true' : undefined"
     @mousedown.stop
     @dblclick.stop
   >
-    <div class="base-grid-task__meta">
-      <span
-        class="base-grid-task__claimant"
-        :class="{
-          'base-grid-task__claimant--other': state.claimedByOther,
-          'base-grid-task__claimant--empty': !state.claimantLabel && !state.handler,
-        }"
-        data-task-claimant="true"
-        :data-linnya-tooltip="claimantText"
-      >
-        <!-- 领取和交付只能由 Agent 的对话发起，这里始终是 Agent 的图标。 -->
-        <LinnyaIcon class="base-grid-task__icon" aria-hidden="true" />
-        <span class="base-grid-task__claimant-text">{{ claimantText }}</span>
-      </span>
+    <div
+      v-if="claimantText || outputChanged"
+      class="base-grid-task__meta"
+      :data-linnya-tooltip="metaTooltip"
+    >
+      <!-- 产出改过时提醒优先于交付者：审核前要先知道内容已变，名称和时间在提示里。 -->
       <TagChip
-        v-if="state.reviewOutputs?.changedDocumentIds.length"
+        v-if="outputChanged"
         :label="tTask('base.grid.task.outputChanged')"
         background-color="var(--color-warning-bg)"
         text-color="var(--color-warning-text)"
-        :data-linnya-tooltip="activityText"
+        :class-names="{
+          root: 'base-grid-task__output-changed',
+          label: 'base-grid-task__output-changed-label',
+        }"
       />
-      <span v-else class="base-grid-task__activity" data-task-activity="true">
-        <ClockIcon class="base-grid-task__icon" aria-hidden="true" />
-        <span>{{ activityText }}</span>
-      </span>
+      <template v-else>
+        <span class="base-grid-task__claimant" data-task-claimant="true">{{ claimantText }}</span>
+        <span class="base-grid-task__activity" data-task-activity="true">{{ activityText }}</span>
+      </template>
     </div>
 
     <div v-if="hasAnyHumanAction" class="base-grid-task__actions">
@@ -136,7 +151,7 @@ function triggerAction(kind: BaseGridHumanTaskActionKind, event: MouseEvent): vo
       >
         <BaseButton
           size="sm"
-          variant="primary"
+          variant="tint"
           :disabled="busy || approveAction.disabled"
           data-task-action="approve"
           @click.stop="triggerAction('approve', $event)"

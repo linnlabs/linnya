@@ -47,9 +47,7 @@
   <!-- 批注按钮 -->
   <AnnotationHandle
     v-if="isRootBlock && blockActivation.renderAnnotation.value"
-    :block-id="annotationState.rootBlockId.value"
-    :annotations="annotationState.annotationsForBlock.value"
-    @activate="annotationState.onAnnotationClick"
+    :block-id="currentRootBlockId"
   />
 
   <!-- 修订工具栏（悬浮在块上方） -->
@@ -190,7 +188,7 @@ import {
 // Composables
 import {
   useBlockDragAndMenu,
-  useBlockAnnotations,
+  useBlockHover,
   useBlockRevision,
   useBlockHistoryUi,
   useBlockVersionHandle,
@@ -293,11 +291,7 @@ const setBlockSelected = (selected: boolean, fromHandle = false) => {
 
 // ==================== Composables 初始化 ====================
 
-const annotationState = useBlockAnnotations({
-  editor: props.editor,
-  blockId: currentRootBlockId,
-  isRootBlock,
-});
+const blockHover = useBlockHover();
 
 const dragState = useBlockDragAndMenu({
   props: {
@@ -305,7 +299,6 @@ const dragState = useBlockDragAndMenu({
     rootBlockId: currentRootBlockId,
   },
   dragHandleRef,
-  hasAnnotations: annotationState.hasAnnotations,
   setBlockSelected,
 });
 
@@ -337,7 +330,7 @@ const versionHandleState = useBlockVersionHandle({
 // - 如果仍然只依赖块本体 hover，工具栏会在进入前被隐藏。
 // - 因此这里把“块 hover”和“工具栏 hover”合并成统一的修订交互 hover。
 const revisionInteractionHovered = computed(() => {
-  return annotationState.isHovered.value || isRevisionToolbarHovered.value;
+  return blockHover.isHovered.value || isRevisionToolbarHovered.value;
 });
 
 const blockActivation = useBlockActivation({
@@ -398,7 +391,6 @@ const blockChromeDomSync = useBlockChromeDomSync({
   isDragging: dragState.isDragging,
   isBlockSelected,
   isHandleSelected,
-  hasAnnotations: annotationState.hasAnnotations,
   revisionToolbarActive: computed(() => {
     return blockActivation.renderRevisionToolbar.value && revisionState.hasPendingRevision.value;
   }),
@@ -449,12 +441,12 @@ useBlockChromeLifecycle({
   blockId: currentRootBlockId,
   setupStartedAt,
   getOuterEl,
-  onPointerEnter: annotationState.onPointerEnter,
-  onPointerLeave: annotationState.onPointerLeave,
-  onMountedWhileHovered: () => annotationState.onPointerEnter(new Event('pointerenter')),
+  onPointerEnter: blockHover.onPointerEnter,
+  onPointerLeave: blockHover.onPointerLeave,
+  onMountedWhileHovered: () => blockHover.onPointerEnter(),
   setupDropIndicator: dragState.setupDropIndicator,
   cleanupDropIndicator: dragState.cleanupDropIndicator,
-  cleanupHoverTimer: annotationState.cleanupHoverTimer,
+  cleanupHoverTimer: blockHover.cleanupHoverTimer,
   cleanupDomSync: blockChromeDomSync.cleanup,
   clearRevisionToolbarHover: () => {
     isRevisionToolbarHovered.value = false;

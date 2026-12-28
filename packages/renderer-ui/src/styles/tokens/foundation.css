@@ -159,6 +159,17 @@
   --color-signal-info-600: #0169cd;
   --color-signal-info-900: #1a3453;
 
+  /* 评论标记：暖黄，与提醒色分开。300/400/500 用于下划线和图标，*-tint 按不透明度叠作底色，文字取两端。 */
+  --color-signal-comment-200: #efcf8e;
+  --color-signal-comment-300: #e2ab3f;
+  --color-signal-comment-400: #dba53d;
+  --color-signal-comment-500: #d8a647;
+  --color-signal-comment-700: #7a5209;
+  --color-signal-comment-800: #74500c;
+  --color-signal-comment-tint-300: #f2ba49;
+  --color-signal-comment-tint-400: #eeb442;
+  --color-signal-comment-tint-500: #f0ba54;
+
   /* 月白蓝中性色（H248，底色 C≤0.009）：很轻很淡的蓝；文字是带一点蓝的墨色。 */
   --color-moon-25: #fbfdfe;
   --color-moon-50: #f9fbfd;

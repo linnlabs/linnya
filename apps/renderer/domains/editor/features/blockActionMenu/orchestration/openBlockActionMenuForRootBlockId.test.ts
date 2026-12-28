@@ -104,9 +104,7 @@ describe('openBlockActionMenuForRootBlockId', () => {
       ],
     });
 
-    const input = createInput({
-      hasAnnotations: true,
-    });
+    const input = createInput();
     const result = await openBlockActionMenuForRootBlockId(input);
 
     expect(result.ok).toBe(true);
@@ -115,7 +113,6 @@ describe('openBlockActionMenuForRootBlockId', () => {
     expect(blockActionMenuService.state.isOpen).toBe(true);
     expect(blockActionMenuService.state.anchorElement).toBe(input.anchorElement);
     expect(blockActionMenuService.state.context?.rootBlockNode.attrs.id).toBe('block-a');
-    expect(blockActionMenuService.state.context?.hasAnnotations).toBe(true);
   });
 
   it('toggle 模式点击同一个锚点时关闭菜单', async () => {

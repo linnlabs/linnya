@@ -136,8 +136,10 @@ tool_call_id / tool_name / status / phase / args / result
 
 `subagent` 是 Linnya 产品工具，不是 Linnkit Runtime 特权。它的 canonical `data` 只包含子任务描述、
 动态注册类型、权威 `subrun_ids`、唯一 `status`、最终答案和正式 `artifacts`。Workspace inode 来自
-`write_file/edit_file` 的成功结果；ToolOutput blob 来自执行层 observation governance 的正式
+`write_file/edit_file` 的成功结果；对话图片 locator 来自 `generate_image` 成功结果的正式 `data`；
+ToolOutput blob 来自执行层 observation governance 的正式
 `tool_output.metadata.observationTruncation.blobId`。禁止扫描 observation、任意 `uri` 字段或 Evidence 引用补造 artifact。
+结果里有图片时，observation 提示父 Agent 用图片 Markdown 在回复中展示，或用 `read_file(locator=...)` 查看。
 
 ToolRegistry 与 Renderer 只注册 canonical `subagent`。开发期数据不保留旧 `delegate` 的执行、
 展示或 replay 入口；需要验证批量工具投影时也必须使用当前工具合同，不能让测试 fixture

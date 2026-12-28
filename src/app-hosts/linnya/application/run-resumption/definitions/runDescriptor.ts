@@ -44,6 +44,8 @@ export const RunDescriptorSchema = z
     request: AgentInvokeRequestSchema,
     options: ConversationOptions.optional(),
     historyEventIds: z.array(z.string().min(1)),
+    // 初始断点之前若暂停，按接纳时的同一批通知恢复，不能换成后来到达的消息。
+    deliveryEventIds: z.array(z.string().min(1)).nonempty().optional(),
     incomingEventIds: z.array(z.string().min(1)),
     runContext: z
       .object({

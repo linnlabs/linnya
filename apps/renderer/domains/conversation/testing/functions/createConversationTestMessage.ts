@@ -1,12 +1,14 @@
 import {
   conversationSummarizationPresentationIdFromEventId,
   ConversationHistorySummaryPayloadSchema,
+  ConversationHostNotificationMetadataSchema,
   ConversationSummarizationProgressMetadataSchema,
   ConversationThoughtMessageMetadataSchema,
   ConversationToolMessageMetadataSchema,
   ConversationUserMessageMetadataSchema,
   parseConversationAnswerMessageMetadata,
   type ConversationAnswerMessageMetadata,
+  type ConversationHostNotificationMetadata,
   type ConversationThoughtMessageMetadata,
   type ConversationToolMessageMetadata,
   type ConversationUserMessageMetadata,
@@ -40,6 +42,31 @@ export function createTestUserMessage(
     metadata: ConversationUserMessageMetadataSchema.parse({
       turn_id: `turn-${id}`,
       run_id: `run-${id}`,
+      ...overrides.metadata,
+    }),
+  };
+}
+
+/** 系统提醒；默认是运行中途送达的，叫醒运行的那种要给 `delivery: 'run_start'` 与 `opens_turn: true`。 */
+export function createTestHostNotificationMessage(
+  overrides: Partial<Pick<BaseMessage, 'id' | 'timestamp'>> & {
+    readonly metadata?: Partial<ConversationHostNotificationMetadata>;
+  } = {}
+): Extract<BaseMessage, { type: 'context_injection' }> {
+  const id = overrides.id ?? 'test-host-notification';
+  return {
+    id,
+    role: 'system',
+    type: 'context_injection',
+    content: '',
+    timestamp: overrides.timestamp ?? 1,
+    metadata: ConversationHostNotificationMetadataSchema.parse({
+      turn_id: `turn-${id}`,
+      run_id: `run-${id}`,
+      source: 'host',
+      delivery: 'mid_run',
+      fence_kind: 'host-notification',
+      summary: { key: 'fixture.changed', params: {} },
       ...overrides.metadata,
     }),
   };

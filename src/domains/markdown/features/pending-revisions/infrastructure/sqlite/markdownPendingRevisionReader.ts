@@ -2,6 +2,7 @@ import type { MarkdownReadDatabase } from '../../../../definitions/markdownReadD
 import type {
   PendingRevision,
   PendingRevisionMetadata,
+  PendingRevisionSource,
 } from '../../definitions/pendingRevision';
 import { isRecord } from '@linnya/foundation';
 
@@ -64,12 +65,12 @@ export class MarkdownPendingRevisionReader {
     return row === undefined ? null : parsePendingRevision(row);
   }
 
-  getPendingRevisionsCount(documentId: string): number {
+  getPendingRevisionsCount(documentId: string, source?: PendingRevisionSource): number {
     const result = this.readDb.get(`
       SELECT COUNT(*) as count
       FROM markdown_block_pending_revisions
-      WHERE document_node_id = ?
-    `, [documentId]);
+      WHERE document_node_id = ? ${source ? 'AND source = ?' : ''}
+    `, source ? [documentId, source] : [documentId]);
     if (!isRecord(result) || typeof result.count !== 'number') {
       throw new Error('pending revisions count query returned an invalid row');
     }

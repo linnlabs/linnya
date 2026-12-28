@@ -1,4 +1,5 @@
 import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
+import { recordConversationModelChoice } from '../conversation-model-choice';
 import { recordRunCommandPermission } from '../conversation-command-permissions/recordRunCommandPermission';
 import { assertChildRunAdmissionLimit } from '../../../application/run-resumption';
 import type Database from 'better-sqlite3';
@@ -44,6 +45,8 @@ export class SqliteRunAdmissionCommit implements RunAdmissionCommitPort {
       this.descriptors.insertInTransaction(input.descriptor);
       this.commitFacts(input.record, input.incoming);
       recordRunCommandPermission(this.db, input.descriptor);
+      recordConversationModelChoice(this.db, input.descriptor, input.record.metadata?.lane);
+      input.commitDelivery?.(input.record.runId);
     })();
   }
 

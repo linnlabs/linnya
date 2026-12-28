@@ -9,8 +9,7 @@ export function projectCommandAgentRuntimes(scope: CommandProductionScope) {
   const root = Object.freeze({
     ...child,
     shellToolRuntime: scope.shellToolRuntime,
-    pluginCliToolRuntime: scope.pluginCliToolRuntime,
-    coreCliToolRuntime: scope.coreCliToolRuntime,
+    linnyaCommandRuntime: scope.linnyaCommandRuntime,
   });
   return Object.freeze({ root, child });
 }

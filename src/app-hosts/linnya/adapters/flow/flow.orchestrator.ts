@@ -54,7 +54,9 @@ import {
   admitConversationAgentChoice,
   resolveConversationAgentPromptKey,
 } from './functions/admitConversationAgentChoice';
+import { USER_PAUSE_REASON } from '../../application/run-resumption';
 import { RetiredAgentRunTerminatedError } from '../../agent-registry/assertAgentNewRunAvailable';
+import { resolveCancellationReason, type DELEGATION_STOP } from '../../application/conversation-delegation';
 import type { FlowCommand } from './definitions/flowCommand';
 import type { ProjectMetadataReader } from './definitions/projectMetadataReader';
 import { createFlowRunExecutor } from './orchestration/createFlowRunExecutor';
@@ -132,8 +134,8 @@ export class FlowOrchestrator {
   /**
    * 启动由 Host 持有的持久化执行。调用方连接在回执后结束不会取消 run。
    */
-  async nextDetached(req: ConversationNextRequest): Promise<FlowRunAcceptance> {
-    return this.executeDetached(admitConversationAgentChoice(req), { kind: 'start' });
+  async nextDetached(req: ConversationNextRequest, delivery?: Extract<FlowCommand, { kind: 'start' }>['delivery']): Promise<FlowRunAcceptance> {
+    return this.executeDetached(admitConversationAgentChoice(req), { kind: 'start', delivery });
   }
 
   async respondInteraction(
@@ -176,7 +178,10 @@ export class FlowOrchestrator {
       throw new Error(`Run ${response.run_id} does not have a stable Agent identity`);
     }
     await this.terminateRetiredAgentRun(snapshot, response.conversation_id);
-    const promptKey = resolveConversationAgentPromptKey(snapshot.agentSpecId);
+    // 原运行描述冻结了开始时的版本键；用户改设置或删除 Agent 后，恢复仍回到同一版定义。
+    const descriptor = await this.runtime.runDescriptors?.load(runId);
+    const promptKey =
+      descriptor?.request.promptKey ?? resolveConversationAgentPromptKey(snapshot.agentSpecId);
     const request: ConversationNextRequest = {
       conversation_id: response.conversation_id,
       project_id: response.project_id,
@@ -216,13 +221,13 @@ export class FlowOrchestrator {
   async cancelRun(
     runId: string,
     conversationId: string,
-    reason: string
+    reason: string | typeof DELEGATION_STOP
   ): Promise<ConversationRunCancelResponse> {
     const admittedRunId = RunIdSchema.parse(runId);
     const settlement = await stopFlowRunAndWait({
       runId: admittedRunId,
       conversationId,
-      reason,
+      reason: resolveCancellationReason(reason),
       runtime: {
         supervisor: this.runtime.supervisor,
         executionCompletions: this.executionCompletions,
@@ -265,7 +270,8 @@ export class FlowOrchestrator {
   async pauseRun(
     runId: string,
     conversationId: string,
-    expectedExecutionId: string
+    expectedExecutionId: string,
+    reason: string = USER_PAUSE_REASON
   ): Promise<ConversationActiveRunResponse> {
     const id = RunIdSchema.parse(runId);
     if (!(await this.runtime.runDescriptors?.exists(id)))
@@ -286,11 +292,7 @@ export class FlowOrchestrator {
     const pending = this.executionCompletions.findPending(id);
     if (snapshot.status === 'running' || snapshot.status === 'pending') {
       if (!pending) throw new Error('Running Flow has no execution completion');
-      await this.runtime.supervisor.pause(
-        id,
-        'user_pause',
-        ExecutionIdSchema.parse(expectedExecutionId)
-      );
+      await this.runtime.supervisor.pause(id, reason, ExecutionIdSchema.parse(expectedExecutionId));
     }
     if (pending) await pending;
     return this.getActiveForegroundRun(conversationId);
@@ -418,6 +420,11 @@ export class FlowOrchestrator {
       candidate => candidate.runId === runId
     );
     if (run) await this.terminateRetiredAgentRun(run, conversationId);
+  }
+
+  /** 批量核对时只观察收口屏障，不能用一段正在停止的工具阻塞其他对话。 */
+  pendingExecution(runId: string): Promise<void> | undefined {
+    return this.executionCompletions.findPending(RunIdSchema.parse(runId));
   }
 
   async getForegroundRunSettlement(

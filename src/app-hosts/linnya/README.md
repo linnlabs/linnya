@@ -87,7 +87,7 @@ Conversation Agent run 的 application orchestration：请求接纳、Host sessi
 
 ### `adapters/commands/`
 
-装配 Shell/Process 的 execution owner、runner、输出与 artifact ingress。`plugin-cli-launcher` 只把极小原生 client 以 `linnya-<plugin>` 名称安装进受管 PATH；`application/plugin-cli-shell-bridge/` 把该 client 的调用绑定到父 Shell execution。插件 CLI 语义和执行实现仍属于插件包，bridge 不启动第二个 Electron，也不创建平行 owner、审批、输出或审计。
+装配 Shell/Process 的 execution owner、runner、输出与 artifact ingress。`linnya-shell-command` 只把极小原生 client 以 `linnya` 名称安装进受管 PATH；`application/plugin-cli-shell-bridge/` 把该 client 的调用绑定到父 Shell execution。插件 CLI 语义和执行实现仍属于插件包，bridge 不启动第二个 Electron，也不创建平行 owner、审批、输出或审计。
 
 ### `agent-registry/`
 

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { CORE_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/core.schema';
 import { ASSET_LEDGER_SCHEMAS } from 'src/domains/assets/features/asset-ledger/infrastructure/sqlite/schemas/assetLedger.schema';
 import { MARKDOWN_DOCUMENT_SCHEMAS } from 'src/domains/markdown/features/document-storage/infrastructure/sqlite/schemas/document.schema';
+import { DOCUMENT_COMMENT_SCHEMAS } from 'src/domains/comments/infrastructure/sqlite/commentSchema';
 import { PENDING_REVISION_SCHEMAS } from 'src/domains/markdown/features/document-storage/infrastructure/sqlite/schemas/blocks/pending-revision.schema';
 import { BLOCK_HISTORY_SCHEMAS } from 'src/domains/markdown/features/document-storage/infrastructure/sqlite/schemas/blocks/block-history.schema';
 import { IMAGE_BLOCK_SCHEMAS } from 'src/domains/markdown/features/document-storage/infrastructure/sqlite/schemas/blocks/image.schema';
@@ -60,7 +61,7 @@ function setup(initialDoc: MarkdownDocJson): {
   for (const statement of [
     ...CORE_SCHEMAS,
     ...ASSET_LEDGER_SCHEMAS,
-    ...MARKDOWN_DOCUMENT_SCHEMAS,
+    ...MARKDOWN_DOCUMENT_SCHEMAS, ...DOCUMENT_COMMENT_SCHEMAS,
     ...IMAGE_BLOCK_SCHEMAS,
     ...PENDING_REVISION_SCHEMAS,
     ...BLOCK_HISTORY_SCHEMAS,
