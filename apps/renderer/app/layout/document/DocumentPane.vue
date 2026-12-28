@@ -56,7 +56,7 @@ import {
   COMMENT_AUTHOR_NAME_KEY,
   useCommentsViewStore,
 } from '@/domains/comments';
-import { useCommentAuthorName } from '@/app/workflows/actor-names/useActorDisplayNames';
+import { useCommentAuthorName } from '@/app/workflows/actor-names/useCommentAuthorName';
 import { useCommentAgentDirectory } from '@/app/workflows/comment-agents/useCommentAgentDirectory';
 import { CharacterCount } from '@linnya/renderer-ui';
 import DocumentCommentsPanel from './DocumentCommentsPanel.vue';

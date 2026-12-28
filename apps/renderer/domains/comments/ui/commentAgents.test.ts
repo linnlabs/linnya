@@ -17,7 +17,7 @@ const AGENTS: CommentAgentDirectory = {
     { agentId: 'review', name: '审阅', isDefault: false },
     { agentId: 'research', name: '深度研究', isDefault: false },
   ],
-  model: { modelId: 'model-1', reasoningEffort: null },
+  modelForAgent: () => ({ modelId: 'model-1', reasoningEffort: null }),
   modelMissingText: '暂无可用模型，请先添加。',
   nameAgent: agentId => (agentId === 'review' ? '审阅' : 'Linnya Agent'),
 };

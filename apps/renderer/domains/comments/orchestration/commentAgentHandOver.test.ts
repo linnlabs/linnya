@@ -19,7 +19,7 @@ const DIRECTORY: CommentAgentDirectory = {
     { agentId: 'review', name: '审阅', isDefault: false },
     { agentId: 'review-copy', name: '审阅', isDefault: false },
   ],
-  model: MODEL,
+  modelForAgent: () => MODEL,
   modelMissingText: '暂无可用模型',
   nameAgent: agentId => agentId,
 };
@@ -169,7 +169,7 @@ describe('回复里 @ 一个 Agent', () => {
     await settle();
     expect(page.states()).toEqual({ t1: 'running' });
 
-    const noModel = openDocument('no-model', {}, { ...DIRECTORY, model: null });
+    const noModel = openDocument('no-model', {}, { ...DIRECTORY, modelForAgent: () => null });
     await noModel.reply('@审阅 看看');
     expect(noModel.controller.whenSaved).toHaveBeenCalled();
     expect(noModel.state('t1')).toMatchObject({ status: 'not_started', reason: 'model_missing' });

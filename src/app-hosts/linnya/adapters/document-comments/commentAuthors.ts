@@ -3,11 +3,15 @@ import { DEFAULT_PROMPT_KEY, toReadModelAgentId, type DocumentCommentAuthor } fr
 import { createRunAgentsReader, readStoredRunActor } from 'src/domains/action-ledger';
 import { createRunExternalSenderReader } from '../persistence/run-registry/runExternalSenderReader';
 import { projectAgentEntries } from '../../application/project-agents/functions/projectAgentEntries';
+import { getUserAgentDefinitionSource } from '../../agent-registry/userAgentDefinitionSource';
 import { getAllRegisteredAgentDefinitionsForStaticCatalog } from '../../plugin-registry/builtin';
 
 /** 包括已停用的：停用以后，旧评论和还没写回的回复仍要说得出是谁。 */
 function readAgentNames(): ReadonlyMap<string, string> {
-  return new Map(projectAgentEntries(getAllRegisteredAgentDefinitionsForStaticCatalog())
+  return new Map(projectAgentEntries([
+    ...getAllRegisteredAgentDefinitionsForStaticCatalog(),
+    ...(getUserAgentDefinitionSource()?.listCurrent() ?? []),
+  ])
     .map(entry => [entry.id, entry.displayName]));
 }
 
@@ -30,10 +34,11 @@ export function resolveCommentAuthor(
   conversationId: string | null,
 ): DocumentCommentAuthor {
   if (!runId) return { kind: 'external', name: null, conversationId };
-  const externalSender = createRunExternalSenderReader(db)(runId);
-  if (externalSender) return { kind: 'external', name: externalSender.name ?? null, conversationId };
   const actor = readStoredRunActor(db, runId, conversationId);
   if (!actor) return { kind: 'external', name: null, conversationId };
+  // 外部发件人登记在根运行上，子任务与它的发起人共用评论身份。
+  const externalSender = createRunExternalSenderReader(db)(actor.rootRunId);
+  if (externalSender) return { kind: 'external', name: externalSender.name ?? null, conversationId };
   const agents = createRunAgentsReader(db)({ runId: actor.runId, rootRunId: actor.rootRunId });
   return createAgentCommentAuthor(agents.rootAgentId, conversationId);
 }

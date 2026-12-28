@@ -7,7 +7,7 @@ import { CommentThread } from '@/domains/comments';
 import { createApp, h } from 'vue';
 import { useReviewStore } from '@/domains/editor/features/Review';
 import { ensureEditorLocalizationRegistered } from '@/domains/editor/orchestration/ensureEditorLocalizationRegistered';
-import { useCommentAuthorName } from './useActorDisplayNames';
+import { useCommentAuthorName } from './useCommentAuthorName';
 
 vi.mock('@/app/plugins/composables', () => ({
   useConversationAgentChoices: () => ({

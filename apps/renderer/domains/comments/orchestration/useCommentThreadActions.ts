@@ -111,7 +111,7 @@ export function useCommentThreadActions(
     const agents = toValue(agentsSource);
     if (!agents) return;
     void readDocumentCommentAgentRuns(currentController())
-      .start({ threadIds: [threadId], agentId, model: agents.model, message: null });
+      .start({ threadIds: [threadId], agentId, model: agents.modelForAgent(agentId), message: null });
   }
 
   async function stopAgent(threadId: string): Promise<void> {
@@ -126,7 +126,7 @@ export function useCommentThreadActions(
     if (!agents) return;
     const many = threadIds.length > 1;
     const result = await readDocumentCommentAgentRuns(currentController()).start({
-      threadIds, agentId, model: agents.model,
+      threadIds, agentId, model: agents.modelForAgent(agentId),
       message: many ? message('comments.agent.batch.message', { count: threadIds.length }) : null,
     });
     if (many) reportAgentFailure(result, agents);

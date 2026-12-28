@@ -4,6 +4,9 @@ import { DEFAULT_PROMPT_KEY, DOCUMENT_COMMENT_BODY_MAX_LENGTH } from '@app/schem
 import { parseCommandApprovalRequest } from '@app/schemas/commands';
 import { createAgentCommentAuthor } from 'src/app-hosts/linnya/adapters/document-comments/commentAuthors';
 import { installRecoveryModelFixture } from 'src/app-hosts/linnya/adapters/flow/__test-helpers__/createDurableFlowHarness';
+import { clearUserAgentDefinitionSourceForTest, registerUserAgentDefinitionSource } from 'src/app-hosts/linnya/agent-registry/userAgentDefinitionSource';
+import { customAgentDefinitionId } from 'src/app-hosts/linnya/agent-registry/userAgentIdentity';
+import { createRuntimeCustomAgents, createUserAgentDefinitionSource } from 'src/app-hosts/linnya/application/custom-agents';
 import { createMarkdownDocumentStore } from 'src/app-hosts/linnya/application/markdown-image-assets';
 import { ensureBuiltinBackendPluginsRegistered } from 'src/app-hosts/linnya/plugin-registry/builtin';
 import { clearPluginRuntimeStateForTests, setPluginRuntimeStateForTests } from 'src/app-hosts/linnya/plugin-registry/pluginRuntimeState';
@@ -34,6 +37,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await host.dispose();
+  clearUserAgentDefinitionSourceForTest();
   unregisterDocumentTypeBackendHook(CARDS);
   clearPluginRuntimeStateForTests();
   restoreModel();
@@ -63,6 +67,35 @@ const repliesOf = async (documentId: string, threadId: string) =>
   (await host.threads(documentId)).find(thread => thread.id === threadId)?.replies.map(reply => reply.body);
 
 describe('交一条', () => {
+  it('用户直接点名自定义 Agent，按它的提示词运行并署名，删除后不能再交', async () => {
+    host = await createCommentAgentRunHost([answer('已核对')]);
+    const { db } = host.app();
+    const agents = createRuntimeCustomAgents(db);
+    const created = agents.create({
+      definition: {
+        name: '核对员', description: '核对资料', systemPrompt: '请核对引文出处。',
+        icon: { kind: 'builtin', id: 'briefcase' }, color: { background: 'blue', tone: 'soft', glyph: null },
+        skills: { mode: 'all' }, model: { kind: 'inherit' }, permissionCap: 'inherit',
+        invocable: false, canDelegate: false, projectIds: [],
+      },
+      changedBy: { kind: 'user' },
+    });
+    if (created.status !== 'ok') throw new Error(created.code);
+    registerUserAgentDefinitionSource(createUserAgentDefinitionSource(db));
+    const agentId = customAgentDefinitionId(created.agent.id);
+    const documentId = await markdownWithComment();
+    expect(await host.handOver(documentId, ['c1'], { agentId })).toMatchObject({ success: true });
+    await vi.waitFor(async () => expect(await repliesOf(documentId, 'c1')).toEqual(['已核对']));
+    expect(seenBy(calls()[0])).toContain('请核对引文出处。');
+    expect((await host.threads(documentId))[0]?.replies[0]?.author).toMatchObject({
+      kind: 'agent', agentId, name: '核对员',
+    });
+    expect(agents.delete({ id: created.agent.id }).status).toBe('ok');
+    expect(await host.handOver(documentId, ['c1'], { agentId })).toMatchObject({
+      success: false, code: 'agent_unavailable',
+    });
+  });
+
   it('发起一次普通对话，模型看得到讨论在说什么；完成后最终回答成为这条讨论的回复', async () => {
     const gate = createGate();
     host = await createCommentAgentRunHost([{ ...answer('已经改短。'), assertCall: gate.wait }]);

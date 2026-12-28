@@ -106,7 +106,7 @@ async function openDocument(annotations: Record<number, MarkdownAnnotation[]>) {
   app.use(pinia)
   app.provide(COMMENT_AGENT_DIRECTORY_KEY, computed(() => ({
     choices: [{ agentId: 'default', name: 'Linnya Agent', isDefault: true }, { agentId: 'review', name: '审阅', isDefault: false }],
-    model: { modelId: 'model-1', reasoningEffort: null },
+    modelForAgent: () => ({ modelId: 'model-1', reasoningEffort: null }),
     modelMissingText: '暂无可用模型',
     nameAgent: (agentId: string) => agentId,
   })))

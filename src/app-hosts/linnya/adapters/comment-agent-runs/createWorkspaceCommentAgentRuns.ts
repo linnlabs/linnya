@@ -11,7 +11,9 @@ import {
   type CommentAgentRunPorts,
   type CommentAgentRuns,
 } from '../../application/comment-agent-runs';
-import { readProjectAgents } from '../../application/project-agents';
+import { assertProjectExists } from 'src/domains/projects';
+import { listRegisteredAgentDefinitions } from '../../agent-registry/agentDefinitionResolver';
+import { projectAgentEntries } from '../../application/project-agents/functions/projectAgentEntries';
 import { createAgentCommentAuthor, createCommentAuthorFormatter } from '../document-comments/commentAuthors';
 import { createWorkspaceDocumentCommentOperations } from '../document-comments/createWorkspaceDocumentCommentOperations';
 import { createSqliteCommentAgentRunStore } from '../persistence/comment-agent-runs/createSqliteCommentAgentRunStore';
@@ -44,7 +46,11 @@ export function createWorkspaceCommentAgentRuns(input: {
       };
     },
     comments: createWorkspaceDocumentCommentOperations({ databaseService, publisher }),
-    listAgents: projectId => readProjectAgents(db, projectId),
+    listAgents(projectId) {
+      assertProjectExists(db, projectId);
+      // 用户主动点名按对话的注册表核对，不扩大插件读取项目成员的范围。
+      return projectAgentEntries(listRegisteredAgentDefinitions());
+    },
     agentAuthor: createAgentCommentAuthor,
     createAuthorFormatter: createCommentAuthorFormatter,
     modelAvailable,

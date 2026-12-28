@@ -104,8 +104,12 @@ it('用户批注所在段落被删除时仍随段落等待决定，不算漏写'
 
 it('没有运行记录的调用仍能写，新建文档的批注记在没报名字的外部调用方名下', async () => {
   const doc = await setupAnnotatedDocument([['Alpha']]);
+  const copied = {
+    ...userAnnotation('copied'), state: 'resolved' as const, resolvedAt: reply.createdAt,
+    replies: [{ ...reply, author: 'User', meta: { source: 'manual' as const } }],
+  };
   const created = await doc.createWithAnnotations(
-    `标题\n\n<!-- 待核对来源 -->\n\n正文\n\n${comment({ ...userAnnotation('copied'), replies: [reply] })}`,
+    `标题\n\n<!-- 待核对来源 -->\n\n正文\n\n${comment(copied)}`,
   );
   expect(created.map(({ content, author, meta }) => ({ content, author, meta }))).toEqual([
     { content: '待核对来源', author: 'Linnya CLI', meta: { source: 'external', conversationId: 'annotated-document' } },
@@ -115,7 +119,10 @@ it('没有运行记录的调用仍能写，新建文档的批注记在没报名�
     { kind: 'external', name: null, conversationId: 'annotated-document' },
     { kind: 'external', name: null, conversationId: 'annotated-document' },
   ]);
-  expect(created[1]?.replies).toEqual([reply]);
+  expect(created[1]).toMatchObject({ state: 'confirmed', resolvedAt: null });
+  expect(created[1]?.replies).toEqual([{
+    ...reply, author: 'Linnya CLI', meta: { source: 'external', conversationId: 'annotated-document' },
+  }]);
   expect(await doc.createWithAnnotations('标题\n\n正文', { locator: 'workspace:/plain.md' })).toEqual([]);
 });
 
@@ -155,6 +162,20 @@ it('自报为 Codex 的外部调用用 edit_file 新增评论，评论作者是�
   expect(readMarkdownAnnotationAuthor(annotations[0]!)).toEqual({
     kind: 'external', name: 'Codex', conversationId: 'annotated-document',
   });
+});
+
+it('外部调用的子任务沿用根运行的署名，不能移除默认 Agent 的批注', async () => {
+  const doc = await setupAnnotatedDocument([['Alpha', agentAnnotation('original')]], {
+    runs: [
+      { runId: 'root', agentSpecId: null, externalSender: { entry: 'linnya_cli', name: 'Codex' } },
+      { runId: 'child', agentSpecId: 'research_v1', parentRunId: 'root' },
+    ],
+    runId: 'child',
+  });
+  await doc.write('Alpha');
+  expect(stored(doc, 0)).toEqual([agentAnnotation('original')]);
+  const created = await doc.createWithAnnotations('正文\n\n<!-- 补充 -->');
+  expect(readMarkdownAnnotationAuthor(created[0]!)).toMatchObject({ kind: 'external', name: 'Codex' });
 });
 
 it('不同 Agent 写同一文档：乙整篇重写漏写甲的评论时保留，甲自己漏写时删除', async () => {

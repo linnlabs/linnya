@@ -704,7 +704,7 @@ describe('CommentList', () => {
     const threads = ref<DocumentCommentThread[]>([makeThread('solo-1', { author: USER })]);
     const agents = {
       choices: [{ agentId: 'default', name: 'Linnya Agent', isDefault: true }],
-      model: { modelId: 'm1', reasoningEffort: null },
+      modelForAgent: () => ({ modelId: 'm1', reasoningEffort: null }),
       modelMissingText: '无模型',
       nameAgent: () => 'Linnya Agent',
     };

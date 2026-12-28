@@ -20,8 +20,8 @@ export interface CommentAgentChoice {
 export interface CommentAgentDirectory {
   /** 与新建对话能选的相同，默认的排第一。 */
   readonly choices: readonly CommentAgentChoice[];
-  /** 输入框当前生效的模型；没有可用模型时为 null。 */
-  readonly model: Pick<DocumentCommentAgentRunsStartRequest, 'modelId' | 'reasoningEffort'> | null;
+  /** 按选中的 Agent 取模型。没有配置模型时为 null。 */
+  modelForAgent(agentId: string): Pick<DocumentCommentAgentRunsStartRequest, 'modelId' | 'reasoningEffort'> | null;
   /** 没有可用模型时给用户看的说明。 */
   readonly modelMissingText: string;
   /** 正在处理的可能是名单里已经没有的 Agent，仍要说得出名字。 */
@@ -63,7 +63,7 @@ export interface DocumentCommentAgentRuns {
   start(input: {
     readonly threadIds: readonly string[];
     readonly agentId: string;
-    readonly model: CommentAgentDirectory['model'];
+    readonly model: ReturnType<CommentAgentDirectory['modelForAgent']>;
     /** 多条时给 Agent 的一句说明。 */
     readonly message: string | null;
   }): Promise<CommentAgentActionResult>;

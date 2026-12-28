@@ -21,5 +21,5 @@ export function handOverMentionedComment({ controller, agents, threadId, body }:
   if (!mention) return;
   const agentRuns = readDocumentCommentAgentRuns(controller);
   if (isCommentAgentRunUnderway(agentRuns.states.get(threadId))) return;
-  void agentRuns.start({ threadIds: [threadId], agentId: mention.agentId, model: agents.model, message: null });
+  void agentRuns.start({ threadIds: [threadId], agentId: mention.agentId, model: agents.modelForAgent(mention.agentId), message: null });
 }
