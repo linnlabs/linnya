@@ -29,7 +29,8 @@ export type CitationRef = z.infer<typeof CitationRefSchema>;
 export const HttpCitationUrlSchema = z
   .string()
   .trim()
-  .url()
+  // Zod 默认继续执行后续检查，只有可解析的地址才能交给 URL 读取协议。
+  .url({ abort: true })
   .refine(value => {
     const protocol = new URL(value).protocol;
     return protocol === 'http:' || protocol === 'https:';
