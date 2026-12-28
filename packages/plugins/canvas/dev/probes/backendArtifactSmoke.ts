@@ -36,13 +36,13 @@ async function run() {
     assert.deepEqual(channels, new Set(ipc.channels));
     for (const effect of runtimeEffects) await effect.activate();
     assert.equal(requireFromPlugin.cache[fullPath], undefined, 'registration loaded the full backend');
-    const input = { argv: ['help'], invocationId: 'smoke', conversationRoot: artifactRoot };
+    const input = { argv: ['--help'], invocationId: 'smoke', conversationRoot: artifactRoot };
     const start = performance.now();
     const help = pluginCli.prepare(input);
     const elapsed = performance.now() - start;
     assert.equal(help.status, 'completed');
     assert.equal(help.result.exitCode, 0);
-    assert.equal(JSON.parse(help.result.stdout).command, 'linnya-canvas');
+    assert.match(help.result.stdout, /^linnya canvas apply .*--ops-file\b/mu);
     assert(requireFromPlugin.cache[fullPath]);
     assert.deepEqual(pluginCli.prepare(input), help);
     console.log(`[canvas-artifact] first CLI call including IPC and activation: ${elapsed.toFixed(2)} ms`);
