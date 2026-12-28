@@ -7,6 +7,7 @@ import {
   convertBlockEventsToDocJson,
   type MarkdownAnnotationCommentAdmitter,
 } from './blockEventToDocJson';
+import type { MarkdownImportIds } from './functions/createMarkdownImportIds';
 import { normalizeParsedBlockEvents } from './normalizeBlockEvents';
 import { parseMarkdownToBlocksInNode, parseMarkdownToBlocksInNodeSync } from './parserAdapterNode';
 import { validateMarkdownDocJson } from './schemaLite';
@@ -30,6 +31,7 @@ export async function importMarkdownToDocJson(
   markdown: string,
   parser: MarkdownBlockParser = parseMarkdownToBlocksInNode,
   admitAnnotationComment?: MarkdownAnnotationCommentAdmitter,
+  ids?: MarkdownImportIds,
 ): Promise<MarkdownImportResult> {
   if (!markdown.trim()) {
     return { docJson: null, blockEvents: [] };
@@ -40,7 +42,7 @@ export async function importMarkdownToDocJson(
     return { docJson: null, blockEvents: [] };
   }
 
-  const rawDocJson = convertBlockEventsToDocJson(blockEvents, admitAnnotationComment);
+  const rawDocJson = convertBlockEventsToDocJson(blockEvents, admitAnnotationComment, ids);
   if (!rawDocJson) {
     return { docJson: null, blockEvents };
   }

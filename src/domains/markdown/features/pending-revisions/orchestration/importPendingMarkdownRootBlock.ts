@@ -1,4 +1,4 @@
-import { importMarkdownToDocJson } from '../../normalization/runtime';
+import { importMarkdownToDocJson, type MarkdownImportIds } from '../../normalization/runtime';
 import type { PendingRevisionMetadata } from '../definitions/pendingRevision';
 import type { MarkdownImporter, MarkdownRootBlockJson } from '../definitions/pendingRevisionApply';
 import { isRootBlock } from '../functions/pendingRevisionApplyRules';
@@ -9,11 +9,18 @@ export async function importPendingMarkdownRootBlock(
   markdown: string,
   importer: MarkdownImporter = importMarkdownToDocJson,
   metadata?: PendingRevisionMetadata | null,
+  ids?: MarkdownImportIds,
 ): Promise<MarkdownRootBlockJson | null> {
   if (!markdown.trim()) return null;
   // 全文已确定范围，重放同一个事件走正式物化和 schema 校验，避免单块分词丢失列表上下文。
-  const { docJson } = metadata?.blockType === 'html'
-    ? await importMarkdownToDocJson(markdown, async source => [{ block_type: 'HtmlBlock', raw_content_fallback: source }])
+  const html = metadata?.blockType === 'html';
+  const { docJson } = html || importer === importMarkdownToDocJson
+    ? await importMarkdownToDocJson(
+      markdown,
+      html ? async source => [{ block_type: 'HtmlBlock', raw_content_fallback: source }] : undefined,
+      undefined,
+      ids,
+    )
     : await importer(markdown);
   if (!docJson) throw new Error('Pending Markdown 解析未返回正文');
   const roots = docJson.content.filter(isRootBlock);

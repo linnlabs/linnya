@@ -4,11 +4,8 @@ import { isRecord } from '@linnya/foundation';
  * @description 将 WASM Markdown BlockEvent[] 转换为后端可落库的 doc JSON。
  */
 
-import {
-  generateEditorAnnotationId,
-  generateEditorBlockId,
-  generateEditorRootBlockId
-} from 'src/shared/utils/idUtils';
+import { generateEditorAnnotationId } from 'src/shared/utils/idUtils';
+import { createMarkdownImportIds } from './functions/createMarkdownImportIds';
 import {
   admitMarkdownAnnotationComment,
   admitMarkdownImageEvent,
@@ -230,28 +227,22 @@ function normalizeBlockTypeName(blockType: string): string {
 export function convertBlockEventsToDocJson(
   blockEvents: WasmBlockEventLike[],
   admitAnnotationComment: MarkdownAnnotationCommentAdmitter = admitImportedAnnotationComment,
+  ids = createMarkdownImportIds(),
 ): MarkdownDocJson | null {
   if (!Array.isArray(blockEvents) || blockEvents.length === 0) {
     return null;
   }
 
   // 短 ID 在长文内可能重复。先保留引用身份，避免前面的新块占用后文图片的来源 ID。
-  const usedIds = new Set<string>();
   for (const event of blockEvents) {
     if (event?.block_type !== 'ImageBlock' || !isRecord(event.attrs) || typeof event.attrs.src !== 'string') continue;
     const reference = readMarkdownImageReference(event.attrs.src);
-    if (reference) usedIds.add(reference);
+    if (reference) ids.reserveImage(reference);
   }
-  const allocate = (generate: () => string): string => {
-    let id = generate();
-    while (usedIds.has(id)) id = generate();
-    usedIds.add(id);
-    return id;
-  };
-  const nextBlockId = () => allocate(generateEditorBlockId);
+  const { nextBlockId } = ids;
   const buildRootBlock = (inner: ProseMirrorJsonNode): ProseMirrorJsonNode => ({
     type: 'rootBlock',
-    attrs: { id: allocate(generateEditorRootBlockId) },
+    attrs: { id: ids.nextRootBlockId() },
     content: [inner],
   });
 

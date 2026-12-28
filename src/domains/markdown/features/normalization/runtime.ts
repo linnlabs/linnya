@@ -1,3 +1,4 @@
+export { createMarkdownImportIds, type MarkdownImportIds } from './functions/createMarkdownImportIds';
 export {
   importMarkdownToDocJsonSync,
   importMarkdownToDocJson,

@@ -1,3 +1,4 @@
+import { readPendingMarkdownImage } from '@app/schemas';
 import { isRecord } from '@linnya/foundation';
 import type {
   MarkdownDocJson,
@@ -13,7 +14,7 @@ import type {
   MarkdownRootBlockJson,
   PreparedPendingReplacement,
 } from '../definitions/pendingRevisionApply';
-import { parseMarkdownDocJson, workspaceMarkdownSchemaLite } from '../../normalization/runtime';
+import { createMarkdownImportIds, parseMarkdownDocJson, workspaceMarkdownSchemaLite } from '../../normalization/runtime';
 import { preserveUserPresentation } from '../../edit-preservation';
 
 type RootBlockSlot = MarkdownRootBlockJson | ProseMirrorJsonNode | null;
@@ -60,6 +61,20 @@ export function resolvePendingOperation(
   return operation === 'insert' || operation === 'update' || operation === 'delete'
     ? operation
     : 'update';
+}
+
+export function planPendingImports(document: MarkdownDocJson, pendings: readonly MarkdownRevisionProposal[]) {
+  const ids = createMarkdownImportIds(document);
+  // 后面的待审图片也有固定身份。先接纳它们，再为前面的普通段落分配新 ID。
+  const batch = pendings.map(pending => {
+    const metadata = parsePendingMetadata(pending.meta_json);
+    if (resolvePendingOperation(pending, metadata) === 'delete') return null;
+    const empty = !pending.new_markdown.trim();
+    const image = empty ? null : readPendingMarkdownImage(metadata);
+    if (image) ids.reserveImage(image.id);
+    return { pending, metadata, image, empty };
+  });
+  return { ids, batch };
 }
 
 /** 只有空文本占位块属于尚未落入正文的 insert；表格、图片等结构本身也是正文。 */

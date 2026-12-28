@@ -3,7 +3,8 @@ import Database from 'better-sqlite3';
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { EditorState } from '@tiptap/pm/state';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as editorIds from 'src/shared/utils/idUtils';
 import { CORE_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/core.schema';
 import { ASSET_LEDGER_SCHEMAS } from 'src/domains/assets/features/asset-ledger/infrastructure/sqlite/schemas/assetLedger.schema';
 import { MARKDOWN_DOCUMENT_SCHEMAS } from '../../../document-storage/infrastructure/sqlite/schemas/document.schema';
@@ -82,6 +83,86 @@ async function createPendingInsert(store: MarkdownDocumentService) {
 }
 
 describe('pending insert → cold editor load → projection baseline → accept', () => {
+  it('接受两条新增提议时避开原文和同批已分配的子块 ID，重开不修写正文', async () => {
+    const { store, load, apply } = setup();
+    await writeMarkdownDocumentFromText({
+      documentStore: store, documentId: 'doc', toolName: 'write_file',
+      targetText: '已有正文 [@Abc234]\n\n新增甲\n\n新增乙',
+      annotationAdmission: { author: 'AI', meta: { source: 'agent' } },
+      touchDocumentUpdatedAt: () => undefined,
+    });
+    const { raw } = load();
+    const pendings = store.getPendingRevisions('doc');
+    expect(pendings).toHaveLength(2);
+    const version = store.getLatestVersion('doc');
+    if (!version) throw new Error('Missing revision baseline');
+    const child = vi.spyOn(editorIds, 'generateEditorBlockId');
+    try {
+      for (const id of ['11111111', '22222222', '22222222', '33333333']) {
+        child.mockReturnValueOnce('block-' + id);
+      }
+      await apply.commitEditorRevision({
+        documentId: 'doc', expectedVersionNumber: version.version_number,
+        expectedPending: pendings.map(({ id, revision }) => ({ id, revision })),
+        baseline: store.getDocument('doc'), decision: { mode: 'accept' },
+      });
+    } finally {
+      child.mockRestore();
+    }
+    const reopened = load();
+    expect(reopened.raw.child(0).eq(raw.child(0))).toBe(true);
+    expect(reopened.raw.content.content.map(root => root.attrs.id))
+      .toEqual(raw.content.content.map(root => root.attrs.id));
+    const ids = reopened.raw.content.content.map(root => root.firstChild?.attrs.id);
+    expect(new Set(ids).size).toBe(3);
+    expect(reopened.raw.child(1).textContent).toBe('新增甲');
+    expect(reopened.raw.child(2).textContent).toBe('新增乙');
+    // 引文插件可在末尾补参考文献，原文与两条新增正文都不应触发 ID 修写。
+    reopened.raw.forEach((root, _offset, index) => {
+      expect(reopened.state.doc.child(index).eq(root)).toBe(true);
+    });
+    expect(store.getPendingRevisions('doc')).toEqual([]);
+  });
+
+  it('批量接受为后面的图片保留身份，缺少来源时前面的文字也不得提交', async () => {
+    const { store, apply } = setup();
+    const { revision, version } = await createPendingInsert(store);
+    const imageId = 'block-87654321';
+    const baseline = store.getDocument('doc');
+    // 保留新增占位，按先正文、后图片的次序写入这批提议。
+    store.clearPendingRevision('doc', revision.target_block_id);
+    store.setPendingRevision('doc', 'root-11111111', '替换文字', 'tool', { operation: 'update' });
+    function acceptAll() {
+      return apply.commitEditorRevision({
+        documentId: 'doc', expectedVersionNumber: version.version_number,
+        expectedPending: store.getPendingRevisions('doc').map(({ id, revision }) => ({ id, revision })),
+        baseline, decision: { mode: 'accept' },
+      });
+    }
+    const imageText = '![说明](linnya-image://' + imageId + ')';
+    store.setPendingRevision('doc', revision.target_block_id, imageText, 'tool', { operation: 'insert' });
+    const child = vi.spyOn(editorIds, 'generateEditorBlockId');
+    try {
+      child.mockReturnValueOnce(imageId);
+      await expect(acceptAll()).rejects.toThrow('MARKDOWN_IMAGE_INVALID');
+      expect(store.getDocument('doc')).toEqual(baseline);
+      expect(store.getPendingRevisions('doc')).toHaveLength(2);
+
+      store.setPendingRevision('doc', revision.target_block_id, imageText, 'tool', {
+        operation: 'insert', image: { id: imageId, src: 'media://figure.png' },
+      });
+      child.mockReturnValueOnce(imageId);
+      await acceptAll();
+    } finally {
+      child.mockRestore();
+    }
+    const [paragraph, image] = store.getDocument('doc').content;
+    expect(paragraph.content?.[0]?.attrs?.id).not.toBe(imageId);
+    expect(image.content?.[0]).toMatchObject({
+      type: 'imageBlock', attrs: { id: imageId, src: 'media://figure.png', caption: '说明' },
+    });
+  });
+
   it('无需先保存即可接受含引用文档的新段落，冷加载不改写占位块身份', async () => {
     const { store, load, apply } = setup();
     const { revision, version } = await createPendingInsert(store);

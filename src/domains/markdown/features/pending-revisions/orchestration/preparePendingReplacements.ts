@@ -1,5 +1,3 @@
-import { readPendingMarkdownImage } from '@app/schemas';
-import { generateEditorBlockId } from 'src/shared/utils/idUtils';
 import { hydrateMarkdownDocumentImages } from '../../image-content';
 import {
   attachCitationNodesToDocJson,
@@ -19,8 +17,7 @@ import {
   isRecord,
   isRootBlock,
   mergeRootBlockAttrs,
-  parsePendingMetadata,
-  resolvePendingOperation,
+  planPendingImports,
   restorePendingListSpacing,
 } from '../functions/pendingRevisionApplyRules';
 import {
@@ -31,6 +28,7 @@ import { importPendingMarkdownRootBlock } from './importPendingMarkdownRootBlock
 
 function createEmptyRootBlock(
   preserveId: string,
+  nextBlockId: () => string,
   oldRoot?: ProseMirrorJsonNode
 ): MarkdownRootBlockJson {
   const oldAttrs = isRecord(oldRoot?.attrs) ? oldRoot.attrs : {};
@@ -38,7 +36,7 @@ function createEmptyRootBlock(
   const oldInnerId =
     isRecord(oldInner?.attrs) && typeof oldInner.attrs.id === 'string'
       ? oldInner.attrs.id
-      : generateEditorBlockId();
+      : nextBlockId();
 
   return {
     type: 'rootBlock',
@@ -64,16 +62,18 @@ export async function preparePendingReplacements(input: {
   readonly importer?: MarkdownImporter;
   readonly signal?: AbortSignal;
 }): Promise<Map<string, PreparedPendingReplacement>> {
+  input.signal?.throwIfAborted();
+  const { ids, batch } = planPendingImports(input.document, input.pendings);
   const rootIndex = buildRootBlockIndex(input.document.content);
   const prepared = new Map<string, PreparedPendingReplacement>();
-  for (const pending of input.pendings) {
+  for (const item of batch) {
+    if (!item) continue;
     input.signal?.throwIfAborted();
-    const metadata = parsePendingMetadata(pending.meta_json);
-    if (resolvePendingOperation(pending, metadata) === 'delete') continue;
+    const { pending, metadata, image } = item;
     const oldRoot = input.document.content[rootIndex.get(pending.target_block_id) ?? -1];
-    if (!pending.new_markdown.trim()) {
+    if (item.empty) {
       prepared.set(pending.target_block_id, {
-        rootBlock: createEmptyRootBlock(pending.target_block_id, oldRoot),
+        rootBlock: createEmptyRootBlock(pending.target_block_id, ids.nextBlockId, oldRoot),
       });
       continue;
     }
@@ -81,6 +81,7 @@ export async function preparePendingReplacements(input: {
       pending.new_markdown,
       input.importer ?? importMarkdownToDocJson,
       metadata,
+      ids,
     );
     input.signal?.throwIfAborted();
     if (!imported)
@@ -91,7 +92,6 @@ export async function preparePendingReplacements(input: {
     let content = declaresPendingReferenceBindings(metadata) || (input.importer && input.importer !== importMarkdownToDocJson)
       ? input.hydrateReferences(parsed, metadata)
       : parsed;
-    const image = readPendingMarkdownImage(metadata);
     content = hydrateMarkdownDocumentImages(content, new Map(image ? [[image.id, image]] : []));
     const citations = extractPendingCitationHydration(metadata, pending.target_block_id);
     const links = extractPendingCitationLinkHydration(metadata, pending.target_block_id);
