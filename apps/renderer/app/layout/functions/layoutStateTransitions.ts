@@ -340,7 +340,14 @@ export function openBypassViewState(state: LayoutState, bypassView: BypassView):
       };
       break;
     case 'workbench':
-      next.scene = { kind: 'workbench', returning: bypassView.returning };
+      next.scene = {
+        kind: 'workbench',
+        returning: bypassView.returning,
+        projectId: bypassView.projectId ?? null,
+        needKind: bypassView.needKind ?? null,
+        inboxItemId: bypassView.inboxItemId ?? null,
+        visit: state.scene.kind === 'workbench' ? state.scene.visit + 1 : 0,
+      };
       break;
   }
   // 整页没有打开的文档：文档会话在进入前已经停用，留着 activeDocument 会让顶栏、快捷键和侧栏

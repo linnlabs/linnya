@@ -50,16 +50,14 @@
     </NavListItem>
 
     <NavListItem
-      class="sidebar-entry project-nav-inbox-entry"
-      :selected="inboxSelected"
-      data-testid="sidebar-project-inbox"
-      @click="$emit('open-inbox')"
+      class="sidebar-entry project-nav-needs-entry"
+      :selected="needsSelected"
+      data-testid="sidebar-project-needs"
+      :aria-current="needsSelected ? 'page' : undefined"
+      @click="$emit('open-needs')"
     >
-      <template #icon><ArchiveCheckmarkIcon /></template>
-      <span class="nav-label">{{ layoutMessage('layout.sidebar.project.inbox') }}</span>
-      <template v-if="inboxPendingCount > 0" #trailing>
-        <span class="nav-badge" data-testid="sidebar-project-inbox-badge">{{ inboxPendingCount }}</span>
-      </template>
+      <template #icon><GaugeIcon /></template>
+      <span class="nav-label">{{ layoutMessage('layout.sidebar.project.needs') }}</span>
     </NavListItem>
 
     <NavListItem
@@ -144,7 +142,7 @@ import { ChatIcon } from '@linnya/renderer-ui/icons';
 import { FolderIcon } from '@linnya/renderer-ui/icons';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
 import { SearchIcon } from '@linnya/renderer-ui/icons';
-import { ArchiveCheckmarkIcon, ClockIcon, GlanceIcon } from '@linnya/renderer-ui/icons';
+import { ClockIcon, GaugeIcon, GlanceIcon } from '@linnya/renderer-ui/icons';
 import { CustomSelect, DropdownTransition, HoverTooltip, IconButton, NavListItem, OptionGroup, useAnchoredPosition, MiddleTruncateText, type NavListItemExposed, type OptionGroupItem } from '@linnya/renderer-ui';
 import { useLayoutLocalization } from '@/app/layout/composables/useLayoutLocalization';
 
@@ -164,25 +162,22 @@ const props = withDefaults(defineProps<{
   scheduledTasksSelected: boolean;
   /** 本项目定时任务里完成后还没打开过的运行次数。 */
   scheduledTasksUnread?: number;
-  /** 当前正在查看本项目收件箱弹层。 */
-  inboxSelected?: boolean;
-  /** 本项目收件箱待处理条数。 */
-  inboxPendingCount?: number;
+  /** 当前正在查看本项目筛选的总览「等你处理」。 */
+  needsSelected?: boolean;
   chatSearchQuery: string;
   fileSearchQuery: string;
   showCreateMenu: boolean;
   createOptions: ProjectCreateOption[];
 }>(), {
   scheduledTasksUnread: 0,
-  inboxSelected: false,
-  inboxPendingCount: 0,
+  needsSelected: false,
 });
 
 const emit = defineEmits<{
   back: [];
   'open-overview': [];
   'open-scheduled-tasks': [];
-  'open-inbox': [];
+  'open-needs': [];
   'set-mode': [mode: WorkspaceSidebarMode];
   'new-conversation': [];
   'toggle-create-menu': [];

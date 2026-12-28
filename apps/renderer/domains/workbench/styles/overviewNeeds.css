@@ -1,3 +1,62 @@
+.workbench-needs {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.workbench-needs__filters {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 0 var(--space-2);
+}
+
+.workbench-needs__filter-select {
+  width: auto;
+  min-width: 120px;
+}
+
+.workbench-needs__filter-select--project {
+  max-width: min(100%, 240px);
+}
+
+.workbench-needs__filter-count {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-height-footnote);
+  white-space: nowrap;
+}
+
+.workbench-needs__skeleton {
+  padding: var(--space-2) var(--space-2-5);
+}
+
+.workbench-empty__text {
+  margin: 0;
+}
+
+.workbench-needs__load-more {
+  display: flex;
+  justify-content: flex-start;
+  padding: var(--space-1-5) var(--space-2-5);
+}
+
+.workbench-needs__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-3) var(--space-2-5) 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
 .workbench-group-title {
   display: flex;
   gap: var(--space-1-5);
@@ -30,6 +89,26 @@
   overflow: hidden;
 }
 
+.workbench-need-row__unread-dot {
+  flex: none;
+  align-self: center;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+
+.workbench-need-row__state {
+  flex: none;
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-subtle);
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-caption);
+}
+
 .workbench-need-row__title,
 .workbench-need-row__note {
   overflow: hidden;
@@ -42,6 +121,11 @@
   font-size: var(--font-size-prose);
   font-weight: var(--font-weight-medium);
   line-height: var(--line-height-prose);
+}
+
+.workbench-need-row--incoming.is-handled .workbench-need-row__title {
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-regular);
 }
 
 .workbench-split.is-open .workbench-need-row__title {

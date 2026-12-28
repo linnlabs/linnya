@@ -25,7 +25,7 @@
       @knowledge-base-click="handleKnowledgeBaseClick"
       @plugin-store-click="handlePluginStoreClick"
       @scheduled-tasks-click="handleOpenScheduledTasks(null)"
-      @workbench-click="handleOpenWorkbench"
+      @workbench-click="handleOpenWorkbench(null)"
     />
 
     <SidebarProjectNav
@@ -35,8 +35,7 @@
       :overview-selected="activeScene === 'project-overview'"
       :scheduled-tasks-selected="activeScene === 'scheduled-tasks'"
       :scheduled-tasks-unread="navigationScope.currentProjectId ? scheduledTasksStore.unreadInProject(navigationScope.currentProjectId) : 0"
-      :inbox-selected="projectInbox.selected.value"
-      :inbox-pending-count="projectInbox.pendingCount.value"
+      :needs-selected="activeScene === 'workbench'"
       :chat-search-query="projectChatSearchQuery"
       :file-search-query="projectFileSearchQuery"
       :show-create-menu="showProjectCreateMenu"
@@ -44,7 +43,7 @@
       @back="handleBackToList"
       @open-overview="handleOpenCurrentProjectOverview"
       @open-scheduled-tasks="handleOpenScheduledTasks(navigationScope.currentProjectId ?? null)"
-      @open-inbox="projectInbox.openInbox"
+      @open-needs="handleOpenWorkbench(navigationScope.currentProjectId ?? null)"
       @set-mode="setSidebarMode"
       @new-conversation="handleNewConversation"
       @toggle-create-menu="toggleProjectCreateMenu"
@@ -96,6 +95,7 @@
       @open-project="handleOpenProject"
       @open-project-overview="handleOpenProjectOverview"
       @edit-project="promptEditSpecificProject"
+      @open-project-inbox-settings="handleOpenProjectInboxSettings"
       @delete-project="handleDeleteProject"
       @project-conversation-prefetch="handleProjectConversationPrefetch"
       @project-conversation-selected="handleProjectConversationSelected"
@@ -174,6 +174,7 @@ import { useEnabledPluginsStore } from '@/app/plugins/enabledPluginsStore';
 import { getNavigationScopeKey, useNavigationScope } from '@/app/navigation';
 import { useSidebarConversationHistoryRevealStore } from '@/app/layout/store/sidebarConversationHistoryRevealStore';
 import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
+import { useInboxSettingsModalStore } from '@/domains/inbox';
 import { useScheduledTasksStore } from '@/domains/scheduled-tasks';
 import { useWorkbenchStore } from '@/domains/workbench';
 import { AlertDialog, SkeletonRows } from '@linnya/renderer-ui';
@@ -187,7 +188,6 @@ import SidebarProjectNav from '@/app/layout/sidebar/components/SidebarProjectNav
 import { useSidebarAssetPreviewState } from '@/app/layout/sidebar/composables/useSidebarAssetPreviewState';
 import { useSidebarFileTreeOpen } from '@/app/layout/sidebar/composables/useSidebarFileTreeOpen';
 import { useSidebarProjectDelete } from '@/app/layout/sidebar/composables/useSidebarProjectDelete';
-import { useSidebarProjectInbox } from '@/app/layout/sidebar/composables/useSidebarProjectInbox';
 import { openProjectWorkspaceFromSidebar } from '@/app/layout/orchestration/openProjectWorkspaceFromSidebar';
 import { deleteProjectFromSidebar } from '@/app/layout/orchestration/projectDeletion';
 import { workspaceGateway } from '@/shared/ipc/workspaceGateway';
@@ -355,7 +355,7 @@ provide('workspaceHandleMenuSelect', (payload) => handleMenuSelect(payload));
 
 const sidebarMode = computed(() => props.sidebarMode);
 const currentScope = computed(() => navigationScope.currentScope);
-const projectInbox = useSidebarProjectInbox(currentScope);
+const inboxSettingsModalStore = useInboxSettingsModalStore();
 const showAssistantHistory = computed(() => (
   currentScope.value.kind === 'linnya-assistant'
   && sidebarHistoryRevealStore.latestRequest?.scope.kind === 'linnya-assistant'
@@ -571,12 +571,16 @@ const handleOpenScheduledTasks = async (projectId) => {
   }
 };
 
-const handleOpenWorkbench = async () => {
+const handleOpenWorkbench = async (projectId) => {
   try {
-    await getWorkspaceNavigationPort().openWorkbench();
+    await getWorkspaceNavigationPort().openWorkbench(projectId ? { projectId, keepProjectSidebar: true } : undefined);
   } catch (error) {
     console.warn('[WorkspaceSidebarSurface] 打开工作台已取消：', error);
   }
+};
+
+const handleOpenProjectInboxSettings = (projectId) => {
+  if (projectId) inboxSettingsModalStore.open({ projectId });
 };
 
 const handleOpenCurrentProjectOverview = () => {

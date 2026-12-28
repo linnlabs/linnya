@@ -8,24 +8,26 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import {
+  ArchiveCheckmarkIcon,
   CheckboxCheckedIcon,
   CommentCheckmarkIcon,
   OptionsIcon,
   QuestionIcon,
   ShieldKeyholeIcon,
 } from '@linnya/renderer-ui/icons';
-import type { OverviewNeedItem } from '../definitions/overviewProjection';
+import type { OverviewNeedGroupKey, OverviewNeedItem } from '../definitions/overviewProjection';
 import '../styles/overviewNeedIcon.css';
 
 const props = defineProps<{
-  readonly kind: OverviewNeedItem['need']['kind'];
-  readonly group?: OverviewNeedItem['group'];
+  readonly kind: OverviewNeedItem['need']['kind'] | 'incoming';
+  readonly group?: OverviewNeedGroupKey;
 }>();
 
 const ICON_BY_KIND = {
   question: QuestionIcon,
   approval: ShieldKeyholeIcon,
   decision: OptionsIcon,
+  incoming: ArchiveCheckmarkIcon,
 } as const;
 
 /** 任务有两种来意：要用户本人去做，或等用户验收结果。 */

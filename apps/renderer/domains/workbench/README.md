@@ -1,20 +1,20 @@
 # Workbench（跨项目总览）
 
-跨项目总览页面（代码标识沿用 `workbench`，界面文字统一为“总览”）。“等你处理”集中处理跨项目待办，“项目”汇总状态与进度，“收件箱”集中查看各项目来件，“工作记录”按时间查看各项目的对话与产出。除收件箱外，数据来自 `GET /api/v1/workbench/` 下的 `summary`、`activity`、`activity/totals`、`handled` 及配套的就地处理接口，合同见 [`packages/schemas/src/workbench.ts`](../../../../packages/schemas/src/workbench.ts)，后端读取规则见[读取层](../../../../src/app-hosts/linnya/application/workbench/README.md)。
+跨项目总览页面（代码标识沿用 `workbench`，界面文字统一为“总览”）。保留三页：“等你处理”集中处理跨项目待办与外部来件，“项目”汇总状态与进度，“工作记录”按时间查看各项目的对话与产出。原生待办、项目与工作记录来自 `GET /api/v1/workbench/` 下的 `summary`、`activity`、`activity/totals`、`handled` 及配套的就地处理接口，合同见 [`packages/schemas/src/workbench.ts`](../../../../packages/schemas/src/workbench.ts)，后端读取规则见[读取层](../../../../src/app-hosts/linnya/application/workbench/README.md)；外部来件由页面经窄合同和插槽装配自[来件域](../inbox/README.md)。
 
 ## 边界
 
-- 本 domain 不引用其他 domain。Agent 名、步骤说法、审批与异常原因由 [`WorkbenchPage`](../../app/pages/WorkbenchPage/) 通过 `WORKBENCH_PRESENTATION_KEY` 注入；决策卡、问卷、命令审批、进展摘录与只读文档缩略图均由页面经插槽传入。
-- 会让总览过时、但 Host 不转发的事件（文档改动、定时任务、插件启停）由 [`app/workflows/workbench`](../../app/workflows/workbench/) 接上。
+- 本 domain 不引用其他 domain。Agent 名、步骤说法、审批与异常原因由 [`WorkbenchPage`](../../app/pages/WorkbenchPage/) 通过 `WORKBENCH_PRESENTATION_KEY` 注入；决策卡、问卷、命令审批、来件详情、进展摘录与只读文档缩略图均由页面经插槽传入；外部来件分页列表通过窄只读投影 `OverviewIncomingFeed` 传入，不把来件塞入 `WorkbenchNeed`。
+- 会让总览过时、但 Host 不转发的事件（文档改动、来件变更、定时任务、插件启停）由 [`app/workflows/workbench`](../../app/workflows/workbench/) 接上。
 - 业务规则全部放在 `functions/`，接口与提交放在 `adapters/` 和 `orchestration/`，界面状态与未提交草稿放在 `store/`，`ui/` 组件只做展示。
 
 ## 显示与交互规则
 
-- **页头**固定在内容之上。用 `PageSectionHeader` 的小号：图标与侧栏入口相同，标题和显示设置一行，页签在下一行。`SegmentedTabs` 显示当前已交付的页面，页签与启动页选项共用 `definitions/overviewDisplay.ts` 里的页面顺序。待办、项目和收件箱只显示大于零的计数，工作记录没有角标。待办总数与侧栏同读汇总的 `needs_user_count`，来源缺失或重读失败时不显示数字。项目数含末行的安静项目。
-- **外观**见 [design.md](../../../../packages/renderer-ui/docs/design.md) 9.4。单列表直接放在默认页面底色上，行间用发丝线。待办行和项目入口各自只有一个点击目标。`OverviewSplit` 在右侧就地展示详情，两侧独立滚动，内容窄于 720px 时只显示详情。关闭时恢复列表位置和焦点。
-- **等你处理**默认按动作排序（停下等你、等你选择、你的待办、等你验收），同类等得久的在前，也可按等待时间或最新提出排序。先排序再分组，组按第一件出现的顺序排列。上一件、下一件和方向键共用展开后的全部行。进行中却没有执行者的任务不列给用户，只在项目管理页标出，该由 Agent 核对或重新领取。说明取问卷题数、推荐项、交付或退回说明，审批有用途标题时才补原因。
+- **页头**固定在内容之上。用 `PageSectionHeader` 的小号：图标与侧栏入口相同，标题和显示设置一行，页签在下一行。`SegmentedTabs` 显示当前三页（等你处理、项目、工作记录），页签与启动页选项共用 `definitions/overviewDisplay.ts` 里的页面顺序。待办和项目只显示大于零的计数，工作记录没有角标。待办总数与侧栏同读汇总的 `needs_user_count`（后端已合并来件，不手工相加），来源缺失、来件读取失败或重读失败时不显示数字。项目数含末行的安静项目。
+- **外观**见 [design.md](../../../../packages/renderer-ui/docs/design.md) 9.4。单列表直接放在默认页面底色上，行间用发丝线。待办行、来件行和项目入口各自只有一个点击目标。`OverviewSplit` 在右侧就地展示详情，两侧独立滚动，内容窄于 720px 时只显示详情。关闭时恢复列表位置和焦点。
+- **等你处理**统一列出阻塞运行的审批与提问、决策、退回待办、待验收任务和外部来件。顶部提供项目筛选（可按名称搜索，重名附项目标识）、类型筛选，选到「来件」时出现状态筛选（待处理 / 已处理 / 全部）。默认优先列出停下等你、等你选择、你的待办、等你验收（同类等得久的在前），最后是来件（最新收到的在前）；也可按等得最久或最新提出排序，并按项目或类型分组。先排序再分组，组按第一件出现的顺序排列；来件未读点仅用于来件并朗读“未读”，发出项标“已发送”。范围完整时才显示“筛选后 N 件”。上一件、下一件和方向键共用展开后的全部可见行。进行中却没有执行者的任务不列给用户，只在项目管理页标出，该由 Agent 核对或重新领取。说明取问卷题数、推荐项、交付或退回说明，审批有用途标题时才补原因。页尾保留“看已处理的”与“来件设置”。
 - **已处理的**从列表末尾的“看已处理的”进入，打开详情面板时不显示这个入口。按处理当天分组，从新到旧一页接一页往前读，每行写当时的选择、回答或退回说明，点开回到原对话或原任务。看的过程中不插入新行，重新打开才重读。命令审批没有留存可追溯的答复，不在其中。Escape 或返回按钮回到待办，焦点落回入口。
-- **收件箱**由应用页面经插槽装配[收件域](../inbox/README.md)。待处理总数从同一域单独读取，含已读未处理项，不计入「等你处理」和侧栏待办。收件失败不阻断项目进度、工作记录和审批。此页的显示设置只有启动页，其他页的布局与排序互不影响。
+- **外部来件与直达定位**：来件由应用页面经 `OverviewIncomingFeed` 与 `#incomingDetail` 插槽装配[来件域](../inbox/README.md)，来件读取失败只影响来件部分并就地重试，不阻断审批、决策、问卷、任务和项目进度。从通知直达具体来件时保留原筛选，在面板顶部临时提示来源并提供“返回原筛选”。旧本机偏好里若把启动页或上次页面设为 `inbox`，会在新三页枚举解析前迁入「等你处理 · 来件」并保留其余偏好。
 - **项目**默认按状态严重度排列，同级沿用汇总顺序。可按最近动静、到期情况或当前语言的名称顺序排列。汇总没有单项截止时刻，到期排序先比较逾期数再比较三天内到期数，两者只显示更紧迫的一项。没有状态时不拿进展摘录代替。状态超过三天没更新时，列表把天数放在现状之后，隐藏现状或收窄为分栏时一并隐藏，卡片仍放在状态标签前。没有新动静的项目收在末行。列表和卡片共用内容投影，打开项目、新建对话放在面板头部。
 - **显示设置**在当前页立即生效。三页分别保存显示项和布局、排序或分组。恢复默认只重置当前页。侧栏进入时按启动偏好选择页面，默认先看待办。通过[整页返回](../../app/layout/README.md)回到原页、面板和两侧滚动位置。只有显示偏好和上次看的页保存到本机。
 - **就地处理**：
@@ -55,7 +55,7 @@
 - `functions/`：`overviewProjection` 排序分组与项目进度，`workbenchProjects` 活跃与安静切分、已看异常过滤和来源判断，`projectDisplay` 列表与卡片的显示规则，`overviewDisplay` 本机偏好解析与启动页选择。`activityTime` 计算日界和时长，`activityRange` 决定看哪一段、怎么往前翻，`activityProjection` 合并、分组与排序，`activityTimeline` 计算刻度与条形位置，`activityText` 与 `activityRangeText` 生成界面和读屏文字，`handledProjection` 按天排列已处理的事，`batchProjection` 给确认清单分组并汇总执行结果。
 - `orchestration/`：汇总刷新、生命周期订阅、按窗口读取与往前续读、待办切换与完成后的前进、项目状态保存与清除、待审核任务幂等提交、确认清单的读取与答复。
 - `store/`：`workbenchStore` 保存汇总，`workbenchViewStore` 保存本次会话的页、面板、位置和草稿，`overviewDisplayStore` 通过 Renderer 的 Pinia 持久化保存本机偏好，`workbenchBatchStore` 保存正在等确认的清单。
-- `ui/`：`OverviewView` 负责加载状态、未读取提示和切页。`OverviewHeader` 装配页签与 `OverviewDisplaySettings`。`OverviewNeedsPage`、`OverviewProjectsPage` 共用 `OverviewSplit`。`OverviewNeedsPage` 在打开已处理时换成 `OverviewHandledPage`。`OverviewActivityPage` 装配 `ActivityHeader`、`ActivityTimeline`、`ActivityRangeChart` 和 `ActivityLog`，悬停详情共用 `useHoverDetail`。`OverviewOutputThumb` 仅在待验收交付物中使用。
+- `ui/`：`OverviewView` 负责加载状态、未读取提示、入口迁移和切页。`OverviewHeader` 装配三页签与 `OverviewDisplaySettings`。`OverviewNeedsPage`、`OverviewProjectsPage` 共用 `OverviewSplit`，`OverviewNeedsPage` 统一渲染原生待办与来件行、筛选条、`OverviewNeedPanel` 与 `OverviewIncomingPanel`，在打开已处理时换成 `OverviewHandledPage`。`OverviewActivityPage` 装配 `ActivityHeader`、`ActivityTimeline`、`ActivityRangeChart` 和 `ActivityLog`，悬停详情共用 `useHoverDetail`。`OverviewOutputThumb` 仅在待验收交付物中使用。
 - `styles/`：`workbench.css` 是入口，按整页骨架、设置、待办、项目、工作记录、面板与行分文件。
 - `testing/`：`workbenchProjectSamples` 提供项目样本，`workbenchScenarios` 经正式合同解析生成场景，供[页面集成测试](../../app/pages/WorkbenchPage/WorkbenchPage.integration.test.ts)与[开发夹具](../../app/fixtures/workbench-overview/)共用。夹具支持切换场景、语言和三套主题。
 

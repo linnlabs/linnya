@@ -1,4 +1,4 @@
-import type { OverviewNeedItem } from './overviewProjection';
+import type { OverviewIncomingEntry, OverviewNeedItem } from './overviewProjection';
 
 /** `stale`：有上一次的结果，但最近一次重读失败了。 */
 export type WorkbenchLoadState = 'idle' | 'loading' | 'ready' | 'stale' | 'error';
@@ -20,8 +20,26 @@ export interface OverviewScroll {
   readonly beforeOpen: number;
 }
 
+/** 从侧栏项目快捷方式、系统通知或“返回总览”进入总览时携带的一次性目标参数。 */
+export interface WorkbenchEntryRequest {
+  readonly returning: boolean;
+  readonly projectId?: string | null;
+  readonly needKind?: 'incoming' | null;
+  readonly inboxItemId?: string | null;
+  readonly visit?: number;
+}
+
 export type WorkbenchActivePanel =
   | { readonly kind: 'need'; readonly key: string; readonly snapshot: OverviewNeedItem }
+  | {
+      readonly kind: 'incoming';
+      readonly key: string;
+      readonly projectId: string;
+      readonly itemId: string;
+      readonly snapshot: OverviewIncomingEntry | null;
+      /** 从通知直达具体来件时为 true，面板顶部临时显示来源并返回原筛选。 */
+      readonly temporaryJump: boolean;
+    }
   | { readonly kind: 'project'; readonly projectId: string };
 
 export interface TaskReturnDraft {

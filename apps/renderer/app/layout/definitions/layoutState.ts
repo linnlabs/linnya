@@ -26,8 +26,18 @@ export type WorkspaceScene =
    * visit 每次进入加一：已经在这一页时再次进入（点侧栏、点通知）去处可能和上次相同，页面靠它知道要重新定位。
    */
   | { kind: 'scheduled-tasks'; projectId: string | null; scheduledTaskId: string | null; visit: number }
-  /** 跨项目工作台。`returning`：从它点进别处后返回，页面要恢复离开前的位置。 */
-  | { kind: 'workbench'; returning: boolean };
+  /**
+   * 跨项目总览。`returning` 恢复离开前的位置；`projectId` / `needKind` / `inboxItemId` 供项目快捷方式与通知直达。
+   * `visit` 每次进入递增，保证已在总览页时收到新通知或点项目快捷方式仍会重新定位。
+   */
+  | {
+      kind: 'workbench';
+      returning: boolean;
+      projectId: string | null;
+      needKind: 'incoming' | null;
+      inboxItemId: string | null;
+      visit: number;
+    };
 
 // 中文说明：ActiveDocumentType 已从闭合 union 改为插件贡献的动态 ID。
 // 具体合法值由 app/plugins/documentTypeRegistry 在注册时校验。
@@ -45,7 +55,13 @@ export type BypassView =
   | { type: 'plugin-store' }
   | { type: 'project-overview'; projectId: string }
   | { type: 'scheduled-tasks'; projectId: string | null; scheduledTaskId: string | null }
-  | { type: 'workbench'; returning: boolean };
+  | {
+      type: 'workbench';
+      returning: boolean;
+      projectId?: string | null;
+      needKind?: 'incoming' | null;
+      inboxItemId?: string | null;
+    };
 
 export interface DocumentPaneState {
   visible: boolean;

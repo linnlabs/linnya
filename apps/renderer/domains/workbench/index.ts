@@ -14,7 +14,15 @@ export {
   type WorkbenchPresentation,
   type WorkbenchTarget,
 } from './definitions/workbenchPresentation';
-export type { OverviewNeedItem } from './definitions/overviewProjection';
+export type {
+  OverviewIncomingEntry,
+  OverviewIncomingFeed,
+  OverviewIncomingStatus,
+  OverviewNeedItem,
+  OverviewNeedTypeFilter,
+} from './definitions/overviewProjection';
+export type { WorkbenchEntryRequest } from './definitions/workbenchState';
+export { buildIncomingRowKey } from './functions/overviewProjection';
 export { hideSeenNotices } from './functions/workbenchProjects';
 export {
   answerWorkbenchQuestion,
