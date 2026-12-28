@@ -193,7 +193,7 @@ blockId / pos -> hydrate + pin -> await hydrated runtime handle -> selection / s
 
 Shell pending diff 投影属于低优先级渲染补齐：bridge 消费 engine 发布的真实 hydrated window 后，优先让正文和 header 完成绘制，再通过 `ui/scheduling/editorIdleScheduler.ts` 做空闲调度；没有 idle API 时才回退到下一帧。单次 idle 只处理一个小块预算，不能把整个 220 块窗口一次塞进 Markdown resolve / RichDiff，也不能把这些重活放回 scroll 回调或 hydrate 提交的同一帧。
 
-Shell pending 投影必须串行执行。该流程归属 Revision 编排层，入口在 `features/Revision/orchestration/shellPendingProjection/setupShellPendingProjectionBridge.ts`；RenderVirtualization 只发布 engine snapshot，不直接读取 RevisionStore。`createShellPendingProjectionQueue.ts` 负责维护“当前批次执行中 / 执行期间又来了新窗口”的语义；bridge 主流程只决定候选块和下一次调度，不再手写并发锁。
+Shell pending 投影必须串行执行。该流程归属 Revision 编排层，入口在 `features/Revision/orchestration/shellPendingProjection/setupShellPendingProjectionBridge.ts`；RenderVirtualization 发布窗口快照并提供只读视口锚点，不直接读取 RevisionStore。预装范围大于实际可见区域，换窗后高度也可能改变。投影侧仅在需挑选中心批次时读取当前锚点，不修改滚动位置。新窗口首批优先于屏外补批，普通滚动仍让正文先绘制。`createShellPendingProjectionQueue.ts` 负责维护“当前批次执行中 / 执行期间又来了新窗口”的语义；bridge 主流程只决定候选块和下一次调度，不再手写并发锁。
 
 `file-content-loaded` / `pending-revisions-loaded` 这类加载后事件只允许调用 `RenderVirtualizationEngine.scheduleRefresh(...)`。不能在事件同步栈里调用 `refreshNow(...)`，否则会在 direct-state 大文档注入刚返回时再次提交 ProseMirror plugin state，和 Vue / Tiptap 后续 flush 叠在同一轮事件循环里，1500+ rootBlock 场景会出现 DevTools 都无法继续输入的卡死。真正的 pending 投影必须等 engine 下一帧发布 snapshot 后再由 bridge 消费。
 

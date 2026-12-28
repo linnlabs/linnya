@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { shallowRef } from 'vue';
+import { useDocumentRevisionToolbar } from '../../Revision/ui/useDocumentRevisionToolbar';
 import { stripRevisionProjection } from '../../Revision/functions/revisionProjectionBaseline';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
@@ -379,6 +381,53 @@ it('切换到零 Pending 文档会清空计数、缓存和行内投影', async (
   expect(editor.state.doc.textContent).toBe('clean B');
   expect(useRevisionStore(editor).canonicalPendingBlockCount.value).toBe(0);
   expect(JSON.stringify(editor.getJSON())).not.toContain('revisionMark');
+});
+
+it('滚动展开短文字修订时不打断输入，复杂批次仍临时锁定并在结束后恢复', async () => {
+  const editor = createEditor();
+  const suggestions = pending('新文字', 100).map(dto => ({
+    ...dto, metaJson: JSON.stringify({ listSeparatorBefore: null, operation: 'update', toolName: 'write_file' }),
+  }));
+  await open(editor, snapshot(Array.from({ length: 100 }, () => '正文'), [
+    ...suggestions.slice(0, 99), { ...suggestions[99], newMarkdown: '**加粗**' },
+  ]));
+  const revision = useRevisionStore(editor);
+  const editable = vi.spyOn(editor, 'setEditable');
+  const result = await revision.projectPendingRevisionsForBlocks(['b1', 'b3', 'b1']);
+  expect(result.projectedCount).toBe(2);
+  expect(editable).not.toHaveBeenCalled();
+  expect(stripRevisionProjection(editor.state.doc.child(3), 'preview')?.textContent).toBe('新文字');
+  expect(revision.readBaseline().child(3).textContent).toBe('正文');
+  expect(mocks.dirty).not.toHaveBeenCalledWith(true);
+  await revision.projectPendingRevisionsForBlocks(['b2', 'b99']);
+  expect(editable.mock.calls.map(([value]) => value)).toEqual([false, true]);
+  expect(editor.isEditable).toBe(true);
+  expect(stripRevisionProjection(editor.state.doc.child(99), 'preview')?.textContent).toBe('加粗');
+  editBlock(editor, 0, '用户输入');
+  expect(revision.readBaseline().child(0).textContent).toContain('用户输入');
+});
+
+it('长文跨窗口统计等最后一块展开，屏外失败与换文也同步到工具栏', async () => {
+  const editor = createEditor();
+  const proposals = pending('甲乙', 260);
+  await open(editor, snapshot(Array.from({ length: 260 }, () => '甲'), proposals));
+  const revision = useRevisionStore(editor);
+  const toolbar = useDocumentRevisionToolbar({ editor: shallowRef(editor) });
+  expect(toolbar.isPendingProjectionDeferred.value).toBe(true);
+  await revision.projectPendingRevisionsForBlocks(proposals.slice(1).map(dto => dto.blockId));
+  expect(toolbar.globalRevisionStats.value).toEqual({ insertCount: 0, deleteCount: 0 });
+  await revision.projectPendingRevisionsForBlocks(['b0']);
+  expect(toolbar.isPendingProjectionDeferred.value).toBe(false);
+  expect(toolbar.globalRevisionStats.value).toEqual({ insertCount: 260, deleteCount: 0 });
+  expect(toolbar.hasPendingProjectionFailure.value).toBe(false);
+
+  await open(editor, snapshot(['甲'], pending('乙', 260)), 'doc-b');
+  await useRevisionStore(editor).projectPendingRevisionsForBlocks(['b259']);
+  expect(toolbar.hasPendingProjectionFailure.value).toBe(true);
+  expect(toolbar.globalRevisionStats.value).toEqual({ insertCount: 0, deleteCount: 0 });
+  await open(editor, snapshot(['丙'], []), 'doc-c');
+  expect(toolbar.hasPendingProjectionFailure.value).toBe(false);
+  expect(toolbar.pendingRevisionBlockCount.value).toBe(0);
 });
 
 it('同一 Pending 的 revision 更新后重新投影，并保留 ID', async () => {

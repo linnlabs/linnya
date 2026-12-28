@@ -73,6 +73,23 @@ export function buildInsertExecutionPlan(params: {
   })
 }
 
+export function buildContentUpdateExecutionPlan(params: {
+  resolution: PendingContentBlockResolution
+  currentSpans: TextSpan[]
+  hydration: Record<string, import('@/shared/utils/citationHydration').CitationHydrationData> | null
+}): PendingContentDiffExecutionPlan {
+  const { spans, insertNewlineMode } = resolveContentSpansForPlan(
+    params.resolution,
+    params.hydration
+  )
+
+  return buildContentDiffPlan({
+    currentSpans: params.currentSpans,
+    newSpans: spans,
+    insertNewlineMode,
+  })
+}
+
 export async function buildUpdateExecutionPlan(params: {
   resolution: PendingMarkdownResolutionResult
   currentSpans: TextSpan[]
@@ -104,15 +121,10 @@ export async function buildUpdateExecutionPlan(params: {
     return { kind: 'block-replace', contentBlock: params.resolution.contentBlock }
   }
 
-  const { spans, insertNewlineMode } = resolveContentSpansForPlan(
-    params.resolution,
-    params.hydration
-  )
-
-  return buildContentDiffPlan({
+  return buildContentUpdateExecutionPlan({
+    resolution: params.resolution,
     currentSpans: params.currentSpans,
-    newSpans: spans,
-    insertNewlineMode,
+    hydration: params.hydration,
   })
 }
 

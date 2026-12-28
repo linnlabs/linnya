@@ -95,6 +95,7 @@ function createRenderEngineMock(
       return snapshot;
     }),
     remeasureHydratedWindow: vi.fn(),
+    readViewportAnchorBlockId: () => null,
     getSnapshot: vi.fn(() => snapshot),
     subscribe: vi.fn((listener) => {
       listeners.add(listener);
@@ -229,8 +230,10 @@ function createRevisionStoreMock(params: {
   projectPendingRevisionsForBlocks: ReturnType<typeof vi.fn>
   pendingIds: Set<string>
   activeIds?: Set<string>
+  inserted?: string
 }): RevisionStore {
   return {
+    getCanonicalSession: (blockId: string) => ({ operation: params.inserted === blockId ? 'insert' : 'update' }),
     hasCanonicalPending: (blockId: string) => params.pendingIds.has(blockId),
     getRevisionState: (blockId: string) => {
       if (!params.activeIds?.has(blockId)) return null;
@@ -554,7 +557,11 @@ describe('setupShellPendingProjectionBridge', () => {
     cleanup();
   });
 
-  it('projects shell pending in small chunks so a large window does not monopolize the frame', async () => {
+  it.each([
+    { anchor: null, inserted: undefined, first: 0 },
+    { anchor: 'block-7', inserted: undefined, first: 1 },
+    { anchor: 'block-7', inserted: 'block-1', first: 0 },
+  ])('窗口中心优先且补齐余下修订，插入依赖保留原顺序 %o', async ({ anchor, inserted, first }) => {
     const raf = installRafQueue();
     const eventBus = new EventBusMock();
     const editor = {
@@ -573,9 +580,10 @@ describe('setupShellPendingProjectionBridge', () => {
     vi.mocked(useRevisionStore).mockReturnValue(createRevisionStoreMock({
       projectPendingRevisionsForBlocks,
       pendingIds,
-      activeIds,
+      activeIds, inserted,
     }) as ReturnType<typeof useRevisionStore>);
     const renderEngine = createRenderEngineMock();
+    renderEngine.engine.readViewportAnchorBlockId = () => anchor;
 
     const cleanup = setupShellPendingProjectionBridge({
       getEditor: () => editor,
@@ -587,16 +595,7 @@ describe('setupShellPendingProjectionBridge', () => {
     await waitForQueuedFrame(raf);
 
     expect(projectPendingRevisionsForBlocks).toHaveBeenCalledTimes(1);
-    expect(projectPendingRevisionsForBlocks).toHaveBeenLastCalledWith([
-      'block-0',
-      'block-1',
-      'block-2',
-      'block-3',
-      'block-4',
-      'block-5',
-      'block-6',
-      'block-7',
-    ]);
+    expect(projectPendingRevisionsForBlocks).toHaveBeenLastCalledWith([...pendingIds].slice(first, first + 8));
 
     await Promise.resolve();
     await Promise.resolve();
@@ -605,7 +604,7 @@ describe('setupShellPendingProjectionBridge', () => {
     await Promise.resolve();
 
     expect(projectPendingRevisionsForBlocks).toHaveBeenCalledTimes(2);
-    expect(projectPendingRevisionsForBlocks).toHaveBeenLastCalledWith(['block-8']);
+    expect(projectPendingRevisionsForBlocks).toHaveBeenLastCalledWith([first ? 'block-0' : 'block-8']);
 
     cleanup();
   });

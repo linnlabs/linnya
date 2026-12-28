@@ -69,7 +69,7 @@ async function measureStageAsync<T>(
  * @param dto - 原始 DTO
  * @returns 解析后的 ParsedPendingRevision
  */
-function parsePendingRevision(dto: PendingRevisionDTO): ParsedPendingRevision {
+export function parsePendingRevision(dto: PendingRevisionDTO): ParsedPendingRevision {
   let metaFromJson: Record<string, unknown> | undefined
   if (dto.metaJson) {
     try {
@@ -115,24 +115,31 @@ export async function applyPendingRevisionsToEditor(
   pendingRevisions: PendingRevisionDTO[],
   perfHooks?: ApplyPendingRevisionsPerfHooks
 ): Promise<ApplyPendingRevisionsResult> {
+  const parsed = measureStage(perfHooks, 'parse', () => pendingRevisions.map(parsePendingRevision))
+  return applyParsedPendingRevisions(editor, parsed, perfHooks)
+}
+
+/** 窗口已用同一份解析结果判断能否同步执行，复杂批次继续原来的分流与准备。 */
+export async function applyParsedPendingRevisions(
+  editor: Editor,
+  parsedRevisions: ParsedPendingRevision[],
+  perfHooks?: ApplyPendingRevisionsPerfHooks
+): Promise<ApplyPendingRevisionsResult> {
   const result: ApplyPendingRevisionsResult = {
     successIds: [],
     failedIds: [],
     details: [],
   }
 
-  if (pendingRevisions.length === 0) {
+  if (parsedRevisions.length === 0) {
     return result
   }
 
-  if (pendingRevisions.length >= 20 && shouldLogRevisionDebug()) {
-    infoRevisionDebug(`[applyPendingRevisions] 开始应用 ${pendingRevisions.length} 个 pending revisions`)
+  if (parsedRevisions.length >= 20 && shouldLogRevisionDebug()) {
+    infoRevisionDebug(`[applyPendingRevisions] 开始应用 ${parsedRevisions.length} 个 pending revisions`)
   }
 
-  // 1. 解析所有 pending revisions
-  const parsedRevisions = measureStage(perfHooks, 'parse', () => pendingRevisions.map(parsePendingRevision))
-
-  // 2. 图表是原子块，不走文本 diff：先分流出图表计划，其余再交给 batch planner。
+  // 图表是原子块，不走文本 diff：先分流出图表计划，其余再交给 batch planner。
   //    insert anchor 链与 non-insert 共批策略都在同一个入口收敛
   const { chartItems, others } = await measureStageAsync(perfHooks, 'plan', () =>
     partitionChartPendingRevisions(editor.state.doc, parsedRevisions)
@@ -168,9 +175,9 @@ export async function applyPendingRevisionsToEditor(
     }
   })
 
-  if (result.failedIds.length > 0 || (pendingRevisions.length >= 20 && shouldLogRevisionDebug())) {
+  if (result.failedIds.length > 0 || (parsedRevisions.length >= 20 && shouldLogRevisionDebug())) {
     console.info(
-      `[applyPendingRevisions] 完成: 总计=${pendingRevisions.length}, 成功=${result.successIds.length}, 失败=${result.failedIds.length}`
+      `[applyPendingRevisions] 完成: 总计=${parsedRevisions.length}, 成功=${result.successIds.length}, 失败=${result.failedIds.length}`
     )
   }
 

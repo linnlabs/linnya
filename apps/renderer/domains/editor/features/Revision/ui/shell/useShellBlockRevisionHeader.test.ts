@@ -107,6 +107,7 @@ function createRenderEngineMock(initialHydratedBlockIds: readonly string[]) {
     scheduleRefresh: vi.fn(),
     refreshNow: vi.fn(() => snapshot),
     remeasureHydratedWindow: vi.fn(),
+    readViewportAnchorBlockId: () => null,
     getSnapshot: vi.fn(() => snapshot),
     subscribe: vi.fn((listener) => {
       listeners.add(listener)
@@ -200,6 +201,8 @@ function createRevisionStoreMock(params: {
     canonicalPendingStats: computed(() => ({ insertCount: 0, deleteCount: 0 })),
     activeRevisionCount: computed(() => Object.keys(params.activeRevisions.value).length),
     pendingProjectionDeferred: computed(() => true),
+    hasPendingProjectionFailure: computed(() => false),
+    canonicalPendingStatsComplete: computed(() => false),
     hasCanonicalPending: (blockId) => Boolean(params.canonicalSessions.value[blockId]),
     getCanonicalSession: (blockId) => params.canonicalSessions.value[blockId] ?? null,
     startRevision: vi.fn(),

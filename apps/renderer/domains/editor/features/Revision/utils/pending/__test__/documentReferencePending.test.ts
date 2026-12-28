@@ -36,3 +36,13 @@ describe('document reference pending projection through production parser and re
     expect(code.spans.some(span => span.inlineAtom?.type === 'documentReference')).toBe(false);
   });
 });
+
+it.each([
+  ['    meeting', 'codeBlock'],
+  ['\t2026', 'codeBlock'],
+  ['    会议摘要', 'baseBlock'],
+  ['>记录', 'quoteBlock'],
+])('单行提议保留正式解析器识别的块类型 %j', async (markdown, contentType) => {
+  const resolved = await resolvePendingMarkdownForSingleBlock(editor, markdown, { operation: 'update' });
+  expect(resolved).toMatchObject({ kind: 'content-block', contentType });
+});

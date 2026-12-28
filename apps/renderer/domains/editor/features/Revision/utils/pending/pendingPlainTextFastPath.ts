@@ -4,6 +4,8 @@ export function canResolvePendingMarkdownAsPlainTextFastPath(markdown: string): 
   const normalized = markdown.replace(/\r\n/g, '\n')
 
   if (normalized.includes('\n')) return false
+  // 四列缩进既可能是代码也可能是正文。由工作区解析器决定，避免预览与接受后的块类型不同。
+  if (/^(?: {4}| {0,3}\t)/.test(normalized)) return false
   if (/^\s*(?:#{1,6}\s|[-*+]\s+|\d+[.)]\s+|>\s+|---+\s*$)/.test(normalized)) return false
 
   // 中文说明：

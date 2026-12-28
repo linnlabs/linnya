@@ -33,7 +33,7 @@ import {
   type RenderVirtualizationRefreshReason,
   type RenderVirtualizationRefreshReasonInput,
 } from './refreshReason'
-import { recordHydratedWindowHeights } from './renderWindowDom'
+import { readViewportAnchorBlockId, recordHydratedWindowHeights } from './renderWindowDom'
 import { commitRenderWindow, commitRenderVirtualizationMeta } from './renderWindowCommitter'
 import { createVirtualViewportTracker, type VirtualViewportTracker } from './viewportTracker'
 import { createVirtualEventKeepAlive } from './virtualEventKeepAlive'
@@ -71,6 +71,7 @@ export interface RenderVirtualizationEngine {
     reason?: RenderVirtualizationRefreshReasonInput
   ) => RenderVirtualizationEngineSnapshot
   remeasureHydratedWindow: (reason?: string) => void
+  readViewportAnchorBlockId: () => string | null
   getSnapshot: () => RenderVirtualizationEngineSnapshot
   subscribe: (listener: (snapshot: RenderVirtualizationEngineSnapshot) => void) => () => void
   cleanup: () => void
@@ -451,6 +452,10 @@ export function createRenderVirtualizationEngine(
     scheduleRefresh,
     refreshNow,
     remeasureHydratedWindow,
+    readViewportAnchorBlockId() {
+      const editorRoot = options.getEditor()?.view?.dom
+      return editorRoot ? readViewportAnchorBlockId({ editorRoot, scrollRoot: options.getScrollRoot() }) : null
+    },
     getSnapshot: () => snapshot,
     subscribe(listener) {
       listeners.add(listener)

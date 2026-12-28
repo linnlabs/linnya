@@ -6,7 +6,7 @@ import type { PendingRevisionDTO as WorkspacePendingRevisionDTO } from '../../..
 import { setFlag } from '../../../ui/services/editorFeatureFlags'
 import { setupShellPendingProjectionBridge } from '../../Revision'
 import { useRevisionStore } from '../../Revision/useRevisionStore'
-import { applyPendingRevisionsToEditor } from '../../Revision/utils/pending/applyPendingRevisions'
+import { applyParsedPendingRevisions } from '../../Revision/utils/pending/applyPendingRevisions'
 import { createVirtualizationIntegrationHarness, type VirtualizationIntegrationHarness } from './virtualizationIntegrationHarness'
 
 const mocks = vi.hoisted(() => {
@@ -36,8 +36,9 @@ vi.mock('../../../../workspace/services/file-manager/index', () => ({
   requestSave: mocks.requestSave,
 }))
 
-vi.mock('../../Revision/utils/pending/applyPendingRevisions', () => ({
-  applyPendingRevisionsToEditor: vi.fn(),
+vi.mock(import('../../Revision/utils/pending/applyPendingRevisions'), async original => ({
+  ...await original(),
+  applyParsedPendingRevisions: vi.fn(),
 }))
 
 class IntegrationEventBus {
@@ -95,7 +96,7 @@ function createPendingDtos(count: number, blockIdPrefix: string): WorkspacePendi
       revision: 1,
       blockId,
       operation: 'update',
-      newMarkdown: `AI pending content ${index}`,
+      newMarkdown: `**AI pending content ${index}**`,
       source: 'ai',
       metaJson: JSON.stringify({ operation: 'update' }),
       createdAt: index + 1,
@@ -139,7 +140,7 @@ describe('RenderVirtualization pending projection integration', () => {
     setFlag('rootBlockShellEnabled', true)
     setFlag('deferPendingProjectionForLargeDocuments', true)
     mocks.fileStore.currentFilePath = 'doc-pending-projection'
-    vi.mocked(applyPendingRevisionsToEditor).mockImplementation(async (editor, pendingRevisions) => {
+    vi.mocked(applyParsedPendingRevisions).mockImplementation(async (editor, pendingRevisions) => {
       const store = useRevisionStore(editor)
       for (const pending of pendingRevisions) {
         if (!pending.blockId) continue
@@ -197,7 +198,7 @@ describe('RenderVirtualization pending projection integration', () => {
     harness.flushAllFrames()
     frameQueue.flushAll()
     await flushMicrotasks()
-    expect(applyPendingRevisionsToEditor).not.toHaveBeenCalled()
+    expect(applyParsedPendingRevisions).not.toHaveBeenCalled()
 
     await store.installPendingSnapshot(createPendingDtos(120, blockIdPrefix))
     expect(store.canonicalPendingBlockCount.value).toBe(120)
@@ -209,8 +210,8 @@ describe('RenderVirtualization pending projection integration', () => {
     frameQueue.flushAll()
     await flushMicrotasks()
 
-    expect(applyPendingRevisionsToEditor).toHaveBeenCalledTimes(1)
-    const firstProjectedDtos = vi.mocked(applyPendingRevisionsToEditor).mock.calls[0]?.[1] ?? []
+    expect(applyParsedPendingRevisions).toHaveBeenCalledTimes(1)
+    const firstProjectedDtos = vi.mocked(applyParsedPendingRevisions).mock.calls[0]?.[1] ?? []
     const firstProjectedBlockIds = firstProjectedDtos
       .map((dto) => dto.blockId)
       .filter((blockId): blockId is string => typeof blockId === 'string')
@@ -225,8 +226,8 @@ describe('RenderVirtualization pending projection integration', () => {
     frameQueue.flushAll()
     await flushMicrotasks()
 
-    expect(applyPendingRevisionsToEditor).toHaveBeenCalledTimes(2)
-    const secondProjectedDtos = vi.mocked(applyPendingRevisionsToEditor).mock.calls[1]?.[1] ?? []
+    expect(applyParsedPendingRevisions).toHaveBeenCalledTimes(2)
+    const secondProjectedDtos = vi.mocked(applyParsedPendingRevisions).mock.calls[1]?.[1] ?? []
     const secondProjectedBlockIds = secondProjectedDtos
       .map((dto) => dto.blockId)
       .filter((blockId): blockId is string => typeof blockId === 'string')

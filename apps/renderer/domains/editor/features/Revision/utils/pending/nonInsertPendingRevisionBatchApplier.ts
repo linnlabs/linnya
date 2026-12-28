@@ -23,11 +23,12 @@ import {
   resolvePendingMarkdownForSingleBlock,
   type PendingMarkdownResolutionResult,
 } from './pendingRevisionHelpers'
-import { canResolvePendingMarkdownAsPlainTextFastPath } from './pendingPlainTextFastPath'
+import { canResolvePendingMarkdownAsPlainTextFastPath, resolvePlainTextMarkdownFastPath } from './pendingPlainTextFastPath'
 import { linearizeNode } from '../linearizeBlock'
 import { processCitationHydration } from './citationHydrationHelper'
 import { executePendingPlanToTr } from './pendingExecutionPlan'
 import {
+  buildContentUpdateExecutionPlan,
   buildDeleteExecutionPlanForRootBlock,
   buildUpdateExecutionPlan,
 } from './pendingPlanBuilder'
@@ -411,14 +412,61 @@ async function batchApplyNonInsertPendingRevisionsParallel(
   revisions: ParsedPendingRevision[]
 ): Promise<ApplyDetail[]> {
   const batchStartedAt = nowMs()
-  const results: ApplyDetail[] = []
-  if (revisions.length === 0) return results
-
-  const prepareStartedAt = nowMs()
+  if (revisions.length === 0) return []
   const preparedResults = await Promise.all(
     revisions.map((parsed) => prepareNonInsertRevision(editor, parsed))
   )
-  const prepareTotalMs = roundMs(nowMs() - prepareStartedAt)
+  return executePreparedNonInsertBatch(editor, preparedResults, batchStartedAt)
+}
+
+/** 窗口已按块去重。整批都能同步解析时才返回执行入口，避免半批写入后才发现需要异步加载。 */
+export function planPlainTextProjection(editor: Editor, updates: ParsedPendingRevision[]) {
+  const candidates: Array<() => PreparedNonInsertReady> = []
+  for (const update of updates) {
+    const { blockId, newMarkdown } = update
+    if (getParsedOperation(update) !== 'update' || !blockId || !newMarkdown ||
+        newMarkdown.length > PLAIN_TEXT_PREPARE_WITHOUT_YIELD_MAX_LENGTH) return null
+    // write_file 为普通段落也记录来源和空列表间距。其余元数据交由完整投影处理。
+    if (update.metadata && Object.entries(update.metadata).some(([key, value]) =>
+      key !== 'operation' && key !== 'toolName' && !(key === 'listSeparatorBefore' && value === null))) return null
+    const resolution = resolvePlainTextMarkdownFastPath(newMarkdown)
+    if (!resolution) return null
+    const position = findRootBlockPosByIdInDoc(editor.state.doc, blockId)
+    if (position === null) return null
+    const root = editor.state.doc.nodeAt(position)
+    const paragraph = root?.firstChild
+    // 类型转换、富文本、批注引用等保留原来的投影准备和呈现还原。
+    if (!root || paragraph?.type.name !== 'baseBlock' ||
+        paragraph.content.content.some(node => !node.isText || node.marks.length)) return null
+    candidates.push(() => {
+      const started = nowMs()
+      const perf = createPreparedRevisionPerf(update, 'update')
+      const current = measurePreparedStageSync(perf, 'linearizeMs', () => linearizeNode(root))
+      const plan = measurePreparedStageSync(perf, 'planMs', () =>
+        buildContentUpdateExecutionPlan({ currentSpans: current.spans, resolution, hydration: null }))
+      perf.resolutionKind = resolution.kind
+      perf.resolutionSource = resolution.source
+      perf.planKind = plan.kind
+      perf.totalMs = roundMs(nowMs() - started)
+      return { kind: 'ready', perf, item: {
+        parsed: update, blockId, initialBlockPos: position, revisionId: `ai-${update.id}`,
+        operation: 'update', resolution, plan, perf,
+      } }
+    })
+  }
+  return () => {
+    const batchStartedAt = nowMs()
+    return executePreparedNonInsertBatch(editor, candidates.map(prepare => prepare()), batchStartedAt)
+  }
+}
+
+function executePreparedNonInsertBatch(
+  editor: Editor,
+  preparedResults: PreparedNonInsertResult[],
+  batchStartedAt: number
+): ApplyDetail[] {
+  const results: ApplyDetail[] = []
+  const prepareTotalMs = roundMs(nowMs() - batchStartedAt)
   const prepared: PreparedNonInsertRevision[] = []
   const appliedPerf: AppliedRevisionPerf[] = []
   const megaTr: Transaction = editor.state.tr
@@ -504,7 +552,7 @@ async function batchApplyNonInsertPendingRevisionsParallel(
 
     const applyTotalMs = roundMs(nowMs() - applyStartedAt)
 
-    pushMissingBlockWarning(missingBlockCount, missingBlockSamples, revisions.length)
+    pushMissingBlockWarning(missingBlockCount, missingBlockSamples, preparedResults.length)
 
     markPendingRevisionProjectionTransaction(megaTr)
     if (megaTr.docChanged) {
@@ -519,7 +567,7 @@ async function batchApplyNonInsertPendingRevisionsParallel(
 
     publishNonInsertBatchPerfReport(buildNonInsertBatchPerfReport({
       mode: 'parallel',
-      requestedCount: revisions.length,
+      requestedCount: preparedResults.length,
       prepared: preparedResults.map((item) => item.perf),
       applied: appliedPerf,
       totalMs: nowMs() - batchStartedAt,
@@ -538,7 +586,7 @@ async function batchApplyNonInsertPendingRevisionsParallel(
     if (fatalError != null) {
       publishNonInsertBatchPerfReport(buildNonInsertBatchPerfReport({
         mode: 'parallel',
-        requestedCount: revisions.length,
+        requestedCount: preparedResults.length,
         prepared: preparedResults.map((item) => item.perf),
         applied: appliedPerf,
         totalMs: nowMs() - batchStartedAt,

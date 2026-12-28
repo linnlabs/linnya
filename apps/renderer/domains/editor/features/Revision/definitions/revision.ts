@@ -153,6 +153,10 @@ export interface RevisionStore {
   activeRevisionCount: ComputedRef<number>
   /** 大文档首开暂缓行内 revisionMark 投影时为 true */
   pendingProjectionDeferred: ComputedRef<boolean>
+  /** 任一块投影失败都要在文档级工具栏提示，包括屏幕外的块。 */
+  hasPendingProjectionFailure: ComputedRef<boolean>
+  /** 每块都有差异统计后才可展示全文计数。 */
+  canonicalPendingStatsComplete: ComputedRef<boolean>
   /** canonical 层：判断指定块是否有待处理修订（不受虚拟化影响） */
   hasCanonicalPending: (blockId: string) => boolean
   /** canonical 层：获取指定块的 canonical session（不受虚拟化影响） */

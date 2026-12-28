@@ -43,3 +43,21 @@ export function orderHydratedBlockIdsByVisiblePriority(params: {
 
   return ordered
 }
+
+/** 预装区往往比一屏大好几倍。按实际锚点与段落之间的距离选批，执行仍按文档顺序。 */
+export function selectProjectionBatchBlockIds(
+  candidates: readonly string[],
+  visible: readonly string[],
+  anchor: string | null,
+  limit: number
+): string[] {
+  const center = anchor === null ? -1 : visible.indexOf(anchor)
+  if (center < 0) return candidates.slice(0, limit)
+
+  const distance = new Map(visible.map((id, index) => [id, Math.abs(index - center)]))
+  // 排在预装区以外的固定块仍按原顺序补齐本批；已展开的中心段仍用于定位下一批。
+  const nearest = [...candidates].sort((a, b) =>
+    (distance.get(a) ?? visible.length) - (distance.get(b) ?? visible.length))
+  const selected = new Set(nearest.slice(0, limit))
+  return candidates.filter(id => selected.has(id))
+}

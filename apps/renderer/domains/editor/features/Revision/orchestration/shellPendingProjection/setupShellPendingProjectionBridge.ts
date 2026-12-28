@@ -20,6 +20,7 @@ import {
   makeBlockIdsKey,
   orderHydratedBlockIdsByVisiblePriority,
   sampleBlockIds,
+  selectProjectionBatchBlockIds,
   uniqueBlockIds,
 } from './blockIdOrdering';
 import { selectShellPendingProjectionCandidates } from './selectShellPendingProjectionCandidates';
@@ -40,6 +41,8 @@ export interface ShellPendingProjectionBridgeOptions {
 }
 
 const SNAPSHOT_REPROJECT_THROTTLE_MS = 80;
+// 新窗口先让出正文绘制，再尽快展开中心的一批。屏外补批不用同样的频率抢占滚动帧。
+const FIRST_PROJECTION_TIMEOUT_MS = 96;
 const IDLE_PROJECTION_TIMEOUT_MS = 280;
 const SHELL_PROJECTION_FLUSH_BLOCK_LIMIT = 8;
 
@@ -142,7 +145,7 @@ export function setupShellPendingProjectionBridge(
     currentSchedule.cancel();
   }
 
-  function scheduleProjectionFlush(preferFrame = latestFrameProjectionPreferred): void {
+  function scheduleProjectionFlush(preferFrame: boolean, timeoutMs: number): void {
     logShellPendingProjectionStage('schedule', () => [
       `pending=${projectionSchedule !== null}`,
       `latest=${latestHydratedBlockIds.length}`,
@@ -180,7 +183,7 @@ export function setupShellPendingProjectionBridge(
       logShellPendingProjectionStage('idle:end', () => [
         `latest=${latestHydratedBlockIds.length}`,
       ]);
-    }, { timeoutMs: IDLE_PROJECTION_TIMEOUT_MS });
+    }, { timeoutMs });
   }
 
   function flushSnapshotProjection(): void {
@@ -266,7 +269,14 @@ export function setupShellPendingProjectionBridge(
       return;
     }
 
-    const projectionBlockIds = candidateBlockIds.slice(0, SHELL_PROJECTION_FLUSH_BLOCK_LIMIT);
+    // 插入与删除可能依赖相邻块，沿用原来的分组。换窗时高度会变，读取换窗后的视口中心。
+    const prioritizeCenter = candidateBlockIds.length > SHELL_PROJECTION_FLUSH_BLOCK_LIMIT
+      && candidateBlockIds.every(id => revisionStore.getCanonicalSession(id)?.operation === 'update');
+    const projectionBlockIds = selectProjectionBatchBlockIds(
+      candidateBlockIds, latestVisibleBlockIds,
+      prioritizeCenter ? options.renderVirtualizationEngine.readViewportAnchorBlockId() : null,
+      SHELL_PROJECTION_FLUSH_BLOCK_LIMIT,
+    );
     const hasDeferredCandidates = candidateBlockIds.length > projectionBlockIds.length;
     const key = makeBlockIdsKey(projectionBlockIds);
     const now = nowMs();
@@ -385,7 +395,8 @@ export function setupShellPendingProjectionBridge(
       return;
     }
 
-    scheduleProjectionFlush(latestFrameProjectionPreferred);
+    scheduleProjectionFlush(latestFrameProjectionPreferred,
+      params.reason ? FIRST_PROJECTION_TIMEOUT_MS : IDLE_PROJECTION_TIMEOUT_MS);
   }
 
   function refreshAndScheduleCurrentHydratedWindowProjection(label: string): void {

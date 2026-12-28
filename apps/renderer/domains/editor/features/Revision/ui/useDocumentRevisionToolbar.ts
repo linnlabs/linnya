@@ -84,7 +84,7 @@ export function useDocumentRevisionToolbar(
    */
   const globalRevisionStats = computed<{ insertCount: number; deleteCount: number }>(() => {
     const store = revisionStore.value
-    if (!store || Object.values(store.canonicalPendingSessions.value).some(session => !session.diffStats)) {
+    if (!store?.canonicalPendingStatsComplete.value) {
       return { insertCount: 0, deleteCount: 0 }
     }
     return store.canonicalPendingStats.value
@@ -96,8 +96,7 @@ export function useDocumentRevisionToolbar(
     return store?.pendingProjectionDeferred.value ?? false
   })
 
-  const hasPendingProjectionFailure = computed(() => Object.values(revisionStore.value?.canonicalPendingSessions.value ?? {})
-    .some(session => session.projection === 'failed'))
+  const hasPendingProjectionFailure = computed(() => revisionStore.value?.hasPendingProjectionFailure.value ?? false)
 
   /** 文档级：接受所有 pending 修订 */
   async function handleAcceptAllRevisionsInDocument(): Promise<void> {

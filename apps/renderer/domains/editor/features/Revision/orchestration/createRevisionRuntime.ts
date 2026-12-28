@@ -6,10 +6,11 @@ import { getRevisionState } from '../store/revisionState';
 import type { CanonicalPendingSession, RevisionStore, PendingProjectionResult, RevisionCommit } from '../definitions/revision';
 import { hasEditedInsertion, mergeEditedAcceptances, readRevisionBaseline, stripRevisionRoot } from '../functions/revisionProjectionBaseline';
 import { hasTableRevisionStructureChanges, isInsideStructuralTableCell } from '../functions/tableRevisionStructure';
-import { batchPendingDispatches } from './batchPendingProjection';
+import { batchPendingDispatches, batchPendingDispatchesSync } from './batchPendingProjection';
 import { serializeEditorMutation } from '../../../shared/orchestration/serializeEditorMutation';
 import { DocumentRebaseConflictError } from '../../../functions/rebaseEditorDocument';
-import { applyPendingRevisionsToEditor } from '../utils/pending/applyPendingRevisions';
+import { planPlainTextProjection } from '../utils/pending/nonInsertPendingRevisionBatchApplier';
+import { applyParsedPendingRevisions, parsePendingRevision } from '../utils/pending/applyPendingRevisions';
 import { mapWorkspacePendingToProjection } from '../functions/projectPendingSnapshot';
 import { findRootBlockPosById } from '../utils/pending/pendingRevisionHelpers';
 import { getFlag } from '../../../ui/services/editorFeatureFlags';
@@ -55,55 +56,84 @@ export function createRevisionRuntime(editor: Editor): RevisionStore {
       skippedCount: blockIds.length, failedCount: 0, totalMs: performance.now() - started, flushMs: 0 };
     const perf = createRevisionPendingPerfSession(dtos.length);
     const before = new Map(dtos.flatMap(dto => { const root = rootAt(dto.blockId); return root ? [[dto.blockId, root] as const] : []; }));
-    const beforeIds = new Set<string>();
-    editor.state.doc.forEach(node => { if (typeof node.attrs.id === 'string') beforeIds.add(node.attrs.id); });
+    const parseStarted = performance.now();
+    const inputs = dtos.map(dto => parsePendingRevision(mapWorkspacePendingToProjection(dto)));
+    perf.addStage('parse', performance.now() - parseStarted);
+    const planStarted = performance.now();
+    const plain = planPlainTextProjection(editor, inputs);
+    perf.addStage('plan', performance.now() - planStarted);
     let success = 0, failed = 0, flushMs = 0;
-    await batchPendingDispatches(editor, async () => {
-      let failedIds = new Set(dtos.map(dto => `${dto.id}-${dto.revision}`));
-      try {
-        const result = await applyPendingRevisionsToEditor(editor, dtos.map(mapWorkspacePendingToProjection), {
-          onStage: (stage, ms) => perf.addStage(stage, ms),
-        });
-        success = result.successIds.length;
-        failed = result.failedIds.length;
-        failedIds = new Set(result.failedIds);
-      } catch (error) {
-        failed = dtos.length;
-        console.error('[RevisionProjection] 投影失败，保留数据库快照与原始基线', { blocks: dtos.map(dto => dto.blockId), error });
-      }
-      const presentation = editor.state.tr;
-      restorePendingPresentation(presentation, before);
-      if (presentation.docChanged) editor.view.dispatch(markPendingRevisionProjectionTransaction(presentation));
-      // 只作对照的旧表插在它所属的表格前面。
-      const historyRootIds = new Map<unknown, string>();
-      let historyRootId: string | undefined;
-      editor.state.doc.forEach(node => {
-        const id: unknown = node.attrs.id;
-        if (typeof id === 'string' && !beforeIds.has(id)) {
-          state.projectionOnlyRoots.set(id, node);
-          historyRootId = id;
-          return;
-        }
-        if (historyRootId) historyRootIds.set(id, historyRootId);
-        historyRootId = undefined;
-      });
+    const options = { onFlush: (ms: number) => { flushMs = ms; } };
+    const record = (failedIds: Set<string>, historyRootIds?: ReadonlyMap<unknown, string>) => {
+      success = dtos.length - failedIds.size;
+      failed = failedIds.size;
       for (const dto of dtos) {
         const baseline = before.get(dto.blockId), projected = rootAt(dto.blockId);
         if (baseline && projected) state.recordProjection(dto.blockId, baseline, projected, failedIds.has(`${dto.id}-${dto.revision}`),
-          historyRootIds.get(dto.blockId));
+          historyRootIds?.get(dto.blockId));
         else state.markProjectionFailed(dto.blockId);
       }
-    }, { onFlush: ms => { flushMs = ms; } });
-    // 账本在投影事务之后才登记：通知表格结构插件按新账本重建行列样式与结构锁。
-    if (!editor.isDestroyed) {
-      editor.view.dispatch(markPendingRevisionProjectionTransaction(editor.state.tr.setMeta(TABLE_REVISION_STRUCTURE_REFRESH_META, true)));
+    };
+    const fail = (error: unknown) => {
+      console.error('[RevisionProjection] 投影失败，保留数据库快照与原始基线', { blocks: dtos.map(dto => dto.blockId), error });
+      return new Set(inputs.map(dto => dto.id));
+    };
+    if (plain) {
+      // 同一调用栈只变更段内文字，没有异步输入窗口、历史表或待还原的行内样式。
+      batchPendingDispatchesSync(editor, () => {
+        const started = performance.now();
+        let failedIds: Set<string>;
+        try {
+          failedIds = new Set(plain().filter(detail => !detail.success).map(detail => detail.id));
+        } catch (error) {
+          failedIds = fail(error);
+        }
+        perf.addStage('apply', performance.now() - started);
+        record(failedIds);
+      }, options);
+    } else {
+      const beforeIds = new Set<string>();
+      editor.state.doc.forEach(node => { if (typeof node.attrs.id === 'string') beforeIds.add(node.attrs.id); });
+      await batchPendingDispatches(editor, async () => {
+        let failedIds: Set<string>;
+        try {
+          const result = await applyParsedPendingRevisions(editor, inputs, {
+            onStage: (stage, ms) => perf.addStage(stage, ms),
+          });
+          failedIds = new Set(result.failedIds);
+        } catch (error) {
+          failedIds = fail(error);
+        }
+        const presentation = editor.state.tr;
+        restorePendingPresentation(presentation, before);
+        if (presentation.docChanged) editor.view.dispatch(markPendingRevisionProjectionTransaction(presentation));
+        // 只作对照的旧表插在它所属的表格前面。
+        const historyRootIds = new Map<unknown, string>();
+        let historyRootId: string | undefined;
+        editor.state.doc.forEach(node => {
+          const id: unknown = node.attrs.id;
+          if (typeof id === 'string' && !beforeIds.has(id)) {
+            state.projectionOnlyRoots.set(id, node);
+            historyRootId = id;
+            return;
+          }
+          if (historyRootId) historyRootIds.set(id, historyRootId);
+          historyRootId = undefined;
+        });
+        record(failedIds, historyRootIds);
+      }, options);
+      // 账本在投影事务之后才登记：通知表格结构插件按新账本重建行列样式与结构锁。
+      if (!editor.isDestroyed) {
+        editor.view.dispatch(markPendingRevisionProjectionTransaction(editor.state.tr.setMeta(TABLE_REVISION_STRUCTURE_REFRESH_META, true)));
+      }
     }
-    if (pendingListMayAffectCitationDerivation(dtos)) {
+    const forceCitation = pendingListMayAffectCitationDerivation(dtos);
+    if (forceCitation) {
       editor.view.dispatch(markCitationDerivationTransaction(editor.state.tr));
     }
     perf.addStage('flush', flushMs);
     perf.finish({ canonicalBlockCount: state.canonicalPendingBlockCount.value, activeRevisionCount: state.activeRevisionCount.value,
-      successCount: success, failedCount: failed, forceCitation: pendingListMayAffectCitationDerivation(dtos) });
+      successCount: success, failedCount: failed, forceCitation });
     return { requestedCount: blockIds.length, batchCount: dtos.length, projectedCount: success,
       skippedCount: blockIds.length - dtos.length, failedCount: failed, totalMs: performance.now() - started, flushMs };
   }
@@ -190,6 +220,8 @@ export function createRevisionRuntime(editor: Editor): RevisionStore {
     canonicalPendingStats: state.canonicalPendingStats,
     activeRevisionCount: state.activeRevisionCount,
     pendingProjectionDeferred: state.pendingProjectionDeferred,
+    hasPendingProjectionFailure: state.hasPendingProjectionFailure,
+    canonicalPendingStatsComplete: state.canonicalPendingStatsComplete,
     bindCommit: next => { commit = next; },
     installPendingSnapshot,
     updateDocument,

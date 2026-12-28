@@ -49,6 +49,7 @@ function createEngineHarness(initialPinnedBlockIds: readonly string[]): {
       scheduleRefresh: () => undefined,
       refreshNow: () => snapshot,
       remeasureHydratedWindow: () => undefined,
+      readViewportAnchorBlockId: () => null,
       getSnapshot: () => snapshot,
       subscribe: (listener) => {
         listeners.add(listener)
