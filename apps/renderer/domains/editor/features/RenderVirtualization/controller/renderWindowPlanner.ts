@@ -26,7 +26,10 @@ import {
   type ViewportBounds,
   type WindowSelectionResult,
 } from './renderWindowMath'
-import { resolveRenderWindowBlockCount } from '../renderVirtualizationConstants'
+import {
+  DEFAULT_PLACEHOLDER_ROOT_BLOCK_HEIGHT,
+  resolveRenderWindowBlockCount,
+} from '../renderVirtualizationConstants'
 import {
   collectDomSampledViewportBlockIds,
   readViewportAnchorBlockId,
@@ -61,13 +64,29 @@ export function planRenderWindowRefresh(params: {
     blockIds.length,
     params.owner
   )
-  const maxWindowBlockCount = resolveRenderWindowBlockCount({
+  const budget = {
     viewportHeight: Math.max(1, viewport.viewportBottom - viewport.viewportTop),
     overscanPx: params.overscanPx,
     totalEstimatedHeight: estimatedTotalLayoutHeight,
     blockCount: blockIds.length,
     configuredMaxWindowBlockCount: params.maxWindowBlockCount,
-  })
+  }
+  // 复开文首时，只用上次测高决定可见区需要多少块，屏外预装不超过首次打开的预算。
+  // 高窗口和短段仍须覆盖整屏。滚动、深处恢复与实际坐标始终使用本篇估高。
+  const loadingStart =
+    params.reason.type === 'content-loaded' && params.reason.source === 'file' && viewport.viewportTop === 0
+  const maxWindowBlockCount = loadingStart
+    ? Math.max(
+        resolveRenderWindowBlockCount({ ...budget, overscanPx: 0 }),
+        resolveRenderWindowBlockCount({
+          ...budget,
+          totalEstimatedHeight: Math.max(
+            estimatedTotalLayoutHeight,
+            blockIds.length * DEFAULT_PLACEHOLDER_ROOT_BLOCK_HEIGHT
+          ),
+        })
+      )
+    : resolveRenderWindowBlockCount(budget)
   const preferDomSampling = shouldPreferDomSampling({
     reasonPrefersDomSampling: shouldPreferDomSamplingForReason(params.reason),
   })

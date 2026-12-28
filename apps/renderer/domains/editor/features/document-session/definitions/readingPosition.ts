@@ -10,6 +10,8 @@ export interface ReadingPosition {
   /** 视口顶端所在的根块，以及视口顶端落在这一块顶端以下多少像素。 */
   readonly topBlockId: string;
   readonly topOffsetPx: number;
+  /** 本篇离开时共用的占位估高。没有行内估高时为空。 */
+  readonly placeholderHeight?: number;
   readonly selection: {
     readonly type: 'text' | 'node';
     readonly anchor: ReadingBlockPoint;

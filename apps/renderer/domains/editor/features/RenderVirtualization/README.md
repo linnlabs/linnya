@@ -37,6 +37,7 @@ ProseMirror doc 始终完整；虚拟化只发生在 NodeView 渲染层。离屏
 - 已挂载根块的定位外壳：`getMountedRootBlockElement` 只供几何查询，包括带批注的占位。不能用于读取正文或替代交互前的水合。
 - runtime handle 只读端口：按 owner 查询 hydrated handle、订阅 runtime target 变化。
 - transaction 观察窄口：判断一个 transaction 是否携带 RenderVirtualization meta。
+- 关闭和恢复阅读位置时，通过 `readSharedPlaceholderHeight` 和 `initializePlaceholderHeight` 交接当前编辑器根上的共享估高。首次布局时，未知块的 CSS 高度和本次新建的高度缓存必须使用同一个初值。输入锁生效期间无法靠坐标命中正文，深处阅读位置依赖累计高度来决定装入哪一段。重开仍要测量当前窗口，实测值替换初值。
 - 排版整体变化时保持视口：`preserveViewportDuringRelayout` 记下视口中间那一块，等调用方让新排版生效后重测已渲染窗口、把那一块放回原位；停在文首时保持文首。阅读字号、字体切换使用它。
 
 `features/RenderVirtualization/internal.ts` 是内部兼容出口，只允许 app wiring、压测诊断、当前 feature 内测试使用。它可以暴露 plugin key、plugin state、registry register/reset、NodeView factory、height cache registry 等写能力。业务 feature 不能 import `internal.ts`，也不能直接读取 `renderVirtualizationPluginKey` 或 `getRenderVirtualizationState`。
@@ -133,6 +134,8 @@ CSS 只根据这些外壳属性决定相邻块间隔，不依赖入屏后才存�
 纠偏等需要测高的提交只同步测量本次新增 hydrate 的块。header、图片、表格等后续布局变化通过显式 `remeasureHydratedWindow(...)` 或后续刷新回写高度缓存。
 
 direct-state 首开是例外：前几个 hydrated rootBlock 已经来自初始 plugin state，`file-content-loaded` 刷新时可能没有“本次新增 hydrate”。这时必须测量当前 hydrated window 来 seed `BlockHeightCache`，测高通过当前 editor 的 NodeView 生命周期表按 ID 取已挂载的块。同种占位视图换用另一个块 ID 时，先在本编辑器注销旧 ID，再以新 ID 登记。首次装载与恢复滚动在同一帧时保留装载测高，用编辑器根上的 `--editor-placeholder-height` 一次更新所有未知高度。已测量或有单独规格的块使用行内高度。写回后再补偿阅读锚点。否则未知 placeholder 会以默认 `120px` 起跑，滚动过程中再塌到真实均值，表现为滚动条回弹、不跟手和自动滚动追逐变化中的 `maxScrollTop`。
+
+文件刚装入且视口在文首时，沿用上次估高只为覆盖当前可见区及余量。屏外预装沿用首次打开的块数预算，避免短段复开时多装一批视口之外的表格，又用不同样本改写整篇占位高度。若高窗口需要更多短段，优先覆盖可见区。文档总高、深处恢复和后续滚动仍按本篇高度规划。
 
 普通原生滚动期间不能持续把路过块写入 `BlockHeightCache`。拖动滚动条时如果逐块回写真实高度，`scrollHeight` 会边拖边变化，用户看到的就是滚动条慢一拍、越拖越偏、松手后又被拉回。普通滚动热路径只负责换窗；真实高度测量留给首开 seed、跳转 / 纠偏、editor 主动滚动等需要锚点修正的路径。
 

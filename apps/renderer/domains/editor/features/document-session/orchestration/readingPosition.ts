@@ -2,7 +2,7 @@ import { resolveEditorScrollRoot } from '../../../ui/runtime/resolveEditorScroll
 import type { Editor } from '@tiptap/core';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { keepPlacedSelectionOnInitialFocus } from '../../../core/initialFocusPolicy';
-import { scrollEditorToBlock } from '../../RenderVirtualization';
+import { readSharedPlaceholderHeight, scrollEditorToBlock } from '../../RenderVirtualization';
 import { fromReadingBlockPoint, toReadingBlockPoint } from '../functions/readingBlockPoint';
 import { readReadingPosition, saveReadingPosition } from '../store/readingPositions';
 
@@ -30,6 +30,7 @@ export function rememberReadingPosition(editor: Editor, documentId: string): voi
     const head = toReadingBlockPoint(doc, selection.head);
     saveReadingPosition(documentId, {
       topBlockId: child.dataset.id,
+      placeholderHeight: readSharedPlaceholderHeight(editor.view.dom),
       topOffsetPx: viewportTop - rect.top,
       selection: anchor && head ? { type: selection instanceof NodeSelection ? 'node' : 'text', anchor, head } : null,
     });

@@ -2,10 +2,12 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  getRenderVirtualizationBlockLayoutHeight,
   recordRenderVirtualizationBlockHeight,
   resetRenderVirtualizationBlockHeightCache,
 } from '../state/blockHeightCacheRegistry'
-import { syncExistingPlaceholderHeights } from './renderWindowDom'
+import { initializePlaceholderHeight, syncExistingPlaceholderHeights } from './renderWindowDom'
+import { buildRootBlockMetrics, selectVisibleRenderWindow } from './renderWindowMath'
 
 const owner = {}
 
@@ -19,6 +21,27 @@ describe('syncExistingPlaceholderHeights', () => {
   afterEach(() => {
     resetRenderVirtualizationBlockHeightCache(owner)
     vi.restoreAllMocks()
+  })
+
+  it('输入锁让坐标采样落空时，仍按占位实际高度装入正在阅读的深处段落', () => {
+    const editorRoot = document.createElement('div')
+    const blockIds = Array.from({ length: 5001 }, (_, i) => String(i))
+    initializePlaceholderHeight(owner, editorRoot, 72)
+    const top = 4940 * Number.parseFloat(editorRoot.style.getPropertyValue('--editor-placeholder-height'))
+    const { metrics } = buildRootBlockMetrics(blockIds, id => getRenderVirtualizationBlockLayoutHeight(id, owner))
+    const window = selectVisibleRenderWindow({
+      blockIds, metrics, viewportTop: top, viewportBottom: top + 720, overscanPx: 0,
+      maxWindowBlockCount: 40, sampledBlockIds: [], preferDomSampling: false,
+    })
+    expect(window.blockIds).toContain('4940')
+
+    // 窗口变窄，正文变高。首次测量必须能换掉上次的估值，不能当成本次的实测样本。
+    for (const id of window.blockIds) {
+      recordRenderVirtualizationBlockHeight(id, createMeasuredElement(96), owner)
+    }
+    syncExistingPlaceholderHeights({ editorRoot, owner })
+    expect(editorRoot.style.getPropertyValue('--editor-placeholder-height')).toBe('96px')
+    expect(getRenderVirtualizationBlockLayoutHeight('0', owner)).toBe(96)
   })
 
   it('syncs existing placeholder DOM to the adaptive cache height', () => {

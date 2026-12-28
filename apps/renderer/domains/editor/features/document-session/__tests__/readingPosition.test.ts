@@ -8,7 +8,7 @@ import { Editor } from '@tiptap/vue-3';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { MarkdownRevisionSnapshot } from '@app/schemas';
 import { INITIAL_EDITOR_FOCUS_DELAY_MS, scheduleInitialEditorFocus } from '../../../core/initialFocusPolicy';
-import { beginMarkdownDocumentSession, closeMarkdownDocumentSession, loadMarkdownDocumentSession, restoreReadingPosition } from '../index';
+import { beginMarkdownDocumentSession, closeMarkdownDocumentSession, loadMarkdownDocumentSession, restoreReadingPosition, syncMarkdownDocumentSession } from '../index';
 
 const mocks = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('@/shared/ipc/workspaceGateway', () => ({ workspaceGateway: { 'read-document': mocks.read } }));
@@ -41,7 +41,7 @@ function mountEditor(height = 600) {
   const scrollTo = vi.fn((options: ScrollToOptions) => { scrollTop = options.top ?? scrollTop; });
   Object.defineProperties(shell, {
     clientHeight: { value: height },
-    scrollTop: { get: () => scrollTop },
+    scrollTop: { get: () => scrollTop, set: (value: number) => { scrollTop = value; } },
     scrollTo: { value: scrollTo },
     getBoundingClientRect: { value: () => new DOMRect(0, VIEWPORT_TOP, 800, height) },
   });
@@ -123,4 +123,60 @@ it('第一次打开的文档照常把光标放在第一段；外壳收起时量�
   back.layout();
   await restoreReadingPosition(back.editor, 'weekly');
   expect(back.scrollTo).toHaveBeenCalledWith({ top: 300, behavior: 'auto' });
+});
+
+it('长文挂载前导航取消，即使再也没有下一帧也释放队列，原正文和新会话都不受影响', async () => {
+  const { editor } = mountEditor();
+  const before = editor.state.doc;
+  const request = new AbortController();
+  const session = beginMarkdownDocumentSession(editor, 'report', { setDirty: vi.fn(), reportError: vi.fn() });
+  mocks.read.mockResolvedValueOnce({ success: true, data: snapshot(ids(0, 1500)) });
+  vi.useFakeTimers();
+  const loading = loadMarkdownDocumentSession(editor, session, () => request.signal.throwIfAborted(), request.signal);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(editor.state.doc).toBe(before);
+  const cancelled = new Error('已切换文档');
+  request.abort(cancelled);
+  await expect(loading).rejects.toBe(cancelled);
+  expect(session.snapshot).toBeNull();
+  expect(editor.state.doc).toBe(before);
+  await open(editor, snapshot(['b1']));
+  expect(editor.state.doc.textContent).toBe('第 1 段');
+});
+
+it('长文切回仅沿用本篇的共享估高，在挂载正文前生效', async () => {
+  const before = mountEditor();
+  await open(before.editor, snapshot(ids(0, 1500)));
+  before.layout();
+  before.editor.view.dom.style.setProperty('--editor-placeholder-height', '84px');
+  await closeMarkdownDocumentSession(before.editor, 'weekly');
+
+  const next = mountEditor();
+  const root = next.editor.view.dom;
+  const readHeight = () => root.style.getPropertyValue('--editor-placeholder-height');
+  const installed: string[] = [];
+  const loadBaseline = () => installed.push(readHeight());
+  for (const documentId of ['separate', 'weekly', 'next']) {
+    mocks.read.mockResolvedValueOnce({ success: true, data: snapshot(ids(0, 1500)) });
+    await loadMarkdownDocumentSession(next.editor, beginMarkdownDocumentSession(next.editor, documentId, {
+      setDirty: vi.fn(), reportError: vi.fn(), loadBaseline,
+    }));
+  }
+  expect(installed).toEqual(['', '84px', '']);
+});
+
+it('长文等挂载时窗口隐藏，停帧也会完成打开并按顺序装入外部更新', async () => {
+  const { editor } = mountEditor();
+  const session = beginMarkdownDocumentSession(editor, 'hidden', { setDirty: vi.fn(), reportError: vi.fn() });
+  mocks.read.mockResolvedValueOnce({ success: true, data: snapshot(ids(0, 1500)) })
+    .mockResolvedValueOnce({ success: true, data: { ...snapshot(['b1']), versionNumber: 2 } });
+  vi.useFakeTimers();
+  const loading = loadMarkdownDocumentSession(editor, session, undefined, new AbortController().signal);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(session.snapshot).toBeNull();
+  const syncing = syncMarkdownDocumentSession(editor, 'hidden');
+  document.dispatchEvent(new Event('visibilitychange'));
+  expect(await loading).toBe(true);
+  expect(await syncing).toBe(2);
+  expect(editor.state.doc.textContent).toBe('第 1 段');
 });

@@ -20,6 +20,7 @@ import { getRootBlockNodeViewLifecycleEntry } from '../state/nodeViewLifecycle'
 import { ROOT_BLOCK_PLACEHOLDER_SELECTOR } from '../../../shared/rootBlockDomContract'
 import {
   getKnownBlockHeight,
+  resetRenderVirtualizationBlockHeightCache,
   getRenderVirtualizationBlockHeightCacheSnapshot,
   recordRenderVirtualizationBlockHeight,
 } from '../state/blockHeightCacheRegistry'
@@ -198,6 +199,31 @@ export function recordHydratedWindowHeights(params: {
   }
 }
 
+const SHARED_PLACEHOLDER_HEIGHT = '--editor-placeholder-height'
+
+/** 只记下实际用于排版的估高。滚动期间缓存会继续测量，未必已经同步到页面。 */
+export function readSharedPlaceholderHeight(root: HTMLElement): number | undefined {
+  const value = root.style.getPropertyValue(SHARED_PLACEHOLDER_HEIGHT)
+  return value ? Number.parseFloat(value) : undefined
+}
+
+function setSharedPlaceholderHeight(root: HTMLElement, height: number | undefined): boolean {
+  const next = height === undefined ? '' : `${height}px`
+  if (root.style.getPropertyValue(SHARED_PLACEHOLDER_HEIGHT) === next) return false
+  root.style.setProperty(SHARED_PLACEHOLDER_HEIGHT, next)
+  return true
+}
+
+/** 打开时输入锁会让坐标命中为空。规划窗口用的高度必须与占位实际排版一致，否则深处会跳错段。 */
+export function initializePlaceholderHeight(
+  owner: RenderVirtualizationOwner,
+  root: HTMLElement,
+  height?: number
+): void {
+  resetRenderVirtualizationBlockHeightCache(owner, height)
+  setSharedPlaceholderHeight(root, height)
+}
+
 export function syncExistingPlaceholderHeights(params: {
   editorRoot: HTMLElement | null
   owner: RenderVirtualizationOwner
@@ -212,12 +238,7 @@ export function syncExistingPlaceholderHeights(params: {
   // 未测量的段落共用一次估高，避免每次装载都为数千个空壳创建和改写行内样式。
   const root = params.editorRoot
   const height = getRenderVirtualizationBlockHeightCacheSnapshot(params.owner).adaptiveElementHeight
-  const sharedHeight = `${height}px`
-  const property = '--editor-placeholder-height'
-  if (root.style.getPropertyValue(property) !== sharedHeight) {
-    root.style.setProperty(property, sharedHeight)
-    updatedCount += 1
-  }
+  if (setSharedPlaceholderHeight(root, height)) updatedCount += 1
   const placeholders = root.querySelectorAll(`${ROOT_BLOCK_PLACEHOLDER_SELECTOR}[style]`)
   placeholders.forEach(element => {
     if (!(element instanceof HTMLElement)) return

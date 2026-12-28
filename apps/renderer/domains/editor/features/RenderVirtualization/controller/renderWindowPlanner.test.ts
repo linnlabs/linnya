@@ -163,6 +163,34 @@ describe('planRenderWindowRefresh', () => {
     expect(heightCacheMocks.getLayoutHeight).not.toHaveBeenCalled()
   })
 
+  it('复开文首不扩大首批屏外正文，滚动仍按本篇估高预装，高窗口先覆盖整屏', () => {
+    stubElementsFromPoint([])
+    const scrollRoot = createScrollRoot()
+    const editorState = createState(1000)
+    const editorRoot = createEditorRoot()
+    function plan(height: number, scroll = false) {
+      heightCacheMocks.estimateTotalLayoutHeight.mockReturnValueOnce(1000 * height)
+      return planRenderWindowRefresh({
+        editorState,
+        editorRoot,
+        scrollRoot,
+        reason: scroll ? { type: 'scroll', source: 'native' } : { type: 'content-loaded', source: 'file' },
+        previousScrollTop: 0,
+        overscanPx: 1440,
+        owner,
+      })
+    }
+
+    const first = plan(120)
+    const reopened = plan(72)
+    expect(reopened.visibleBlockIds).toEqual(first.visibleBlockIds)
+    expect(reopened.totalEstimatedHeight).toBe(72000)
+    expect(plan(72, true).visibleBlockIds.length).toBeGreaterThan(reopened.visibleBlockIds.length)
+
+    Object.defineProperty(scrollRoot, 'clientHeight', { value: 2000 })
+    expect(plan(32).visibleBlockIds.length * 32).toBeGreaterThanOrEqual(2000)
+  })
+
   it('builds per-block height metrics for a missed DOM anchor away from the document start', () => {
     const editorState = createState(12)
     const editorRoot = createEditorRoot()

@@ -1,3 +1,4 @@
+import { onNextFrame } from '@linnya/renderer-ui';
 import type { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { readSnapshot } from './openingSnapshot';
@@ -9,7 +10,7 @@ import {
   showMergedAnnotations, withdrawEditorComments, withDecidedAnnotationQuotes, writeBackAnnotationQuotes, type RebasedDocument,
 } from '../../Annotation/runtime';
 import { readAcceptedDocument, replaceRevisionRoots, useRevisionStore } from '../../Revision/runtime';
-import { DEFAULT_VIRTUAL_ROOT_BLOCK_THRESHOLD } from '../../RenderVirtualization';
+import { DEFAULT_VIRTUAL_ROOT_BLOCK_THRESHOLD, initializePlaceholderHeight } from '../../RenderVirtualization';
 import { applySavedRoots, readRootEdit } from '../functions/readRootEdit';
 import { serializeEditorMutation } from '../../../shared/orchestration/serializeEditorMutation';
 import { parseEditorDocumentJson } from '../../../functions/parseEditorDocumentJson';
@@ -41,7 +42,12 @@ async function installSnapshot(editor: Editor, session: MarkdownDocumentSession,
     setDocumentSnapshot(session, snapshot, baseline);
     await revision.projectPendingSnapshot();
   } else {
-    session.loadBaseline(document, { initialBlockId: readReadingPosition(session.documentId)?.topBlockId });
+    const position = readReadingPosition(session.documentId);
+    // 首次布局沿用本篇离开时的估高，新窗口仍正常测量，字号或内容变化后以新测量为准。
+    // 同一个编辑器改装别的文档时，空值会移除上篇留下的行内高度。
+    const height = document.childCount >= DEFAULT_VIRTUAL_ROOT_BLOCK_THRESHOLD ? position?.placeholderHeight : undefined;
+    initializePlaceholderHeight(editor, editor.view.dom, height);
+    session.loadBaseline(document, { initialBlockId: position?.topBlockId });
     setDocumentSnapshot(session, snapshot, baseline);
     await revision.installPendingSnapshot(snapshot.pendingRevisions);
   }
@@ -77,15 +83,36 @@ export function beginMarkdownDocumentSession(editor: Editor, documentId: string,
   return session;
 }
 
+/** 已校验的长文等待一次绘制机会。窗口最小化会停帧，不能让后续导航一直堵在会话队列里。 */
+function waitForMountFrame(signal: AbortSignal): Promise<void> {
+  return new Promise(resolve => {
+    const finish = () => {
+      cancelFrame();
+      signal.removeEventListener('abort', finish);
+      document.removeEventListener('visibilitychange', finish);
+      resolve();
+    };
+    const cancelFrame = onNextFrame(finish);
+    signal.addEventListener('abort', finish);
+    document.addEventListener('visibilitychange', finish);
+  });
+}
+
 export async function loadMarkdownDocumentSession(editor: Editor, session: MarkdownDocumentSession,
   throwIfCancelled?: () => void, openSignal?: AbortSignal): Promise<boolean> {
   return serializeEditorMutation(editor, async () => {
     throwIfCancelled?.();
     if (!isCurrent(editor, session)) return false;
-    const snapshot = await readSnapshot(session.documentId, openSignal);
+    const { content, ...snapshot } = await readSnapshot(session.documentId, openSignal);
     throwIfCancelled?.();
-    if (!isCurrent(editor, session)) return false;
-    const parsed = parseEditorDocumentJson(snapshot.content, editor.schema);
+    if (openSignal?.aborted || !isCurrent(editor, session)) return false;
+    const parsed = parseEditorDocumentJson(content, editor.schema);
+    // 校验和挂载分别占用一段主线程。只在可见的长文导航中让出一帧，保持整次安装在同一串行队列内。
+    if (openSignal && parsed.childCount >= DEFAULT_VIRTUAL_ROOT_BLOCK_THRESHOLD && !document.hidden) {
+      await waitForMountFrame(openSignal);
+      throwIfCancelled?.();
+      if (openSignal.aborted || !isCurrent(editor, session)) return false;
+    }
     await installSnapshot(editor, session, snapshot, parsed);
     return isCurrent(editor, session);
   }).catch(error => {
