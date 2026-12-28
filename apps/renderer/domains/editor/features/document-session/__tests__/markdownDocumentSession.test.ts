@@ -478,6 +478,20 @@ it('输入再还原到等价正文时，自动保存不读写整篇，显式保�
   expect(editor.state.doc.textContent).toBe('远端新版');
 });
 
+it('保存失败后即使撤回到旧稿也先核对远端，读取失败不能报告成功', async () => {
+  const editor = createEditor();
+  await open(editor, snapshot(['原稿'], []));
+  editBlock(editor, 0, '改过');
+  mocks.read.mockResolvedValueOnce({ success: true, data: snapshot(['原稿'], []) });
+  mocks.commit.mockRejectedValueOnce(new Error('回执中断'));
+  await expect(saveMarkdownDocumentSession(editor, 'doc-a', 'if-changed')).rejects.toThrow('回执中断');
+  editBlock(editor, 0, '原稿');
+  mocks.recovered.mockClear();
+  mocks.read.mockRejectedValueOnce(new Error('无法读取'));
+  await expect(saveMarkdownDocumentSession(editor, 'doc-a', 'if-changed')).rejects.toThrow('无法读取');
+  expect(mocks.recovered).not.toHaveBeenCalled();
+});
+
 it('保存进行中撤销后排队的自动保存，按前一次回执推进后的基线提交原稿', async () => {
   const editor = createEditor();
   await open(editor, snapshot(['原稿'], []));

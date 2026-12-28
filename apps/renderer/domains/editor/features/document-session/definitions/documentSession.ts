@@ -36,4 +36,6 @@ export interface MarkdownDocumentSession {
   readonly loadBaseline: (document: ProseMirrorNode, context: MarkdownBaselineLoadContext) => void;
   readonly prepareUpdate: (transaction: Transaction) => void;
   snapshot: MarkdownSessionSnapshot | null;
+  /** 写入失败可能发生在落库之后。下一次核对远端之前不能凭旧基线清除未保存标记。 */
+  saveFailed?: boolean;
 }

@@ -206,7 +206,7 @@ async function saveRootEdit(editor: Editor, session: MarkdownDocumentSession, in
   const revision = useRevisionStore(editor);
   const local = revision.readBaseline();
   // 前一个排队的保存可能刚写入了已撤销的改动。只与此刻的基线比较，不能用入队时的快照。
-  if (intent === 'if-changed' && local.eq(expected.baseline)) {
+  if (intent === 'if-changed' && !session.saveFailed && local.eq(expected.baseline)) {
     session.setDirty(false);
     session.onOperationSucceeded?.('save');
     return true;
@@ -290,6 +290,7 @@ async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentS
       }
       if (isCurrent(editor, session)) session.onOperationSucceeded?.(decision ? 'commit' : 'save');
     } catch (error) {
+      session.saveFailed = true;
       console.error('[MarkdownDocumentSession] 提交未完成', { documentId: session.documentId,
         expectedVersion: expected.versionNumber, pendingCount: expected.pendingRevisions.length, mode: decision?.mode, error });
       throw error;

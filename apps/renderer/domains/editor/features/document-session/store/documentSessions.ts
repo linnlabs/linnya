@@ -11,5 +11,6 @@ export function unbindDocumentSession(editor: Editor, documentId: string): void 
   if (sessions.get(editor)?.documentId === documentId) sessions.delete(editor);
 }
 export function setDocumentSnapshot(session: MarkdownDocumentSession, snapshot: Omit<MarkdownSessionSnapshot, 'baseline'>, baseline: ProseMirrorNode): void {
+  session.saveFailed = false;
   session.snapshot = { versionNumber: snapshot.versionNumber, pendingRevisions: snapshot.pendingRevisions, mutationId: snapshot.mutationId, baseline };
 }
