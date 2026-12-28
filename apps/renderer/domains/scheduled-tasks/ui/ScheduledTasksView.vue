@@ -79,6 +79,9 @@
             </span>
           </div>
         </template>
+
+        <!-- 由页面装配层插入同级项目自动化区块（如来件登记），定时任务域不反向依赖其他业务域。 -->
+        <slot name="after-list" :active="openedTask === null" />
       </div>
     </div>
 
@@ -143,6 +146,10 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'open-conversation': [projectId: string, conversationId: string];
+}>();
+
+defineSlots<{
+  'after-list'?: (props: { readonly active: boolean }) => unknown;
 }>();
 
 const { scheduledTaskMessage } = useScheduledTaskLocalization();
