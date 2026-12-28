@@ -45,12 +45,15 @@ export function createRevisionRuntime(editor: Editor): RevisionStore {
     return position === null ? null : editor.state.doc.nodeAt(position);
   };
 
-  async function project(blockIds: string[]): Promise<PendingProjectionResult> {
+  function project(blockIds: readonly string[]): Promise<PendingProjectionResult>;
+  function project(blockIds: readonly string[], syncOnly: true): Promise<PendingProjectionResult | null>;
+  async function project(blockIds: readonly string[], syncOnly = false): Promise<PendingProjectionResult | null> {
     const started = performance.now();
     const dtos = [...new Set(blockIds)].flatMap(id => {
       const dto = state.pendingDTOs.get(id);
       return dto && state.canonicalPendingSessions.value[id]?.projection === 'deferred' ? [dto] : [];
     });
+    if (syncOnly && dtos.length !== blockIds.length) return null;
     // 没有要显示的修订就不进批次：批次会临时锁定编辑，普通的外部更新不该打断正在输入的用户。
     if (dtos.length === 0) return { requestedCount: blockIds.length, batchCount: 0, projectedCount: 0,
       skippedCount: blockIds.length, failedCount: 0, totalMs: performance.now() - started, flushMs: 0 };
@@ -62,6 +65,7 @@ export function createRevisionRuntime(editor: Editor): RevisionStore {
     const planStarted = performance.now();
     const plain = planPlainTextProjection(editor, inputs);
     perf.addStage('plan', performance.now() - planStarted);
+    if (syncOnly && !plain) return null;
     let success = 0, failed = 0, flushMs = 0;
     const options = { onFlush: (ms: number) => { flushMs = ms; } };
     const record = (failedIds: Set<string>, historyRootIds?: ReadonlyMap<unknown, string>) => {
@@ -162,13 +166,20 @@ export function createRevisionRuntime(editor: Editor): RevisionStore {
     editor.view.dispatch(markRemoteDocumentTransaction(transaction.setMeta(TABLE_REVISION_STRUCTURE_REFRESH_META, true)));
   }
 
-  async function projectPendingRevisionsForBlocks(blockIds: string[]): Promise<PendingProjectionResult> {
+  async function projectPendingRevisionsForBlocks(
+    blockIds: string[], scrollWindow?: readonly string[],
+  ): Promise<PendingProjectionResult> {
     const requestedEpoch = epoch;
     return serializeEditorMutation(editor, async () => {
       if (requestedEpoch !== epoch || editor.isDestroyed) return {
         requestedCount: blockIds.length, batchCount: 0, projectedCount: 0, skippedCount: blockIds.length,
         failedCount: 0, totalMs: 0, flushMs: 0,
       };
+      // 只在真正获得编辑队列后判断，不能跨等待复用旧文档的位置。混排仍先展开中心批。
+      if (scrollWindow && editor.state.selection.empty && !editor.view.composing) {
+        const combined = await project(scrollWindow, true);
+        if (combined) return combined;
+      }
       // 每批 20 块，避免大文档滚动把一次可见窗口扩展成全文投影。
       const aggregate: PendingProjectionResult = { requestedCount: blockIds.length, batchCount: 0,
         projectedCount: 0, skippedCount: 0, failedCount: 0, totalMs: 0, flushMs: 0 };

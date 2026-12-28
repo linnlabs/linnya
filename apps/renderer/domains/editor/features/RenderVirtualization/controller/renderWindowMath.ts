@@ -108,6 +108,26 @@ function resolveWindowEdgeGuard(windowBlockCount: number): number {
   return Math.min(preferredGuard, maxUsefulGuard)
 }
 
+function currentWindowBounds(blockIds: readonly string[], current: readonly string[], anchorIndex: number) {
+  // 锚点通常还在旧窗口内。必须逐个核对，窗口两端之间可能发生插入或重排。
+  const offset = current.indexOf(blockIds[anchorIndex])
+  const start = anchorIndex - offset
+  if (offset >= 0 && current.every((id, index) => blockIds[start + index] === id)) {
+    return { firstIndex: start, lastIndex: start + current.length - 1 }
+  }
+
+  // 旧窗口可能已被重排或删块。按新顺序取仍存在的首尾，避免每个 ID 都从文首找一次。
+  const remaining = new Set(current)
+  let firstIndex = -1
+  let lastIndex = -1
+  for (let index = 0; index < blockIds.length && remaining.size > 0; index += 1) {
+    if (!remaining.delete(blockIds[index])) continue
+    if (firstIndex < 0) firstIndex = index
+    lastIndex = index
+  }
+  return { firstIndex, lastIndex }
+}
+
 export function selectStableWindowAroundAnchor(params: {
   blockIds: readonly string[]
   anchorBlockId: string
@@ -118,15 +138,7 @@ export function selectStableWindowAroundAnchor(params: {
   const anchorIndex = params.blockIds.indexOf(params.anchorBlockId)
   if (anchorIndex < 0) return null
 
-  // 旧窗口可能已被重排或删块。按新顺序取仍存在的首尾，避免每个 ID 都从文首找一次。
-  const remaining = new Set(params.currentWindowBlockIds)
-  let firstIndex = -1
-  let lastIndex = -1
-  for (let index = 0; index < params.blockIds.length && remaining.size > 0; index += 1) {
-    if (!remaining.delete(params.blockIds[index])) continue
-    if (firstIndex < 0) firstIndex = index
-    lastIndex = index
-  }
+  const { firstIndex, lastIndex } = currentWindowBounds(params.blockIds, params.currentWindowBlockIds, anchorIndex)
   if (firstIndex < 0 || lastIndex - firstIndex + 1 > safeWindowCount) return null
 
   // 中文说明：普通滚动不需要每次都把窗口围绕 anchor 重新居中。

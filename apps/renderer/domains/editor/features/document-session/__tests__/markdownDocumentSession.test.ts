@@ -430,6 +430,30 @@ it('长文跨窗口统计等最后一块展开，屏外失败与换文也同步�
   expect(toolbar.pendingRevisionBlockCount.value).toBe(0);
 });
 
+it.each([
+  { mode: '纯文字', count: 16 },
+  { mode: '混排', count: 8 },
+  { mode: '拖选', count: 8 },
+])('滚动换窗时按文字内容和当前选区展开修订：$mode', async ({ mode, count }) => {
+  const editor = createEditor();
+  const proposals = pending('再次复核', 16);
+  if (mode === '混排') proposals[15].newMarkdown = '**加粗提议**';
+  const texts = Array.from({ length: 1500 }, () => '初次复核');
+  await open(editor, snapshot(texts, proposals));
+  const revision = useRevisionStore(editor);
+  const ids = proposals.map(row => row.blockId);
+  if (mode === '拖选') editor.commands.setTextSelection({ from: 2, to: 4 });
+  const center = ids.slice(4, 12);
+  const result = await revision.projectPendingRevisionsForBlocks(center, ids);
+
+  expect(result.projectedCount).toBe(count);
+  expect(revision.getCanonicalSession('b4')?.projection).toBe('ready');
+  expect(revision.getCanonicalSession('b15')?.projection).toBe(count === 16 ? 'ready' : 'deferred');
+  expect(editor.isEditable).toBe(true);
+  expect(revision.readBaseline().textContent).toBe(texts.join(''));
+  expect(revision.canonicalPendingBlockCount.value).toBe(16);
+});
+
 it('同一 Pending 的 revision 更新后重新投影，并保留 ID', async () => {
   const editor = createEditor();
   const texts = Array.from({ length: 100 }, () => 'baseline');

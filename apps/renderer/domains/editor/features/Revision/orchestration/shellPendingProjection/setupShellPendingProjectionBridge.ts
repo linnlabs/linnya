@@ -75,6 +75,7 @@ export function setupShellPendingProjectionBridge(
   let latestHydratedBlockIds: string[] = [];
   let latestVisibleBlockIds: string[] = [];
   let latestFrameProjectionPreferred = false;
+  let ordinaryScroll = false;
   const projectionQueue = createShellPendingProjectionQueue();
   let lastProjectedKey = '';
   let lastProjectedAt: number | null = null;
@@ -118,7 +119,8 @@ export function setupShellPendingProjectionBridge(
 
   function projectPendingForBlockIds(
     store: RevisionStore,
-    blockIds: readonly string[]
+    blockIds: string[],
+    scrollWindow?: readonly string[],
   ): Promise<PendingProjectionResult> {
     const editor = options.getEditor();
     if (!editor || editor.isDestroyed || blockIds.length === 0) {
@@ -133,7 +135,9 @@ export function setupShellPendingProjectionBridge(
       });
     }
 
-    return store.projectPendingRevisionsForBlocks([...blockIds]);
+    return scrollWindow
+      ? store.projectPendingRevisionsForBlocks(blockIds, scrollWindow)
+      : store.projectPendingRevisionsForBlocks(blockIds);
   }
 
   function clearProjectionSchedule(): void {
@@ -277,7 +281,6 @@ export function setupShellPendingProjectionBridge(
       prioritizeCenter ? options.renderVirtualizationEngine.readViewportAnchorBlockId() : null,
       SHELL_PROJECTION_FLUSH_BLOCK_LIMIT,
     );
-    const hasDeferredCandidates = candidateBlockIds.length > projectionBlockIds.length;
     const key = makeBlockIdsKey(projectionBlockIds);
     const now = nowMs();
     
@@ -313,14 +316,18 @@ export function setupShellPendingProjectionBridge(
       return;
     }
 
+    // 只合并普通滚动的一次换窗。跳转或大批积压仍优先展开视口中心。
+    const scrollWindow = ordinaryScroll && prioritizeCenter
+      && candidateBlockIds.length <= 2 * SHELL_PROJECTION_FLUSH_BLOCK_LIMIT
+      ? candidateBlockIds : undefined;
     projectionQueue.run(async () => {
       try {
-        const projectionResult = await projectPendingForBlockIds(revisionStore, projectionBlockIds);
+        const projectionResult = await projectPendingForBlockIds(revisionStore, projectionBlockIds, scrollWindow);
         const failed = projectionResult.failedCount > 0;
         if (!failed) {
           lastProjectedKey = key;
           lastProjectedAt = nowMs();
-          if (hasDeferredCandidates) {
+          if (projectionResult.requestedCount < candidateBlockIds.length) {
             projectionQueue.requestRerun();
           }
         }
@@ -332,7 +339,7 @@ export function setupShellPendingProjectionBridge(
           failedCount: projectionResult.failedCount,
           skippedActiveCount,
           skippedNonPendingCount,
-          candidateBlockIds: projectionBlockIds,
+          candidateBlockIds: projectionResult.requestedCount === candidateBlockIds.length ? candidateBlockIds : projectionBlockIds,
           skippedActiveBlockIds,
           skippedNonPendingBlockIds,
           startedAt,
@@ -373,6 +380,7 @@ export function setupShellPendingProjectionBridge(
     latestHydratedBlockIds = uniqueBlockIds(params.hydratedBlockIds);
     latestVisibleBlockIds = uniqueBlockIds(params.visibleBlockIds ?? []);
     latestFrameProjectionPreferred = params.preferFrame ?? shouldPreferFrameShellPendingProjection(params.reason);
+    ordinaryScroll = params.reason?.type === 'scroll' && !latestFrameProjectionPreferred;
     const editor = options.getEditor();
     if (!shouldUseRootBlockShellForOwner(editor)) {
       publishBridgePerf({
@@ -462,6 +470,7 @@ export function setupShellPendingProjectionBridge(
 
   const editor = options.getEditor();
   const onFileContentLoaded = (): void => {
+    ordinaryScroll = false;
     publishBridgePerf({
       reason: 'event-file-content-loaded',
       hydratedCount: options.renderVirtualizationEngine.getSnapshot().hydratedBlockIds.length,
@@ -479,6 +488,7 @@ export function setupShellPendingProjectionBridge(
     });
   };
   const onPendingRevisionsLoaded = (): void => {
+    ordinaryScroll = false;
     lastProjectedKey = '';
     lastProjectedAt = null;
     publishBridgePerf({

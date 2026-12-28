@@ -176,8 +176,8 @@ export interface RevisionStore {
   rejectSingleRevision: (blockId: string, from: number, to: number) => Promise<void>
   clearAllRevisions: () => void
 
-  /** 将指定 canonical-only pending 块按需投影成 revisionMark */
-  projectPendingRevisionsForBlocks: (blockIds: string[]) => Promise<PendingProjectionResult>
+  /** 优先批按需展开。可选的滚动窗口包含优先批，仅在整组可同步投影时一起提交。 */
+  projectPendingRevisionsForBlocks: (blockIds: string[], scrollWindow?: readonly string[]) => Promise<PendingProjectionResult>
 
 }
 

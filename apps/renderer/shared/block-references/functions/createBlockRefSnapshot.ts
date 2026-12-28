@@ -8,7 +8,9 @@ export async function createBlockRefSnapshot(
 ): Promise<BlockRefSnapshot> {
   const refToBlockId = new Map<string, string>();
 
-  for (const blockId of blockIds) {
+  // 计算期间会让出执行权。短引用和最终保存的顺序必须来自同一份输入。
+  const ids = [...blockIds];
+  for (const blockId of ids) {
     const ref = await generateRefId(blockId);
     const normalized = normalizeRef(ref);
 
@@ -25,8 +27,7 @@ export async function createBlockRefSnapshot(
   return {
     documentId,
     createdAt: Date.now(),
-    // 重要：保留一份数组副本，避免外部对入参数组进行原地修改导致快照与日志不一致
-    blockIds: [...blockIds],
+    blockIds: ids,
     refToBlockId,
   };
 }
