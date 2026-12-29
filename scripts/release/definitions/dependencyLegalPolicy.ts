@@ -120,6 +120,12 @@ export const DEPENDENCY_LICENSE_SELECTIONS = [
     selectedExpression: 'BSD-3-Clause',
   },
   {
+    packageName: 'node-forge',
+    version: '1.6.0',
+    declaredExpression: '(BSD-3-Clause OR GPL-2.0)',
+    selectedExpression: 'BSD-3-Clause',
+  },
+  {
     packageName: 'ot-text-unicode',
     version: '4.0.0',
     declaredExpression: 'ISC',

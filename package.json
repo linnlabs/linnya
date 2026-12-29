@@ -72,14 +72,14 @@
       "ws@8": "8.23.1",
       "yaml": "2.8.3",
       "zod@4": "4.6.7",
-      "node-forge": "1.4.4",
+      "node-forge": "1.6.0",
       "@anthropic-ai/sandbox-runtime>zod": "4.6.7"
     }
   },
   "overrides": {
     "follow-redirects": "1.16.2",
     "tar@6": "8.0.5",
-    "node-forge": "1.4.4",
+    "node-forge": "1.6.0",
     "@anthropic-ai/sandbox-runtime": {
       "zod": "4.6.7"
     },
