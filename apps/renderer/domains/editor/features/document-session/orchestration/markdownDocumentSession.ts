@@ -345,6 +345,12 @@ export async function closeMarkdownDocumentSession(editor: Editor, documentId: s
   if (session?.documentId === documentId) {
     rememberReadingPosition(editor, documentId, session.snapshot?.versionNumber);
     withdrawEditorComments(editor);
+    // 失焦留到 Vue 换页时，会在移除焦点节点前重算整篇旧文档的样式。
+    // 只释放已结束会话的正文焦点，保留组字和题注等独立输入控件的处理时机。
+    if (!editor.isDestroyed && !editor.view.composing) {
+      const { dom } = editor.view;
+      if (dom.ownerDocument.activeElement === dom) dom.blur();
+    }
   }
   unbindDocumentSession(editor, documentId);
   // 块历史的内存状态按文档保存，文档会话关闭时释放该文档这一份，避免跨文档一直累积。

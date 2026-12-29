@@ -80,7 +80,10 @@ it('切到别的文档再回来：回到离开时视口顶端那一块的同一�
   await open(before.editor, snapshot(ids(0, 30)));
   before.scrollBy(520);
   selectText(before.editor, '12 ');
+  before.editor.view.focus();
+  expect(document.activeElement).toBe(before.editor.view.dom);
   await closeMarkdownDocumentSession(before.editor, 'weekly');
+  expect(document.activeElement).not.toBe(before.editor.view.dom);
 
   // 文档外壳按文档挂载，回来时是一个新编辑器；离开期间开头被插入了两段。
   const after = mountEditor();
@@ -99,6 +102,20 @@ it('切到别的文档再回来：回到离开时视口顶端那一块的同一�
   expect(after.scrollTo).toHaveBeenCalledTimes(1);
 });
 
+it('关闭会话时正在组字，保留输入法的焦点，不主动截断组合输入', async () => {
+  const { editor } = mountEditor();
+  await open(editor, snapshot(ids(0, 3)));
+  const { dom } = editor.view;
+  editor.view.focus();
+  dom.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+  expect(editor.view.composing).toBe(true);
+
+  await closeMarkdownDocumentSession(editor, 'weekly');
+
+  expect(document.activeElement).toBe(dom);
+  dom.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+});
+
 it('第一次打开的文档照常把光标放在第一段；外壳收起时量不出位置，不覆盖上一次记下的位置', async () => {
   const first = mountEditor();
   await open(first.editor, snapshot(ids(0, 30)));
@@ -112,7 +129,11 @@ it('第一次打开的文档照常把光标放在第一段；外壳收起时量�
   expect(first.editor.state.selection.from).toBe(2);
 
   first.scrollBy(300);
+  const search = document.createElement('input');
+  document.body.append(search);
+  search.focus();
   await closeMarkdownDocumentSession(first.editor, 'weekly');
+  expect(document.activeElement).toBe(search);
   const collapsed = mountEditor(0);
   await open(collapsed.editor, snapshot(ids(0, 30)));
   collapsed.layout();

@@ -63,11 +63,7 @@ export function createDetachedComments(options: {
     })
     for (const { id } of stored) storedIds.add(id)
     awaitingSave = merged.awaitingSave
-    replace(merged.threads, new Map([
-      ...merged.threads.filter(thread => stored.some(({ id, anchor }) => id === thread.id && anchor === 'deleted'))
-        .map(thread => [thread.id, thread] as const),
-      ...merged.droppedIds.map(id => [id, null] as const),
-    ]))
+    replace(merged.threads, merged.changes)
   }
 
   /** 同一时间只有一个请求。读的时候又有变化，拿到的可能是旧的，作废重读。 */

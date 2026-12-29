@@ -49,8 +49,8 @@ export function keepShownTarget(stored: DocumentCommentThread, shown: DocumentCo
 
 export interface MergedDetachedThreads {
   readonly threads: Threads
-  /** 后端以前有、现在没有的：别处删掉了。 */
-  readonly droppedIds: readonly string[]
+  /** 转存时记下屏幕上合好的讨论，别处删掉的记为 null，撤销带回段落时也沿用这个结果。 */
+  readonly changes: ReadonlyMap<string, DocumentCommentThread | null>
   /** 后端还把它们算在正文里，要等这次删除存进去才会转存。 */
   readonly awaitingSave: boolean
 }
@@ -69,22 +69,34 @@ export function mergeStoredThreads(input: {
   const { detached, stored, placed, doc, wasStored, wasRemoved } = input
   const shown = new Map(detached.map(thread => [thread.id, thread]))
   const present = new Set(placed.map(thread => thread.id))
-  const blockIds = readBlockIds(doc)
-  const outside = stored.filter(thread => !present.has(thread.id) && (shown.has(thread.id) || !wasRemoved(thread.id)))
-  const listed = new Set(stored.map(thread => thread.id))
-  const absent = detached.filter(thread => !listed.has(thread.id))
-  const threads = [
-    ...outside.flatMap(thread => {
-      const local = shown.get(thread.id)
-      // 还没转存的，后端那份是删除之前存的，不会比手里的新。
-      if (thread.anchor !== 'deleted') return local ? [local] : []
-      return [keepShownTarget(thread, local)]
-    }),
-    ...absent.filter(thread => !wasStored(thread.id)),
-  ]
-  return {
-    threads: sortDetachedThreads(threads),
-    droppedIds: absent.filter(thread => wasStored(thread.id)).map(thread => thread.id),
-    awaitingSave: outside.some(thread => thread.anchor !== 'deleted' && !blockIds.has(thread.target.part)),
+  const threads: DocumentCommentThread[] = []
+  const changes = new Map<string, DocumentCommentThread | null>()
+  let blockIds: ReadonlySet<string | null> | undefined
+  let awaitingSave = false
+  for (const thread of stored) {
+    const { id } = thread
+    if (present.has(id)) continue
+    const local = shown.get(id)
+    if (!local && wasRemoved(id)) continue
+    if (thread.anchor === 'deleted') {
+      // 合并时已知是后端转存的讨论，直接登记，避免每条再搜一遍完整列表。
+      const merged = keepShownTarget(thread, local)
+      threads.push(merged)
+      changes.set(id, merged)
+    } else {
+      // 后端还没收到删段时，以本地讨论为准。首次补读只有转存项，无需索引全文。
+      if (local) threads.push(local)
+      blockIds ??= readBlockIds(doc)
+      if (!blockIds.has(thread.target.part)) awaitingSave = true
+    }
   }
+  if (detached.length) {
+    const listed = new Set(stored.map(thread => thread.id))
+    for (const thread of detached) {
+      if (listed.has(thread.id)) continue
+      if (wasStored(thread.id)) changes.set(thread.id, null)
+      else threads.push(thread)
+    }
+  }
+  return { threads: sortDetachedThreads(threads), changes, awaitingSave }
 }
