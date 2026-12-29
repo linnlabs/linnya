@@ -34,6 +34,7 @@
           v-else-if="views && isConversationViewActive && conversationRenderScopeId && !subrunDetailScope"
           :key="conversationRenderScopeId"
           :conversation-id="conversationRenderScopeId"
+          :message-entry-animation="messageEntryAnimation"
           :messages="activeMessages"
           :isLoading="isLoading"
           :isTimelineCollapsed="isTimelineCollapsed"
@@ -112,6 +113,7 @@ import { useConversationWindowNavigation } from './conversationView/composables/
 import { computed, ref, onBeforeUnmount, onMounted, nextTick, provide, watch } from 'vue';
 import type { ConversationMessageId } from '@app/schemas';
 import type { ConversationSurfaceVariant } from '../definitions/conversationPresentation';
+import type { MessageEntryAnimationPort } from '../definitions/messageEntryAnimation';
 import { useOverlayScrollViewport } from '@linnya/renderer-ui/scroll';
 import { useNotificationStore } from '@/app/notification';
 import { useAssistantStore } from '../store/assistantStore';
@@ -157,6 +159,7 @@ import {
 } from '../features/subrun-detail/navigation';
 
 const props = withDefaults(defineProps<{
+  messageEntryAnimation: MessageEntryAnimationPort;
   isTimelineCollapsed: boolean;
   isActive?: boolean;
   useOwnScrollViewport?: boolean;
@@ -286,7 +289,12 @@ const subrunDetailParentMessage = computed(() => {
 provide(SUBRUN_DETAIL_NAVIGATION_PORT_KEY, subrunDetailNavigation.port);
 const contentPhase = useConversationContentPhaseSelector();
 const isHistoryReplayLoading = computed(() => isConversationHistoryPendingPhase(contentPhase.value));
-const isComposerLocked = computed(() => loadFailed.value || isConversationComposerLockedPhase(contentPhase.value));
+const messageWindowLoadingMode = computed(() => (
+  messageWindowStore.conversationId === assistantStore.activeConversationId ? messageWindowStore.loadingMode : null
+));
+const isComposerLocked = computed(() => loadFailed.value
+  || isConversationComposerLockedPhase(contentPhase.value)
+  || messageWindowLoadingMode.value === 'reconcile');
 const inputExecution = useConversationInputExecution({
   isBusy: () => assistantStore.isBusy,
   isLoading: () => assistantStore.isLoading,
@@ -312,7 +320,6 @@ const messageWindowHasMoreAfter = computed(() => (
   messageWindowStore.conversationId === assistantStore.activeConversationId && messageWindowStore.hasMoreAfter
 ));
 const messageWindowStatus = computed(() => messageWindowStore.status);
-const messageWindowLoadingMode = computed(() => messageWindowStore.loadingMode);
 const { markers: timelineMarkers, status: timelineIndexStatus } = useTimelineTurnIndex({
   conversationId: computed(() => assistantStore.activeConversationId),
   messages: activeMessages,

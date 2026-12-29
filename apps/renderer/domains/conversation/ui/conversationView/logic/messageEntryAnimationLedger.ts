@@ -10,15 +10,14 @@ function collectMessageIds(messages: readonly BaseMessage[]): Set<ConversationMe
 }
 
 export function createMessageEntryAnimationLedger(): {
-  sync: (conversationId: string | null, messages: readonly BaseMessage[]) => Set<ConversationMessageId>;
-  consume: (messageId: ConversationMessageId) => Set<ConversationMessageId>;
+  sync: (conversationId: string, messages: readonly BaseMessage[]) => ReadonlySet<ConversationMessageId>;
+  isPending: (messageId: ConversationMessageId) => boolean;
+  consume: (messageId: ConversationMessageId) => ReadonlySet<ConversationMessageId>;
   reset: () => void;
 } {
   let activeConversationId: string | null = null;
   let knownMessageIds = new Set<ConversationMessageId>();
   let pendingAnimationMessageIds = new Set<ConversationMessageId>();
-
-  const getPendingSnapshot = (): Set<ConversationMessageId> => new Set(pendingAnimationMessageIds);
 
   const reset = () => {
     activeConversationId = null;
@@ -26,14 +25,14 @@ export function createMessageEntryAnimationLedger(): {
     pendingAnimationMessageIds = new Set<ConversationMessageId>();
   };
 
-  const sync = (conversationId: string | null, messages: readonly BaseMessage[]): Set<ConversationMessageId> => {
+  const sync = (conversationId: string, messages: readonly BaseMessage[]): ReadonlySet<ConversationMessageId> => {
     const nextMessageIds = collectMessageIds(messages);
 
     if (conversationId !== activeConversationId) {
       activeConversationId = conversationId;
       knownMessageIds = nextMessageIds;
       pendingAnimationMessageIds = new Set<ConversationMessageId>();
-      return getPendingSnapshot();
+      return pendingAnimationMessageIds;
     }
 
     for (const pendingId of pendingAnimationMessageIds) {
@@ -49,16 +48,17 @@ export function createMessageEntryAnimationLedger(): {
     }
 
     knownMessageIds = nextMessageIds;
-    return getPendingSnapshot();
+    return pendingAnimationMessageIds;
   };
 
-  const consume = (messageId: ConversationMessageId): Set<ConversationMessageId> => {
+  const consume = (messageId: ConversationMessageId): ReadonlySet<ConversationMessageId> => {
     pendingAnimationMessageIds.delete(messageId);
-    return getPendingSnapshot();
+    return pendingAnimationMessageIds;
   };
 
   return {
     sync,
+    isPending: messageId => pendingAnimationMessageIds.has(messageId),
     consume,
     reset,
   };

@@ -2,10 +2,11 @@
 <template>
   <div
     v-if="shouldRenderMessage"
-    ref="root"
     class="ai-message"
     :class="messageClasses"
     :data-conversation-message-id="messageId"
+    @animationend.self="animationClass = 'no-animation'"
+    @animationcancel.self="animationClass = 'no-animation'"
   >
     
     <!-- 用户消息 -->
@@ -100,7 +101,6 @@ if (!messageEntryAnimationPort) {
   throw new Error('MessageEntryAnimationPort 未装配：Message 必须由 Conversation render host 提供动画端口');
 }
 
-const root = ref<HTMLElement | null>(null);
 const messageId = computed(() => props.message.id);
 
 const prefersReducedMotion = (): boolean => {
@@ -109,22 +109,13 @@ const prefersReducedMotion = (): boolean => {
 };
 
 const shouldAnimateEntryOnMount = messageEntryAnimationPort.isPending(messageId.value);
+// 整行入场被打断也算播过。工具卡和流式文字的动画由各自的元素收尾。
 const animationClass = ref(
   shouldAnimateEntryOnMount && !prefersReducedMotion() ? 'animate-in' : 'no-animation'
 );
 
 onMounted(() => {
-  if (!shouldAnimateEntryOnMount) {
-    return;
-  }
-
-  messageEntryAnimationPort.consume(messageId.value);
-
-  if (animationClass.value === 'animate-in' && root.value) {
-    root.value.addEventListener('animationend', () => {
-      animationClass.value = 'no-animation';
-    }, { once: true });
-  }
+  if (shouldAnimateEntryOnMount) messageEntryAnimationPort.consume(messageId.value);
 });
 
 const handleEditMessage = (command: EditUserMessageCommand) => {

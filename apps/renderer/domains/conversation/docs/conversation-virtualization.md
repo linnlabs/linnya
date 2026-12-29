@@ -58,7 +58,7 @@ flowchart TB
 
 1. **window ∪ live 双层**：window 行（已落盘）物理隔离在 `messageWindowStore`，**不回写** `conversation.messages`（误回写会让其它 selector 误判完整加载，属评审卡口）；渲染消费合成视图，按 `message_id` 去重、live 优先。
 2. **滑窗有界**：`WINDOW_MAX_ROWS=320`，双向分页 + 反向淘汰，每页成本 O(cap)。
-3. **加载相位三分**：`tail`=初始加载（整窗占位）；`before/after`=背景分页（不改相位）；`around`=导航加载（`isNavigationLoading`，ready 态内原地换窗、画布不卸载）。`around` 是 ready 态内的导航换窗，不是初次加载，已有画布不能因此卸载。
+3. **加载相位三分**：`tail` 是初始加载，整窗占位。背景分页（`before/after`）、折叠范围重读（`scope`）和已显示尾页的运行结果核对（`reconcile`）保留画布。核对结果期间输入框仍锁定，避免打断刚出现的回答或提前接收下一次输入。`around` 是导航加载，在 ready 态内原地换窗，画布不卸载。
 4. **edit/regenerate 双槽语义**：canonical messageId 始终存续；window 槽 `truncateAfterMessage` + live 槽 `truncateProjectionStateAfterMessage` 必须显式同步（SSE 不回流编辑消息）。
 5. **假底补页**：`hasMoreAfter=true` 的窗口底部是假底，即使 `follow-bottom` 也放行 `loadAfter` 链式补到权威尾部；`loadBefore` 在 follow-bottom 下只有一种情况放行：内容不足一屏（过程收起后常见）。这时用户没法滚动，由界面自己往前补，补到够一屏、没有更早的消息或窗口装满为止。规则在 `resolveLoadBeforeRequest`。
    - **收起的过程不裁尾部**：内容不足一屏，或窗口开头就是一轮收起的过程时，往前补页带 `keepTail`，窗口装满（320 行）就停。此时最终回答紧贴在顶部下面，照常从尾部淘汰会把用户正在看的回答裁掉。用户展开过程后再往上滚，按平常方式翻页。
