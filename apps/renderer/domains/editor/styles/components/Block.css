@@ -116,6 +116,15 @@
   color: inherit; /* 确保继承父级的颜色 */
 }
 
+/* 中西文边界只在排版时留白，避免向正文、复制文本或修订位置插入字符。 */
+.editor-reading-scope :is(.base-block, .list-item-block, .quote-block) {
+  text-autospace: normal;
+}
+
+.editor-reading-scope :is(code, .inline-latex-view) {
+  text-autospace: no-autospace;
+}
+
 /* 标题只拥有文字层级；章节留白统一由 RootBlock 布局管理。 */
 .heading-block {
   font-weight: var(--editor-heading-font-weight);

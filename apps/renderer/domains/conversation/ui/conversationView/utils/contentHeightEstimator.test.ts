@@ -47,6 +47,19 @@ function makeImageGenerationToolMessage(
 }
 
 describe('contentHeightEstimator', () => {
+  it('连续单段列表比同文分段紧凑，多段和嵌套内容仍参与回答估高', () => {
+    const lines = Array.from({ length: 20 }, (_, index) => `第${index + 1}次访谈`);
+    const estimate = (text: string) => estimateConversationMessageHeight(
+      makeMessage('interviews', text), defaultEstimationRegistry, 360,
+    );
+    const list = lines.map(line => `- ${line}`).join('\n');
+    const paragraphs = estimate(lines.join('\n\n'));
+    const compact = estimate(list);
+    expect(compact).toBeLessThan(paragraphs);
+    expect(estimate(`${list}\n\n  另附访谈记录`)).toBeGreaterThan(compact);
+    expect(estimate(`${list}\n  - 另附访谈记录`)).toBeGreaterThan(compact);
+  });
+
   it('estimates markdown code blocks taller than short plain text', () => {
     const plain = estimateConversationMessageHeight(
       makeMessage('m1', 'Short answer'),
@@ -80,7 +93,7 @@ describe('contentHeightEstimator', () => {
 
   it('estimates user input as plain text instead of markdown', () => {
     // 标题行在 Markdown 里有更大的字号与上下间距；纯文本路径只按一行正文高度计。
-    const markdownLikeInput = ['# One', '# Two', '# Three', '# Four', '# Five', '# Six'].join('\n');
+    const markdownLikeInput = Array.from({ length: 80 }, (_, index) => `# 第${index + 1}次访谈`).join('\n');
     const userInput = estimateConversationMessageHeight(
       makeMessage('u1', markdownLikeInput, 'user_input'),
       defaultEstimationRegistry,

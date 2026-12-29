@@ -120,6 +120,7 @@ flowchart TB
 ### 3.3 估高体系
 
 - `contentHeightEstimator.ts` 是 `estimateSize` 的唯一输入：按「消息对象 + 内容 + 宽度分桶 + 估高类型」用 WeakMap 缓存内容高度；`message.max=8000` / `min=56`。
+- Markdown 列表的单段项只计正文与项间距，不再计独立段落的留白。多段项和嵌套项仍按子块分别测算。混排换行以挂载后实际行高为准。间距见[长文阅读规范](../../../../../packages/renderer-ui/docs/design.md#35-markdown-与长文阅读)。
 - **`user_input` 估高必须按纯文本处理，禁止走 Markdown parser**：用户消息由 `UserMessage.vue` 用 `v-text + white-space: pre-wrap` 渲染，Markdown 估高既不符合渲染语义，也会在流式阶段重复解析超长 prompt。
 - **完成态 Thought 固定按折叠壳估高，禁止读取正文**：完成态初次挂载默认折叠且正文使用 `v-if` 不进入 DOM；用户展开后由当前 row 的 TanStack `measureElement` 测真实高度。未完成 Thought 默认展开，继续按 streaming Markdown 估高。
 - 用户请求发送后通常不再变化，后续 `final_answer_chunk` 只应重算变化的助手消息高度。调整估高逻辑必须覆盖长 `user_input` 回归测试。
