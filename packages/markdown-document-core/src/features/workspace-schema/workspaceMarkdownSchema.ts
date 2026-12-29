@@ -72,6 +72,8 @@ const nodes: Record<string, NodeSpec> = {
       annotations: {
         default: [],
         validate: (value: unknown) => {
+          // 这里只验证，不消费解析副本。无批注是常态，数组没有最少条数约束。
+          if (Array.isArray(value) && value.length === 0) return;
           MarkdownAnnotationsSchema.parse(value);
         },
       },

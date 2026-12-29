@@ -64,11 +64,11 @@ function prepareContent(version: MarkdownDocumentVersion, connection?: Database.
   if (connection && known) rememberVerifiedEditorContent(connection, known);
   return {
     known,
-    finish(parsed: MarkdownDocJson, document: MarkdownDocJson) {
+    finish(parsed: MarkdownDocJson, document: MarkdownDocJson, matchesSource?: boolean) {
       // 身份约束跨越所有分批边界，不能只检查每批内是否重复。
       assertMarkdownDocumentBlockIdentities(document);
       // 旧数据可能省略默认属性，只有能够原样往返的正文下次才可以省掉 PM 树的构建。
-      if (connection && digest && JSON.stringify(document) === version.content_json) {
+      if (connection && digest && (matchesSource ?? JSON.stringify(document) === version.content_json)) {
         rememberVerifiedEditorContent(connection, { digest, hasAnnotations: hasAnnotations(parsed) });
         // 首次和再次打开都返回从数据库解析的对象，保持 attrs 的原型一致。
         return parsed;
@@ -105,6 +105,30 @@ function readSync(version: MarkdownDocumentVersion, read: ReturnType<typeof prep
 
 export const ROOTS_PER_TURN = 1024;
 
+// 让出事件循环的时机与临时 PM 树的大小分开。缩小一批不会给普通文档额外增加异步等待。
+const NORMALIZATION_BATCH_SIZE = 256;
+
+/** 只比较规范 JSON 的原始码元，不从字符串猜根块边界。始终以实际 schema 的输出决定文档头尾。 */
+function createBatchComparison(source: string, first: MarkdownDocJson) {
+  const envelope = JSON.stringify({ ...first, content: [] });
+  const slot = '"content":[]';
+  const split = envelope.indexOf(slot) + slot.length - 1;
+  const suffix = envelope.slice(split);
+  let offset = split;
+
+  return {
+    matches(roots: MarkdownDocJson['content'], last: boolean) {
+      if (offset === split && !source.startsWith(envelope.slice(0, split))) return false;
+      const json = JSON.stringify(roots);
+      const body = json.slice(1, -1);
+      if (!source.startsWith(body, offset)) return false;
+      offset += body.length;
+      if (last) return offset + suffix.length === source.length && source.endsWith(suffix);
+      return source[offset++] === ',';
+    },
+  };
+}
+
 /** 编辑器打开在读事务结束后按批让出事件循环。doc 的文法是 rootBlock+，不能拆开表格等单个根块。 */
 export async function readStoredEditorContent(version: MarkdownDocumentVersion, connection: Database.Database) {
   const read = prepareContent(version, connection);
@@ -113,19 +137,22 @@ export async function readStoredEditorContent(version: MarkdownDocumentVersion, 
     if (read.known) return parsed;
     if (parsed.content.length <= ROOTS_PER_TURN) return read.finish(parsed, validateMarkdownDocJson(parsed));
 
-    // 以首批的规范化结果保留 doc 自身的属性和 marks，其余批次只追加已校验的根。
-    const validateBatch = (start: number) => validateMarkdownDocJson({
-      ...parsed,
-      content: parsed.content.slice(start, start + ROOTS_PER_TURN),
-    });
-    await nextTurn();
-    const normalized = validateBatch(0);
-    for (let start = ROOTS_PER_TURN; start < parsed.content.length; start += ROOTS_PER_TURN) {
-      await nextTurn();
-      normalized.content.push(...validateBatch(start).content);
+    let comparison: ReturnType<typeof createBatchComparison> | undefined;
+    let normalized: MarkdownDocJson | undefined;
+    for (let start = 0; start < parsed.content.length; start += NORMALIZATION_BATCH_SIZE) {
+      if (start % ROOTS_PER_TURN === 0) await nextTurn();
+      const end = start + NORMALIZATION_BATCH_SIZE;
+      const batch = validateMarkdownDocJson({ ...parsed, content: parsed.content.slice(start, end) });
+      if (!normalized) {
+        comparison ??= createBatchComparison(version.content_json, batch);
+        if (comparison.matches(batch.content, end >= parsed.content.length)) continue;
+        // 先前各批已逐字一致。首处差异以后只留标准输出，不再尝试为旧格式登记摘要。
+        normalized = { ...batch, content: parsed.content.slice(0, start) };
+      }
+      normalized.content.push(...batch.content);
     }
     await nextTurn();
-    return read.finish(parsed, normalized);
+    return read.finish(parsed, normalized ?? parsed, !normalized);
   } catch (error: unknown) {
     throw new MarkdownDocumentContentError('invalid_format', version.node_id, error);
   }

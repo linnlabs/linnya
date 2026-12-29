@@ -191,6 +191,33 @@ describe('MarkdownDocumentService', () => {
     db.close();
   });
 
+  it('长文后半缺省属性仍须补齐，重开不能把未规范的输入当成已校验正文', async () => {
+    const { db, service, documentId } = setup();
+    const content = Array.from({ length: 2051 }, (_, index) => ({
+      type: 'rootBlock', attrs: { id: `root-${index}` },
+      content: [{ type: 'baseBlock', attrs: { id: `block-${index}` },
+        content: [{ type: 'text', text: `第 ${index} 段 📚 ]},"content":[` }] }],
+    }));
+    const saved = service.saveNewVersion(documentId, JSON.stringify({ type: 'doc', content }));
+    const read = async () => JSON.stringify((await service.openEditorSnapshot(documentId)).content);
+    expect(await read()).toBe(saved.content_json);
+    const stripped = saved.content_json.replace('"id":"root-2048","annotations":[]', '"id":"root-2048"');
+    expect(stripped === saved.content_json).toBe(false);
+    const update = db.prepare('UPDATE document_versions SET content_json = ? WHERE id = ?');
+    update.run(stripped, saved.id);
+    expect(await read()).toBe(saved.content_json);
+    expect(await read()).toBe(saved.content_json);
+    for (const last of [
+      '"id":"root-0","annotations":[]',
+      '"id":"root-2050","annotations":[{}]',
+      '"id":"root-2050","annotations":{"length":0}',
+    ]) {
+      update.run(stripped.replace('"id":"root-2050","annotations":[]', last), saved.id);
+      await expect(read()).rejects.toMatchObject({ failure: 'invalid_format' });
+    }
+    db.close();
+  });
+
   it('长文首开允许其他工作先完成，仍返回读取时的一整版，跨批重复身份及末尾损坏均拒绝', async () => {
     const { db, service, documentId } = setup();
     const roots = Array.from({ length: 2500 }, (_, index) => ({
