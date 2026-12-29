@@ -13,6 +13,8 @@
 
 ## 页面与冻结范围
 
+“查看已保存内容”的只读正文采用[辅助阅读字阶](../../../../renderer-ui/docs/design.md#35-markdown-与长文阅读)。六级标题都显式指定字号，避免浏览器把低级标题缩到正文以下。样式仅限该弹窗的嵌入正文，加载提示、错误提示与画布文字卡保持各自的密度。
+
 `applicationSurface.ts` 提供页面准备、引用原件定位与 Markdown 接纳用例。
 
 - 项目概览计数、新建项目保存与编辑器引用搜索共用 `services/knowledgeProjectLinks.ts`，随插件入口加载。关联请求在调用时才发出，页面、弹窗与 `applicationSurface.ts` 仍按需加载。
