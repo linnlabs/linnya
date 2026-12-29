@@ -63,12 +63,10 @@ function writeInstalledVersion(
 
 async function createPluginZip(options: {
   readonly version: string;
-  readonly entryBackend?: string;
-  readonly includeBackend?: boolean;
+  readonly entry?: Readonly<Record<string, string>>;
   readonly includeDetails?: boolean;
   readonly artifactIdentity?: string;
 }): Promise<Buffer> {
-  const entryBackend = options.entryBackend ?? './dist/backend/index.cjs';
   const zip = new JSZip();
   const manifest = {
     id: 'mindmap',
@@ -77,16 +75,15 @@ async function createPluginZip(options: {
     description: 'Mindmap plugin',
     developer: 'Linnya',
     entry: {
-      backend: entryBackend,
+      backend: './dist/backend/index.cjs',
       renderer: './dist/renderer/index.js',
+      ...options.entry,
     },
     compat: { rendererUi: rendererUiRange },
     ...((options.includeDetails ?? true) ? { details: ['Mindmap plugin details'] } : {}),
   };
   zip.file('plugin.json', `${JSON.stringify(manifest, null, 2)}\n`);
-  if (options.includeBackend ?? true) {
-    zip.file('dist/backend/index.cjs', 'module.exports.backendPlugin = {};');
-  }
+  zip.file('dist/backend/index.cjs', 'module.exports.backendPlugin = {};');
   zip.file('dist/renderer/index.js', 'export const rendererPlugin = {};');
   zip.file('SHA512SUMS', options.artifactIdentity ?? pluginArtifactIdentity(options.version));
   return zip.generateAsync({ type: 'nodebuffer' });
@@ -605,14 +602,17 @@ describe('installPluginUpdateFromRemote', () => {
     expect(fs.existsSync(path.join(userPluginRoot, 'mindmap/1.1.0'))).toBe(false);
   });
 
-  it('rejects artifacts whose manifest entry points outside the plugin directory', async () => {
+  it.each([
+    ['points outside the plugin directory', { backend: '../outside.cjs' }, '不能越界'],
+    [
+      'names a file missing from the package',
+      { backendDeclaration: './dist/backend/declaration.cjs' },
+      '缺少 backendDeclaration 入口',
+    ],
+  ])('rejects artifacts whose manifest entry %s', async (_name, entry, message) => {
     const tempRoot = makeTempRoot();
     const userPluginRoot = path.join(tempRoot, 'plugins');
-    const zipBuffer = await createPluginZip({
-      version: '1.1.0',
-      entryBackend: '../outside.cjs',
-      includeBackend: false,
-    });
+    const zipBuffer = await createPluginZip({ version: '1.1.0', entry });
     const fetcher = createFetch(
       new Map([
         [
@@ -644,7 +644,7 @@ describe('installPluginUpdateFromRemote', () => {
     if (result.status !== 'failed') {
       throw new Error(`expected failed result, got ${result.status}`);
     }
-    expect(result.error).toContain('不能越界');
+    expect(result.error).toContain(message);
     expect(fs.existsSync(path.join(userPluginRoot, 'mindmap/1.1.0'))).toBe(false);
   });
 });

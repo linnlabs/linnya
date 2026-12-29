@@ -65,7 +65,7 @@ overrides:
   ws@8: 8.23.1
   yaml: 2.8.3
   zod@4: 4.6.7
-  node-forge: 1.4.4
+  node-forge: 1.6.0
   '@anthropic-ai/sandbox-runtime>zod': 4.6.7
 
 patchedDependencies:
@@ -5184,8 +5184,8 @@ packages:
       encoding:
         optional: true
 
-  node-forge@1.4.4:
-    resolution: {integrity: sha512-T6VRRpF3+czIGcXW/LOeoD7Ej28d8CF1UMEAbJyJRUtYMvyXAgxUPW2kbUibumvV9LiUQAznJOFyeYclzSJMMg==}
+  node-forge@1.6.0:
+    resolution: {integrity: sha512-MB+160A8MGJsG0/G+C7SGrCWEsgVwEjEREP5IVhzAQjXZjOkxAffAI3PkS7ZzWgwR3goxvSmh+AC7udl/1T0dA==}
     engines: {node: '>= 6.13.0'}
 
   node-gyp@12.4.0:
@@ -6820,7 +6820,7 @@ snapshots:
     dependencies:
       '@pondwader/socks5-server': 1.0.10
       commander: 12.1.0
-      node-forge: 1.4.4
+      node-forge: 1.6.0
       zod: 4.6.7
 
   '@asamuzakjp/css-color@4.1.1':
@@ -10598,7 +10598,7 @@ snapshots:
     optionalDependencies:
       encoding: 0.1.13
 
-  node-forge@1.4.4: {}
+  node-forge@1.6.0: {}
 
   node-gyp@12.4.0:
     dependencies:

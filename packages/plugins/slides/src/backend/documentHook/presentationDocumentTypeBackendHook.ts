@@ -1,31 +1,22 @@
-import { listWorkspaceDocumentIds } from '@plugin/backend/workspaceDocumentProjection';
 import { sliceTextWindow } from '@app/schemas/document-view';
 import type {
   DocumentTypeBackendCreateResult,
   DocumentTypeDiagnostic,
   DocumentTypeBackendHook,
-  DocumentTypeBackendReadResult,
   DocumentTypeBackendToolReadData,
   DocumentTypeBackendToolReadResult,
   DocumentTypeBackendWriteResult,
 } from '@plugin/backend/documentTypeBackendHook';
 import type { CodegenDiagnostic } from '@plugin/slides/backend-codegen';
 import type { PresentationWriteFailure } from '@plugin/slides/backend-codegen';
-import {
-  SLIDES_DOCUMENT_TYPE,
-  SLIDES_FILE_EXTENSION,
-  SLIDES_FILE_EXTENSIONS,
-} from '@plugin/slides/shared';
-
+import { SLIDES_DOCUMENT_TYPE } from '@plugin/slides/shared/pluginMeta';
+import { slidesDocumentIdentity } from './definitions/slidesDocumentHook';
 import type {
   SlidesDocumentHookReadOutput,
   SlidesDocumentHookRuntimeFactory,
 } from './presentationDocumentHookRuntime';
 import { readPresentationVfsContent } from './infrastructure/readPresentationVfsContent';
-
-interface SlidesProjectCharCountRow {
-  readonly total: number;
-}
+import { readSlidesProjectCharCount } from './infrastructure/readSlidesProjectCharCount';
 
 function readRequiredConversationId(context: unknown): string {
   const conversationId =
@@ -190,14 +181,7 @@ export function createPresentationDocumentTypeBackendHook(
   createRuntime: SlidesDocumentHookRuntimeFactory
 ): DocumentTypeBackendHook {
   return {
-    docType: SLIDES_DOCUMENT_TYPE,
-    displayName: '演示文稿',
-    fileExtension: SLIDES_FILE_EXTENSION,
-    fileExtensions: SLIDES_FILE_EXTENSIONS,
-    systemViews: [
-      { name: 'source.js', viewKind: 'presentation_source' },
-      { name: 'structure.md', viewKind: 'presentation_structure' },
-    ],
+    ...slidesDocumentIdentity,
     formatCreateObservation,
     formatWriteObservation,
     async createDocument(params) {
@@ -310,28 +294,7 @@ export function createPresentationDocumentTypeBackendHook(
         params.maxChars
       );
     },
-    readVfsContent(params): DocumentTypeBackendReadResult | null {
-      return readPresentationVfsContent(params);
-    },
-    readProjectCharCount(params): number {
-      const nodeIds = listWorkspaceDocumentIds(params.db, { projectId: params.projectId, nodeType: SLIDES_DOCUMENT_TYPE });
-      if (nodeIds.length === 0) return 0;
-      // Workspace 只返回节点身份；插件自行统计自己拥有的正文。
-      const row = params.db.prepare(`
-        SELECT COALESCE(SUM(LENGTH(deck_source)), 0) AS total
-        FROM presentation_documents WHERE node_id IN (SELECT value FROM json_each(?))
-      `).get(JSON.stringify(nodeIds));
-      if (row === undefined) return 0;
-      if (!isSlidesProjectCharCountRow(row)) {
-        throw new Error(`Slides 项目字符统计结构异常：${params.projectId}`);
-      }
-      return row.total;
-    },
+    readVfsContent: readPresentationVfsContent,
+    readProjectCharCount: readSlidesProjectCharCount,
   };
-}
-
-function isSlidesProjectCharCountRow(value: unknown): value is SlidesProjectCharCountRow {
-  return (
-    typeof value === 'object' && value !== null && typeof Reflect.get(value, 'total') === 'number'
-  );
 }

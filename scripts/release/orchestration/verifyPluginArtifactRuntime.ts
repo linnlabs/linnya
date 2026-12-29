@@ -17,6 +17,7 @@ import { isPluginUserRemoved } from '../../../src/features/plugins/install/funct
 import { installPluginFromBundledAndActivate } from '../../../src/features/plugins/install/orchestration/installPluginFromBundledAndActivate';
 import { uninstallPluginLifecycle } from '../../../src/features/plugins/install/orchestration/uninstallPluginLifecycle';
 import { assertBundledPluginRootMatchesPluginIds } from '../functions/pluginBundledRootContract.mjs';
+import { verifyBackendDeclaration } from './verifyBackendDeclaration';
 
 function readRequiredEnvironmentVariable(name: string): string {
   const value = process.env[name];
@@ -52,6 +53,7 @@ const manifestInput: unknown = JSON.parse(
 );
 const manifest = parsePluginManifest(manifestInput);
 const applicationVersion = readAppVersion();
+if (manifest.entry.backendDeclaration) verifyBackendDeclaration(pluginDirectory, manifest);
 const loadedPlugins = loadBackendPluginsFromDisk({
   directPluginDirs: [pluginDirectory],
   appVersion: applicationVersion,

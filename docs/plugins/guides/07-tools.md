@@ -6,6 +6,8 @@
 
 插件工具是 linnkit runtime tool class，经 contribution 的 `toolClasses` 注册。`toolRegistry.reinitialize()` 会按当前 enabled 插件集合重建工具表。
 
+使用[启动清单](./03-backend-contribution.md#按首次调用加载)时，两端工具共用继承自 `BaseTool` 的轻量定义，清单把执行、摘要和自定义校验等重方法声明为实例属性占位，打包时由 `scripts/release/functions/assertBackendDeclarationMatches.ts` 双向核对数据和基类以下的所有方法。
+
 规则：
 
 - 插件禁用或卸载后，工具不应出现在模型可见 schema 中。

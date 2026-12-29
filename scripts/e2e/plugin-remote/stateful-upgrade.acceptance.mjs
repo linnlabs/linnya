@@ -8,7 +8,7 @@ import { observeTree } from '../../development/features/desktop-probe/infrastruc
 import { createEvidence } from '../../test-runner/features/acceptance-evidence/createEvidence.mjs';
 import { cli, createToolCheckpoint, runLinnya } from '../bundled-plugins/toolCheckpoint.fixture.mjs';
 import { startDevPluginCatalog } from './devPluginCatalog.fixture.mjs';
-import { publishDevPluginVersion } from './publishNewerDevPluginVersion.mjs';
+import { publishDevPluginVersion, wrapBackendEntries } from './publishNewerDevPluginVersion.mjs';
 
 // 两个独立工作区从同一份旧制品开始。通过外部屏障精确释放原命令的业务回执。
 process.env.LINNYA_PLUGIN_RENDERER_BUNDLE = 'disk';
@@ -23,7 +23,6 @@ const canvas = 'workspace:/transition.canvas';
 const json = path => JSON.parse(readFileSync(path, 'utf8'));
 function publish(mode) {
   return publishDevPluginVersion({ pluginId: 'canvas', patchIncrement: mode === 'rename' ? 2 : 1, origin: new URL(catalog.url).origin, stageVersion({ staged, manifest, newer }) {
-    const backend = './dist/backend/stateful-probe.cjs';
     const directory = join(staged, 'dist/backend');
     const migration = mode === 'original' ? null : { version: 2, description: 'Canvas receipt migration ' + mode,
       ...(mode === 'add' ? { compatibleFromBackendVersion: manifest.version } : {}),
@@ -38,10 +37,10 @@ function publish(mode) {
       writeFileSync(file, code.replace(/\bpayload_hash\b(?! TEXT NOT NULL)/g, 'operation_hash'));
     }
     copyFileSync(new URL('./statefulCanvasRelease.fixture.cjs', import.meta.url), join(directory, 'statefulCanvas.cjs'));
-    writeFileSync(join(staged, backend), "exports.backendPlugin = require('./statefulCanvas.cjs')(require('./index.cjs').backendPlugin, " + JSON.stringify(newer) + ', ' + JSON.stringify(migration) + ', ' + JSON.stringify(releaseFile) + ');\n');
+    const entry = wrapBackendEntries({ staged, manifest, wrapper: 'statefulCanvas.cjs', args: [newer, migration, releaseFile] });
     const migrations = [...manifest.migrations];
     if (migration) migrations.push({ version: migration.version, description: migration.description });
-    writeFileSync(join(staged, 'plugin.json'), JSON.stringify({ ...manifest, version: newer, entry: { ...manifest.entry, backend }, migrations }));
+    writeFileSync(join(staged, 'plugin.json'), JSON.stringify({ ...manifest, version: newer, entry, migrations }));
   } });
 }
 function success(reply) {

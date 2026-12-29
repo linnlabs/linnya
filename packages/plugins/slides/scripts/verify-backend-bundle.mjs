@@ -16,6 +16,11 @@ import {
   SLIDES_YOGA_RUNTIME_ROOT,
 } from './build/copyYogaRuntime.mjs';
 
+// 目录、迁移和工具说明都在启动期执行。即使某次压缩后够小，也不能把引擎依赖带回清单。
+const MAX_DECLARATION_BYTES = 96 * 1024;
+const FORBIDDEN_DECLARATION_DEPENDENCY =
+  /(?:^|\/)(?:acorn|zod|@mathjax|mathjax(?:-full)?|slides-mathjax-runtime|yoga(?:-layout)?|typescript)(?:@|\/|$)/iu;
+
 // App Server 入口只负责编排、查询与持久化；PPTX 生成依赖属于 build Worker。
 // ppt_direction 的视觉方向池与 inspect 的方向贯彻检查在 App Server 运行，仍禁止整套物化栈回流。
 // 2026-11 外部命令行导出 PPTX（export 子命令的编排、文件名、原子写入、帮助文本与参数报错原因）增加约 6.4 KiB，
@@ -66,13 +71,18 @@ const FORBIDDEN_BUILD_WORKER_INPUTS = Object.freeze([
 
 /** Backend 门禁同时约束启动入口依赖图和完整自包含 runtime，而不是只看 zip。 */
 export async function verifySlidesBackendBundle({ backendDir, bundlePath, metafilePath }) {
+  const declarationPath = path.join(backendDir, 'declaration.cjs');
   const presentationBuildWorkerPath = path.join(backendDir, 'presentation-build-worker.cjs');
-  const [bundleStats, bundleSource, workerStats, rawMetafile] = await Promise.all([
+  const [bundleStats, bundleSource, workerStats, rawMetafile, declarationStats] = await Promise.all([
     stat(bundlePath),
     readFile(bundlePath, 'utf8'),
     stat(presentationBuildWorkerPath),
     readFile(metafilePath, 'utf8'),
+    stat(declarationPath),
   ]);
+  if (declarationStats.size > MAX_DECLARATION_BYTES) {
+    throw new Error(`Slides backend declaration is ${declarationStats.size} bytes, exceeding ${MAX_DECLARATION_BYTES} bytes.`);
+  }
   if (bundleStats.size > MAX_BACKEND_ENTRY_BYTES) {
     throw new Error(
       `Slides backend entry is ${formatMiB(bundleStats.size)}, exceeding the ${formatMiB(MAX_BACKEND_ENTRY_BYTES)} budget.`
@@ -85,6 +95,14 @@ export async function verifySlidesBackendBundle({ backendDir, bundlePath, metafi
   }
 
   const metafile = JSON.parse(rawMetafile);
+  const declaration = findEntryOutput(metafile.outputs, declarationPath);
+  const forbidden = [
+    ...Object.keys(declaration.inputs),
+    ...declaration.imports.map(dependency => dependency.path),
+  ].map(normalizePath).filter(input => FORBIDDEN_DECLARATION_DEPENDENCY.test(input));
+  if (forbidden.length > 0) {
+    throw new Error(`Slides backend declaration has forbidden dependencies: ${forbidden.join(', ')}`);
+  }
   verifySlidesBackendDependencies({ metafile, bundlePath, presentationBuildWorkerPath });
 
   const runtimeDir = path.join(backendDir, TYPESCRIPT_RUNTIME_RELATIVE_DIR);
@@ -107,7 +125,8 @@ export async function verifySlidesBackendBundle({ backendDir, bundlePath, metafi
   }
 
   process.stdout.write(
-    `[slides-backend] bundle guard passed: entry=${formatMiB(bundleStats.size)} / ${formatMiB(MAX_BACKEND_ENTRY_BYTES)}, ` +
+    `[slides-backend] bundle guard passed: declaration=${declarationStats.size} / ${MAX_DECLARATION_BYTES} bytes, ` +
+      `entry=${formatMiB(bundleStats.size)} / ${formatMiB(MAX_BACKEND_ENTRY_BYTES)}, ` +
       `worker=${formatMiB(workerStats.size)} / ${formatMiB(MAX_PRESENTATION_BUILD_WORKER_BYTES)}, ` +
       `backend=${formatMiB(backendBytes)} / ${formatMiB(MAX_BACKEND_DIRECTORY_BYTES)}, ` +
       `typescript=${runtimeSummary.packageVersion}/${formatMiB(runtimeSummary.compilerBytes)}, libs=${runtimeSummary.standardLibFiles.length}, ` +

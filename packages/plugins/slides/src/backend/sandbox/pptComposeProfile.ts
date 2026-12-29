@@ -1,3 +1,4 @@
+import { pptComposeSettings } from './definitions/pptComposeSettings';
 import { CHART_PRESET_NAMES } from './chartPresets';
 import { AUTHORING_IDENTITY_RUNTIME_SOURCE, instrumentAuthoringSource } from './authoringIdentity/index.js';
 import { LAYOUT_PRIMITIVES_SOURCE } from './layoutPrimitives';
@@ -43,24 +44,13 @@ const DEFAULT_LIMITS: Required<ResourceLimits> = {
   idleTimeoutMs: 12_000,
 };
 
-const PROFILE_ID = 'ppt_compose';
-const POLICY_VERSION = 'v1';
-const ALLOWED_CAPABILITIES = new Set([
-  'host.compose',
-  'host.log',
-  'host.metric',
-  'host.timer',
-]);
-
 export const pptComposeProfile: SandboxProfile<PptComposeSandboxValue> = {
-  id: PROFILE_ID,
-  policyVersion: POLICY_VERSION,
-  allowedCapabilities: ALLOWED_CAPABILITIES,
+  ...pptComposeSettings,
 
   buildPolicy(request: SandboxExecutionRequest): SandboxPolicy {
     return {
-      profileId: PROFILE_ID,
-      policyVersion: POLICY_VERSION,
+      profileId: pptComposeSettings.id,
+      policyVersion: pptComposeSettings.policyVersion,
       limits: {
         timeoutMs: request.limits?.timeoutMs ?? DEFAULT_LIMITS.timeoutMs,
         maxLogLines: request.limits?.maxLogLines ?? DEFAULT_LIMITS.maxLogLines,

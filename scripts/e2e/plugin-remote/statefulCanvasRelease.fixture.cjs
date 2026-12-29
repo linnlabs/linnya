@@ -1,5 +1,6 @@
 // 仅给本机目录的验收制品使用。真实 apply 完成事务后停在工具回执之前，给商店升级一个确定的断点。
-module.exports = function instrumentCanvas(original, version, migration, releaseFile) {
+// 启动清单也用它包装，这时传入占位：断点的闭包只能存在于首次使用才加载的完整后端里。
+module.exports = function instrumentCanvas(original, version, migration, releaseFile, placeholder) {
   let waiting = null;
   let settled = null;
   let heldOnce = false;
@@ -10,7 +11,7 @@ module.exports = function instrumentCanvas(original, version, migration, release
       ? [...original.pluginMigrations, { ...migration, up(db) { db.exec(migration.sql); } }]
       : original.pluginMigrations,
     pluginCli: {
-      prepare(input) {
+      prepare: placeholder ?? (input => {
         if (input.argv[0] === 'upgrade-state') return { status: 'ready', plan: {
           access: { internalDataAccess: 'none', conversationFiles: 'none', externalFiles: 'denied',
             network: 'denied', guiControl: 'denied', localIpcControl: 'denied' },
@@ -37,7 +38,7 @@ module.exports = function instrumentCanvas(original, version, migration, release
             waiting = null;
           }
         } } };
-      },
+      }),
     },
   };
 };

@@ -68,7 +68,9 @@ export const CanvasCloseRequestSchema = z
 export const CanvasChangesRequestSchema = CanvasReadRequestSchema.extend({
   afterSequence: z.number().int().nonnegative(),
 });
-export const CANVAS_CHANGED_CHANNEL = 'canvas:changed';
-export const CANVAS_GROUPS_CHANGED_CHANNEL = 'canvas:groups-changed';
+export {
+  CANVAS_CHANGED_CHANNEL,
+  CANVAS_GROUPS_CHANGED_CHANNEL,
+} from '../../definitions/canvasPushChannels';
 export const CANVAS_EDITING_CLAIM_TTL_MS = 10_000;
 export const CANVAS_EDITING_RENEWAL_MS = 2000;

@@ -2,7 +2,7 @@
 
 `src/shared` 是 Slides 插件的跨 backend / renderer 公共合同层，负责承载两端都需要理解的 DTO、schema、常量和纯函数。这里的代码必须能在 backend 和 renderer 中安全运行，不能绑定 Node、DOM、Vue、Pinia、数据库、workspace、IPC handler 或具体渲染库。
 
-`@plugin/slides/shared` 是 backend、测试和类型消费的稳定 public barrel。浏览器或 worker 的**运行时值导入**
+`@plugin/slides/shared` 是 backend、测试和类型消费的稳定 public barrel。浏览器、worker 或后端启动清单的**运行时值导入**
 必须使用 `@plugin/slides/shared/<semantic-feature>` 子入口；根桶会联通 document source 等 backend-heavy 模块，
 不属于 browser bundle 边界。子入口本身仍必须保持纯共享合同。
 
@@ -26,6 +26,7 @@ shared/
 ├── slideRasterization/               # 单页 raster request/profile/result/error 纯合同
 ├── presentationExport/               # 三格式请求联合、默认值、artifact 描述与 parser
 ├── designDirection/                  # 新建整稿的视觉方向：方向池、发放规则、ppt_direction 与 theme.direction 合同
+├── definitions/pptPlanLimits.ts      # 工具参数和计划校验共用的数量上限，登记时不加载校验器
 ├── pptPlanToolContract.ts             # ppt_plan 参数、视觉方向与跨端计划数据合同
 ├── pptInspectToolContract.ts          # ppt_inspect 严格参数、最小 data 与结果合同
 ├── spatialTypes.ts                   # 空间关系 DTO

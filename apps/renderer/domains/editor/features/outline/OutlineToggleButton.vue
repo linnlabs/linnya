@@ -150,10 +150,12 @@ watch(outlineReady, (ready) => {
 
 onMounted(async () => {
   await nextTick();
+  // 等待布局时文档可能已经关闭，不能在卸载后再注册全局监听或覆盖下一页的位置。
+  const hostElement = resolveOutlineHostElement();
+  if (!hostElement) return;
   measureHostGeometryNow();
 
-  const hostElement = resolveOutlineHostElement();
-  if (hostElement && typeof globalThis.ResizeObserver !== 'undefined') {
+  if (typeof globalThis.ResizeObserver !== 'undefined') {
     hostResizeObserver = new globalThis.ResizeObserver(updateHostGeometry);
     hostResizeObserver.observe(hostElement);
   }
@@ -169,7 +171,7 @@ onBeforeUnmount(() => {
   hostResizeObserver?.disconnect();
   globalThis.removeEventListener('resize', updateHostGeometry);
   globalThis.removeEventListener('pointerup', updateHostGeometry);
-  globalThis.document?.addEventListener('transitionend', updateHostGeometry, true);
+  globalThis.document?.removeEventListener('transitionend', updateHostGeometry, true);
   setHandleHovered(false);
   setHandleFocused(false);
   resetHostGeometry();

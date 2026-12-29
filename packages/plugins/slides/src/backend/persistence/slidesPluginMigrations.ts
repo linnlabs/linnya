@@ -5,7 +5,7 @@ import type {
   PluginMigrationDatabase,
   PluginMigrationDefinition,
 } from '@plugin/backend/pluginMigration';
-import { SLIDES_PLUGIN_ID } from '@plugin/slides/shared';
+import { SLIDES_PLUGIN_ID } from '@plugin/slides/shared/pluginMeta';
 import { PRESENTATION_DOCUMENT_SCHEMAS, PRESENTATION_DOCUMENTS_CREATED_AT_INDEX } from './schemas/presentation.schema.js';
 import { PRESENTATION_IMAGE_BINDING_SCHEMAS } from './schemas/presentationImageBinding.schema.js';
 import { PRESENTATION_SVG_GRAPHIC_BINDING_SCHEMAS } from './schemas/presentationSvgGraphicBinding.schema.js';

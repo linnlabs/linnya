@@ -8,7 +8,6 @@ import {
   type LinkNode,
   type ListItemNode,
   type ListNode,
-  type ParagraphNode,
   type ParsedNode,
   type ReferenceNode,
   type TableNode,
@@ -238,12 +237,12 @@ function estimateInlineHeight(
   return textHeight + images.measureInlineExtra(children, widthPx, textHeight > 0 ? style.lineHeightPx : 0);
 }
 
-function estimateParagraphHeight(node: ParagraphNode, widthPx: number, images: AnswerImageEstimator): number {
-  return images.splitParagraph(node.children, widthPx).reduce((sum, segment) => sum + (
+function estimateParagraphContentHeight(children: ParsedNode[], widthPx: number, images: AnswerImageEstimator): number {
+  return images.splitParagraph(children, widthPx).reduce((sum, segment) => sum + (
     segment.kind === 'image'
       ? segment.heightPx
       : estimateInlineHeight(segment.nodes, widthPx, READING_STYLE, images)
-  ), readingEm(0.5));
+  ), 0);
 }
 
 function estimateHeadingHeight(node: HeadingNode, widthPx: number, images: AnswerImageEstimator): number {
@@ -255,7 +254,13 @@ function estimateHeadingHeight(node: HeadingNode, widthPx: number, images: Answe
 }
 
 function estimateListItemHeight(node: ListItemNode, widthPx: number, images: AnswerImageEstimator): number {
-  return estimateNodeCollectionHeight(node.children, Math.max(widthPx - readingEm(1.4), MIN_CONTENT_WIDTH_PX), images) + readingEm(0.2);
+  const innerWidth = Math.max(widthPx - readingEm(1.4), MIN_CONTENT_WIDTH_PX);
+  const [first] = node.children;
+  // 与 li > .md-paragraph:only-child 同步，单段项只留项距，否则长列表每项都多估一份段距。
+  const content = node.children.length === 1 && first.type === 'paragraph'
+    ? estimateParagraphContentHeight(getNodeChildren(first), innerWidth, images)
+    : estimateNodeCollectionHeight(node.children, innerWidth, images);
+  return content + readingEm(0.2);
 }
 
 function estimateListHeight(node: ListNode, widthPx: number, images: AnswerImageEstimator): number {
@@ -302,7 +307,7 @@ function estimateNodeHeight(node: ParsedNode, widthPx: number, images: AnswerIma
     case 'heading':
       return estimateHeadingHeight(node as HeadingNode, widthPx, images);
     case 'paragraph':
-      return estimateParagraphHeight(node as ParagraphNode, widthPx, images);
+      return estimateParagraphContentHeight(getNodeChildren(node), widthPx, images) + readingEm(0.5);
     case 'list':
       return estimateListHeight(node as ListNode, widthPx, images);
     case 'code_block':

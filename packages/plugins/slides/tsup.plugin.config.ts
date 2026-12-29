@@ -96,6 +96,8 @@ async function finalizeBackendBuild(): Promise<void> {
 export default defineConfig({
   entry: {
     index: 'src/backend/index.ts',
+    // 共用一次清理、资源复制和构建追踪。关闭分块后，清单可独立装载。
+    declaration: 'src/backend/declaration.ts',
     'raster-worker-preload': 'src/backend/features/slideRasterWorker/infrastructure/preload.ts',
     'brush-worker-preload':
       'src/backend/features/presentationBrushArtworkGeneration/infrastructure/preload.ts',

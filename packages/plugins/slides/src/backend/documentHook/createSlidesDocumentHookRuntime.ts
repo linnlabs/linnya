@@ -9,6 +9,7 @@
  * - 本文件不允许 deep import host 内部路径。
  */
 
+import { SLIDES_DIFF_MODES, slidesPreviewSettings } from './definitions/slidesDocumentHook';
 import type { Database } from 'better-sqlite3';
 import { createAspectRatioSlideRasterProfile } from '@plugin/slides/shared/slideRasterization';
 import { PresentationPageRasterizationRuntime } from '../features/presentationPageRasterization';
@@ -245,7 +246,7 @@ export function createSlidesDocumentVersionDiffCapability(
   resolveHistory: (context: unknown) => SlidesVersionDiffHistoryPort,
 ): DocumentVersionDiffCapability {
   return {
-    supportedModes: ['normalized', 'raw'],
+    supportedModes: SLIDES_DIFF_MODES,
     listRetained(input) {
       return resolveHistory(input.context).listRetainedForDiff(input.documentId);
     },
@@ -278,7 +279,7 @@ export const slidesDocumentVersionDiffCapability: DocumentVersionDiffCapability 
 
 /** 第一页封面复用正式页面光栅化管线，不写会话目录，也不影响保存事务。 */
 export const slidesDocumentPreviewCapability: import('@plugin/backend/documentPreview').DocumentPreviewCapability = {
-  usesManagedDocumentImages: true,
+  ...slidesPreviewSettings,
   async getRevision(input) {
     const coordinator = getSharedPptCoordinator(readDatabaseService(readToolContext(input.context)).getDb());
     return (await coordinator.getDocumentBuildState(input.documentId)).versionId;

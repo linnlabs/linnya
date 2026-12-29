@@ -21,8 +21,14 @@
 `entry` 的键按运行宿主区分：
 
 - `backend`：插件后端 contribution bundle；
+- `backendDeclaration`：可选的轻量后端清单，供有较大启动开销、平时可能用不到的插件推迟加载完整实现；
 - `renderer`：插件前端 contribution bundle；
 - `command`：可选的独立插件领域 CLI entry，供人、开发脚本和 CI 的 command mode 启动。
+
+声明 `entry.backendDeclaration` 时仍须保留可独立运行的 `entry.backend`。两份入口都导出
+`backendPlugin`，身份和版本都取自同一份 manifest。旧宿主忽略新字段，继续加载完整入口。
+仅清单使用的新宿主占位不会提高 `compat.minApp`。完整入口也要使用新宿主能力时，仍按发布规则检查兼容版本。
+函数选择见[后端清单](./03-backend-contribution.md#按首次调用加载)，产物检查见[构建边界](./13-build-and-bundles.md#重型-backend-的启动入口与按需-runtime)。
 
 `entry.command` 只声明当前插件 artifact 内的相对入口，不代表插件获得任意进程执行权限，也不进入
 `PluginBackendContribution`。发布环境必须从当前 `active.json` 对应版本读取该 entry；插件停用、entry

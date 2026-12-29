@@ -224,6 +224,38 @@
   overflow: auto;
 }
 
+/* 嵌入正文还供画布使用。只在已保存内容里覆盖弹窗字阶和浏览器默认的小标题字号。 */
+.knowledge-saved-content__body .markdown-document-content {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-prose);
+  line-height: var(--line-height-prose);
+}
+
+.knowledge-saved-content__body :is(h1, h2, h3, h4, h5, h6) {
+  font-size: inherit;
+  font-weight: var(--font-weight-semibold);
+}
+
+.knowledge-saved-content__body h1 {
+  font-size: var(--font-size-xl);
+}
+
+.knowledge-saved-content__body h2 {
+  font-size: calc(17em / 14);
+}
+
+.knowledge-saved-content__body h3 {
+  font-size: var(--font-size-subtitle);
+}
+
+.knowledge-saved-content__body p {
+  text-autospace: normal;
+}
+
+.knowledge-saved-content__body :is(code, [data-type='inline-math']) {
+  text-autospace: no-autospace;
+}
+
 .knowledge-file-recovery {
   margin: var(--space-1) 0 0;
   font-size: var(--font-size-caption);

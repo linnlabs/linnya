@@ -72,14 +72,14 @@
       "ws@8": "8.23.1",
       "yaml": "2.8.3",
       "zod@4": "4.6.7",
-      "node-forge": "1.4.4",
+      "node-forge": "1.6.0",
       "@anthropic-ai/sandbox-runtime>zod": "4.6.7"
     }
   },
   "overrides": {
     "follow-redirects": "1.16.2",
     "tar@6": "8.0.5",
-    "node-forge": "1.4.4",
+    "node-forge": "1.6.0",
     "@anthropic-ai/sandbox-runtime": {
       "zod": "4.6.7"
     },
@@ -127,7 +127,7 @@
     "typecheck:linnya-cli": "pnpm --dir apps/linnya-cli run typecheck",
     "package:plugin:slides": "pnpm --dir packages/plugins/slides run package:artifact",
     "package:plugins:official": "node scripts/release/run-official-plugin-scripts.mjs package",
-    "smoke:plugin:slides:artifact": "pnpm run build:schemas && pnpm run package:plugin:slides && node scripts/release/smoke-plugin-artifact.mjs slides --require-renderer-assets",
+    "smoke:plugin:slides:artifact": "pnpm run build:schemas && pnpm run package:plugin:slides && node scripts/release/smoke-plugin-artifact.mjs slides --require-renderer-assets && pnpm --dir packages/plugins/slides run smoke:backend-artifact",
     "smoke:plugin:knowledge:artifact": "pnpm run build:schemas && pnpm --dir packages/plugins/knowledge run package:artifact && node scripts/release/smoke-plugin-artifact.mjs knowledge --require-renderer-assets",
     "smoke:plugins:official:artifact": "node scripts/release/run-official-plugin-scripts.mjs smoke-artifact",
     "smoke:plugins:official:r2": "pnpm run build:schemas && vitest run scripts/release/smoke-official-plugins-r2.test.ts",

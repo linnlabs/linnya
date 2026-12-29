@@ -1,3 +1,4 @@
+import { CANVAS_DIFF_MODES } from '../definitions/canvasDocumentHook';
 import { z } from 'zod';
 import type { DocumentDiffVersionEntry } from '@app/schemas/document-version-diff';
 import type { DocumentVersionSummary } from '@app/schemas';
@@ -96,7 +97,7 @@ export function createCanvasVersionDiffCapability(
   runtimeFor: (database: CanvasDatabase) => CanvasDocumentRuntime
 ): CanvasVersionDiffCapability {
   return {
-    supportedModes: ['normalized', 'raw'],
+    supportedModes: CANVAS_DIFF_MODES,
     listRetained({ documentId, context }) {
       const database = readCanvasHostDatabase(context);
       return database

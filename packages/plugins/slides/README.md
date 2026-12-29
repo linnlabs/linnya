@@ -88,10 +88,31 @@ packages/plugins/slides/
 `dist/backend/raster-worker-preload.cjs`；插件打包与 `extraResources`
 校验必须同时覆盖这三类文件。
 
+## 后端首次加载
+
+磁盘安装的 Slides 在启动时只执行 [declaration.ts](./src/backend/declaration.ts) 对应的
+`dist/backend/declaration.cjs`。文档启用判断、选区围栏格式化、技能目录解析、数据库迁移与
+Agent 定义使用[完整入口](./src/backend/index.ts)共用的[真实定义](./src/backend/definitions/slidesBackend.ts)。
+这些能力在第一次业务调用之前就要参与文档发现、上下文组装和数据库准备。
+
+宿主登记工具时会读名称、说明、参数和流式策略。两端工具继承同一组[轻量定义](./src/backend/tools/definitions/)，
+[工具清单](./src/backend/definitions/slidesToolManifest.ts)从实例派生工具名和 Agent 白名单。
+文档类型、沙箱策略标识、两个隐藏窗口的频道和超时也只维护一份。工具执行、自定义校验与摘要、
+上下文装饰与绑定迁移、文档编辑与历史、差异和预览、IPC、运行效果、沙箱执行、窗口编解码及
+CLI 准备都按[宿主首次调用规则](../../../docs/plugins/guides/03-backend-contribution.md#按首次调用加载)转发到
+`dist/backend/index.cjs`，避免仅登记目录就启动文稿引擎。
+
+项目概览的字数统计和全项目搜索会问到每一种文档，项目里没有演示稿也不例外。对应的两项
+[数据库读取](./src/backend/documentHook/infrastructure/)因此留在清单里，不能引入文稿引擎。
+
+清单的上限为 96 KiB。只从定义文件导入常量，避免经共享总入口载入解析器和校验器。
+打包后的[制品检查](./scripts/smoke-backend-artifact.mjs)在独立进程中验证目录与完整入口一致、上述读取不触发加载，
+再分别用计划工具和命令行触发，避免模块缓存掩盖启动期误加载。
+
 Backend 的 deck.js AST/typecheck 使用插件自带的最小 TypeScript
 runtime：compiler 位于 `dist/backend/node_modules/typescript`，标准库只包含
 `lib.es2020.d.ts` 的传递引用闭包。它在第一次源码检查或插桩时加载，不属于 backend
-contribution 注册成本。`build:backend` 按[制品门禁](./scripts/verify-backend-bundle.mjs)分别检查入口、
+contribution 注册成本。`build:backend` 按[制品门禁](./scripts/verify-backend-bundle.mjs)分别检查启动清单、完整入口、
 build Worker 和完整 backend 的体积预算与依赖图，并验证懒加载和真实 compiler。
 metafile 只用于构建验证，不进入 artifact。
 

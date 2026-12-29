@@ -2,7 +2,7 @@ import type { PromptTemplate } from '@plugin/backend/agentRegistry';
 import {
   PromptType,
 } from '@plugin/backend/agentRegistry';
-import { SlidesPromptKeys } from '@plugin/slides/shared';
+import { SlidesPromptKeys } from '@plugin/slides/shared/agentIdentity';
 
 export const SLIDES_AGENT_PROMPT: PromptTemplate = {
   id: SlidesPromptKeys.SLIDES_AGENT,

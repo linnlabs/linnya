@@ -136,6 +136,7 @@ const readManifest = async () => {
       : undefined,
     rendererUi,
     hasSkills: Array.isArray(input.skills) && input.skills.length > 0,
+    hasBackendDeclaration: Boolean(entry.backendDeclaration),
     entryFiles,
     displayAssetFiles: buildManifestAssetFiles(input),
     productionDistDirectories: resolvePluginProductionDistDirectories(pluginId, entry),
@@ -204,6 +205,16 @@ const main = async () => {
     assertDirectoryExists(path.join(packageDir, ...directory.split('/')))
   )));
   await assertResourcesForManifest(manifest);
+  // 单独执行打包也必须拦住清单漏项，不能等到另一次隔离安装冒烟才发现。
+  if (manifest.hasBackendDeclaration) {
+    execFileSync(process.execPath, [
+      '--import', 'tsx', 'scripts/release/orchestration/verifyBackendDeclaration.ts', packageDir,
+    ], {
+      cwd: repoRoot,
+      env: { ...process.env, LINNYA_PLUGIN_BACKEND_LOADING: 'disk' },
+      stdio: 'inherit',
+    });
+  }
 
   const productionDistFiles = (await Promise.all(
     manifest.productionDistDirectories.map((directory) => (

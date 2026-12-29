@@ -32,8 +32,15 @@
   box-sizing: border-box;
   margin: 0;
 }
-.workspace-markdown-preview .workspace-preview-block { padding: 0; margin: 8px 0 0; }
-.workspace-markdown-preview .workspace-preview-block:first-child { margin-top: 0; }
+/* 只看当前块和前一块的根属性。逐批续排不能改变已交付首屏的任何间距。 */
+.workspace-markdown-preview .workspace-preview-block { padding: 0; margin: 0; }
+.workspace-preview-block + .workspace-preview-block { margin-top: 8px; }
+.workspace-preview-block:has(> [data-heading-level]) + .workspace-preview-block { margin-top: 6px; }
+.workspace-preview-block + .workspace-preview-block:has(> [data-heading-level]) { margin-top: 14px; }
+.workspace-preview-block + .workspace-preview-block:has(> :is([data-heading-level='1'], [data-heading-level='2'])) { margin-top: 18px; }
+.workspace-preview-block:has(> [data-heading-level]) + .workspace-preview-block:has(> [data-heading-level]) { margin-top: 10px; }
+.workspace-preview-block:has(> [data-list-type='bullet']) + .workspace-preview-block:has(> [data-list-type='bullet']),
+.workspace-preview-block:has(> [data-list-type='ordered']) + .workspace-preview-block:has(> [data-list-type='ordered']) { margin-top: 4px; }
 .workspace-markdown-preview .root-block-outer,
 .workspace-markdown-preview .root-block,
 .workspace-markdown-preview .editor-block,
@@ -65,7 +72,11 @@
   min-height: 1lh;
 }
 .workspace-markdown-preview .root-block :is(.base-block, .heading-block) { padding: 0; }
-.workspace-markdown-preview h1.heading-block { font-size: 20px; line-height: 1.35; font-weight: 700; }
+.workspace-markdown-preview :is(.base-block, .list-item-block, .quote-block) {
+  text-autospace: normal;
+}
+.workspace-markdown-preview :is(code, .workspace-preview-inline-math) { text-autospace: no-autospace; }
+.workspace-markdown-preview h1.heading-block { font-size: 20px; line-height: 1.35; font-weight: 600; }
 .workspace-markdown-preview h2.heading-block { font-size: 17px; line-height: 1.45; font-weight: 600; }
 .workspace-markdown-preview :is(h3, h4, h5, h6).heading-block { font-size: 15px; line-height: 1.5; font-weight: 600; }
 .workspace-markdown-preview .root-block .quote-block-outer .quote-block { color: inherit; border-inline-start: 3px solid var(--workspace-preview-line); padding-inline-start: 10px; }
@@ -98,7 +109,7 @@
   font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .workspace-markdown-preview code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
-.workspace-markdown-preview :not(pre) > code { border-radius: 3px; background: var(--workspace-preview-wash); padding: 1px 3px; }
+.workspace-markdown-preview :not(pre) > code { font-size: .9em; border-radius: 3px; background: var(--workspace-preview-wash); padding: 1px 3px; }
 .workspace-markdown-preview hr { border: 0; border-top: 1px solid var(--workspace-preview-line); margin: 12px 0; }
 /* 表格外观归 workspace-table.css；预览只接上自己的线色与底色（出图 worker 没有 token），并保持 14px 正文字号。 */
 .workspace-markdown-preview .workspace-preview-table { max-width: 100%; overflow-x: auto; }

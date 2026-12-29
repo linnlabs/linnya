@@ -17,6 +17,8 @@ export function resolveDiskPluginUpgradePlan(input: PluginUpgradePlanResolveInpu
   const loaded = loadBackendPluginsFromDisk({
     directPluginDirs: [input.pluginDir],
     appVersion: input.appVersion,
+    // 安装和升级要在迁移前拒绝坏版本，不能等数据库已经提交才加载完整后端。
+    loadFullBackendForMigration: true,
   });
   const backendPlugin = loaded.find((item) => item.contribution.meta.id === input.pluginId);
   if (!backendPlugin) {

@@ -4,10 +4,16 @@
  *
  * 中文说明：
  * - 纯结构契约真源在 `@linnya/plugin-host-contract`；
- * - 本文件只做 SDK 兼容 re-export，不再把 sandbox / hidden worker 的 host 内部类型
+ * - 本文件提供清单占位和 SDK 兼容导出，不把 sandbox / hidden worker 的 host 内部类型
  *   暴露给插件贡献声明；
  * - 运行时注册仍由 host 同步器接线，插件侧只依赖契约包里的协议形状。
  */
+
+/** 所有清单通过同一宿主门面取得这个引用，避免按函数名猜测哪些调用可以延后。 */
+export const onFirstUse: typeof import('@linnya/plugin-host-contract/backend/pluginContribution').onFirstUse =
+  () => {
+    throw new Error('后端清单的 onFirstUse 未经宿主装载器处理');
+  };
 
 export type {
   AgentDefinition as BackendPluginAgentDefinition,

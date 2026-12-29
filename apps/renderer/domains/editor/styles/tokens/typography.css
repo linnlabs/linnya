@@ -29,11 +29,11 @@
   --editor-h6-font-size: calc(var(--font-size-md) * var(--editor-reading-scale));
   --editor-paragraph-gap: calc(12px * var(--editor-reading-scale));
   --editor-list-item-gap: calc(4px * var(--editor-reading-scale));
-  --editor-heading-after: calc(10px * var(--editor-reading-scale));
+  --editor-heading-after: calc(8px * var(--editor-reading-scale));
   --editor-heading-stack-gap: calc(16px * var(--editor-reading-scale));
   --editor-h1-before: calc(36px * var(--editor-reading-scale));
   --editor-h2-before: calc(30px * var(--editor-reading-scale));
   --editor-h3-before: calc(24px * var(--editor-reading-scale));
   --editor-h4-before: calc(20px * var(--editor-reading-scale));
-  --editor-subheading-before: calc(16px * var(--editor-reading-scale));
+  --editor-subheading-before: var(--editor-h4-before);
 }

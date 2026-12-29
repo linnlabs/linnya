@@ -90,6 +90,7 @@
   ],
   "entry": {
     "backend": "./dist/backend/index.cjs",
+    "backendDeclaration": "./dist/backend/declaration.cjs",
     "renderer": "./dist/renderer/index.js",
     "command": "./dist/cli/slides-cli.cjs"
   },

@@ -75,7 +75,8 @@ export const CommandConversationApprovalCandidateSchema = z.object({
   ).min(1).max(COMMAND_APPROVAL_MAX_TOKEN_COUNT),
   matching_context: CommandConversationMatcherContextSchema,
 }).strict().superRefine((candidate, context) => {
-  if (candidate.token_prefix[0].length === 0) {
+  // 空数组由 min(1) 拒绝。后续校验只区分空的可执行项与允许为空的参数。
+  if (candidate.token_prefix[0] === '') {
     context.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['token_prefix', 0],

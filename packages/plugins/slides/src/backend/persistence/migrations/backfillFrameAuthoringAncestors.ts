@@ -1,8 +1,6 @@
 import { isRecord } from '@plugin/slides/shared/valueRecord';
-import {
-  isSlidesAuthoringObjectRef,
-  type SlidesAuthoringObjectRef,
-} from '@plugin/slides/shared/authoringEditing';
+import { isSlidesAuthoringObjectRef } from '@plugin/slides/shared/authoringEditing/functions/authoringIdentity';
+import type { SlidesAuthoringObjectRef } from '@plugin/slides/shared/authoringEditing/definitions/authoringIdentity';
 
 interface LegacyElementProjection {
   readonly element: Record<string, unknown>;

@@ -8,36 +8,49 @@
   min-width: 0;
   padding: var(--space-5) var(--space-6);
   outline: none;
-  font-size: var(--font-size-body);
-  line-height: var(--line-height-relaxed);
+  font-size: var(--font-size-prose);
+  line-height: var(--line-height-prose);
   color: var(--color-text-primary);
   overflow-wrap: anywhere;
   /* 应用默认界面文字不可选（见 app/styles/global.css）；正文区域要自己开启，只读的内置 Skill 也要能选中复制。 */
   user-select: text;
 }
 
-.markdown-file-editor-control > :first-child {
-  margin-top: 0;
+.markdown-file-editor-control p {
+  text-autospace: normal;
 }
 
-.markdown-file-editor-control > :last-child {
-  margin-bottom: 0;
+.markdown-file-editor-control :is(code, [data-type='inline-math']) {
+  text-autospace: no-autospace;
 }
 
-.markdown-file-editor-control :is(p, ul, ol, blockquote, table, .code-block-outer) {
-  margin-block: var(--space-3);
+/* 用 :where 避免代码块的类名提高普通段落的优先级。段距归后块，不能盖过标题后距。 */
+.markdown-file-editor-control :where(p, ul, ol, blockquote, table, .code-block-outer) {
+  margin-block: var(--space-2-5) 0;
 }
 
 .markdown-file-editor-control :is(h1, h2, h3, h4, h5, h6) {
-  margin-block: var(--space-6) var(--space-3);
+  margin-block: var(--space-5) 0;
   font-size: var(--font-size-subtitle);
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-subtitle);
 }
 
+.markdown-file-editor-control :is(h1, h2, h3, h4, h5, h6) + :where(p, ul, ol, blockquote, table, .code-block-outer) {
+  margin-block-start: var(--space-2);
+}
+
+.markdown-file-editor-control > :first-child {
+  margin-block-start: 0;
+}
+
 .markdown-file-editor-control h1 {
   font-size: var(--font-size-title);
   line-height: var(--line-height-title);
+}
+
+.markdown-file-editor-control h2 {
+  font-size: var(--font-size-md);
 }
 
 .markdown-file-editor-control :is(ul, ol) {
@@ -52,8 +65,15 @@
   list-style-type: decimal;
 }
 
-.markdown-file-editor-control li > p {
-  margin-block: var(--space-1);
+/* 引用和列表首段的外边距会向外折叠，盖过标题后距和项距。多段内容保留内部段距。 */
+.markdown-file-editor-control blockquote > p:first-child,
+.markdown-file-editor-control li > p:first-child,
+.markdown-file-editor-control ul[data-type='taskList'] > li > div > p:first-child {
+  margin-block-start: 0;
+}
+
+.markdown-file-editor-control li + li {
+  margin-block-start: var(--space-1);
 }
 
 .markdown-file-editor-control blockquote {
