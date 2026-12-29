@@ -43,9 +43,9 @@ router 和 use case 接收同一审计控制端口，每次握手读取实时默
 ## 连接描述生命周期
 
 源码 Desktop 与 CLI Runtime 默认文件为当前 checkout 的 `_dev_electron/runtime/conversation-control-v1.json`；
-安装版保留用户级路径。`LINNYA_CLI_CONNECTION_FILE` 可覆盖发现路径，但不能绕过源码根校验。
+安装版保留用户级路径。`LINNYA_CLI_CONNECTION_FILE` 可覆盖发现路径。CLI 在握手后按实例身份配对，指定文件不改变配对规则。
 Host 从实际代码 bundle 根解析真实路径与分支，不把 Workspace 数据根、profile 或启动 cwd 当成代码身份。
-源码 CLI 根据自身入口找 checkout，没有本地连接时直接失败，不回退用户级连接。分支仅作诊断。
+源码 CLI 根据自身入口找 checkout，只接受同一真实源码根的实例，没有本地连接时直接失败，不回退用户级连接。分支仅作诊断。随包或独立分发的 CLI 只接受安装版实例。
 覆盖文件须位于专用运行目录，连接描述按当前用户权限保存，不提供 Agent 读取隔离。见[开发配置](../../../../../docs/development/env-local.md)。
 
 descriptor owner 在 API Server 已绑定真实端口且 Conversation 路由装配成功后才原子发布文件。目录和文件权限分别为 `0700`、`0600`。撤销时只删除仍属于当前 `app_instance_id` 的文件，避免旧进程删除新实例刚发布的连接信息；Server 关闭时先撤销描述，再关闭 listener。异常退出遗留的文件不代表 owner 存活；新 Host 仍必须先取得 Workspace 排他锁，再用新实例 identity 原子替换。

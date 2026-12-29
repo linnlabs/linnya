@@ -709,7 +709,10 @@ Benchmark 应把 CLI 当作子进程，解析 stdout 的 JSON/JSONL，并用退�
 原子发布连接描述。安装版使用 `~/.linnya/runtime/conversation-control-v1.json`，随包 CLI（§1.1）与其他脱离源码
 checkout 分发的独立 CLI 读取这个用户级默认路径。源码 CLI 不回退到该路径。
 
-`LINNYA_CLI_CONNECTION_FILE` 可以覆盖路径，目录身份校验仍必需。目录权限为
+`LINNYA_CLI_CONNECTION_FILE` 只指定连接文件。执行命令前，CLI 按握手返回的实例身份配对：
+源码 CLI 只连接同一真实源码目录的开发实例，随包和脱离源码目录的独立 CLI 只连接安装版实例。
+即使从开发终端继承了连接文件路径，身份不符也会返回 `source_mismatch`（退出码 3），不执行命令、不改连别的实例。
+使用隔离连接文件验收安装包时，仍可用该包的 CLI 连接对应安装版。目录权限为
 `0700`，文件权限为
 `0600`；文件包含 loopback 地址、实际端口、App 实例 ID 和随机 session
 token。Host 正常退出会撤销自己发布的描述文件；异常终止后新 owner 会以 Workspace 排他锁和实例身份安全替换陈旧描述。

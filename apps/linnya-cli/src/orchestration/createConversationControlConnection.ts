@@ -1,7 +1,6 @@
-import path from 'node:path';
 import type { SourceCheckoutIdentity } from '../../../../src/shared/runtime-paths/definitions/sourceCheckoutIdentity';
 import type { ConversationControlConnectionContext } from '@app/schemas';
-import { resolveCliSourceCheckout } from '../functions/resolveCliSourceCheckout';
+import { matchesCliInstance, resolveCliSourceCheckout } from '../functions/resolveCliSourceCheckout';
 import { LinnyaCliError } from '../definitions/cli';
 import { readConnectionDescriptor } from '../adapters/readConnectionDescriptor';
 import { createHttpConversationControlClient } from '../adapters/httpConversationControlClient';
@@ -35,11 +34,12 @@ export function createConversationControlConnection(
           requestTimeoutMs: options.requestTimeoutMs,
         });
         context.instance = client.handshake.instance;
-        if (source && (context.instance.kind !== 'source'
-          || path.relative(source.root, context.instance.source_root) !== '')) {
+        if (!matchesCliInstance(source, context.instance)) {
           context.state = 'rejected';
           throw new LinnyaCliError('source_mismatch',
-            `CLI 源码目录：${source.root}；App 源码目录：${context.instance.source_root ?? '安装版（无源码目录）'}。目录不一致，拒绝连接。`);
+            source
+              ? `CLI 源码目录：${source.root}；App 源码目录：${context.instance.source_root ?? '安装版（无源码目录）'}。目录不一致，拒绝连接。`
+              : `当前 CLI 只能连接安装版，已拒绝连接开发实例 ${context.instance.source_root}。请检查 LINNYA_CLI_CONNECTION_FILE。`);
         }
         return client;
       } catch (error: unknown) {
