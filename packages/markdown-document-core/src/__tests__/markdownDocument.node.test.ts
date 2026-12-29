@@ -29,8 +29,8 @@ describe('portable Markdown document conversion', () => {
 
   it('定位到后续段落中损坏的行内样式，修正后可重新读取', () => {
     const italic = { type: 'italic', attrs: { unexpected: true } };
-    const marks = [{ type: 'bold' }, italic];
-    const doc = { type: 'doc', content: [
+    const marks: JsonValue[] = [{ type: 'bold' }, italic];
+    const doc: JsonValue = { type: 'doc', content: [
       { type: 'paragraph' },
       { type: 'paragraph', content: [{ type: 'text', text: '前' }, { type: 'text', text: '后', marks }] },
     ] };
