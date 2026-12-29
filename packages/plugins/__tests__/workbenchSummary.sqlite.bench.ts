@@ -70,7 +70,7 @@ beforeAll(async () => {
   // 防止漏挂任务来源或读失败时测出虚假的低耗时。
   const summary = await readWorkbenchSummary(ports);
   assert.equal(summary.projects.length, 25);
-  assert.equal(summary.needs_user_count, 300);
+  assert.equal(summary.attention_count, 300);
   assert.equal(summary.projects.flatMap(project => project.running).length, 25);
 });
 

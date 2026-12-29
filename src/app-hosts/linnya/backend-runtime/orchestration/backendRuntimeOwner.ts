@@ -43,6 +43,7 @@ import {
   type InitializedServices,
 } from '../../../../electron-main/services/serviceInitializer';
 import type { CommentAgentRuns } from '../../application/comment-agent-runs';
+import type { ProjectInbox } from '../../application/inbox';
 import type { ScheduledTasks, ScheduledTaskSchedulerLifecycle } from '../../application/scheduled-tasks';
 import type { ConversationAttentionControl } from '../../application/conversation-attention';
 import type { MarkdownRevisionSettingsPort } from '../../adapters/document-file-write/createMarkdownRevisionSettings';
@@ -129,6 +130,7 @@ export class BackendRuntimeOwner {
   private services: InitializedServices | null = null;
   private routeConfigurationResult: RouteConfigurationResult | null = null;
   private delegations: ConversationDelegationRuntime | null = null;
+  private inbox: { instance: ProjectInbox; stop: () => void } | null = null;
   private scheduledTasks: ScheduledTasks | null = null;
   private scheduledScheduler: ScheduledTaskSchedulerLifecycle | null = null;
   private commentAgentRuns: { readonly runs: CommentAgentRuns; readonly subscribe: (listener: () => void) => () => void } | null = null;
@@ -344,6 +346,8 @@ export class BackendRuntimeOwner {
     // 先同步发出取消，防止 HTTP drain 期间目录刷新继续接单或发起下一轮写入。
     const deliveryStopped = this.delegations?.stop();
     this.delegations = null;
+    this.inbox?.stop();
+    this.inbox = null;
     const scheduledScheduler = this.scheduledScheduler;
     const scheduledStopped = scheduledScheduler?.stop();
     await stopStage('后台送达', async () => { await deliveryStopped; });
@@ -505,6 +509,13 @@ export class BackendRuntimeOwner {
   getConversationDelivery() { return this.delegations?.delivery; }
   getConversationDelegationReader() { return this.delegations?.reader; }
   startConversationDelivery(): void { this.delegations?.start(); }
+
+  registerInbox(instance: ProjectInbox, stop: () => void): void {
+    if (this.inbox) throw new Error('Inbox already registered');
+    this.inbox = { instance, stop };
+  }
+
+  getInbox(): ProjectInbox | null { return this.inbox?.instance ?? null; }
 
   registerScheduledTasks(tasks: ScheduledTasks, lifecycle: ScheduledTaskSchedulerLifecycle): void {
     if (this.scheduledScheduler) throw new Error('Scheduled task lifecycle already registered');

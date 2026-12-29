@@ -118,6 +118,7 @@ const emit = defineEmits<{
   open: [projectId: string];
   overview: [projectId: string];
   edit: [project: Project];
+  'inbox-settings': [projectId: string];
   delete: [projectId: string];
   'prefetch-conversations': [projectId: string];
   'conversation-selected': [projectId: string];
@@ -176,6 +177,8 @@ function handleProjectMenuSelect(action: ProjectMenuAction | null): void {
     emit('overview', props.project.id);
   } else if (action === 'edit') {
     emit('edit', props.project);
+  } else if (action === 'inbox-settings') {
+    emit('inbox-settings', props.project.id);
   } else if (action === 'delete') {
     if (isProjectDeleteDisabled(props.project)) {
       closeProjectMenu();

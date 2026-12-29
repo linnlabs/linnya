@@ -5,6 +5,7 @@ import { createPersistedState } from 'pinia-plugin-persistedstate';
 import { getRendererPersistStorage } from '@/shared/persistence/rendererPersistStorage';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DecisionAnswerResponse, DecisionCard } from '@app/schemas/conversation-decisions';
+import { InboxListRequestSchema, InboxOverviewRequestSchema, InboxUpdateRequestSchema, type InboxItem, type InboxOverviewItem, type InboxOverviewPage, type InboxPage } from '@app/schemas/inbox';
 import type {
   WorkbenchProjectStatusInput,
   WorkbenchQuestionAnswer,
@@ -84,10 +85,12 @@ vi.mock('@/app/workflows/document-preview', () => ({
 import { useCommandApprovalProjectionStore } from '@/domains/conversation/features/command-approval';
 import { useConversationActivitySeenStore } from '@/domains/conversation/features/conversation-activity/store/conversationActivitySeenStore';
 import { registerDecisionCardPort } from '@/domains/conversation/features/decision-cards';
+import { useInboxSettingsModalStore, useInboxStore } from '@/domains/inbox';
 import {
   startWorkbenchLifecycle,
   useWorkbenchStore,
   useWorkbenchViewStore,
+  type WorkbenchEntryRequest,
 } from '@/domains/workbench';
 import { workbenchScenarios } from '@/domains/workbench/testing/workbenchScenarios';
 import WorkbenchPage from './WorkbenchPage.vue';
@@ -122,11 +125,17 @@ function closeMounted(): void {
 
 afterEach(closeMounted);
 
-async function open(summary: WorkbenchSummary, returning = false): Promise<HTMLElement> {
+async function open(
+  summary: WorkbenchSummary,
+  returningOrEntry: boolean | WorkbenchEntryRequest = false,
+): Promise<HTMLElement> {
   source.summary = summary;
   const root = document.createElement('div');
   document.body.append(root);
-  const app = createApp(WorkbenchPage, { scene: { returning } });
+  const scene: WorkbenchEntryRequest = typeof returningOrEntry === 'boolean'
+    ? { returning: returningOrEntry }
+    : returningOrEntry;
+  const app = createApp(WorkbenchPage, { scene });
   app.use(pinia);
   app.mount(root);
   unmount = () => app.unmount();
@@ -537,11 +546,11 @@ describe('总览页面', () => {
     const root = await open(off);
     const note = '[data-testid="workbench-tasks-off"]';
     expect(element(note).textContent).toContain('任务待办未计入，需要启用多维表格插件。');
-    expect(root.querySelectorAll('[data-testid="workbench-need"]')).toHaveLength(off.needs_user_count);
+    expect(root.querySelectorAll('[data-testid="workbench-need"]')).toHaveLength(off.attention_count);
     await click(`${note} button`);
     expect(navigation.openPluginStore).toHaveBeenCalledOnce();
 
-    const cleared = { ...off, projects: off.projects.map(project => ({ ...project, needs: [] })), needs_user_count: 0 };
+    const cleared = { ...off, projects: off.projects.map(project => ({ ...project, needs: [] })), attention_count: 0 };
     useWorkbenchStore().applySummary(cleared);
     await nextTick();
     expect(element('[data-testid="workbench-needs-empty"]').textContent).toContain('没有其他等你处理的事');
@@ -567,7 +576,7 @@ describe('总览页面', () => {
     useWorkbenchStore().applySummary({ ...partial, unavailable: [], projects: partial.projects.map(project => (
       { ...project, tasks: { state: 'plugin_off' as const, plugin_name: '多维表格', installed: false } })) });
     await nextTick();
-    expect(element(needsTab).textContent).toContain(String(partial.needs_user_count));
+    expect(element(needsTab).textContent).toContain(String(partial.attention_count));
     expect(taskStateText()).not.toBe(unavailableText);
     await click(needsTab);
     expect(root.querySelector('[data-testid="workbench-partial"]')).toBeNull();
@@ -576,7 +585,7 @@ describe('总览页面', () => {
     const noNeeds: WorkbenchSummary = {
       ...partial,
       projects: partial.projects.map(project => ({ ...project, needs: [] })),
-      needs_user_count: 0,
+      attention_count: 0,
       unavailable: [],
     };
     useWorkbenchStore().applySummary(noNeeds);
@@ -678,7 +687,7 @@ describe('总览页面', () => {
     const summary = workbenchScenarios.twentyFiveProjects(NOW);
     await open(summary);
     await click(settings);
-    await choose('start', 5);
+    await choose('start', 4);
     await click(projectsTab);
     await click('[data-project-id=project-launch]');
     element('[data-testid=workbench-list]').scrollTop = 41;
@@ -738,5 +747,273 @@ describe('总览页面', () => {
     expect(await readsAfter(true)).toBe(0);
     expect(await readsAfter(false)).toBe(1);
     stop();
+  });
+
+  describe('合并来件到「等你处理」', () => {
+    const originalElectronApi = window.electronAPI;
+
+    function installMockInboxBridge(handlers: {
+      overview?: (req: unknown) => Promise<InboxOverviewPage>;
+      list?: (req: unknown) => Promise<InboxPage>;
+      update?: (req: unknown) => Promise<InboxItem>;
+    }) {
+      const bridge = {
+        overview: vi.fn(handlers.overview ?? (async () => ({ items: [], next_cursor: null }))),
+        list: vi.fn(handlers.list ?? (async () => ({
+          items: [],
+          pending_count: 0,
+          unread_count: 0,
+          next_cursor: null,
+          settings: { muted: false, conversation_id: null },
+        }))),
+        update: vi.fn(handlers.update ?? (async () => {
+          throw new Error('unexpected update');
+        })),
+        configure: vi.fn(),
+        onChanged: vi.fn(() => () => undefined),
+        onNotify: vi.fn(() => () => undefined),
+      };
+      Object.defineProperty(window, 'electronAPI', {
+        configurable: true,
+        writable: true,
+        value: { inbox: bridge },
+      });
+      return bridge;
+    }
+
+    afterEach(() => {
+      Object.defineProperty(window, 'electronAPI', {
+        configurable: true,
+        writable: true,
+        value: originalElectronApi,
+      });
+    });
+
+    function sampleOverviewItem(overrides: Partial<InboxOverviewItem> = {}): InboxOverviewItem {
+      return {
+        id: 'mail-1',
+        project_id: 'project-launch',
+        source: 'email',
+        sender: '李四',
+        title: '样品报价已更新',
+        summary: '供应商希望确认新的交期。',
+        direction: 'incoming',
+        received_at: NOW - 120_000,
+        read_at: null,
+        handled_at: null,
+        ...overrides,
+      };
+    }
+
+    function sampleFullItem(overrides: Partial<InboxItem> = {}): InboxItem {
+      return {
+        id: 'mail-1',
+        project_id: 'project-launch',
+        source: 'email',
+        account: 'ops@example.com',
+        external_id: 'ext-1',
+        title: '样品报价已更新',
+        direction: 'incoming',
+        sender: '李四',
+        summary: '供应商希望确认新的交期。',
+        url: 'https://mail.example.com/1',
+        occurred_at: NOW - 180_000,
+        received_at: NOW - 120_000,
+        read_at: null,
+        handled_at: null,
+        conversation_id: null,
+        delivery: 'none',
+        ...overrides,
+      };
+    }
+
+    it('仅保留三页签，页签总数只读 summary.attention_count，支持项目/类型/状态筛选、未读点、已发送标记和来件详情就地处理', async () => {
+      const busy = workbenchScenarios.busy(NOW);
+      const item1 = sampleOverviewItem({ id: 'mail-1', project_id: 'project-launch', title: '样品报价已更新', read_at: null });
+      const item2 = sampleOverviewItem({
+        id: 'mail-2',
+        project_id: 'project-portal',
+        title: '已发出的确认函',
+        direction: 'outgoing',
+        read_at: NOW,
+      });
+      const handledItem = sampleOverviewItem({
+        id: 'mail-handled',
+        project_id: 'project-launch',
+        title: '历史已处理来件',
+        read_at: NOW,
+        handled_at: NOW - 60_000,
+      });
+
+      const fullItem1 = sampleFullItem({ id: 'mail-1', project_id: 'project-launch' });
+      const bridge = installMockInboxBridge({
+        overview: async rawReq => {
+          const req = InboxOverviewRequestSchema.parse(rawReq);
+          if (req.status === 'handled') return { items: [handledItem], next_cursor: null };
+          const all = [item1, item2];
+          return {
+            items: req.project_id ? all.filter(item => item.project_id === req.project_id) : all,
+            next_cursor: null,
+          };
+        },
+        list: async () => ({
+          items: [fullItem1],
+          pending_count: 1,
+          unread_count: 1,
+          next_cursor: null,
+          settings: { muted: false, conversation_id: null },
+        }),
+        update: async rawReq => {
+          const req = InboxUpdateRequestSchema.parse(rawReq);
+          if (req.action === 'read') return { ...fullItem1, read_at: NOW };
+          return { ...fullItem1, read_at: NOW, handled_at: NOW };
+        },
+      });
+
+      // summary.attention_count 是唯一总数（后端已合并），Renderer 不得把来件条数手动相加。
+      const summaryWithMergedCount: WorkbenchSummary = { ...busy, attention_count: 8 };
+      const root = await open(summaryWithMergedCount);
+
+      // 只有 3 个页签：等你处理、项目、工作记录；没有第 4 个收件箱页签。
+      const tabs = [...root.querySelectorAll<HTMLElement>('[role="tab"]')];
+      expect(tabs).toHaveLength(3);
+      expect(tabs[0]?.textContent).toContain('8');
+
+      await vi.waitFor(() => {
+        expect(root.querySelector('[data-incoming-item-id="mail-1"]')).not.toBeNull();
+      });
+      expect(root.querySelector('[data-incoming-item-id="mail-1"] [data-testid="workbench-incoming-unread"]')?.getAttribute('aria-label'))
+        .toBe('未读');
+      expect(root.querySelector('[data-incoming-item-id="mail-2"] [data-testid="workbench-incoming-outgoing"]')?.textContent?.trim())
+        .toBe('已发送');
+
+      // 点开来件行在右侧分栏就地打开详情并自动上报已读；点击页尾「来件设置」打开设置弹窗状态。
+      root.querySelector<HTMLButtonElement>('[data-incoming-item-id="mail-1"]')?.click();
+      await vi.waitFor(() => {
+        expect(root.querySelector('[data-testid="inbox-detail-title"]')?.textContent?.trim()).toBe('样品报价已更新');
+      });
+      expect(bridge.list).toHaveBeenCalledWith({ project_id: 'project-launch', item_id: 'mail-1' });
+      expect(bridge.update).toHaveBeenCalledWith({ project_id: 'project-launch', item_id: 'mail-1', action: 'read' });
+
+      // 关掉面板后测试筛选：按类型选到「来件」出现状态筛选，可切换「已处理」；页签总数保持未筛选的 8。
+      await click('[data-testid="workbench-panel-close"]');
+      root.querySelector<HTMLButtonElement>('[data-testid="workbench-incoming-settings"]')?.click();
+      expect(useInboxSettingsModalStore().visible).toBe(true);
+      useInboxSettingsModalStore().close();
+
+      useWorkbenchViewStore().setNeedsFilters({ type: 'incoming' });
+      await nextTick();
+      expect(root.querySelector('[data-testid="workbench-filter-status"]')).not.toBeNull();
+      expect(root.querySelector('[data-testid="workbench-filter-count"]')?.textContent).toContain('筛选后 2 件');
+      expect(tabs[0]?.textContent).toContain('8');
+
+      useWorkbenchViewStore().setNeedsFilters({ status: 'handled' });
+      await vi.waitFor(() => {
+        expect(root.querySelector('[data-incoming-item-id="mail-handled"]')).not.toBeNull();
+      });
+    });
+
+    it('直达具体来件不依赖首页或当前筛选，显示临时来源条并可返回原筛选；不可见项目展示不可用', async () => {
+      const busy = workbenchScenarios.busy(NOW);
+      const offPageItem = sampleFullItem({
+        id: 'mail-off-page',
+        project_id: 'project-portal',
+        title: '第二页已处理原件',
+        handled_at: NOW - 10_000,
+        read_at: NOW - 10_000,
+      });
+      installMockInboxBridge({
+        overview: async () => ({ items: [], next_cursor: 'opaque-cursor-2' }),
+        list: async rawReq => {
+          const req = InboxListRequestSchema.parse(rawReq);
+          if (req.project_id === 'project-portal' && req.item_id === 'mail-off-page') {
+            return {
+              items: [offPageItem],
+              pending_count: 0,
+              unread_count: 0,
+              next_cursor: null,
+              settings: { muted: false, conversation_id: null },
+            };
+          }
+          return { items: [], pending_count: 0, unread_count: 0, next_cursor: null, settings: { muted: false, conversation_id: null } };
+        },
+      });
+
+      // 先设置一个不同的项目筛选，再以通知直达另一个项目的非首页原件。
+      useWorkbenchViewStore().setNeedsFilters({ projectId: 'project-launch', type: 'incoming' });
+      const root = await open(busy, {
+        returning: false,
+        projectId: 'project-portal',
+        inboxItemId: 'mail-off-page',
+        visit: 1,
+      });
+
+      await vi.waitFor(() => {
+        expect(root.querySelector('[data-testid="inbox-detail-title"]')?.textContent?.trim()).toBe('第二页已处理原件');
+      });
+      expect(root.querySelector('[data-testid="workbench-incoming-jump-banner"]')?.textContent)
+        .toContain('客户门户');
+      // 存在未加载分页时，不显示精确的筛选结果数。
+      expect(root.querySelector('[data-testid="workbench-filter-count"]')).toBeNull();
+
+      // 点击「返回原筛选」关闭面板并保持原来的项目筛选。
+      root.querySelector<HTMLButtonElement>('[data-testid="workbench-incoming-jump-return"]')?.click();
+      await nextTick();
+      expect(root.querySelector('[data-testid="workbench-incoming-panel"]')).toBeNull();
+      expect(useWorkbenchViewStore().needsProjectId).toBe('project-launch');
+
+      // 跳转到已删除/无权查看的项目时显示不可用说明，不打开同名记录。
+      closeMounted();
+      const missingRoot = await open(busy, {
+        returning: false,
+        projectId: 'project-deleted',
+        inboxItemId: 'mail-off-page',
+        visit: 2,
+      });
+      await vi.waitFor(() => {
+        expect(missingRoot.querySelector('[data-testid="inbox-detail-unavailable"]')).not.toBeNull();
+      });
+    });
+
+    it('来件来源读取失败时其他待办照常操作，重试只刷新来件，且旧偏好 inbox 自动迁入来件筛选', async () => {
+      const busy = workbenchScenarios.busy(NOW);
+      const bridge = installMockInboxBridge({
+        overview: vi.fn()
+          .mockRejectedValueOnce(new Error('inbox offline'))
+          .mockResolvedValueOnce({ items: [sampleOverviewItem()], next_cursor: null }),
+      });
+
+      // 预置旧本机偏好 start: 'inbox'，并在读取前确认其他偏好（如项目卡片视图）被保留。
+      getRendererPersistStorage().setItem('workbench-display', JSON.stringify({
+        savedDisplay: { start: 'inbox', last: 'inbox', projects: { view: 'cards' } },
+      }));
+      restart();
+
+      const root = await open(busy);
+      expect(useWorkbenchViewStore().page).toBe('needs');
+      expect(useWorkbenchViewStore().needsType).toBe('incoming');
+
+      // 来件读取失败时显示部分未读取提示且不显示精确页签总数；重试只调用 inboxClient.overview。
+      await vi.waitFor(() => {
+        expect(root.querySelector('[data-testid="workbench-incoming-failed"]')).not.toBeNull();
+      });
+      expect(element(needsTab).textContent).not.toMatch(/\d/u);
+
+      const summaryReadsBeforeRetry = source.reads;
+      root.querySelector<HTMLButtonElement>('[data-testid="workbench-incoming-retry"]')?.click();
+      await vi.waitFor(() => {
+        expect(root.querySelector('[data-incoming-item-id="mail-1"]')).not.toBeNull();
+      });
+      expect(source.reads).toBe(summaryReadsBeforeRetry);
+      expect(bridge.overview).toHaveBeenCalledTimes(2);
+
+      // 切回全部类型，原有原生待办照常可见；触发 inbox 变更序号会重新拉取来件。
+      useWorkbenchViewStore().resetNeedsFilters();
+      await vi.waitFor(() => {
+        expect(root.querySelectorAll('[data-testid="workbench-need"]').length).toBeGreaterThan(1);
+      });
+      useInboxStore().noteProjectChanged('project-launch');
+      await vi.waitFor(() => expect(bridge.overview.mock.calls.length).toBeGreaterThanOrEqual(3));
+    });
   });
 });

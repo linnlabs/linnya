@@ -79,6 +79,7 @@ function createRouteDependencies(): RouteDependencies {
       publishPluginInstallProgress: () => undefined,
     },
     subscribeWorkspaceMutations: () => () => undefined,
+    registerInbox: vi.fn(),
     commentAgentRunsRegistration: { register: () => undefined },
     conversationExecutionRuntimeFactory: {
       create: async () => {

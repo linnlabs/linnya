@@ -3,7 +3,8 @@ import type { ProjectInbox } from '../../../application/inbox';
 import type { BackendRendererRequestRegistryPort } from '../definitions/backendRendererRequest';
 
 export function registerInboxRequests(inbox: ProjectInbox, registry: BackendRendererRequestRegistryPort): void {
-  registry.handle(contract.INBOX_PENDING_TOTAL, async () => inbox.pendingTotal());
+  registry.handle(contract.INBOX_AUTOMATION, async request =>
+    contract.InboxAutomationResponseSchema.parse(inbox.automation(contract.InboxAutomationRequestSchema.parse(request))));
   registry.handle(contract.INBOX_OVERVIEW, async request =>
     contract.InboxOverviewPageSchema.parse(inbox.overview(contract.InboxOverviewRequestSchema.parse(request))));
   registry.handle(contract.INBOX_LIST, async request =>

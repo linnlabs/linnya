@@ -16,7 +16,7 @@ import { QuestionnaireAnswersSchema, QuestionnaireDataSchema } from './tools/ask
 const timestamp = NonNegativeIntegerSchema;
 
 export const WorkbenchSourceSchema = z.enum([
-  'runs', 'questions', 'approvals', 'decisions', 'tasks', 'progress', 'schedules',
+  'runs', 'questions', 'approvals', 'decisions', 'tasks', 'progress', 'schedules', 'inbox',
 ]);
 export type WorkbenchSource = z.infer<typeof WorkbenchSourceSchema>;
 
@@ -330,8 +330,8 @@ export const WorkbenchSummarySchema = z.object({
   /** “昨天以来”的起点：本机时区昨天零点。 */
   since: timestamp,
   projects: z.array(WorkbenchProjectSchema),
-  /** 等于各项目 `needs` 条数之和；侧栏角标与页面同用它。 */
-  needs_user_count: NonNegativeIntegerSchema,
+  /** 项目待办与未处理来件共用一个计数。来源不可用时不能展示为精确总数。 */
+  attention_count: NonNegativeIntegerSchema,
   unavailable: z.array(WorkbenchSourceSchema),
 }).strict();
 export type WorkbenchSummary = z.infer<typeof WorkbenchSummarySchema>;

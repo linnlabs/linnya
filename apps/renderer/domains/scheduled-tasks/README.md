@@ -9,7 +9,7 @@ Renderer 只读写合同 `@app/schemas/scheduled-tasks`，结果一律按合同�
   - `startScheduledTasksAppLifecycle` 在 App 启动时订阅变化推送并读一次全量；Main 在窗口位于前台时转来的通知，交给调用方显示为应用内提示。
   - `refreshScheduledTasks` 合并连续的推送：正在读时再收到只在读完后补读一次，不并发。
 - `functions`：纯函数。`scheduleDraft` 负责周期草稿与本地命令快捷分钟频率，`commandDraft` 负责本地命令草稿、独立参数边界校验、只读命令展示与创建/更新请求构造，`folderWatch` 负责周期本地命令的目录触发适用性、监听状态（`off`/`watching`/`pending`/`unavailable`/`inactive`）投影与保存字段推导，`presentScheduledTask` 负责任务状态、运行记录（含 `folder_change` 触发来源）与本地命令进程结果呈现，`formatScheduledTaskNotification` 负责应用内提示文案。本地命令结果的一句话说法 `describeScheduledCommandResult` 放在 `@app/schemas/scheduled-tasks`，运行记录、应用内提示和系统通知共用。时间表的一句话说法 `describeSchedule`（含“每 N 分钟”）与“与预设等价的 cron”判断 `presetFromCron` 也在那里，列表、详情、表单选项、对话末尾的任务卡片和插件的周期列都从那里取：Agent 常用 `--cron` 建的任务若与某个预设完全等价，按预设显示和编辑，保存后存成预设；认不出的保持“自定义”。将来时刻写法（今天 / 明天 / 带星期的日期）用 `@app/localization` 的 `useHistoryTime`。
-- `ui`：整页视图 `ScheduledTasksView` 在列表和单个任务的详情之间切换，新建与编辑是弹窗 `ScheduledTaskEditorDialog`；
+- `ui`：整页视图 `ScheduledTasksView` 在列表和单个任务的详情之间切换，并在列表区末尾提供 `after-list` 插槽（传出 `{ active }`）供 `ScheduledTasksPage` 装配同级项目自动化区块（如收件箱来件登记），定时任务域不反向耦合其他领域；新建与编辑是弹窗 `ScheduledTaskEditorDialog`；
   另有运行记录 `ScheduledTaskRuns`、本地命令运行详情 `ScheduledCommandRunInspector`、删除确认和“更多”菜单。开关、立即运行、本地命令审批/停止、删除共用 `useScheduledTaskActions`。立即运行真正开始后不另弹成功提示（任务运行状态已反映），只有进入排队时提示已排队，失败只保留失败提示。
 
 ## 交互约定

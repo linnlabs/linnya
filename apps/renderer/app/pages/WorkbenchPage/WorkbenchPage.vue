@@ -2,20 +2,19 @@
   apps/renderer/app/pages/WorkbenchPage/WorkbenchPage.vue
 
   总览页面：装配 workbench 领域的整页视图，把 Agent 与工具的说法、文档摘要与只读预览、
-  决策卡、问卷、命令审批和“点开原处”接到各自 owner。
+  决策卡、问卷、命令审批、来件列表/详情和“点开原处”接到各自 owner。
 -->
 <template>
   <WorkbenchView
     :summary="summary"
-    :inbox-count="inboxCount"
+    :entry="scene"
+    :incoming-feed="incomingFeed"
     :load-state="store.loadState"
-    :returning="scene.returning"
     @open="openTarget"
     @retry="refreshWorkbench"
     @choose-progress="chooseProgress"
     @clear-progress="project => saveProgress(() => clearProgressDocument(project.project_id))"
   >
-    <template #inbox><InboxOverview :projects="inboxProjects" /></template>
     <template #excerpt="{ markdown }">
       <MarkstreamRenderer :content="markdown" />
     </template>
@@ -52,6 +51,18 @@
       />
     </template>
 
+    <template #incomingDetail="{ projectId, itemId, projectName, projectVisible, onHandled, onClose }">
+      <WorkbenchInboxDetail
+        :key="`${projectId}:${itemId}`"
+        :project-id="projectId"
+        :item-id="itemId"
+        :project-name="projectName"
+        :project-visible="projectVisible"
+        @handled="onHandled"
+        @close="onClose"
+      />
+    </template>
+
     <template #preview="{ projectId, documentId, title, documentType }">
       <DocumentPreviewThumbnail
         :project-id="projectId"
@@ -73,7 +84,6 @@
 </template>
 
 <script setup lang="ts">
-import { InboxOverview, useInboxPendingTotal } from '@/domains/inbox';
 import { computed, defineAsyncComponent, onBeforeUnmount, provide, shallowRef } from 'vue';
 import type { DocumentReferenceCandidate } from '@app/schemas';
 import type { WorkbenchProject } from '@app/schemas/workbench';
@@ -83,20 +93,28 @@ import { useNotificationStore } from '@/app/notification';
 import { DocumentPreviewThumbnail } from '@/app/workflows/document-preview';
 import { useConversationRunStatus, useInterruptionSeen } from '@/domains/conversation/features/conversation-activity';
 import { findDecisionCardPort } from '@/domains/conversation/features/decision-cards';
+import { useInboxOverviewFeed, useInboxSettingsModalStore } from '@/domains/inbox';
 import {
+  buildIncomingRowKey,
   clearProgressDocument,
   hideSeenNotices,
   ProgressDocumentDialog,
   refreshWorkbench,
   setProgressDocument,
   useWorkbenchLocalization,
+  useOverviewDisplayStore,
   useWorkbenchStore,
+  useWorkbenchViewStore,
   watchWorkbench,
   WORKBENCH_PRESENTATION_KEY,
   WorkbenchView,
+  type OverviewIncomingEntry,
+  type OverviewIncomingFeed,
+  type WorkbenchEntryRequest,
 } from '@/domains/workbench';
 import WorkbenchApprovalDetail from './WorkbenchApprovalDetail.vue';
 import WorkbenchDecisionDetail from './WorkbenchDecisionDetail.vue';
+import WorkbenchInboxDetail from './WorkbenchInboxDetail.vue';
 import WorkbenchQuestionDetail from './WorkbenchQuestionDetail.vue';
 import { useWorkbenchApprovalCompletion } from './orchestration/useWorkbenchApprovalCompletion';
 import { useWorkbenchNavigation } from './orchestration/useWorkbenchNavigation';
@@ -107,7 +125,7 @@ const MarkstreamRenderer = defineAsyncComponent(
   () => import('@/domains/conversation/ui/message/components/MarkstreamRenderer.vue'),
 );
 
-defineProps<{ readonly scene: { readonly returning: boolean } }>();
+defineProps<{ readonly scene: WorkbenchEntryRequest }>();
 
 /** 缩略图按更宽的版心排版再缩小，看起来是一页纸，纸上的标题不会比界面文字还大。 */
 const THUMBNAIL_PAGE_WIDTH_PX = 480;
@@ -116,6 +134,9 @@ const THUMBNAIL_PAGE_WIDTH_PX = 480;
 const MARKDOWN_NODE_TYPE = 'document';
 
 const store = useWorkbenchStore();
+const preferences = useOverviewDisplayStore();
+const view = useWorkbenchViewStore();
+const inboxSettingsModal = useInboxSettingsModalStore();
 const notifications = useNotificationStore();
 const { workbenchMessage } = useWorkbenchLocalization();
 const openTarget = useWorkbenchNavigation();
@@ -129,7 +150,47 @@ const summary = computed(() => store.summary && hideSeenNotices(store.summary, n
 )));
 
 const inboxProjects = computed(() => summary.value?.projects ?? []);
-const inboxCount = useInboxPendingTotal(inboxProjects);
+const incomingFeedEnabled = computed(() => (
+  summary.value !== null
+  && view.page === 'needs'
+  && view.handledScroll === null
+  && (view.needsType === 'all' || view.needsType === 'incoming')
+));
+const rawIncomingFeed = useInboxOverviewFeed({
+  projects: inboxProjects,
+  projectId: computed(() => view.needsProjectId),
+  status: computed(() => (view.needsType === 'incoming' ? view.incomingStatus : 'pending')),
+  enabled: incomingFeedEnabled,
+  order: computed(() => preferences.display.needs.sort === 'oldest' ? 'oldest' : 'newest'),
+});
+
+const incomingFeed = computed<OverviewIncomingFeed>(() => ({
+  available: rawIncomingFeed.available.value,
+  items: rawIncomingFeed.items.value.map<OverviewIncomingEntry>(item => ({
+    key: buildIncomingRowKey(item.project_id, item.id),
+    projectId: item.project_id,
+    itemId: item.id,
+    title: item.title,
+    source: item.source,
+    sender: item.sender,
+    summary: item.summary,
+    direction: item.direction,
+    receivedAt: item.received_at,
+    handledAt: item.handled_at,
+    unread: item.read_at === null,
+    handled: item.handled_at !== null,
+  })),
+  loading: rawIncomingFeed.loading.value,
+  loadingMore: rawIncomingFeed.loadingMore.value,
+  failed: rawIncomingFeed.failed.value,
+  hasMore: rawIncomingFeed.hasMore.value,
+  loadMore: rawIncomingFeed.loadMore,
+  retry: rawIncomingFeed.retry,
+  openSettings: rawIncomingFeed.available.value
+    ? (projectId: string | null) => inboxSettingsModal.open({ projectId })
+    : undefined,
+}));
+
 const decisionCardPort = findDecisionCardPort();
 const trackApproval = useWorkbenchApprovalCompletion();
 const { statusOf } = useConversationRunStatus();

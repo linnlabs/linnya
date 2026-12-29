@@ -319,6 +319,8 @@ CLI 在其 Host 调用范围内为语义记录端口登记实际写入。批量�
 
 ### 预览、原子提交、去重与回执来源
 
+批次预览向 Host 返回由表格接收规则身份与修订号组成的不透明标识。自动登记持此标识提交时，表格在同一写事务内校验授权版本。规则被修改或重建时拒绝新登记，原批次仍可查回执。普通手动批次沿用原合同。插件没有来件、订阅或窗口生命周期依赖。
+
 - **输入与语义区分**：预览与提交的文件接受 JSON 行数组（`[...]`）或 `{ "rows": [...] }`。完整区分四类输入：省略键（更新时保留原值与来源，新增时不填）、显式清空（`null` 或文本空串等，更新时清空原值）、真实零值与布尔假（`0`、`false` 按有效值写入和比较）、显式无数据批次（`[]` 或 `{ "rows": [] }`，标记 `noData: true`、不写记录但校验启用状态并持久化回执）。空对象 `{}` 拒绝为 `invalid_input`。
 - **原子提交与跨对话去重**：`ingest commit` 复用核心 `preflightRows` 与 `matchByIndex`，整批在同一个工作区写事务中完成记录写入与批次回执落盘，任一行预检或写入失败整批回滚且不占用批次号。回执按 `(table_id, source_id, rule_id, batch_id)` 去重：不同对话或会话原样重发同一批次号返回原回执（`replayed: true`），修改内容复用同一批次号返回 `idempotency_conflict`，更换新批次号正常提交新批次。
 - **批次回执与 Host 合同边界**：`ingest batch-get` 与 `ingest batch-list` 查询已持久化的批次回执，回执的 `provenance` 关联规则所属的 `sourceId`、`sourceLabel`、`ruleId`、`ruleName`、`ruleRevision`，并如实记录宿主当前交付的 `callerKind`、`conversationId`、`agentRunId`、`agentId` 与 `externalSender`。实际变更的单元格以 `automation` 保存来源、规则、批次编号和来源名，触发方仍由 Host 识别。普通用户与 Agent 修改不使用录入身份。会话文件只用于对话内的 CLI。无对话进程使用宿主独立批次入口，接收方按项目与表核对归属，使用同样的预检和回执。定时提交另存任务与运行编号。见 [脚本编写约定](./resources/skills/base-tables/SKILL.md#编写一次运行的录入脚本)。

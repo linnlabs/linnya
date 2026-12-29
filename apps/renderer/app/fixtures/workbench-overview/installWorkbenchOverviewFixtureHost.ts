@@ -172,7 +172,7 @@ export function completeFixtureNeed(matches: (need: WorkbenchNeed, projectId: st
   activeSummary = {
     ...activeSummary,
     projects,
-    needs_user_count: projects.reduce((sum, project) => sum + project.needs.length, 0),
+    attention_count: projects.reduce((sum, project) => sum + project.needs.length, 0),
   };
 }
 

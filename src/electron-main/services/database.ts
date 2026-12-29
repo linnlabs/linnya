@@ -28,6 +28,7 @@ import { completeScheduledTaskSchema, getScheduledTaskSchemaProviders } from 'sr
 import { getProjectSavedFilterSchemaProviders } from 'src/app-hosts/linnya/adapters/persistence/saved-filters';
 import { getProjectProgressDocumentSchemaProviders } from 'src/app-hosts/linnya/adapters/persistence/workbench';
 import { getConversationSchemaProviders } from '../../app-hosts/linnya/adapters/persistence/event-store/schema-providers';
+import { registrationSchema } from '../../app-hosts/linnya/adapters/persistence/inbox-automation/schema';
 import { inboxSchema } from '../../app-hosts/linnya/adapters/persistence/inbox/schema';
 import { getCitationRefClaimSchemaProviders } from '../../app-hosts/linnya/adapters/persistence/citation-ref-claims/schema-provider';
 import { getConversationFilesSchemaProviders } from '../../app-hosts/linnya/adapters/persistence/conversation-files/schema-providers';
@@ -109,6 +110,7 @@ export class DatabaseService {
       ...getProjectProgressDocumentSchemaProviders(),
       ...getCitationRefClaimSchemaProviders(),
       inboxSchema,
+      registrationSchema,
       ...getConversationFilesSchemaProviders(),
       ...getCommandApprovalsSchemaProviders(),
       ...getCommandCardSettlementsSchemaProviders(),

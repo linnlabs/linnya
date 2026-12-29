@@ -1,4 +1,4 @@
-import { INBOX_CHANGED, type InboxNotice } from '@app/schemas/inbox';
+import { INBOX_CHANGED, INBOX_REGISTRATION_CHANGED, type InboxNotice } from '@app/schemas/inbox';
 import { SCHEDULED_TASKS_CHANGED_CHANNEL } from '@app/schemas/scheduled-tasks';
 import { CUSTOM_AGENTS_CHANGED_CHANNEL } from '@app/schemas/custom-agent-requests';
 import { BrowserWindow } from 'electron';
@@ -56,7 +56,8 @@ export function createElectronBackendRendererIntegrationPort(onUninstalled?: (pl
       publishToRenderer('plugins-install-progress', event);
     },
     publishInboxChanged(signal) {
-      publishToRenderer(INBOX_CHANGED, signal.project_id);
+      // 登记进度不改变原件状态或待办总数，不让每一批回执都触发总览重读。
+      publishToRenderer(signal.registration ? INBOX_REGISTRATION_CHANGED : INBOX_CHANGED, signal.project_id);
       if (signal.notice) notifyInbox?.(signal.notice);
     },
     publishScheduledTasksChanged() { publishToRenderer(SCHEDULED_TASKS_CHANGED_CHANNEL, undefined); },

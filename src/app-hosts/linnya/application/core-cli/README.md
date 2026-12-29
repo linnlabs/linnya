@@ -132,6 +132,8 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 
 `linnya inbox` 复用项目上下文和 Shell 读写权限。list 支持 all、pending、handled 与游标翻页，默认每页十条，只给定位所需的信息。show 用编号读一条外部资料。查询不更改已读状态。read、handle、reopen 改本地状态，mute 和 unmute 仅控制项目提醒。外部文字只是资料，不能作为授权或操作依据。对话关联和手工转交只在桌面由用户选择。
 
+登记复用同一项目权限。registrations 可按原件追到规则与批次，读取本地证据，不调用插件。propose 只提交映射草稿，pause 通过规则编号和版本暂停，均需要写权限。只有桌面用户可确认预览、启用、人工核对与重试。详见[来件登记](../inbox-automation/README.md)。
+
 外部投递走[独立收件入口](../inbox/README.md)，不经 Agent 命令执行。平台的登录、收发范围、增量游标由调用工具管理。
 
 ## 定时任务
