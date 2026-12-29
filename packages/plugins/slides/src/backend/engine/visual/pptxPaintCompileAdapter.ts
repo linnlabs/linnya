@@ -1,4 +1,5 @@
 import PptxGenJS from 'pptxgenjs';
+import type { ShapeStyle } from '@plugin/slides/shared';
 import type { Paint, StrokePaint } from '@plugin/slides/shared';
 import { toPptxHexColor } from '@plugin/slides/shared/visual';
 
@@ -50,4 +51,18 @@ function combineOpacity(own: number | undefined, parent: number | undefined): nu
 function toTransparency(opacity: number | undefined): { transparency?: number } {
   if (opacity == null) return {};
   return { transparency: Math.round((1 - opacity) * 100) };
+}
+
+export function resolveBorderPaint(border: ShapeStyle['border']): StrokePaint | undefined {
+  return border?.paint ?? (border?.color ? { type: 'solid', color: border.color } : undefined);
+}
+
+/** 边框和底色属于同一个原生对象。字形的透明度、描边等单独写在文字上。 */
+export function mapBoxPaint(style?: Pick<ShapeStyle, 'paint' | 'border'>, paint = style?.paint) {
+  const border = style?.border;
+  const stroke = resolveBorderPaint(border);
+  return {
+    ...(paint && { fill: mapPaintToPptxFill(paint) }),
+    ...(border && stroke && { line: mapStrokePaintToPptxLine(stroke, border.width, border.dash) }),
+  };
 }

@@ -200,6 +200,7 @@ export interface SlideElementInfo {
    * 用于 LayoutLint 判断文字是否溢出 bounding box。
    * - PptxReader：从 OOXML `a:rPr/@sz`（百分之一磅）提取并转换
    * - Flex 编译：从 DirectElementInput.fontSize 透传
+   * - 独立公式：预览放置后的有效字号，未分配空间时省略
    */
   fontSize?: number;
   textStyle?: SlideElementTextStyleInfo;

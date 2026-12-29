@@ -850,15 +850,6 @@ function buildFreeformSlideSpec(slide: DirectSlideInput): FreeformSlideSpec {
   };
 }
 
-/** Shape 内文只支持纯文本；普通 structured Text 保留完整 rich/formula runs。 */
-function flattenContent(content: string | FreeformInlineRun[] | undefined): string {
-  if (typeof content === 'string') return content;
-  if (Array.isArray(content)) {
-    return content.map((run) => 'text' in run ? run.text : '').join('');
-  }
-  return '';
-}
-
 function buildStructuredElement(el: DirectElementInput): StructuredElement {
   const sourceTracking = buildSourceTracking(el);
   switch (el.type) {
@@ -879,7 +870,7 @@ function buildStructuredElement(el: DirectElementInput): StructuredElement {
         position: el.position,
         style: el.style,
         // 清空形状文字仍是可编辑的空字符串，不能退化为“从未有文字”的形状。
-        text: typeof el.content === 'string' ? el.content : flattenContent(el.content) || undefined,
+        text: requireTextOnlyContent(el),
         ...sourceTracking,
       };
     case 'image':

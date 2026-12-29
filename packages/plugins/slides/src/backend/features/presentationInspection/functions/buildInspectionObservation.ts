@@ -290,7 +290,7 @@ function appendFindingAction(
   const sources = finding.sourceRefs.map((source) => sourceHandles.get(sourceKey(source))).filter(isString);
   const targets = finding.remediation.targetNodeIds.map((nodeId) => nodeHandles.get(nodeId) ?? nodeId);
   lines.push(
-    `${indent}action | ${getDiagnosticAction(finding.code)}`
+    `${indent}action | ${getDiagnosticAction(finding)}`
     + ` | target=${targets.join(',') || 'slide'}`
     + ` | verify=${finding.remediation.verifyWith.join('+')}`
     + ` | src=${sources.join(',') || 'unavailable'}`,
@@ -307,7 +307,7 @@ function appendSharedSourceAction(
   const targets = [...new Set(findings.flatMap((finding) => finding.remediation.targetNodeIds))]
     .map((nodeId) => nodeHandles.get(nodeId) ?? nodeId);
   lines.push(
-    `  action | ${getDiagnosticAction(first.code)}`
+    `  action | ${[...new Set(findings.map(getDiagnosticAction))].join('。')}`
     + ` | target=${targets.join(',') || 'slide'}`
     + ` | verify=${first.remediation.verifyWith.join('+')}`
     + ` | src=${sourceHandles.join(',')}`,

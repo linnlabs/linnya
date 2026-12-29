@@ -12,6 +12,8 @@ export default defineConfig({
     alias: [
       ...(rasterConfig.resolve?.alias ?? []),
       { find: /^@plugin\/renderer\/(pluginIpcClient|pluginPushClient|workspaceRuntime)$/, replacement: path.resolve(import.meta.dirname, 'dev/tools/previewHostBoundary.ts') },
+      // 编辑会话通过 documentRuntime 读取插件清单，沿用 Renderer 的真实合同。
+      { find: '@app/schemas', replacement: path.resolve(import.meta.dirname, '../../schemas/src') },
       { find: '@app/localization', replacement: path.resolve(import.meta.dirname, 'dev/tools/previewLocalization.ts') },
     ],
     dedupe: ['vue', 'konva'],

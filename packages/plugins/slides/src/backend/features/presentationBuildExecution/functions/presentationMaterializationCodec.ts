@@ -3,6 +3,7 @@ import { isRecord } from '@plugin/slides/shared/valueRecord';
 import type {
   DeckSpec,
   FreeformElement,
+  StructuredElement,
   SvgGraphicOwnedAssetRef,
   SvgGraphicResolvedAsset,
 } from '@plugin/slides/shared';
@@ -280,7 +281,7 @@ function isStructuredElement(value: unknown, budget: ElementBudget): boolean {
     case 'image':
       return isEmbeddedImageSource(value.src);
     case 'shape':
-      return isShapeGeometry(value.geometry);
+      return isShapeGeometry(value.geometry) && (value.text === undefined || isPlainTextContent(value.text));
     case 'svgGraphic':
       return isSvgGraphicOwnedAssetRef(value.asset);
     case 'formula':
@@ -432,17 +433,17 @@ function isPositiveInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value > 0;
 }
 
-function countShapeText(element: FreeformElement): number {
+function countShapeText(element: FreeformElement | StructuredElement): number {
   if (element.type === 'group') return element.children?.reduce((sum, child) => sum + countShapeText(child), 0) ?? 0;
   if (element.type !== 'shape') return 0;
-  const text = typeof element.content === 'string' ? element.content : element.content?.map(run => run.text).join('') ?? '';
-  return text.length > 0 ? 1 : 0;
+  const content = 'text' in element ? element.text : 'content' in element ? element.content : undefined;
+  return (typeof content === 'string' ? content.length : content?.some(run => run.text.length)) ? 1 : 0;
 }
 
 function isShapeTextAutofitLayouts(value: unknown, deck: DeckSpec): value is ShapeTextAutofitLayouts {
   return Array.isArray(value) && value.length === deck.slides.length && value.every((layouts, index) => {
     const spec = deck.slides[index].spec;
-    const count = spec.type === 'freeform' ? spec.elements.reduce((sum, element) => sum + countShapeText(element), 0) : 0;
+    const count = spec.elements.reduce((sum, element) => sum + countShapeText(element), 0);
     return Array.isArray(layouts) && layouts.length === count && layouts.every(layout =>
       isRecord(layout) && Object.keys(layout).length === 2
       && isFiniteNumber(layout.fontScale) && layout.fontScale > 0 && layout.fontScale <= 1

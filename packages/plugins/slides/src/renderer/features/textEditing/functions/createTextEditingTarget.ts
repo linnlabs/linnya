@@ -76,6 +76,7 @@ export function createTextEditingTarget(
       ? 'italic'
       : 'normal',
     ...(textDecoration ? { textDecoration } : {}),
+    rangeColorUnavailable: node.textEffects?.fill !== undefined,
     color: rich ? text.baseStyle?.color ?? DEFAULT_TEXT_COLOR : firstRun?.color ?? DEFAULT_TEXT_COLOR,
     textAlign: node.paragraphs[0]?.align ?? 'left',
     lineHeight,

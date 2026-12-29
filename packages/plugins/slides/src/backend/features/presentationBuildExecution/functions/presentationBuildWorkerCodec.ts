@@ -1,3 +1,5 @@
+import { isPreparedFlowText } from '@plugin/slides/shared/renderModel';
+import type { FlowMeasurements } from '../../../codegen/definitions/flowMeasurements';
 import { isRecord } from '@plugin/slides/shared/valueRecord';
 import type { TypecheckResult } from '../../../sandbox/codegenTypecheck';
 import type { SandboxJsonObject } from '@plugin/backend/sandboxRuntime';
@@ -5,6 +7,7 @@ import { isMathFormulaErrorCode } from '@plugin/slides/shared/mathFormula';
 import { isSandboxJsonObject, measureJsonBytes } from '../../../sandbox/sandboxJson';
 import {
   PRESENTATION_BUILD_COMPOSE_PAYLOAD_MAX_BYTES,
+  PRESENTATION_BUILD_MATERIALIZATION_JSON_MAX_BYTES,
   PRESENTATION_BUILD_DIAGNOSTIC_MAX_COUNT,
   PRESENTATION_BUILD_DIAGNOSTIC_MESSAGE_MAX_CHARS,
   PRESENTATION_BUILD_DIAGNOSTIC_SNIPPET_MAX_CHARS,
@@ -166,9 +169,17 @@ export function createPresentationBuildWorkerTypecheckRequest(input: {
   };
 }
 
+function isFlowMeasurements(value: unknown): value is FlowMeasurements {
+  return isRecord(value) && Object.entries(value).every(([id, fact]) =>
+    /^layout:s\d+:root(?:\.\d+)+$/.test(id) && (isPreparedFlowText(fact) ||
+      (isRecord(fact) && Object.keys(fact).length === 1 && typeof fact.aspectRatio === 'number'
+        && Number.isFinite(fact.aspectRatio) && fact.aspectRatio > 0)));
+}
+
 export function createPresentationBuildWorkerCompileComposeRequest(input: {
   readonly requestId: string;
   readonly payload: SandboxJsonObject;
+  readonly measurements?: unknown;
 }): PresentationBuildWorkerCompileComposeRequest {
   if (!isSandboxJsonObject(input.payload)) {
     throw new Error('Slides compose payload must be a finite JSON object.');
@@ -176,9 +187,15 @@ export function createPresentationBuildWorkerCompileComposeRequest(input: {
   if (measureJsonBytes(input.payload) > PRESENTATION_BUILD_COMPOSE_PAYLOAD_MAX_BYTES) {
     throw new Error('Slides compose payload exceeds the build worker byte limit.');
   }
+  const measurements = input.measurements;
+  if (measurements !== undefined && (!isFlowMeasurements(measurements)
+    || measureJsonBytes(measurements) > PRESENTATION_BUILD_MATERIALIZATION_JSON_MAX_BYTES)) {
+    throw new Error('Invalid Slides flow measurements.');
+  }
   return {
     protocolVersion: PRESENTATION_BUILD_WORKER_PROTOCOL_VERSION,
     type: 'compile_compose',
+    ...(measurements && { measurements }),
     requestId: requireRequestId(input.requestId),
     payload: input.payload,
   };
@@ -317,6 +334,7 @@ export function parsePresentationBuildWorkerRequest(
     return createPresentationBuildWorkerCompileComposeRequest({
       requestId: requireRequestId(value.requestId),
       payload: value.payload,
+      measurements: value.measurements,
     });
   }
   if (

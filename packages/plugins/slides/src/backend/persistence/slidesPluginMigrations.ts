@@ -592,4 +592,23 @@ export const slidesPluginMigrations: readonly PluginMigrationDefinition[] = [
       }
     },
   },
+  {
+    version: 13,
+    description: 'Regenerate native charts and tables on the next PPTX request',
+    up: db => {
+      // 旧工作簿数据或单元格样式可能不完整。只解除成品关联，保留源码、历史和原字节。
+      db.exec(`
+        UPDATE presentation_documents
+        SET pptx_revision_id = NULL
+        WHERE pptx_revision_id = current_revision_id
+          AND EXISTS (
+            SELECT 1
+            FROM json_each(deck_spec_json, '$.slides') AS slide,
+                 json_each(slide.value, '$.spec.elements') AS element
+            WHERE json_extract(slide.value, '$.spec.type') = 'structured'
+              AND json_extract(element.value, '$.type') IN ('chart', 'table')
+          )
+      `);
+    },
+  },
 ] as const;

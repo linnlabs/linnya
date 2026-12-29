@@ -129,7 +129,8 @@ function applyPreLayoutManualEdits(
           ...(typeof node.position === 'object' ? { position: { ...node.position, w: edit.width } } : {}) } : {}),
         ...(edit.content !== undefined ? { content: edit.content } : {}),
         ...(edit.fontSizePt !== undefined ? { fontSize: edit.fontSizePt } : {}),
-        ...(edit.color !== undefined ? { color: edit.color } : {}),
+        // 人工整框改色直接替换字形填充，原始渐变仍由源码和修订保留，可撤销。
+        ...(edit.color !== undefined ? { color: edit.color, fill: undefined } : {}),
         ...(edit.bold !== undefined ? { bold: edit.bold, fontWeight: edit.bold ? 'bold' : 'normal' } : {}),
         ...(edit.italic !== undefined ? { italic: edit.italic, fontStyle: edit.italic ? 'italic' : 'normal' } : {}),
         ...(edit.underline !== undefined ? { underline: edit.underline, textDecoration: edit.underline ? 'underline' : 'none' } : {}),

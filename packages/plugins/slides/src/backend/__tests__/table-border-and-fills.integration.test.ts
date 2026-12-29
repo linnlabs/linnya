@@ -1,4 +1,5 @@
 import { contrastRatio, parseColor } from '@linnya/color-core';
+import { DOMParser } from '@xmldom/xmldom';
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
 import type { SandboxJsonObject } from '@plugin/backend/sandboxRuntime';
@@ -8,24 +9,31 @@ import { materializePresentationPptx } from '../features/presentationBuildExecut
 import { buildDeckSpecFromDirectInput, readCompiledDirectComposeInput } from '../codegen/compose/presentationComposeInput';
 import { resolveTableDefaultFills, resolveTableTextColor } from '../engine/table';
 import { renderDeck } from './helpers/render-model-mapping-harness';
+import { applyTextLayoutToRenderModel, prewarmTextLayoutForRenderModel } from '../engine/text/renderModelTextLayout';
+import { getElementByTag, getElements } from '../engine/parser/xml/XmlNode';
+import { buildTableCellLayouts } from '../../renderer/features/konvaPreview/functions/konvaTable';
+import { buildCellTextNode } from '../../renderer/features/konvaPreview/functions/builders/tableBuilder';
+import { buildTextLineConfigs } from '../../renderer/features/konvaPreview/functions/builders/textBuilder';
 
 /** 走 deck.js 编译 → compose JSON 回读 → DeckSpec → RenderModel / PPTX 的真实链路。 */
-async function compileTable(table: SandboxJsonObject, colors?: Record<string, string>, pageColor?: string) {
+async function compileTable(content: SandboxJsonObject | SandboxJsonObject[], colors?: Record<string, string>, pageColor?: string) {
+  const children = Array.isArray(content) ? content : [content];
   const compiled = await compilePresentationComposePayload({
     title: 'Table paint',
-    slides: [{ _type: 'Slide', ...(pageColor ? { background: pageColor } : {}), children: [table] }],
+    slides: [{ _type: 'Slide', ...(pageColor ? { background: pageColor } : {}), children }],
     ...(colors ? { theme: { colors } } : {}),
   });
   if (!compiled.ok) throw new Error(compiled.message);
   const parsed = readCompiledDirectComposeInput(compiled.input);
   if (!parsed.input) throw new Error(parsed.error);
   const deck = buildDeckSpecFromDirectInput(parsed.input);
-  const node = renderDeck(deck).slides[0].elements.find(element => element.kind === 'table');
+  const model = renderDeck(deck);
+  const node = model.slides[0].elements.find(element => element.kind === 'table');
   if (!node || node.kind !== 'table') throw new Error('Expected table');
   const pptx = await materializePresentationPptx(await preparePresentationMaterialization(deck, undefined, {}));
   const xml = await (await JSZip.loadAsync(pptx)).file('ppt/slides/slide1.xml')?.async('text');
   if (!xml) throw new Error('Expected native table XML');
-  return { deck, node, xml };
+  return { deck, node, model, xml };
 }
 
 const PAPER = { accent1: '#8A6A3A', background: '#F3EBDD', text: '#2B2118' };
@@ -43,6 +51,59 @@ function cellPaint(node: { cells: readonly { row: number; fill?: string; paragra
 }
 
 describe('table border and default fills through compose, preview and native PPTX', () => {
+  it('同宽合并格切换左上、居中和右下时，实际字行位置随之变化，原生段落与锚点一致', async () => {
+    const positions: { x: number; y: number }[] = [];
+    for (const [align, valign, horizontal, anchor] of [
+      ['left', 'top', 'l', 't'], ['center', 'middle', 'ctr', 'ctr'], ['right', 'bottom', 'r', 'b'],
+    ] as const) {
+      const { node, model, xml } = await compileTable({
+        ...TABLE, height: 2, rows: [[{ text: 'ABC', colspan: 2, style: { align, valign } }]],
+      });
+      await prewarmTextLayoutForRenderModel(model);
+      applyTextLayoutToRenderModel(model);
+      const body = buildTableCellLayouts(node).find(cell => cell.cell.row === 1);
+      if (!body) throw new Error('Missing body cell');
+      const [line] = buildTextLineConfigs(buildCellTextNode(node, body));
+      positions.push({ x: line.x, y: line.y });
+      const table = new DOMParser().parseFromString(xml, 'application/xml');
+      const cell = getElements(table, 'a:tc').find(item => getElementByTag(item, 'a:t')?.textContent === 'ABC');
+      if (!cell) throw new Error('Missing native cell');
+      expect(getElementByTag(cell, 'a:pPr')?.getAttribute('algn')).toBe(horizontal);
+      expect(getElementByTag(cell, 'a:tcPr')?.getAttribute('anchor')).toBe(anchor);
+    }
+    for (const axis of ['x', 'y'] as const) {
+      expect(positions[0][axis]).toBeLessThan(positions[1][axis]);
+      expect(positions[1][axis]).toBeLessThan(positions[2][axis]);
+    }
+  });
+
+  it('同页的整框、片段、表头和正文保留下划线及显式取消，单元格默认靠左、垂直居中', async () => {
+    const { node, model, xml } = await compileTable([
+      { _type: 'Text', width: 6, content: '季度', underline: true },
+      { _type: 'Text', width: 6, underline: true, content: [{ text: '销售' }, { text: '对比', style: { underline: false } }] },
+      {
+        ...TABLE, headers: [{ text: '名称', style: { underline: true } }, '数量'],
+        rows: [[{ text: '本期', style: { underline: false } }, { text: '125', style: { underline: true } }]],
+      },
+    ]);
+    const document = new DOMParser().parseFromString(xml, 'application/xml');
+    const textRuns = model.slides[0].elements.filter(el => el.kind === 'text')
+      .flatMap(el => el.paragraphs.flatMap(paragraph => paragraph.runs));
+    expect(textRuns.map(run => 'text' in run && run.underline)).toEqual([true, true, false]);
+    const shapes = getElements(document, 'p:sp');
+    const nativeRuns = shapes.flatMap(shape => getElements(shape, 'a:r'));
+    expect(nativeRuns.map(run => getElementByTag(run, 'a:rPr')?.getAttribute('u') === 'sng')).toEqual([true, true, false]);
+    const native = getElements(document, 'a:tc');
+    for (const [index, expected] of [true, undefined, false, true].entries()) {
+      const cell = node.cells[index];
+      const run = cell.paragraphs[0].runs[0];
+      expect(run && 'text' in run ? run.underline : undefined).toBe(expected);
+      expect(getElementByTag(native[index], 'a:rPr')?.getAttribute('u') === 'sng').toBe(expected === true);
+      expect(cell.paragraphs[0].align ?? 'left').toBe('left');
+      expect(cell.verticalAlign).toBe('middle');
+    }
+  });
+
   it('Table.border 经编译回读后仍在，预览每格四边与 PPTX 格线一致', async () => {
     const { deck, node, xml } = await compileTable({ ...TABLE, border: { color: '#8A6A3A', width: 1.5 } }, PAPER, PAPER.background);
 

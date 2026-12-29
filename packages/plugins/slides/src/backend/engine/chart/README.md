@@ -20,10 +20,17 @@
 | 文件 | 职责 |
 |---|---|
 | `chartOptions.ts` | 预设/内部 options → 公开语义覆盖。导出与 generated RenderModel 共用；无预设时字号沿用 shared 默认，显式字号优先 |
+| `resolveGeneratedChartData.ts` | 统一类目、方向、系列原序、轴与配色，供生成稿预览、布局和原生写入使用 |
 | `chartPptx.ts` | 以“图表族 + 主/次轴”分组，写原生图表及内嵌工作簿，收集 marker 和逐系列物化计划 |
 | `applyChartPptxStyles.ts` | sanitizer 阶段通过 slide marker → relationship → chart part，写系列样式、单点颜色、标签和顺序 |
+| `materializeChartWorkbook.ts` | 沿 chart 的 externalData 关系定位内嵌工作簿，按实际列序物化表头、类目、数值和有效表范围 |
 | `resolveGeneratedChartLayout.ts` | 将最终选项投影为 shared 布局输入，供 RenderModel 与 PPTX 使用 |
 | `applyChartPptxLayout.ts` | 物化共享 inner plot / 原生图例的 manualLayout，保留原生图表与数据 |
+
+生成稿只接收一列有序类目。柱、线、面积和组合图共享类目轴，雷达图按类目安排各方向，饼环按类目安排扇区。
+`scatter` 在每个类目上放圆点，数值样式的类目也按文本保留。PowerPoint 原生 XY 会把首系列消费为 X，
+因此原生载体用带圆点、无连线的折线图。图型面板显示折线图，所有业务系列和标签仍可编辑。
+不要按字符串内容猜测数值 X，也不要在工作簿里添加虚构的辅助列。图片导出仍从相同的散点预览生成。
 
 同类型同轴的系列保持一个 chart group，否则簇状柱、堆叠和图例语义会改变。组合图不按“折线=右轴”推断，
 右轴必须显式声明，且不能继承左轴单位/范围/标题。系列重排只用于原生 group，`c:order` 保留作者顺序。
@@ -37,6 +44,10 @@
 
 PptxGenJS 4.0.1 的 multi API 第二参数必须留空，options 在第三参数；空数组会吞掉 options。
 仓库现有 pnpm patch 补了这个实际存在的类型重载，没有更改 SDK 图表运行时或绕过 TypeScript。
+
+SDK 生成的单工作表保留原有结构。4.0.1 会把数值零写成空白、替换表头里的 X-Axis，并在表范围末尾附加单引号。
+每张原生图表都要进入正式物化计划，工作簿数值取分组后的原始数据，百分比堆叠也保留原值。成品升级策略见
+[presentationPptxArtifact](../../features/presentationPptxArtifact/README.md)。
 
 细粒度样式只补 SDK 无法表达的 `c:ser` / `c:dPt` / `c:dLbls`，不重建图表或数据工作簿。
 marker 和 series 索引必须唯一命中，否则编译失败，不能输出缺少承诺样式的成功产物。
@@ -68,6 +79,9 @@ ECharts 与 Office 的排版不保证像素级一致。`PptxReader` 当前只识
 
 ## 验证
 
+- `backend/__tests__/chart-category-data.integration.test.ts` 从真实源码检查点图的两种声明、全部系列、类目、原生缓存、列引用和实际单元格。其余七种图还核对数值零和工作簿范围。
+- `backend/persistence/slidesPluginMigrations.test.ts` 在旧库重开后验证首次读取、失败重试和同一修订复用。
+
 - `backend/__tests__/codegenFirstExamples.test.ts`：真实 sandbox → DeckSpec → ECharts SVG 与 PPTX XML/工作簿；
   组合分组、右轴隔离、原始顺序、单点颜色、逐系列标签、百分比、无效组合。
 - `backend/__tests__/render-model-mapping-chart-table.test.ts` 与 `renderer/.../echartsMapper.test.ts`：既有图表回归。
@@ -77,6 +91,6 @@ ECharts 与 Office 的排版不保证像素级一致。`PptxReader` 当前只识
   原始缓存及工作簿顺序、样式补丁与堆叠路径、预览阅读顺序及类目/端点标签边界；其他图表轴不变。
 - `renderer/.../echartsBarSpacing.integration.test.ts`：实际柱宽比例与重叠间距，包含堆叠和柱线组合。
 - 图表资源 registry 测试：编辑颜色/线宽/背景后重绘，移动时复用，不返回旧像素。
-- `smoke:raster-worker` 另覆盖真实 deck.js 折线与百分比堆叠柱 → generated RenderModel →
+- `smoke:raster-worker` 另覆盖真实 deck.js 折线、百分比堆叠柱与双系列等距点图 → generated RenderModel →
   backend/preload 严格 admission → ECharts PNG，检查尺寸和系列可见像素。
 - 类型检查、生成 d.ts、Skill gate、Slides 全量测试和插件构建。实际 Office 字体/标签排版使用 [开发用 PowerPoint 对照工具](../../../../dev/powerpoint/README.md) 生成并排图、结构指标和差异报告后人工确认；真实驱动须在沙箱外验证。

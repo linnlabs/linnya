@@ -29,7 +29,7 @@ export {
 export { PPTX_DEFAULT_TEXT_INSET };
 
 export function buildParagraphs(
-  text: string | FreeformInlineRun[],
+  text: string | FreeformInlineRun[] | undefined,
   specElement: StructuredElement | undefined,
   style: TextStyle,
   defaultFontFamily: string,
@@ -49,6 +49,7 @@ export function buildParagraphs(
   }
 
   const lineSpacing = resolveTextStyleLineSpacing(style.lineSpacing);
+  if (text === undefined) return [{ runs: textStyleToRuns('', style, defaultFontFamily), lineSpacing }];
   if (Array.isArray(text)) {
     return [{
       runs: text.flatMap((run) => freeformRunToRenderRun(run, style, defaultFontFamily)),
@@ -57,39 +58,10 @@ export function buildParagraphs(
     }];
   }
   return text.split('\n').map((line) => ({
-      runs: textStyleToRuns(line, style, defaultFontFamily),
-      align: resolveParagraphAlign(style.align),
-      lineSpacing,
-    }));
-}
-
-export function buildFreeformParagraphs(
-  content: string | FreeformInlineRun[] | undefined,
-  style: TextStyle,
-  defaultFontFamily: string,
-): RenderParagraph[] {
-  if (typeof content === 'string') {
-    const lineSpacing = resolveTextStyleLineSpacing(style.lineSpacing);
-    return content.split('\n').map((line) => ({
-      runs: textStyleToRuns(line, style, defaultFontFamily),
-      align: resolveParagraphAlign(style.align),
-      lineSpacing,
-    }));
-  }
-
-  if (Array.isArray(content)) {
-    const lineSpacing = resolveTextStyleLineSpacing(style.lineSpacing);
-    return [{
-      runs: content.flatMap((run) => freeformRunToRenderRun(run, style, defaultFontFamily)),
-      align: resolveParagraphAlign(style.align),
-      lineSpacing,
-    }];
-  }
-
-  return [{
-    runs: textStyleToRuns('', style, defaultFontFamily),
-    lineSpacing: resolveTextStyleLineSpacing(style.lineSpacing),
-  }];
+    runs: textStyleToRuns(line, style, defaultFontFamily),
+    align: resolveParagraphAlign(style.align),
+    lineSpacing,
+  }));
 }
 
 export function resolveTextStyleLineSpacing(

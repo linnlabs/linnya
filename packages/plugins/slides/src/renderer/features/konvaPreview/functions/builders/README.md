@@ -1,5 +1,7 @@
 # Konva Builders 子模块
 
+文字框的 boxFill、boxStroke 在同一组内先画矩形再画字和行内公式。仅字形使用 textEffects，预览和离屏绘制共用同一个配置，边框不受文字裁剪。
+
 > 长期权威。新增 RenderNode 类型 / 新增视觉字段时**必须**同步本文。
 > 跨进程边界见 [Slides 插件 README](../../../../../../README.md)；Paint 字段贯通见 [`../../../../../../docs/visual-paint-contract.md`](../../../../../../docs/visual-paint-contract.md)。
 

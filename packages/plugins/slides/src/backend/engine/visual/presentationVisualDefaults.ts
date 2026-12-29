@@ -99,13 +99,6 @@ export function estimateTableDensity(
   return headerChars + rowChars + rows.length * Math.max(1, headers?.length ?? rows[0]?.length ?? 1) * 8;
 }
 
-export function resolveGeneratedRenderChartType(chartType: string | undefined): string {
-  if (chartType === 'bar') {
-    return 'column';
-  }
-  return chartType ?? 'column';
-}
-
 /** 将 ImageVisualShadow 领域模型转换为 PptxGenJS 阴影属性 */
 export function mapImageShadowToProps(shadow: ImageVisualShadow): PptxGenJS.ShadowProps {
   return {
@@ -171,7 +164,10 @@ export function mapTextRunStyleToProps(style?: TextStyle): Record<string, unknow
   if (style.fontFamily) opts.fontFace = style.fontFamily;
   if (style.bold != null) opts.bold = style.bold;
   if (style.italic != null) opts.italic = style.italic;
-  if (style.underline != null) opts.underline = style.underline;
+  // 单元格不会像普通文本那样转换布尔值，所有文字都直接使用 SDK 正式的下划线样式。
+  if (style.underline != null) {
+    opts.underline = { style: style.underline ? 'sng' : 'none' } satisfies NonNullable<PptxGenJS.TextPropsOptions['underline']>;
+  }
   if (style.color) opts.color = stripHash(style.color, 'text.color');
   if (style.letterSpacing != null) opts.charSpacing = style.letterSpacing;
   return opts;

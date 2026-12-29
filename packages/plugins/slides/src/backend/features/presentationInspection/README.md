@@ -74,6 +74,7 @@ reference frame 只报告在当前文稿物理尺寸下仍为正面积的事实�
 - `presentation_id / locator / inode` 必须且只能提供一个非空值。未知字段、空 selector、非法页范围和非法 `focus` 在 ToolNode 执行开始前拒绝；`focus` 最多四个正整数闭区间，`heuristics` 可直接作为 inspect 的 Tier-2 开关；开发环境不保留旧字段兼容。
 - 成功取得同一版本的 RenderModel 后 `buildStatus.state = ready`；visual findings 不得把它改成失败。未解决 draft 或无法构建的情况在进入 inspection 前由稳定 build-failure code 返回。
 - CLI inspect 必须原样保留 Agent inspection finding 的置信度、意图上下文、源码位置、空间关系和建议，禁止另建降维诊断 DTO。
+- 独立公式的字号下限沿用文字诊断。Agent 与 CLI 按同一份节点证据建议先为公式留足宽高，再调整原始字号。只放大源码字号无法解决框内等比缩小。
 - Agent 与 CLI 必须复用同一个 diagnostic projection；CLI 的 `priority`、`findingSummary` 和 `rootGroups` 只是该投影的机器序列化，不能另写分级或归组规则。
 - generated deck 的 source location 来自 codegen structure；imported/patched deck 没有 `deck.js` 位置。
 - legacy generated deck 没有可用 source 时不伪造位置；其他 codegen 错误继续抛出。

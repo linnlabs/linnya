@@ -11,7 +11,7 @@ import { renderDeck } from './helpers/render-model-mapping-harness';
 
 /** deck.js Text → compose 回读 → DeckSpec → RenderModel 与原生 PPTX，走真实链路。 */
 async function compileSlide(children: SandboxJsonObject[]) {
-  const compiled = await compilePresentationComposePayload({ title: 'Text effects', slides: [{ _type: 'Slide', children }] });
+  const compiled = await compilePresentationComposePayload({ title: 'Text effects', slides: [{ _type: 'Slide', slideKey: 'demo', children }] });
   if (!compiled.ok) throw new Error(compiled.message);
   const parsed = readCompiledDirectComposeInput(compiled.input);
   if (!parsed.input) throw new Error(parsed.error);
@@ -56,6 +56,37 @@ const GOLD = {
 };
 
 describe('文字效果：渐变、空心、字符阴影', () => {
+  it.each(['plain', 'table', 'chart'])('增删同页数据不改变框、分段或改字权限（%s）', async mode => {
+    const children: SandboxJsonObject[] = [
+      text({ content: 'LABEL', backgroundColor: '#531D26', border: { color: '#21A84F', width: 2 }, color: '#FFFFFF' }),
+      { _type: 'Shape', editKey: 'badge', width: 5, height: 1, geometry: 'rect', content: [
+        { text: 'North', style: { color: '#BE3829', bold: true, fontSize: 27 } },
+        { text: 'East', style: { color: '#107D56', italic: true, fontSize: 10 } },
+      ] },
+      text({ content: 'GRAD', fill: GOLD, backgroundColor: '#192137' }),
+    ];
+    if (mode === 'table') children.push({ _type: 'Table', rows: [['a'], ['b']], width: 4, height: 1 });
+    if (mode === 'chart') children.push({ _type: 'Chart', chartType: 'bar', categories: ['X'], series: [{ name: 'Q', values: [1] }], width: 4, height: 1 });
+    const { nodes, xml } = await compileSlide(children);
+    expect(nodes[0]).toMatchObject({ kind: 'text', boxFill: { color: '#531D26' }, boxStroke: { width: 2 } });
+    expect(nodes[1].authoringEdit?.capabilities).not.toContain('set_text_content');
+    expect(nodes[1]).toMatchObject({ kind: 'shape', innerText: { paragraphs: [{ runs: [
+      { fontSize: 27, color: '#BE3829', fontWeight: 'bold' }, { fontSize: 10, color: '#107D56', fontStyle: 'italic' },
+    ] }] } });
+    const shapes = xml.match(/<p:sp>[\s\S]*?<\/p:sp>/g) ?? [];
+    const label = shapes.find(shape => shape.includes('LABEL'));
+    expect(label).toContain('531D26');
+    expect(label).toContain('21A84F');
+    const badge = shapes.find(shape => shape.includes('North'));
+    expect(badge).toContain('sz="2700"');
+    expect(badge).toContain('sz="1000"');
+    expect(badge).toContain('BE3829');
+    expect(badge).toContain('107D56');
+    const grad = shapes.find(shape => shape.includes('GRAD'));
+    expect(grad).toContain('192137');
+    expect(grad).toContain('<a:gradFill');
+  });
+
   it('渐变字：DeckSpec 与 RenderModel 带同一份效果，PPTX 每个 rPr 写 gradFill', async () => {
     const { deck, nodes, xml } = await compileSlide([text({ fill: GOLD, shadow: { blur: 6, angle: 90, distance: 2 } })]);
 

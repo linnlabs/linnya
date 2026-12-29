@@ -28,7 +28,7 @@ export function lintFontSizeFloor(
   const issues: AestheticLintIssue[] = [];
   for (const element of elements) {
     issues.push(...lintTableCellFontSizeFloor(slideNumber, element));
-    if (element.type !== 'text' && element.paragraphs == null) continue;
+    if (element.type !== 'text' && element.type !== 'formula' && element.paragraphs == null) continue;
     const sizes = scaleFontSizes(collectElementFontSizes(element), element.textLayout);
     if (sizes.length === 0) continue;
     const size = Math.min(...sizes);

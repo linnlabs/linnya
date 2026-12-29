@@ -51,3 +51,7 @@ export {
   resolveImageFitGeometry,
 } from './imageGeometry';
 export { resolveBoxRotation } from './boxRotation';
+export {
+  applyMatrix, identityMatrix, invertMatrix, multiplyMatrix, polygonBounds, rotateMatrix, translateMatrix,
+  projectBoxCorners, resolveBoxMatrix, type BoxMatrix,
+} from './boxTransform';

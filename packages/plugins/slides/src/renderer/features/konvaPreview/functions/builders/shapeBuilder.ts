@@ -17,6 +17,7 @@ import { DEFAULT_SHADOW_OPACITY } from '@plugin/slides/shared/renderModel';
 import {
   resolveKonvaShapeFillConfig,
   resolveKonvaShapeStrokeConfig,
+  type KonvaPoint,
   type KonvaShapeFillConfig,
   type KonvaShapeStrokeConfig,
 } from '../konvaVisualMapping';
@@ -108,7 +109,7 @@ function buildBaseShapeRenderInstruction(node: ShapeRenderNode): KonvaShapeRende
     ? { x: -width / 2, y: -height / 2 } : { x: 0, y: 0 };
   const fillConfig = node.fill?.type === 'radial' ? {}
     : resolveKonvaShapeFillConfig(node.fill, width, height, node.opacity, origin);
-  const strokeConfig = buildStrokeConfig(node);
+  const strokeConfig = buildStrokeConfig(node.stroke, width, height, origin);
   const shadowConfig = buildShadowConfig(node);
   const baseVisual = {
     ...fillConfig,
@@ -273,19 +274,12 @@ export function resolveCornerRadius(
   return shortSidePx * PPT_ROUND_RECT_DEFAULT_ADJUSTMENT;
 }
 
-function buildStrokeConfig(
-  node: ShapeRenderNode,
+export function buildStrokeConfig(
+  stroke: ShapeRenderNode['stroke'], width: number, height: number, origin?: KonvaPoint,
 ): KonvaShapeStrokeConfig & Pick<KonvaShapeVisualConfig, 'strokeWidth' | 'dash'> {
-  const stroke = node.stroke;
   if (!stroke) return {};
   return {
-    ...resolveKonvaShapeStrokeConfig(
-      stroke.paint,
-      node.box.w * INCHES_TO_PX,
-      node.box.h * INCHES_TO_PX,
-      node.geometry.type === 'preset' && node.geometry.name === 'ellipse'
-        ? { x: -node.box.w * INCHES_TO_PX / 2, y: -node.box.h * INCHES_TO_PX / 2 } : undefined,
-    ),
+    ...resolveKonvaShapeStrokeConfig(stroke.paint, width, height, origin),
     strokeWidth: stroke.width * POINTS_TO_PX,
     dash: stroke.dash === 'dash' ? [8, 4] : stroke.dash === 'dot' ? [2, 4] : undefined,
   };

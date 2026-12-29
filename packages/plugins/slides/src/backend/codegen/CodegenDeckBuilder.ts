@@ -1,3 +1,5 @@
+import { prepareFlowMeasurements } from './compose/prepareFlowMeasurements';
+import type { FlowMeasurements } from './definitions/flowMeasurements';
 import { resolveImageSources } from '../engine/assets/imageSourceResolver';
 import { materializeIntrinsicTextBoxes } from '../engine/text/materializeIntrinsicTextBoxes';
 import { randomUUID } from 'node:crypto';
@@ -65,6 +67,7 @@ import type {
 } from './definitions/codegenDeckBuilder.js';
 
 interface CompiledDeckSource {
+  readonly flexPayload?: SandboxJsonObject;
   readonly input: DirectComposeInput;
   readonly createSlideCallCount: number;
   readonly diagnostics: readonly CodegenDiagnostic[];
@@ -259,6 +262,7 @@ export class CodegenDeckBuilder {
     );
     return {
       input: compiled.input,
+      ...(isFlexComposeInput(rawPayload.rawPayload) && { flexPayload: rawPayload.rawPayload }),
       createSlideCallCount: markerIndex.listSlides().length,
       diagnostics,
       parseWarnings: compiled.parseWarningMessages,
@@ -269,8 +273,11 @@ export class CodegenDeckBuilder {
     compiled: CompiledDeckSource,
     context: { readonly documentId: string; readonly conversationId?: string },
   ): Promise<DeckSpec> {
-    let ownedInput = compiled.input;
-    if (directComposeInputHasSvgGraphic(compiled.input)) {
+    const facts = compiled.flexPayload && await prepareFlowMeasurements(compiled.input, this.deps.imageSourceResolver, context);
+    let ownedInput = compiled.flexPayload && facts
+      ? (await this.compileComposeInput(compiled.flexPayload, facts)).input
+      : compiled.input;
+    if (directComposeInputHasSvgGraphic(ownedInput)) {
       if (!this.deps.svgGraphicOwner) {
         failBuild(
           'slides.svg.store_unavailable',
@@ -278,7 +285,7 @@ export class CodegenDeckBuilder {
         );
       }
       ownedInput = await ownSvgGraphicSources(
-        compiled.input,
+        ownedInput,
         this.deps.svgGraphicOwner,
         context,
       );
@@ -567,7 +574,7 @@ export class CodegenDeckBuilder {
     return result;
   }
 
-  private async compileComposeInput(rawPayload: SandboxJsonObject): Promise<{
+  private async compileComposeInput(rawPayload: SandboxJsonObject, measurements?: FlowMeasurements): Promise<{
     input: DirectComposeInput;
     parseWarnings: readonly ParseWarning[];
     parseWarningMessages: string[];
@@ -576,7 +583,7 @@ export class CodegenDeckBuilder {
       ReturnType<PresentationComposeExecutionPort['compileComposePayload']>
     >;
     try {
-      compiled = await this.deps.buildExecution.compileComposePayload(rawPayload);
+      compiled = await this.deps.buildExecution.compileComposePayload(rawPayload, measurements);
     } catch (error) {
       failBuildExecution(error);
     }

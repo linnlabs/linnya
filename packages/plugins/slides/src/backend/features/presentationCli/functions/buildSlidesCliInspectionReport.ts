@@ -59,7 +59,7 @@ export function buildSlidesCliInspectionReport(
       return {
         ...finding,
         message: formatSlidesCliFindingMessage(finding),
-        action: getDiagnosticAction(finding.code),
+        action: getDiagnosticAction(finding),
         scope: policy.scope,
         category: policy.category,
         priority: classifyDiagnosticPriority(finding),

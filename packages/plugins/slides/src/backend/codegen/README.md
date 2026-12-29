@@ -198,7 +198,7 @@ renderer source selection
 - 可信 typecheck、Flex/Yoga 和 PPTX 构建的物理隔离统一沿
   `presentationBuildExecution` 扩展；禁止在 service 内直接新建 Worker，或因 Worker 不可用静默退回 in-process。
 - compose/layout 跨 Worker 只传严格 JSON。Direct 输入保持公开 DTO 后由 App Server 复验；Flex 输出使用专用可信结果读取器恢复内部 text wrap、SVG source 与 generated layout constraint evidence。禁止让普通 compose parser 接受这些内部字段，也禁止用类型断言跳过结果校验。
-- 正文经 Worker 输出与 Host 回读必须无损：`inputParsers/textContentParser` 统一接纳字符串、富文本和 canonical inline 公式，保留 run 顺序与局部样式。无效正文返回准确字段路径，不得作为缺省值继续构建空文本；freeform 与 structured Text 使用相同合同，Shape 内文仍为纯文本。
+- 正文经 Worker 输出与 Host 回读必须无损：`inputParsers/textContentParser` 统一接纳字符串、富文本和 canonical inline 公式，保留 run 顺序与局部样式。无效正文返回准确字段路径，不得作为缺省值继续构建空文本；freeform 与 structured Text 使用相同合同，Shape 的展示和导出保留字符串或分段文字，不接受公式。只有原值为字符串的 Shape 开放正文编辑，空字符串也保留身份。整框人工改色替换渐变或空心填充，其余字形效果和框样式独立保留。
 - 整稿编译在 `presentationBuildExecution` 拒绝任何 `rejectedSlides`，只把全部请求页均成功的结果
   交给 builder。底层部分结果只服务诊断，不能靠最终页数断言替代具体拒绝页与字段原因。
 - `editSourceText.ts` 是 codegen 唯一的 exact
@@ -243,3 +243,5 @@ renderer source selection
 - 插件全量：`pnpm run test:plugin:slides`
 
 人工编辑的 build input 可传进程内 `onProgress` 观察端口，报告 sandbox、layout、资产就绪与提交开始；不进入源码、Worker DTO 或持久化。人工编辑 owner 用 command ID 汇总这些阶段，编译器不依赖 Renderer 或具体日志设施。
+
+流式自动高度的横排 Text 先经过 Worker 首轮校验。宿主用确认的段落和字体准备度量，再把度量按当前布局身份交给 Worker 在原约束下排版。固有宽度、实际宽度的换行和有效边距采用正式段落规则。图片已给交叉轴、缺主轴且未声明正 flex 时，以授权原图裁剪后的宽高比参与 Yoga。Brush 依赖已分配尺寸，仍须分配空间。

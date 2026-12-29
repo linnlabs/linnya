@@ -132,7 +132,7 @@ function elementCategory(element: StructuredElement): SlideElementInfo['type'] {
     case 'numberedList':
       return 'text';
     case 'shape':
-      return element.text ? 'text' : 'shape';
+      return typeof element.text === 'string' ? 'text' : 'shape';
     case 'image':
     case 'svgGraphic':
     case 'chart':
@@ -155,7 +155,7 @@ function structuredElementText(element: StructuredElement): string | undefined {
     case 'numberedList':
       return element.items.map((item) => item.text).join('\n');
     case 'shape':
-      return element.text;
+      return typeof element.text === 'string' ? element.text : undefined;
     case 'image':
     case 'svgGraphic':
     case 'formula':
@@ -194,7 +194,7 @@ function updateStructuredText(
       return element;
     }
     case 'shape':
-      if (text != null) return { ...element, text };
+      if (text != null && typeof element.text === 'string') return { ...element, text };
       return element;
     case 'image':
     case 'svgGraphic':

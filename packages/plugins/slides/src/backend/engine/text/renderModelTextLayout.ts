@@ -17,6 +17,7 @@ import {
   layoutTextNode,
   prepareTextLayout,
   shapeTextMeasurementVariants,
+  type PreparedFlowText,
   resolveTextLayoutContract,
   resolveTextLayoutFontScaleCandidates,
   resolveTextLayoutContractFromNode,
@@ -40,6 +41,20 @@ const DEFAULT_LAYOUT_FONT_FAMILY = 'Arial';
 const DEFAULT_LAYOUT_FONT_SIZE_PT = 14;
 
 type ClusterAdvanceMeasurePort = Pick<PluginTextMeasureServicePort, 'measureClusterAdvancesWithSource'>;
+
+export async function prepareFlowTextMeasurements(model: PresentationRenderModel) {
+  await prewarmTextLayoutForRenderModel(model);
+  const provider = createTextMeasureRunAdvanceProvider(model);
+  const metrics = createFontResolutionMetricsProvider();
+  const result: Record<string, PreparedFlowText> = {};
+  forEachTextNode(model, (node, profile) => {
+    const id = node.layoutConstraintEvidence?.layoutNodeId;
+    if (!id) throw new Error('Missing flow text layout identity.');
+    result[id] = { paragraphs: node.paragraphs, padding: node.padding,
+      preparedTextLayout: prepareTextLayout(node, 'generated', resolveDefaultFontFamily(node), provider, metrics, profile) };
+  });
+  return result;
+}
 
 export function applyTextLayoutToRenderModel(
   renderModel: PresentationRenderModel,

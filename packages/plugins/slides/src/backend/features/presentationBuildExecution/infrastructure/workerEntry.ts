@@ -45,7 +45,7 @@ async function handleBuildRequest(message: unknown): Promise<void> {
               // 原异常只留在 Worker 所属 App Server 的内部 stderr，不进入 response DTO。
               process.stderr.write(`${JSON.stringify({ event: 'slides.build.compose_failed', execution: 'worker', requestId, ...failure, error: inspect(failure.error) })}\n`);
             },
-          }),
+          }, request.measurements),
         }));
         break;
       case 'materialize': {

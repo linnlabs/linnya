@@ -107,7 +107,7 @@ Flex 子项可以使用 `flex`、`width`、`height`、margin 与父容器的 gap
 
 ## 6. Text
 
-Text 的核心语义是内容、排版和盒子。常用字段包括字体族、字号、粗细、字体样式、颜色、对齐、行高、字间距（`letterSpacing`，单位 pt）与尺寸。`padding` 按英寸设置文本框内边距。单个数字设置四边，对象可独立设置 `top/right/bottom/left`；未指定的边保留默认值（左右各 0.1，上下各 0.05）。窄标签可写 `createText({ content: "中文", width: 0.68, fontSize: 22, padding: 0 })`。字形的渐变、空心、投影与透明度见下文“字形效果”。
+流式横排 Text 的自动高度包含各片段、行内公式和实际内边距。文本框的背景和边框跟随同一文字对象，整框改为纯色会替换渐变或空心填充，保留字形描边、阴影与透明度。常用字段包括字体族、字号、粗细、字体样式、颜色、对齐、行高、字间距（`letterSpacing`，单位 pt）与尺寸。`padding` 按英寸设置文本框内边距。单个数字设置四边，对象可独立设置 `top/right/bottom/left`；未指定的边保留默认值（左右各 0.1，上下各 0.05）。窄标签可写 `createText({ content: "中文", width: 0.68, fontSize: 22, padding: 0 })`。字形的渐变、空心、投影与透明度见下文“字形效果”。
 
 Text 的宽度语义与 PowerPoint 一致：
 
@@ -154,6 +154,8 @@ const equation = createFormula({
 });
 ```
 
+独立公式会按可用宽高等比缩小。inspect 报公式字号过小时，先加宽或加高公式框，再检查预览。检查给出的是预览缩放后的有效字号，PowerPoint 会自行排版可编辑公式。
+
 段内公式必须写成明确的 formula run，不扫描 `$...$`：
 
 ```text
@@ -186,7 +188,7 @@ Shape 可表达填充、边框、透明度、旋转和几何类型。
 - 渐变描边写成 `border: { paint: { type: "linear", ... }, width: N }`；`border` 的纯色形式是 `{ color, width }`。radial 描边是明确不支持的能力边界，不要试图绕过。
 - shape 的 `opacity` 只与 fill 相乘，不影响描边。
 - `shadow`：与 Image 同一种写法（见 §8），投影跟着 `geometry` 的轮廓走，预览与 PPTX 一致。
-- Shape 的 `opacity` 使用 0–1。`content` 可以是字符串或 rich runs；它适合形状内的短标签。需要独立对齐、内边距或复杂排版时，使用单独的 Text 覆盖在 Shape 上；含 Chart/Table 的页面仍会把 runs 展平。
+- Shape 的 `opacity` 使用 0–1。`content` 可以是字符串或 rich runs；它适合形状内的短标签。需要独立对齐、内边距或复杂排版时，使用单独的 Text 覆盖在 Shape 上；同页有 Chart 或 Table 也保留分段样式。仅字符串内容支持在编辑器里改正文，形状内不支持行内公式。
 - 正式颜色建议使用 `#RGB` / `#RRGGBB`；支持 `rgb(...)` / `rgba(...)` 的位置会在 admission 时归一化。不要使用 CSS 命名色、HSL、`#RRGGBBAA` 或 CSS `linear-gradient(...)` 字符串。需要 alpha 时使用该字段正式提供的 `transparency`、`opacity` 或 gradient stop opacity。
 
 **几何**（`geometry`，同样必须写在 config 参数里）：
@@ -209,6 +211,8 @@ absolute 节点按父容器内的添加顺序形成层级。需要让装饰位�
 - data URI：`"data:image/png;base64,…"`，或 `{ kind: "data_uri", dataUri }`；
 - 绝对本地路径：`"/绝对/路径.png"`，或 `{ kind: "local_path", path }`；
 - 本次对话产出的文件：`"conversation:/相对/路径.png"`，或 `{ kind: "generated_asset", assetId }`。
+
+横排容器只给图片高度，或纵排容器只给图片宽度时，可读取原图尺寸的位图按裁剪后比例申请主轴空间。显式零、弹性分配与容器压缩仍以实际分配为准。Brush 依赖布局尺寸，须先分配空间。
 
 需要网络图片时，先用现有网络或 Shell 能力下载为本地文件。默认推荐写入当前 conversation
 工作目录：Shell 省略 `cwd`，以 `assets/...` 等相对 OS 路径写入并传
@@ -313,6 +317,8 @@ arc radius 和 flowLine length 按元素短边百分比解释。需要重复花�
 
 ## 9. Chart
 
+`scatter` 按类目等距画点。横轴写 1、10、30 时，三个标签之间仍是相同间距。原生导出保留所有系列和可编辑数据，PowerPoint 图表类型显示为带圆点、无连线的折线图。需要按实际数值间距展示 X 轴时，当前合同不支持这种 XY 图。
+
 可用 `createChart(preset)` 选择图表基线，或直接声明 `chartType`；preset 见生成的 [`chart-presets.md`](./chart-presets.md)。正式数据结构仍是 `categories: (string|number|boolean)[]` 与 `series: [{ name, values, labels? }]`，数值必须有限并与 categories 等长；可选 labels 必须与 categories 一致，不是另一套 X 轴。精确类型见 [`layoutPrimitives.d.ts`](./layoutPrimitives.d.ts)。
 
 | 位置 | 正式字段 | 含义与边界 |
@@ -356,6 +362,8 @@ createTable({
 ```
 
 `width` 单位为 pt；当前语义是整张表的外框和内部网格线，前端预览与 PPTX 导出使用同一描边事实。不开放逐单元格边框、`tableOptions`、`colW` 或 `rowH`，也不把底层 PptxGenJS/ECharts 参数泄漏到 deck.js。用逐格 `fill` 与 `style` 表达表头、强调列和结论行，比在表格外另加色块更可靠。不写 `fill` 时，正文用表格所在页的底色（页底是图片或渐变时用主题 `colors.background`），表头用主题 `accent1` 往这层底色里淡淡染一层；没写字色的格子按自己的底色自动用主题文字色、深灰或白色里看得清的一种，深色 `fill` 不必再配反白字。强调表头、强调列和结论行仍逐格写 `fill` 与 `style`（做法见 [`design.md`](./design.md) 高频问题第 8 条）。
+
+单元格的 `style.align` 控制水平对齐，默认靠左。`style.valign` 控制垂直对齐，默认居中。表头和正文都可以用 `style.underline` 给文字加下划线。合并单元格按合并后的完整区域对齐。
 
 列宽和单元格内边距用 `columnWidths` 与 `cellPadding` 指定：
 

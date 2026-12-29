@@ -1,10 +1,11 @@
 import type { ShapeTextAutofitLayouts } from '../../../engine/text/shapeTextAutofitPptx';
 import type { TypecheckResult } from '../../../sandbox/codegenTypecheck';
+import type { FlowMeasurements } from '../../../codegen/definitions/flowMeasurements';
 import type { SandboxJsonObject } from '@plugin/backend/sandboxRuntime';
 import type { MathFormulaErrorCode } from '@plugin/slides/shared';
 import type { PresentationComposeCompilationResult } from './presentationBuildExecution';
 
-export const PRESENTATION_BUILD_WORKER_PROTOCOL_VERSION = 6 as const;
+export const PRESENTATION_BUILD_WORKER_PROTOCOL_VERSION = 7 as const;
 export const PRESENTATION_BUILD_SOURCE_MAX_BYTES = 256 * 1024;
 export const PRESENTATION_BUILD_COMPOSE_PAYLOAD_MAX_BYTES = 2 * 1024 * 1024;
 export const PRESENTATION_BUILD_MATERIALIZATION_JSON_MAX_BYTES = 64 * 1024 * 1024;
@@ -41,6 +42,7 @@ export interface PresentationBuildWorkerCompileComposeRequest {
   readonly type: 'compile_compose';
   readonly requestId: string;
   readonly payload: SandboxJsonObject;
+  readonly measurements?: FlowMeasurements;
 }
 
 export interface PresentationBuildWorkerMaterializedSvgFallback {

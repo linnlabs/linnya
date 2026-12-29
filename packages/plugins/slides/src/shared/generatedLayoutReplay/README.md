@@ -7,8 +7,8 @@
 ## 合同与数据流
 
 Flex compiler 从实际 Yoga 节点读取归一化后的 points 样式、父子关系与原始兄弟顺序；
-Text 附带同一次编译使用的正文、固有宽度及 portable 测量输入。正文仅用于重放该次
-measureFunc；它不替代 RenderModel 的段落、字形或编辑草稿。
+正式横排流式 Text 按布局节点身份复用本修订 RenderModel 中的段落和 preparedTextLayout，
+快照只存 prepared 标志。图片只保存 Yoga 实际使用的宽高比。旧稿保留便携的估算输入。
 
 `layoutReplay` 随 DirectSlideInput 的可信编译出口进入 DeckSpec、RenderModel 与统一修订快照。
 严格 schema 同时验证节点身份唯一、父节点先于子节点和唯一根节点。布局节点 ID 与
