@@ -84,6 +84,20 @@ afterEach(async () => {
 });
 
 describe('段落没了，上面的评论还在', () => {
+  it('编辑器只补读转存的讨论，完整列表仍包含当前批注，段落恢复后不再转存', async () => {
+    await comment('a', 'p1');
+    await comment('b', 'p2');
+    const original = body();
+    const detached = () => host.invokeAsRenderer('document-comments:list', { documentId, anchor: 'deleted' });
+    await commit(without(original, 'p1'));
+    const full = await host.list(documentId);
+    expect(full.map(thread => thread.id)).toEqual(['b', 'a']);
+    expect(await detached()).toEqual({ success: true, threads: [full[1]] });
+    await commit(original);
+    expect(await detached()).toEqual({ success: true, threads: [] });
+    expect(await states()).toEqual([['a', 'current'], ['b', 'current']]);
+  });
+
   it('原位编辑删掉的批注不转存，之前删段转存的评论仍能随段落恢复', async () => {
     await comment('on-p1', 'p1');
     await comment('on-p2', 'p2');

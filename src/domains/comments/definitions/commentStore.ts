@@ -15,8 +15,8 @@ export type StoredCommentThread = Omit<DocumentCommentThread, 'anchor'>;
  * 存放处只管读写，不判断谁能做什么：规则只在 `functions/commentPermissions.ts` 写一份，由编排统一检查。
  */
 export interface DocumentCommentStore {
-  /** 按内容先后列出讨论并算好 `anchor`；给出编号时只要这几条，已删除的不在结果里。 */
-  readonly list: (threadIds?: readonly string[]) => Promise<readonly DocumentCommentThread[]>;
+  /** 按内容先后列出讨论并算好 `anchor`；给出编号时只要这几条，已删除的讨论不在结果里。按位置筛选时只列内容已被删除的讨论。 */
+  readonly list: (threadIds?: readonly string[], anchor?: 'deleted') => Promise<readonly DocumentCommentThread[]>;
   /**
    * 把调用方给的部分编号换成完整编号（Markdown 支持块短引用），并在这一部分的文字里找原文。
    * 没给原文时 `match` 为 null；这一部分没有了抛 `part_not_found`。

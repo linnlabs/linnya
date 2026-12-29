@@ -64,6 +64,25 @@ afterEach(async () => {
 })
 
 describe('段落没了，评论马上变成“内容已删除”', () => {
+  it('打开时补读转存讨论的回执晚于删段，保存和撤销后仍只有一条', async () => {
+    await comment('a', 1, '九月')
+    let release!: () => void
+    session.world.hold = { channel: 'document-comments:list', until: new Promise(resolve => { release = resolve }) }
+    const page = await openDocument()
+    page.removeBlock('p1')
+    release()
+    await settle()
+    expect(page.list()).toEqual([['a', 'deleted']])
+    await page.save()
+    await settle()
+    expect(await storedStates()).toEqual([['a', 'deleted', []]])
+    expect(page.editor.commands.undo()).toBe(true)
+    await page.save()
+    await settle()
+    expect(await storedStates()).toEqual([['a', 'current', []]])
+    page.expectNeverMissing('a')
+  })
+
   it.each([
     ['一直没保存', async () => undefined, async () => undefined],
     ['删除之后、撤销之前保存', async (save: () => Promise<boolean>) => { await save(); await settle() }, async () => undefined],

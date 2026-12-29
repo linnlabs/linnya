@@ -192,6 +192,8 @@ describe('共用评论表', () => {
     const deleted = await host.list(documentId);
     expect(deleted.map(thread => [thread.id, thread.anchor])).toEqual([['words', 'changed'], ['whole', 'deleted']]);
     expect(deleted[1]?.target).toMatchObject({ label: '第二张', excerpt: '预算待定' });
+    expect(await host.invokeAsRenderer('document-comments:list', { documentId, anchor: 'deleted' }))
+      .toEqual({ success: true, threads: [deleted[1]] });
     // 内容没有了，讨论本身照样能回复和标记。
     expect(await reply('whole', 'after')).toMatchObject([{ anchor: 'deleted', replies: [{ id: 'after' }] }]);
 

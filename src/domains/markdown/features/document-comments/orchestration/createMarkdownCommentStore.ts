@@ -83,12 +83,14 @@ export function createMarkdownCommentStore(params: {
   });
 
   return {
-    async list(threadIds) {
-      const { content, pendings } = store.getCommentSnapshot(documentId);
+    async list(threadIds, anchor) {
+      // 段落删除与讨论转存在同一事务完成。只取转存讨论不需要重读正文、待审提议或定位原文。
+      const snapshot = anchor === 'deleted' ? null : store.getCommentSnapshot(documentId);
       const removed = table.threads(threadIds).map((thread): PlacedCommentThread => ({
         thread: { ...thread, anchor: 'deleted' }, order: 0, start: 0,
       }));
-      if (!content) return sortPlacedCommentThreads(removed);
+      if (!snapshot?.content) return sortPlacedCommentThreads(removed);
+      const { content, pendings } = snapshot;
       const annotations = collectMarkdownAnnotations(content);
       const wanted = threadIds && new Set(threadIds);
       const placed = wanted ? annotations.filter(item => wanted.has(item.annotation.id)) : annotations;

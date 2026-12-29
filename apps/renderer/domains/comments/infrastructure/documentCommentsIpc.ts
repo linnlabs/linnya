@@ -1,6 +1,7 @@
 import {
   DocumentCommentThreadsResponseSchema,
   type DocumentCommentCommand,
+  type DocumentCommentListRequest,
   type DocumentCommentThreadsResponse,
 } from '@app/schemas';
 
@@ -16,8 +17,8 @@ async function request(documentId: string, send: () => Promise<unknown>): Promis
 
 /** 后端里一份文档的评论：全部讨论，和对它们的一次操作。执行者固定为用户。 */
 export const documentCommentsIpc = {
-  list: (documentId: string) => request(documentId, () => (
-    window.electronAPI['document-comments:list']({ documentId })
+  list: (documentId: string, anchor?: DocumentCommentListRequest['anchor']) => request(documentId, () => (
+    window.electronAPI['document-comments:list']({ documentId, anchor })
   )),
   apply: (documentId: string, command: DocumentCommentCommand) => request(documentId, () => (
     window.electronAPI['document-comments:apply']({ documentId, command })

@@ -19,10 +19,11 @@ export function createSqliteCommentStore(params: {
   const table = openDocumentCommentTable(params.db, params.documentId);
 
   return {
-    async list(threadIds) {
+    async list(threadIds, anchor) {
       const threads = table.threads(threadIds);
       if (threads.length === 0) return [];
-      return arrangeCommentThreads(threads, params.describeParts([...new Set(threads.map(thread => thread.target.part))]));
+      const listed = arrangeCommentThreads(threads, params.describeParts([...new Set(threads.map(thread => thread.target.part))]));
+      return anchor ? listed.filter(thread => thread.anchor === anchor) : listed;
     },
 
     async locate(part, words) {

@@ -153,14 +153,18 @@ export const DocumentCommentFailureCodeSchema = z.enum([
 
 export type DocumentCommentFailureCode = z.infer<typeof DocumentCommentFailureCodeSchema>;
 
-export const DocumentCommentListRequestSchema = z.object({ documentId: DocumentIdSchema }).strict();
+export const DocumentCommentListRequestSchema = z.object({
+  documentId: DocumentIdSchema,
+  /** 编辑器初次安装时已有正文中的讨论，只缺内容被删后留下的讨论。 */
+  anchor: z.literal('deleted').optional(),
+}).strict();
 export const DocumentCommentApplyRequestSchema = z.object({
   documentId: DocumentIdSchema,
   command: DocumentCommentCommandSchema,
 }).strict();
 
 /**
- * 列表返回全部讨论，按内容先后排列，内容已删除的排在最后；操作返回受影响的讨论的最新样子，已删除的不返回。
+ * 列表默认返回全部讨论，按内容先后排列，内容已删除的排在最后；操作返回受影响的讨论的最新样子，已删除的不返回。
  */
 export const DocumentCommentThreadsResponseSchema = z.discriminatedUnion('success', [
   z.object({ success: z.literal(true), threads: z.array(DocumentCommentThreadSchema) }).strict(),

@@ -124,8 +124,8 @@ export function createDocumentCommentOperations(dependencies: {
     );
 
   return {
-    list: (documentId: string): Promise<DocumentCommentThreadsResponse> =>
-      respondThreads(async () => dependencies.resolve(documentId).list()),
+    list: (documentId: string, anchor?: 'deleted'): Promise<DocumentCommentThreadsResponse> =>
+      respondThreads(async () => dependencies.resolve(documentId).list(undefined, anchor)),
 
     /** 只读：按部分编号和原文找到位置，结果直接交给 `apply({ type: 'create' })`。 */
     locate: (

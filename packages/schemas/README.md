@@ -26,7 +26,7 @@
 - Workspace mutation 事件合同。
 - 文档、文件夹[名称规则](./src/workspace-node-name.ts)：界面与后端写入共用，规则说明见[节点名称](../../src/features/workspace/README.md#节点名称)。
 - [Markdown 修订](./src/markdown-revisions.ts)包含 Pending DTO、完整快照和带版本校验的 Editor 原子提交合同。提议 ID 与内容 revision 分别表达身份和更新。整篇接受或拒绝也可显式引用已读正文版本，不能同时附带整篇基线或局部范围。可用 `baselineEdits` 一次携带严格有序的原位输入，只有提交对应块时才允许整篇接受声明已合并。两种提交都要求完整的待审身份与版本清单。编辑器原位保存把旧块和新块按位置递增组成一次提交，成功回执中的规范块与请求顺序一致。同一入口公开应用级改动修订设置及读写通道，默认 `review`，可选 `auto_accept`。工具参数不接受模式覆盖。
-- [评论](./src/document-comments.ts)的讨论、作者、操作与失败码，以及评论对应[哪几个字](./src/document-comment-quote.ts)的记录与找回规则；存储与权限归 [comments](../../src/domains/comments/README.md)。
+- [评论](./src/document-comments.ts)的讨论、作者、操作与失败码，以及评论对应[哪几个字](./src/document-comment-quote.ts)的记录与找回规则；列表可只取内容已删除的讨论，默认仍为全部。存储与权限归 [comments](../../src/domains/comments/README.md)。
 - [把评论交给 Agent](./src/document-comment-agent-runs.ts)的请求、每条讨论的处理状态与失败码；发起与写回归 [comment-agent-runs](../../src/app-hosts/linnya/application/comment-agent-runs/README.md)。
 - 文档历史的最小版本身份、时间快照及恢复请求合同；保留规则归 [document-history](../../src/domains/document-history/README.md)，不放进 schema 包。
 - Shell command owner 与 process control 的跨进程合同。

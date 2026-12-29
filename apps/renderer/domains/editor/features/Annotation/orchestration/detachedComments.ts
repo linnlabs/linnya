@@ -71,16 +71,21 @@ export function createDetachedComments(options: {
   }
 
   /** 同一时间只有一个请求。读的时候又有变化，拿到的可能是旧的，作废重读。 */
-  async function read(): Promise<void> {
+  async function read(initial?: Threads): Promise<void> {
     outdated = true
     if (reading) return
     reading = true
     while (outdated && !closed) {
       outdated = false
-      const response = await documentCommentsIpc.list(documentId)
+      // 首次装入的讨论来自同一份正文快照。补读期间若删段、改批注或收到更新，
+      // 需重新核对哪些讨论已保存，不能把本地刚写的讨论也算作后端存过的。
+      const installed = initial
+      initial = undefined
+      const response = await documentCommentsIpc.list(documentId, installed ? 'deleted' : undefined)
       if (closed) return
+      if (installed && installed !== placed) outdated = true
       // 读不到时保留现在显示的，失败原因已经记下，下一次变化会再读。
-      if (!outdated && response.success) receive(response.threads)
+      if (!outdated && response.success) receive(installed ? [...installed, ...response.threads] : response.threads)
     }
     reading = false
   }
@@ -109,8 +114,9 @@ export function createDetachedComments(options: {
     },
 
     install(versionNumber) {
+      const initial = version === null ? placed : undefined
       version = versionNumber
-      void read()
+      void read(initial)
     },
 
     followVersion,

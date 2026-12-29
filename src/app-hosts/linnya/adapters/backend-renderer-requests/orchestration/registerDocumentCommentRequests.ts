@@ -11,8 +11,10 @@ export function registerDocumentCommentRequests(
   publisher: WorkspaceMutationPublisher,
 ): void {
   const operations = createWorkspaceDocumentCommentOperations({ databaseService, publisher });
-  registry.handle('document-comments:list', request =>
-    operations.list(DocumentCommentListRequestSchema.parse(request).documentId));
+  registry.handle('document-comments:list', request => {
+    const { documentId, anchor } = DocumentCommentListRequestSchema.parse(request);
+    return operations.list(documentId, anchor);
+  });
   registry.handle('document-comments:apply', request => {
     const { documentId, command } = DocumentCommentApplyRequestSchema.parse(request);
     return operations.apply(documentId, command, { kind: 'user' });
