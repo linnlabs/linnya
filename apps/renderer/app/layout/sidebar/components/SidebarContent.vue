@@ -40,6 +40,7 @@
         @open-project="$emit('open-project', $event)"
         @open-project-overview="$emit('open-project-overview', $event)"
         @edit-project="$emit('edit-project', $event)"
+        @open-project-inbox-settings="$emit('open-project-inbox-settings', $event)"
         @delete-project="$emit('delete-project', $event)"
         @project-conversation-prefetch="$emit('project-conversation-prefetch', $event)"
         @project-conversation-selected="$emit('project-conversation-selected', $event)"
@@ -159,6 +160,7 @@ defineEmits<{
   'open-project': [projectId: string];
   'open-project-overview': [projectId: string];
   'edit-project': [project: Project];
+  'open-project-inbox-settings': [projectId: string];
   'delete-project': [projectId: string];
   'project-conversation-prefetch': [projectId: string];
   'project-conversation-selected': [projectId: string];

@@ -9,7 +9,7 @@ const target = z.strictObject({ pluginId: id, targetId: id, ruleId: id, batchId:
 /** 项目和运行身份由宿主绑定。写入行为只能由已配置的规则决定。 */
 export const DataEntryRequestSchema = z.discriminatedUnion('action', [
   target.extend({ action: z.literal('preview'), rows: DataEntryRowsSchema }),
-  target.extend({ action: z.literal('commit'), rows: DataEntryRowsSchema }),
+  target.extend({ action: z.literal('commit'), rows: DataEntryRowsSchema, expectedBinding: id.optional() }),
   target.extend({ action: z.literal('receipt') }),
 ]);
 export type DataEntryRequest = z.infer<typeof DataEntryRequestSchema>;
@@ -28,6 +28,8 @@ export const DataEntryResultSchema = z.discriminatedUnion('status', [
   summary.extend({
     status: z.literal('preview'),
     canCommit: z.boolean(),
+    /** 接收方标识本次预览的目标规则与版本。无此依据的动作只接受原有手动批次。 */
+    binding: id.optional(),
     /** 没通过检查的问题数。为 0 而 canCommit 是 false，说明数据可用，只是规则尚未启用。 */
     issuesTotal: NonNegativeIntegerSchema,
     message: z.string().optional(),

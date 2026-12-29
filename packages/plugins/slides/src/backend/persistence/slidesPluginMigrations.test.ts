@@ -1,6 +1,15 @@
 import Database from 'better-sqlite3';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import JSZip from 'jszip';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { PluginMigrationDatabase } from '@plugin/backend/pluginMigration';
+import { buildDeckSpecFromDirectInput, compileFlexInput, initYoga } from '@plugin/slides/backend-codegen';
+import { executeDeckSource } from '../__tests__/helpers/inspect-deck-source';
+import { PresentationPptxArtifactRuntime } from '../features/presentationPptxArtifact';
+import { StructuredCompiler } from '../engine/StructuredCompiler';
+import { PresentationRepository } from './repositories/PresentationRepository';
 import { slidesPluginMigrations } from './slidesPluginMigrations';
 
 function toMigrationDatabase(db: Database.Database): PluginMigrationDatabase {
@@ -21,6 +30,7 @@ function createWorkspaceTables(db: Database.Database): void {
   db.exec(`
     CREATE TABLE workspace_nodes (
       id TEXT PRIMARY KEY,
+      project_id TEXT,
       type TEXT NOT NULL,
       name TEXT NOT NULL,
       created_at INTEGER NOT NULL,
@@ -31,6 +41,7 @@ function createWorkspaceTables(db: Database.Database): void {
       node_id TEXT PRIMARY KEY,
       content_type TEXT NOT NULL,
       text TEXT NOT NULL,
+      metadata_json TEXT,
       source_plugin_id TEXT,
       source_node_type TEXT,
       updated_at INTEGER NOT NULL
@@ -181,13 +192,72 @@ describe('slidesPluginMigrations', () => {
   });
 
   it('保留已发布的迁移版本，不允许回退或重编号', () => {
-    expect(slidesPluginMigrations.map(migration => migration.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(slidesPluginMigrations.map(migration => migration.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
     expect(slidesPluginMigrations[0]?.description).toBe(
       'Create and adopt Slides presentation tables'
     );
     expect(slidesPluginMigrations[1]?.description).toBe(
       'Backfill workspace text snapshots from latest Slides versions'
     );
+  });
+
+  it('v13 只作废有图表或表格的成品，重开后同一修订首次导出重建，失败不回退到旧包', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'slides-native-upgrade-'));
+    const path = join(directory, 'workspace.sqlite');
+    let db = new Database(path);
+    try {
+      createWorkspaceTables(db);
+      for (let version = 1; version <= 12; version++) applyMigration(db, version);
+      const repository = new PresentationRepository(db);
+      await initYoga();
+      const chart = (type: string) =>
+        `createChart({chartType: "${type}", categories: ["甲","乙"], series: [{name:"销售",values:[0,2]}], width:8,height:4})`;
+      for (const [kind, object] of Object.entries({
+        scatter: chart('scatter'),
+        bar: chart('bar'),
+        table: 'createTable({width:8, headers:["列"], rows:[[{text:"本期",style:{underline:true}}]]})',
+        text: 'createText({content:"scatter table"})',
+      })) {
+        db.prepare(`INSERT INTO workspace_nodes(id,project_id,type,name,created_at,updated_at)
+          VALUES (?, 'project', 'presentation', 'Test', 1, 1)`).run(kind);
+        const deckSource = `const s = createSlide(); s.add(${object}); compose({title:"test",slides:[s]});`;
+        const { input } = compileFlexInput(await executeDeckSource(kind, deckSource));
+        if (!input) throw new Error('Missing compiled input');
+        await repository.createPresentation(kind, buildDeckSpecFromDirectInput(input), {
+          deckSource, pptxBuffer: Buffer.from('old'), origin: 'codegen',
+        });
+      }
+      const before = await repository.getPresentation('scatter');
+      expect(before?.pptxArtifact.state).toBe('ready');
+      db.close();
+      db = new Database(path);
+      applyMigration(db, 13);
+      const reopened = new PresentationRepository(db);
+      expect((await reopened.getPresentation('text'))?.pptxArtifact.state).toBe('ready');
+      expect((await reopened.getPresentation('bar'))?.pptxArtifact.state).toBe('deferred');
+      expect((await reopened.getPresentation('table'))?.pptxArtifact.state).toBe('deferred');
+      const materialize = vi.fn(async () => { throw new Error('build failed'); });
+      await expect(new PresentationPptxArtifactRuntime({ repository: reopened, materialize })
+        .loadCurrent('scatter')).rejects.toThrow('build failed');
+      expect(await reopened.getPresentation('scatter')).toEqual({ ...before, pptxArtifact: { state: 'deferred' } });
+      const compiler = new StructuredCompiler();
+      const assemble = vi.spyOn(compiler, 'compileDeck');
+      const runtime = new PresentationPptxArtifactRuntime({
+        repository: reopened, materialize: source => compiler.compileDeck(source.deckSpec),
+      });
+      const fresh = await runtime.loadCurrent('scatter');
+      const zip = await JSZip.loadAsync(fresh.pptxBuffer);
+      expect(await zip.file(/ppt\/charts\/chart\d+\.xml$/)[0].async('text')).toContain('<c:ser>');
+      expect(await runtime.loadCurrent('scatter')).toEqual(fresh);
+      expect(assemble).toHaveBeenCalledTimes(1);
+      expect(await reopened.listRevisions('scatter')).toHaveLength(1);
+      const tableZip = await JSZip.loadAsync((await runtime.loadCurrent('table')).pptxBuffer);
+      expect(await tableZip.file('ppt/slides/slide1.xml')?.async('text')).toContain('u="sng"');
+      expect(await reopened.listRevisions('table')).toHaveLength(1);
+    } finally {
+      if (db.open) db.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   it('v8 建立与 revision 绑定的人工编辑 command receipt', () => {

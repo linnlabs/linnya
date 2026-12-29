@@ -8,7 +8,6 @@ import {
   resolveTextLayoutContract,
 } from '@plugin/slides/shared/textLayout';
 import {
-  buildFreeformParagraphs,
   buildParagraphs,
   IDENTITY_TRANSFORM,
   applyFreeformTransform,
@@ -24,7 +23,6 @@ import { resolveShapeTextLayout } from '../../visual/presentationVisualDefaults'
 import type { RenderBaseNode } from './RenderModelShared.js';
 
 export {
-  buildFreeformParagraphs,
   buildParagraphs,
   IDENTITY_TRANSFORM,
   applyFreeformTransform,

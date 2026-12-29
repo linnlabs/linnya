@@ -18,8 +18,8 @@ export function createInProcessPresentationBuildExecution(
     async typecheckCodegenSource(source: string) {
       return typecheckCodegenSource(source);
     },
-    async compileComposePayload(payload: Parameters<PresentationBuildExecutionPort['compileComposePayload']>[0]) {
-      return await compilePresentationComposePayload(payload, diagnostics);
+    async compileComposePayload(...args: Parameters<PresentationBuildExecutionPort['compileComposePayload']>) {
+      return await compilePresentationComposePayload(args[0], diagnostics, args[1]);
     },
     async materializePresentation(input: Parameters<PresentationBuildExecutionPort['materializePresentation']>[0]) {
       const logger = new Logger('SlidesBuild');

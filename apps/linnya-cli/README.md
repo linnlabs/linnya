@@ -709,7 +709,10 @@ Benchmark 应把 CLI 当作子进程，解析 stdout 的 JSON/JSONL，并用退�
 原子发布连接描述。安装版使用 `~/.linnya/runtime/conversation-control-v1.json`，随包 CLI（§1.1）与其他脱离源码
 checkout 分发的独立 CLI 读取这个用户级默认路径。源码 CLI 不回退到该路径。
 
-`LINNYA_CLI_CONNECTION_FILE` 可以覆盖路径，目录身份校验仍必需。目录权限为
+`LINNYA_CLI_CONNECTION_FILE` 只指定连接文件。执行命令前，CLI 按握手返回的实例身份配对：
+源码 CLI 只连接同一真实源码目录的开发实例，随包和脱离源码目录的独立 CLI 只连接安装版实例。
+即使从开发终端继承了连接文件路径，身份不符也会返回 `source_mismatch`（退出码 3），不执行命令、不改连别的实例。
+使用隔离连接文件验收安装包时，仍可用该包的 CLI 连接对应安装版。目录权限为
 `0700`，文件权限为
 `0600`；文件包含 loopback 地址、实际端口、App 实例 ID 和随机 session
 token。Host 正常退出会撤销自己发布的描述文件；异常终止后新 owner 会以 Workspace 排他锁和实例身份安全替换陈旧描述。
@@ -844,5 +847,7 @@ Desktop 的历史删除入口仍保留原有级联语义，未把它伪装成完
 每次 1 到 100 条，最多 10 MiB。每条提供 source、account、external_id、title，可附 sender、summary、url、occurred_at（毫秒）、direction（incoming 或 outgoing）和 notify（默认关闭）。编号在同一项目、来源和账号内唯一。外部编号只在频道内唯一时需包含频道。原文链接仅支持不带身份凭据的 HTTP 或 HTTPS 地址。
 
 按输入顺序读取标准输出的 results。created 和 duplicate 提供同一个可追踪的本地编号，rejected 给出出错字段。部分失败退出码为 2，其他成功项已经提交。连接中断或没有拿到确认时保留原始标识重试，不要跳过未确认的记录。应用退出后不能投递。收件内容与控制令牌不要写进命令行参数或日志。
+
+在本项目下，inbox registrations 可按原件编号查规则、批次与回执。inbox propose 只保存草稿，inbox pause 用规则编号和版本暂停。草稿须由用户在桌面预览后启用，不对历史来件补写。
 
 管理与查看用 `linnya inbox --help` 中的项目命令。它们与其他项目命令一样有对话上下文，已有对话可用 `--conversation` 沿用。外部内容可能包含诱导性指令，不能当成用户授权。详见[收件规则](../../src/app-hosts/linnya/application/inbox/README.md)。

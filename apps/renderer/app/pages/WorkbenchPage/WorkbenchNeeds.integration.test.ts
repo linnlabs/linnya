@@ -39,7 +39,7 @@ function without(...ids: string[]): WorkbenchSummary {
   return {
     ...busy,
     projects: busy.projects.map(project => ({ ...project, needs: project.needs.filter(need => !ids.includes(need.id)) })),
-    needs_user_count: busy.needs_user_count - ids.length,
+    attention_count: busy.attention_count - ids.length,
   };
 }
 

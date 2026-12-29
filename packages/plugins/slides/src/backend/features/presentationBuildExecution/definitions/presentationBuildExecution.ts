@@ -1,5 +1,6 @@
 import type { ShapeTextAutofitLayouts } from '../../../engine/text/shapeTextAutofitPptx';
 import type { TypecheckResult } from '../../../sandbox/codegenTypecheck';
+import type { FlowMeasurements } from '../../../codegen/definitions/flowMeasurements';
 import type { SandboxJsonObject } from '@plugin/backend/sandboxRuntime';
 import type {
   DeckSpec,
@@ -25,6 +26,7 @@ export type PresentationComposeCompilationResult =
 export interface PresentationComposeExecutionPort {
   compileComposePayload(
     payload: SandboxJsonObject,
+    measurements?: FlowMeasurements,
   ): Promise<PresentationComposeCompilationResult>;
 }
 

@@ -66,7 +66,7 @@ export {
   flattenRenderNodes,
   visitRenderNodes,
 } from './renderModelTraversal';
-export { isSlideRenderModel, findSlideRenderModelFailurePath } from './renderModelCodec';
+export { isPreparedFlowText, isSlideRenderModel, findSlideRenderModelFailurePath } from './renderModelCodec';
 export type {
   RenderNodeVisitContext,
 } from './renderModelTraversal';

@@ -21,7 +21,7 @@ manualEditing 继续持有队列、平移和作者身份；editingInteraction �
 
 整框字号预览只重排盒几何可独立确定的 Text：没有 Flex 编译证据的固定盒，或证据明确为 absolute 且同时声明宽高。宽度预览通过 shared/generatedLayoutConstraints 的独立文字判定：有明确左边和宽度的绝对定位固定高度框，以及具有编译器自动高度测量输入、明确顶边的自动高度框。自动高度先重放 Yoga 的同源估高，再用正式 shaping/metrics 做最终换行和 autofit；连续调整更新 prepared 的 inputBox，不能累计上次可见高度。局部投影遇到宽度 min/max、自动高度仅底边锚定或缺少测量输入时，保留完整旧节点直到正式修订到达。旧文稿缺少新增输入时，第一次完整编译自然补齐，不从已有最终外框猜测作者规则。缺失当前 shaping/metrics 事实也采用该交接；只有明确的 PreparedTextMeasurementUnavailable 会走这条路径，其他错误继续暴露。不得在这时先改字号、近似移动旧行、改用 Canvas 测量，或把猜测的盒交给命中判断。
 
-flow Text 的宽度编辑消费 [generatedLayoutReplay](../../../shared/generatedLayoutReplay/README.md) 的编译快照，用与 Backend 相同的 Yoga 重排当前页。基础布局和本次布局的差值作用于正式节点，保留编译后的人工平移；改变宽度的文字使用既有 prepared 字形事实做最终排版，无 editKey 的兄弟也需要准备这些事实。绘制、选区与命中必须经同一个页面 projector，不能只更新被拖的框。页面预览只保留最近一组输入的结果，不复制文稿或维护长期布局树；手势、队列和正式帧交接保持原 owner。含表格或定制测量的页面不产出 replay；受影响的图片/图表等需要改变内部尺寸、或队列先有未确认的新正文/字体时，仍等待正式结果。不能只投影一部分受影响节点。
+flow Text 的宽度编辑消费 [generatedLayoutReplay](../../../shared/generatedLayoutReplay/README.md) 的编译快照，用与 Backend 相同的 Yoga 重排当前页。基础布局和本次布局的差值作用于正式节点，保留编译后的人工平移；改变宽度的文字使用既有 prepared 字形事实做最终排版，无 editKey 的兄弟也需要准备这些事实。绘制、选区与命中必须经同一个页面 projector，不能只更新被拖的框。页面预览只保留最近一组输入的结果，不复制文稿或维护长期布局树；手势、队列和正式帧交接保持原 owner。含表格或定制测量的页面不产出 replay；图片按新盒复用现有取景和遮罩计算。受影响的图表等需要重新计算内部布局、或队列先有未确认的新正文/字体时，仍等待正式结果。不能只投影一部分受影响节点。
 
 既有对象的视觉计算同步完成，没有异步测量回包或额外 generation store。正式 revision 与队列的交接仍由 manualEditing 保证。WeakMap 只缓存当前基础节点最近一组输入的完整结果，基础节点替换后可回收；shared 的测量查询索引同样随 prepared 快照回收。
 

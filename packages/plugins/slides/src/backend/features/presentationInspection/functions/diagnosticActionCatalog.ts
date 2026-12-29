@@ -1,4 +1,4 @@
-import type { DiagnosticCode } from '../../../engine/quality/definitions';
+import type { DiagnosticCode, DiagnosticFinding } from '../../../engine/quality/definitions';
 
 /** Agent 行动文案属于 inspection 投影，不进入 quality 事实合同。 */
 const ACTION_BY_CODE = {
@@ -48,6 +48,9 @@ const ACTION_BY_CODE = {
   title_ends_with_question: '确认标题是否应改为结论式表达',
 } as const satisfies Record<DiagnosticCode, string>;
 
-export function getDiagnosticAction(code: DiagnosticCode): string {
-  return ACTION_BY_CODE[code];
+export function getDiagnosticAction(finding: DiagnosticFinding): string {
+  if (finding.code === 'font_size_below_floor' && finding.evidence.node?.kind === 'formula') {
+    return '先给公式框留足宽高，避免预览缩小公式，再按需提高原始字号';
+  }
+  return ACTION_BY_CODE[finding.code];
 }

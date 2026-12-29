@@ -1,8 +1,9 @@
 import type PptxGenJS from 'pptxgenjs';
-import type { ChartSeries, ChartType, ThemeSpec } from '@plugin/slides/shared';
+import type { ChartSeries, ThemeSpec } from '@plugin/slides/shared';
 import { mapPosition, resolveChartPalette, stripHash } from '../visual/presentationVisualDefaults';
-import { isStackedBar, resolveChartOptions, resolvePptxLabelPosition, type ChartElement } from './chartOptions';
+import { isStackedBar, resolvePptxLabelPosition, type ChartElement } from './chartOptions';
 import { resolveGeneratedChartLayout } from './resolveGeneratedChartLayout';
+import { resolveGeneratedChartData, type GeneratedChartSeries } from './resolveGeneratedChartData';
 import type { ResolvedChartLayout } from '@plugin/slides/shared/chartLayout';
 
 export interface ChartPptxPatch {
@@ -13,55 +14,64 @@ export interface ChartPptxPatch {
   labelContent?: ChartElement['dataLabelContent'];
   horizontalBar: boolean;
   layout?: ResolvedChartLayout;
-  series: { source: ChartSeries; order: number; type: ChartType; color: string }[];
+  categories: string[];
+  series: GeneratedChartSeries[];
 }
 export interface ChartPptxContext { slideIndex: number; plan: ChartPptxPatch[] }
 
-/** 同类型、同轴的系列必须留在同一原生 chart group，不能为逐系列样式拆散堆叠/簇状柱。 */
+interface ComboGroup {
+  type: NonNullable<ChartSeries['chartType']>;
+  axis: GeneratedChartSeries['axis'];
+  series: GeneratedChartSeries[];
+}
+
+/** 只有组合图需要重排。分组键限于组合图显式支持的系列类型和轴。 */
+function groupComboSeries(series: GeneratedChartSeries[]): ComboGroup[] {
+  const groups: ComboGroup[] = [];
+  for (const entry of series) {
+    const type = entry.source.chartType;
+    if (!type) throw new Error('combo 系列必须声明 chartType。');
+    const { axis } = entry;
+    let group = groups.find(g => g.type === type && g.axis === axis);
+    if (!group) { group = { type, axis, series: [] }; groups.push(group); }
+    group.series.push(entry);
+  }
+  return groups;
+}
+
 export function addNativeChart(
   slide: PptxGenJS.Slide,
   chart: ChartElement,
   theme?: ThemeSpec,
   context?: ChartPptxContext,
 ): void {
-  const palette = resolveChartPalette(theme).map(c => stripHash(c, 'chart.palette'));
-  const options = { ...mapPosition(chart.position), chartColors: palette, ...resolveChartOptions(chart) };
-  const layout = resolveGeneratedChartLayout(chart, options);
-  const horizontalBar = chart.chartType === 'bar' && options.barDir === 'bar';
+  if (!context) throw new Error('原生图表及工作簿需要正式 PPTX materialization context。');
+  const palette = resolveChartPalette(theme);
+  const resolved = resolveGeneratedChartData(chart, palette);
+  const options = { ...mapPosition(chart.position), chartColors: palette.map(c => stripHash(c, 'chart.palette')), ...resolved.options };
+  const layout = resolveGeneratedChartLayout(chart, resolved);
+  const horizontalBar = resolved.chartType === 'bar';
   if (layout) options.layout = layout.plot;
-  const groups: { type: Exclude<ChartType, 'combo'>; axis: 'primary' | 'secondary'; series: ChartPptxPatch['series'] }[] = [];
-  chart.data.series.forEach((source, order) => {
-    const type = source.chartType ?? chart.chartType;
-    if (type === 'combo') throw new Error('combo 系列必须声明 chartType。');
-    const axis = source.axis ?? 'primary';
-    let group = groups.find(g => g.type === type && g.axis === axis);
-    if (!group) { group = { type, axis, series: [] }; groups.push(group); }
-    group.series.push({ source, order, type, color: source.color ? stripHash(source.color, 'series.color') : palette[order % palette.length] });
+  const series = resolved.series.map(entry => ({ ...entry, color: stripHash(entry.color, 'series.color') }));
+  const groups = chart.chartType === 'combo' ? groupComboSeries(series) : [];
+  const entries = chart.chartType === 'combo' ? groups.flatMap(g => g.series) : series;
+  options.objectName = `linnya-chart:${context.slideIndex}:${context.plan.length}`;
+  context.plan.push({
+    slideIndex: context.slideIndex, marker: options.objectName, series: entries, categories: resolved.categories,
+    labelPosition: chart.dataLabelPosition, stacked: isStackedBar(options),
+    labelContent: chart.dataLabelContent, horizontalBar, layout,
   });
-  const entries = groups.flatMap(g => g.series);
-  const requiresSeriesPatch = chart.chartType === 'combo' || chart.dataLabelPosition || chart.dataLabelContent || entries.some(({ source, order }, index) =>
-    order !== index || source.pointColors || source.lineWidth != null || source.lineDash || source.marker
-    || source.showDataLabels != null || source.dataLabelFormat != null,
-  );
-  if (requiresSeriesPatch || layout || horizontalBar) {
-    if (!context) throw new Error('图表系列样式需要正式 PPTX materialization context。');
-    options.objectName = `linnya-chart:${context.slideIndex}:${context.plan.length}`;
-    context.plan.push({ slideIndex: context.slideIndex, marker: options.objectName, series: entries,
-      labelPosition: chart.dataLabelPosition,
-      stacked: isStackedBar(options),
-      labelContent: chart.dataLabelContent,
-      horizontalBar,
-      layout,
-    });
-  }
   const data = (entries: ChartPptxPatch['series']): PptxGenJS.OptsChartData[] => entries.map(({ source }) => ({
-    name: source.name, labels: source.labels.length ? source.labels : chart.data.categories, values: source.values,
+    name: source.name, labels: resolved.categories, values: source.values,
   }));
   if (chart.chartType !== 'combo') {
     // 饼/环的 palette 按扇区取色；其他图按系列取色。
-    if (chart.chartType !== 'pie' && chart.chartType !== 'doughnut') options.chartColors = entries.map(s => s.color);
+    if (!resolved.isPieOrDoughnut) options.chartColors = entries.map(s => s.color);
     else if (entries[0]?.source.color) options.chartColors = [entries[0].color];
-    slide.addChart(chart.chartType, data(entries), options);
+    // 原生 XY 接口会把第一组业务数据当作横坐标。类目点图用可编辑的无连线折线承载。
+    if (chart.chartType === 'scatter') {
+      slide.addChart('line', data(entries), { ...options, lineSize: 0, lineDataSymbol: 'circle' });
+    } else slide.addChart(chart.chartType, data(entries), options);
     return;
   }
   const multi: PptxGenJS.IChartMulti[] = groups.map(group => ({

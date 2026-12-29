@@ -34,7 +34,7 @@ const review: WorkbenchNeed = {
   document_node_id: 'table', record_id: 'row', revision: 1, deliverables: [],
 };
 const summary = (needs: WorkbenchNeed[]): WorkbenchSummary => ({
-  generated_at: 1, since: 0, needs_user_count: needs.length, unavailable: [],
+  generated_at: 1, since: 0, attention_count: needs.length, unavailable: [],
   projects: [{
     project_id: 'p1', name: '新版发布', last_active_at: 1, status: null, tasks: { state: 'no_table' }, progress: null,
     recent_output_count: 0, outputs: [], running: [], needs, notices: [],

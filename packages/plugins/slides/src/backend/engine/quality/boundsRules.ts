@@ -1,7 +1,8 @@
 import { EMU_PER_INCH } from '@plugin/slides/shared/deckSpec';
-import type { LayoutLintIssue, PositionedElement } from './definitions/layoutLint.js';
+import { ZERO_AXIS_INCHES, type LayoutLintIssue, type PositionedElement } from './definitions/layoutLint.js';
 import { hasDecorativeRole } from './SpatialSemantics.js';
 import { buildDiagnosticNodeRef, toRenderableBasis } from './functions/buildDiagnosticNodeRef.js';
+import { resolvePageBounds, resolvePageMargins } from './functions/resolvePageBounds.js';
 
 /**
  * 页面尺寸在 admission 时按 EMU 取整，节点几何仍是英寸浮点；PPTX 也只保存 EMU。
@@ -15,7 +16,7 @@ export function lintBounds(
   element: PositionedElement,
 ): LayoutLintIssue[] {
   const issues: LayoutLintIssue[] = [];
-  const { x, y, w, h } = element.position;
+  const bounds = resolvePageBounds(element, element.position);
   const node = buildDiagnosticNodeRef(element);
   const referenceBox = {
     x: 0,
@@ -24,16 +25,11 @@ export function lintBounds(
     h: slideSize.height,
     unit: 'in' as const,
   };
-  const margins = {
-    left: x,
-    right: slideSize.width - (x + w),
-    top: y,
-    bottom: slideSize.height - (y + h),
-  };
+  const margins = resolvePageMargins(bounds, slideSize);
 
   const zeroAxes: Array<'horizontal' | 'vertical'> = [];
-  if (w <= 0.001) zeroAxes.push('horizontal');
-  if (h <= 0.001) zeroAxes.push('vertical');
+  if (element.position.w <= ZERO_AXIS_INCHES) zeroAxes.push('horizontal');
+  if (element.position.h <= ZERO_AXIS_INCHES) zeroAxes.push('vertical');
   if (zeroAxes.length > 0 && element.type !== 'other') {
     issues.push({
       code: 'zero_sized_renderable',
@@ -45,18 +41,15 @@ export function lintBounds(
         node,
         zeroAxes,
         renderableBasis: toRenderableBasis(element.type),
-        thresholdInches: 0.001,
+        thresholdInches: ZERO_AXIS_INCHES,
       },
     });
   }
 
   const bleed = element.layoutConstraintEvidence?.allowedBleedInches ?? 0;
   const limit = bleed + BOUNDS_TOLERANCE_INCHES;
-  const violatedSides: Array<'left' | 'right' | 'top' | 'bottom'> = [];
-  if (x < -limit) violatedSides.push('left');
-  if (x + w > slideSize.width + limit) violatedSides.push('right');
-  if (y < -limit) violatedSides.push('top');
-  if (y + h > slideSize.height + limit) violatedSides.push('bottom');
+  const sides = ['left', 'right', 'top', 'bottom'] as const;
+  const violatedSides = sides.filter(side => margins[side] < -limit);
   if (violatedSides.length > 0) {
     issues.push({
       code: 'out_of_bounds',

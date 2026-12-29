@@ -1,12 +1,12 @@
-import type { InboxStore } from '../definitions/inbox';
+import type { InboxStore, InboxRegistrationPort } from '../definitions/inbox';
 import { InboxRequestError } from '../definitions/inbox';
 import {
   InboxEntrySchema, InboxReceiveSchema,
   type InboxConfigureRequest, type InboxListRequest, type InboxOverviewRequest, type InboxReceipt, type InboxUpdateRequest,
-  type InboxSignal,
+  type InboxSignal, type InboxAutomationRequest, type InboxAutomationResponse,
 } from '@app/schemas/inbox';
 
-export function createProjectInbox(store: InboxStore, publish: (signal: InboxSignal) => void) {
+export function createProjectInbox(store: InboxStore, publish: (signal: InboxSignal) => void, registration?: InboxRegistrationPort) {
   function requireProject(projectId: string) {
     if (!store.projectAvailable(projectId)) throw new InboxRequestError('project_unavailable');
   }
@@ -18,6 +18,7 @@ export function createProjectInbox(store: InboxStore, publish: (signal: InboxSig
     receive(projectId: string, body: unknown): InboxReceipt {
       const { entries } = InboxReceiveSchema.parse(body);
       const reminders: string[] = [];
+      let queued = 0;
       const results: InboxReceipt['results'] = store.write(() => {
         requireProject(projectId);
         const settings = store.settings(projectId);
@@ -27,12 +28,18 @@ export function createProjectInbox(store: InboxStore, publish: (signal: InboxSig
           const entry = InboxEntrySchema.safeParse(value);
           if (!entry.success) return { status: 'rejected', field: entry.error.issues[0].path.join('.') };
           const result = store.insert(projectId, entry.data, target);
-          if (result.status === 'created' && entry.data.notify && !settings.muted) reminders.push(result.id);
+          if (result.status === 'created') {
+            if (entry.data.notify && !settings.muted) reminders.push(result.id);
+            if (registration && entry.data.direction === 'incoming') {
+              queued += registration.enqueue(projectId, result.id, entry.data.source, entry.data.account);
+            }
+          }
           return result;
         });
       });
 
       // 只在整批提交后通知。重投原编号既不重新打开记录，也不重复打扰。
+      if (queued) registration?.wake();
       if (results.some(result => result.status === 'created')) {
         publish({ project_id: projectId, ...(reminders.length ? { notice: {
           project_id: projectId, count: reminders.length, item_id: reminders.length === 1 ? reminders[0] : null,
@@ -44,7 +51,10 @@ export function createProjectInbox(store: InboxStore, publish: (signal: InboxSig
       if (request.project_id) requireProject(request.project_id);
       return store.overview(request);
     },
-    pendingTotal: () => store.pendingTotal(),
+    automation(input: InboxAutomationRequest): InboxAutomationResponse {
+      if (!registration) return { kind: 'error', code: 'project_unavailable' };
+      return registration.request(input);
+    },
     list(request: InboxListRequest) {
       requireProject(request.project_id);
       return store.list(request);
@@ -59,6 +69,7 @@ export function createProjectInbox(store: InboxStore, publish: (signal: InboxSig
       return settings;
     },
     update(request: InboxUpdateRequest) {
+      let changed = false;
       const item = store.write(() => {
         const { project_id: project, item_id: id } = request;
         requireProject(project);
@@ -72,9 +83,14 @@ export function createProjectInbox(store: InboxStore, publish: (signal: InboxSig
             throw new InboxRequestError('already_addressed');
           }
         }
+        // 重放同一操作不能改写处理时间，或让总览再次重读。
+        if (current.read_at !== null && (request.action === 'read'
+          || (request.action === 'handle' && current.handled_at !== null)
+          || (request.action === 'reopen' && current.handled_at === null))) return current;
+        changed = true;
         return store.update(request);
       });
-      publish({ project_id: request.project_id });
+      if (changed) publish({ project_id: request.project_id });
       return item;
     },
   };

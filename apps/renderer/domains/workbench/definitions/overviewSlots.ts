@@ -6,6 +6,14 @@ export interface OverviewNeedSlots {
   decision?: (props: { card: PendingDecision; onAnswered: () => void }) => unknown;
   question?: (props: { item: OverviewNeedItem; onCompleted: () => void }) => unknown;
   approval?: (props: { item: OverviewNeedItem; onCompleted: () => void }) => unknown;
+  incomingDetail?: (props: {
+    projectId: string;
+    itemId: string;
+    projectName: string | null;
+    projectVisible: boolean;
+    onHandled: () => void;
+    onClose: () => void;
+  }) => unknown;
   preview?: (props: {
     projectId: string;
     documentId: string;

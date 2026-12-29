@@ -1,3 +1,4 @@
+import { inboxClient } from '@/domains/inbox';
 import { scheduledTasksClient } from '@/domains/scheduled-tasks';
 import { refreshWorkbench, refreshWorkbenchIfViewed, startWorkbenchLifecycle } from '@/domains/workbench';
 import { registerConversationNeedsPort } from '@/shared/ports/conversationNeedsPort';
@@ -5,7 +6,7 @@ import { subscribeToWorkspaceMutation } from '@/shared/ipc/workspaceMutationSubs
 import { createConversationNeedsPort } from './createConversationNeedsPort';
 
 /**
- * 工作台同时汇总项目、文档、定时任务和插件的数据，它们各自已有发给界面的变化信号，
+ * 工作台同时汇总项目、文档、来件、定时任务和插件的数据，它们各自已有发给界面的变化信号，
  * 这里接上即可，App Server 不必再转发一遍。
  */
 export function startWorkbenchAppLifecycle(): () => void {
@@ -22,5 +23,9 @@ export function startWorkbenchAppLifecycle(): () => void {
     // 停用任务插件后，它的任务不再计入“需要你”。
     window.electronAPI.plugins.onChanged(() => void refreshWorkbench()),
   ];
+  if (inboxClient.isAvailable()) {
+    // 来件变更直接驱动共用的总览汇总刷新（attention_count 由后端统一合并计算），不再发起独立计数请求。
+    stops.push(inboxClient.onChanged(() => void refreshWorkbench()));
+  }
   return () => stops.forEach(stop => stop());
 }

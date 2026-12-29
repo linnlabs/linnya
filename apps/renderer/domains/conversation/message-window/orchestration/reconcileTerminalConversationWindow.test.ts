@@ -28,7 +28,7 @@ describe('reconcileTerminalConversationWindow', () => {
     expect(loadTailMock).toHaveBeenCalledOnce();
     expect(loadTailMock).toHaveBeenCalledWith(
       'conversation-settled',
-      {},
+      { mode: 'tail' },
       expect.objectContaining({ store }),
     );
   });

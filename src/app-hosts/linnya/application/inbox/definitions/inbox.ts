@@ -1,6 +1,12 @@
 import type {
-  InboxConfigureRequest, InboxEntry, InboxItem, InboxListRequest, InboxOverviewPage, InboxOverviewRequest, InboxPage, InboxSettings, InboxUpdateRequest,
+  InboxAutomationRequest, InboxAutomationResponse, InboxConfigureRequest, InboxEntry, InboxItem, InboxListRequest, InboxOverviewPage, InboxOverviewRequest, InboxPage, InboxSettings, InboxUpdateRequest,
 } from '@app/schemas/inbox';
+
+export interface InboxRegistrationPort {
+  enqueue(project: string, item: string, source: string, account: string): number;
+  wake(): void;
+  request(input: InboxAutomationRequest): InboxAutomationResponse;
+}
 
 export interface InboxStore {
   write<T>(operation: () => T): T;
@@ -17,7 +23,7 @@ export interface InboxStore {
 }
 
 export class InboxRequestError extends Error {
-  constructor(readonly code: 'project_unavailable' | 'conversation_unavailable' | 'item_unavailable' | 'already_addressed') {
+  constructor(readonly code: 'project_unavailable' | 'conversation_unavailable' | 'item_unavailable' | 'already_addressed' | 'invalid_cursor') {
     super(code);
   }
 }

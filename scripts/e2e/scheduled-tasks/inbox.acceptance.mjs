@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import { repoRoot } from '../../development/features/desktop-probe/definitions/probeContract.mjs';
+import { terminal } from './inboxTerminal.mjs';
 import { createEvidence } from '../../test-runner/features/acceptance-evidence/createEvidence.mjs';
 import { startChatFixture } from './chatFixture.mjs';
 import { scheduledTasksProbe } from './scheduledTasksProbe.mjs';
 
 const evidence = createEvidence('project-inbox', { files: [
   'scripts/e2e/scheduled-tasks/inbox.acceptance.mjs',
+  'scripts/e2e/scheduled-tasks/inboxTerminal.mjs',
   'scripts/e2e/scheduled-tasks/chatFixture.mjs',
   'scripts/e2e/scheduled-tasks/scheduledTasksProbe.mjs',
 ] });
@@ -15,20 +15,6 @@ const { run, evaluate, until } = probe;
 const json = JSON.stringify;
 const inputs = [];
 const fixture = await startChatFixture(messages => inputs.push(json(messages)));
-
-function terminal(connectionFile) {
-  return (args, input, exit = 0) => new Promise((resolve, reject) => {
-    const env = { ...process.env, LINNYA_CLI_CONNECTION_FILE: connectionFile };
-    const child = execFile('pnpm', ['-s', 'linnya:cli', ...args], { cwd: repoRoot, env, timeout: 60_000 },
-      (error, stdout, stderr) => {
-        try {
-          assert.equal(error?.code ?? 0, exit, stderr);
-          resolve(JSON.parse(stdout));
-        } catch (failure) { reject(failure); }
-      });
-    child.stdin.end(input ? json(input) : '');
-  });
-}
 
 async function addModel() {
   const config = { provider_name: 'Inbox fixture', api_format: 'openai_compatible', base_url: fixture.url,
@@ -88,23 +74,39 @@ try {
   const click = selector => run('click', '--selector', selector);
   const count = pending => until(() => inbox('list'), page => page.pending_count === pending, 'pending count');
   await click('aside button[aria-label="打开项目"]');
-  await click('[data-testid="sidebar-project-inbox"]');
-  await run('click', 'text=已处理');
-  await click('.project-inbox-row:first-child');
+  await click('[data-testid="sidebar-project-needs"]');
+  await run('wait', '--selector', '.workbench-header', '--timeout', '15000');
+  const tab = name => probe.clickNamed('tab', name, '.workbench-header');
+  const rows = () => evaluate("return [...document.querySelectorAll('[data-incoming-item-id]')].map(row => row.dataset.incomingItemId);");
+  const rowCount = size => until(rows, values => values.length === size, 'overview rows');
+  const select = async (name, option) => {
+    await click('[data-testid="workbench-filter-' + name + '"] button');
+    await probe.clickNamed('option', option);
+  };
+  const open = async item => {
+    await click(`[data-incoming-item-id="${item}"]`);
+    await run('wait', '--selector', '[data-testid=inbox-detail-pane]');
+  };
+  await rowCount(1);
+  await select('type', '来件');
+  await select('status', '已处理');
+  await rowCount(1);
+  await open(id);
   await click('[data-testid="inbox-action-reopen"]');
   await count(2);
-  await run('click', 'text=待处理');
-  await click('.project-inbox-row:first-child');
-  await click('[data-testid="inbox-action-handle"]');
-  await count(1);
+  await select('status', '待处理');
+  await rowCount(2);
+  await open(results[3].id);
+  await click('[data-testid="inbox-detail-open-settings"]');
   for (const muted of [true, false]) {
     await click('[data-testid="inbox-settings-mute"]');
     await until(() => inbox('list'), page => page.settings.muted === muted, 'mute');
   }
-  // 真机前台提示必须可点回项目。外部标题只属于收件箱，不能泄露到提醒。
   await run('press', 'Escape');
-  await until(() => evaluate('return !document.querySelector(\'[data-testid="project-inbox-modal"]\');'),
-    Boolean, 'inbox closed');
+  await click('[data-testid="inbox-action-handle"]');
+  await count(1);
+  // 前台已在本项目的来件列表时不应重复打扰，切到进展再检查项目提醒。
+  await tab(/^项目/u);
   const beforeNotice = inputs.length;
   const batch = Array.from({ length: 10 }, (_, index) => ({
     ...first, notify: true, external_id: `sample-${index}`, title: `本季样品报价 ${index}`,
@@ -117,7 +119,7 @@ try {
   assert.ok(!notice.includes('本季样品报价'));
   await click('.global-notifications .notification-bar button:first-of-type');
   const visible = await until(() => evaluate(
-    "return [...document.querySelectorAll('.project-inbox-row')].filter(row => row.innerText.includes('本季样品报价')).length;"),
+    "return [...document.querySelectorAll('[data-incoming-item-id]')].filter(row => row.innerText.includes('本季样品报价')).length;"),
     size => size === 10, 'open grouped notice');
   await count(11);
   assert.equal(inputs.length, beforeNotice);
@@ -144,43 +146,49 @@ try {
     });
     if (!response.ok) throw new Error('designate progress document');
     return true;`);
-  await probe.clickNamed('button', '返回', 'aside');
-  await probe.clickNamed('button', /^总览/u, 'aside');
-  await run('wait', '--selector', '.workbench-header', '--timeout', '15000');
-  const tab = name => probe.clickNamed('tab', name, '.workbench-header');
   await tab(/^项目/u);
   await run('wait', '--selector', '.workbench-project');
   await until(() => evaluate("return document.querySelector('main').innerText;"), text => text.includes('展览筹备'), 'project progress');
-  await tab(/^收件箱/u);
-  const rows = () => evaluate("return [...document.querySelectorAll('.inbox-overview__row')].map(row => row.dataset.itemId);");
-  const rowCount = size => until(rows, values => values.length === size, 'overview rows');
+  await tab(/^等你处理/u);
+  const header = () => evaluate("return document.querySelector('.workbench-header')?.innerText;");
+  assert.doesNotMatch(await header(), /收件箱/u);
+  if (await evaluate("return Boolean(document.querySelector('[data-testid=workbench-filter-clear]'));")) {
+    await click('[data-testid=workbench-filter-clear]');
+  }
   await rowCount(11);
   const { results: [copy] } = await cli(['inbox', 'receive', '--project', other], first);
   assert.notEqual(copy.id, id);
   assert.equal((await rowCount(12))[0], copy.id);
-  const header = () => evaluate("return document.querySelector('.workbench-header')?.innerText;");
-  await until(header, text => /收件箱\s*12/u.test(text), 'live pending total');
-  await click('.inbox-overview__project button');
-  await probe.clickNamed('option', /展览筹备/u);
+  await until(header, text => /等你处理\s*12/u.test(text), 'live pending total');
+  await run('shot');
+  await select('project', /展览筹备/u);
   assert.deepEqual(await rowCount(1), [copy.id]);
   const otherPage = () => inbox('list', { project_id: other });
   assert.equal((await otherPage()).unread_count, 1);
-  await click('.inbox-overview__open');
-  await run('wait', '--selector', `.project-inbox-row.is-selected[data-item-id="${copy.id}"]`);
-  assert.equal(await evaluate("return document.querySelector('[data-testid=inbox-modal-project-name]').innerText;"), '展览筹备');
-  await until(otherPage, page => page.unread_count === 0 && page.pending_count === 1, 'read original');
-  await run('press', 'Escape');
-  const toggle = () => click('.inbox-overview__row > button:last-child');
-  await toggle();
-  await rowCount(0);
-  await until(header, text => /收件箱\s*11/u.test(text), 'updated total');
-  await probe.clickNamed('tab', '已处理', '.inbox-overview__tools');
-  assert.deepEqual(await rowCount(1), [copy.id]);
-  await toggle();
-  await rowCount(0);
-  await probe.clickNamed('tab', '全部', '.inbox-overview__tools');
-  assert.deepEqual(await rowCount(1), [copy.id]);
+  await open(copy.id);
+  await until(otherPage, page => page.unread_count === 0, 'selected original read');
   assert.equal((await otherPage()).pending_count, 1);
+  // 阅读期间新来件不能挤走正在处理的原件。用户选择显示更新后，仍定位到同一条。
+  const { results: [extra] } = await cli(['inbox', 'receive', '--project', other],
+    { ...first, external_id: 'display-stand', title: '展台布置说明' });
+  await run('wait', '--selector', '[data-testid=workbench-apply-updates]');
+  assert.deepEqual(await rows(), [copy.id]);
+  await run('shot');
+  await click('[data-testid=workbench-apply-updates]');
+  assert.deepEqual(await rowCount(2), [extra.id, copy.id]);
+  assert.equal(await evaluate("return document.querySelector('[data-testid=inbox-detail-title]').innerText.trim();"), first.title);
+  await click('[data-testid=inbox-action-handle]');
+  assert.deepEqual(await rowCount(1), [extra.id]);
+  await until(header, text => /等你处理\s*12/u.test(text), 'updated total');
+  await select('type', '来件');
+  await select('status', '已处理');
+  assert.deepEqual(await rowCount(1), [copy.id]);
+  await open(copy.id);
+  await click('[data-testid=inbox-action-reopen]');
+  await rowCount(0);
+  await select('status', '全部');
+  assert.deepEqual(await rowCount(2), [extra.id, copy.id]);
+  assert.equal((await otherPage()).pending_count, 2);
   assert.deepEqual(await original(), beforeOther);
   assert.deepEqual(await conversations(), initial);
   assert.equal(inputs.length, beforeNotice);

@@ -7,6 +7,7 @@ export const WorkbenchBatchDialog = defineAsyncComponent(() => import('./ui/Work
 export { useWorkbenchBatchStore } from './store/workbenchBatchStore';
 export { submitWorkbenchBatch } from './orchestration/workbenchBatch';
 export { useWorkbenchStore } from './store/workbenchStore';
+export { useOverviewDisplayStore } from './store/overviewDisplayStore';
 export { useWorkbenchViewStore } from './store/workbenchViewStore';
 export { useWorkbenchLocalization } from './ui/useWorkbenchLocalization';
 export {
@@ -14,7 +15,15 @@ export {
   type WorkbenchPresentation,
   type WorkbenchTarget,
 } from './definitions/workbenchPresentation';
-export type { OverviewNeedItem } from './definitions/overviewProjection';
+export type {
+  OverviewIncomingEntry,
+  OverviewIncomingFeed,
+  OverviewIncomingStatus,
+  OverviewNeedItem,
+  OverviewNeedTypeFilter,
+} from './definitions/overviewProjection';
+export type { WorkbenchEntryRequest } from './definitions/workbenchState';
+export { buildIncomingRowKey } from './functions/overviewProjection';
 export { hideSeenNotices } from './functions/workbenchProjects';
 export {
   answerWorkbenchQuestion,

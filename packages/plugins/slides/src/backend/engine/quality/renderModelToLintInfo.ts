@@ -26,6 +26,10 @@ import {
   visitRenderNodes,
 } from '@plugin/slides/shared/renderModel';
 import { resolveSlidesAuthoringFrameNodeId } from '@plugin/slides/shared/authoringEditing';
+import { resolveShapeGeometry } from '@plugin/slides/shared/shapeGeometry';
+import { applyMatrix, resolveBoxMatrix, type BoxMatrix } from '@plugin/slides/shared/render-geometry';
+import { resolveBlockFormulaPlacement } from '@plugin/slides/shared/mathFormula';
+import { ZERO_AXIS_INCHES } from './definitions/layoutLint';
 
 export function renderModelToLintInfo(model: PresentationRenderModel): PresentationInfo {
   return {
@@ -48,8 +52,23 @@ export function renderModelToLintInfo(model: PresentationRenderModel): Presentat
 
 function renderNodesToElementInfo(nodes: RenderNode[]): SlideElementInfo[] {
   const elements: SlideElementInfo[] = [];
+  const groups = new Map<RenderNode, { matrix: BoxMatrix; rotation: number }>();
   visitRenderNodes(nodes, ({ node, parent }) => {
-    elements.push(renderNodeToElementInfo(node, parent?.id));
+    const group = parent && groups.get(parent);
+    const rotation = (group?.rotation ?? 0) + (node.rotation ?? 0);
+    if (node.kind === 'group') {
+      groups.set(node, { matrix: resolveBoxMatrix(node.box, node.rotation, group?.matrix), rotation });
+    }
+    if (!group) {
+      elements.push(renderNodeToElementInfo(node));
+      return;
+    }
+    // 展平到页面时只投影中心，仍保留布局宽高。页边规则再按累积角度投影轮廓。
+    const { x, y, w, h } = node.box;
+    const center = applyMatrix(group.matrix, { x: x + w / 2, y: y + h / 2 });
+    elements.push(renderNodeToElementInfo({
+      ...node, rotation, box: { ...node.box, x: center.x - w / 2, y: center.y - h / 2 },
+    }, parent?.id));
   });
   return elements;
 }
@@ -87,6 +106,7 @@ function renderNodeToElementInfo(node: RenderNode, parentNodeId?: string): Slide
     info.textLayout = node.layout;
     const textColor = extractFirstRunColor(node.paragraphs);
     if (textColor) info.textColor = textColor;
+    if (node.boxFill) info.shapeVisual = { geometry: resolveShapeGeometry('rect'), paint: node.boxFill };
     if (node.textEffects?.opacity != null) info.textOpacity = node.textEffects.opacity;
   }
 
@@ -108,6 +128,11 @@ function renderNodeToElementInfo(node: RenderNode, parentNodeId?: string): Slide
       const textColor = extractFirstRunColor(node.innerText.paragraphs);
       if (textColor) info.textColor = textColor;
     }
+  }
+
+  if (node.kind === 'formula' && Math.min(node.box.w, node.box.h) > ZERO_AXIS_INCHES) {
+    const { scale } = resolveBlockFormulaPlacement(node);
+    info.fontSize = node.fontSize * scale;
   }
 
   if (node.kind === 'image') {

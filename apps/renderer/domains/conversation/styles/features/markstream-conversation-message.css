@@ -31,6 +31,14 @@
   margin-bottom: 0.5em;
 }
 
+[data-scope="conversation-message"] .md-paragraph {
+  text-autospace: normal;
+}
+
+[data-scope="conversation-message"] :is(code, .md-math-inline-node) {
+  text-autospace: no-autospace;
+}
+
 [data-scope="conversation-message"] br {
   display: block;
   height: 0;
@@ -84,6 +92,11 @@
 
 [data-scope="conversation-message"] li {
   margin: 0.2em 0;
+}
+
+/* 单段项的段距会折叠到 li 外侧，盖过项距。多段和嵌套项仍保留原来的分组。 */
+[data-scope="conversation-message"] li > .md-paragraph:only-child {
+  margin-block: 0;
 }
 
 /* 引用块：对齐编辑器 quote-block 视觉，但限定在会话消息作用域。 */

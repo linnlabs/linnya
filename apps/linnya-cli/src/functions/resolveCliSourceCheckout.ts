@@ -1,5 +1,6 @@
 import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
+import type { ConversationControlInstance } from '@app/schemas';
 import { readSourceCheckoutIdentity } from '../../../../src/shared/runtime-paths/functions/readSourceCheckoutIdentity';
 import type { SourceCheckoutIdentity } from '../../../../src/shared/runtime-paths/definitions/sourceCheckoutIdentity';
 
@@ -18,4 +19,13 @@ export function resolveCliSourceCheckout(
   )
     return null;
   return readSourceCheckoutIdentity(root);
+}
+
+/** 连接文件可能继承自另一个实例。以 CLI 自身入口和握手身份配对，不能只校验源码一侧。 */
+export function matchesCliInstance(
+  source: SourceCheckoutIdentity | null,
+  instance: ConversationControlInstance,
+): boolean {
+  if (!source) return instance.kind === 'packaged';
+  return instance.kind === 'source' && path.relative(source.root, instance.source_root) === '';
 }

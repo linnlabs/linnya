@@ -22,6 +22,19 @@ const SAMPLE_ITEM = {
   delivery: 'none' as const,
 };
 
+const SAMPLE_OVERVIEW_ITEM = {
+  id: 'item-1',
+  project_id: 'p1',
+  source: 'email',
+  sender: '李四',
+  title: '发货确认',
+  summary: '已发货',
+  direction: 'incoming' as const,
+  received_at: 1_700_000_001_000,
+  read_at: null,
+  handled_at: null,
+};
+
 describe('inboxClient 合同解析', () => {
   const originalElectronApi = window.electronAPI;
 
@@ -34,12 +47,18 @@ describe('inboxClient 合同解析', () => {
     });
   });
 
-  it('按 @app/schemas/inbox 真实合同解析 list、update、configure 与 onNotify，拒绝非法载荷', async () => {
+  it('按 @app/schemas/inbox 真实合同解析 overview、list、update、configure 与 onNotify，且不再暴露 pendingTotal', async () => {
+    expect('pendingTotal' in inboxClient).toBe(false);
+
     let notifyHandler: ((event: unknown, open: boolean) => void) | undefined;
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const unsubscribeChanged = vi.fn();
     const unsubscribeNotify = vi.fn();
     const inboxBridge = {
+      overview: vi.fn().mockResolvedValueOnce({
+        items: [SAMPLE_OVERVIEW_ITEM],
+        next_cursor: 'opaque-cursor-2',
+      }),
       list: vi.fn()
         .mockResolvedValueOnce({
           items: [SAMPLE_ITEM],
@@ -63,6 +82,11 @@ describe('inboxClient 合同解析', () => {
       configurable: true,
       writable: true,
     });
+
+    const overviewPage = await inboxClient.overview({ status: 'pending', limit: 30 });
+    expect(overviewPage.items).toHaveLength(1);
+    expect(overviewPage.next_cursor).toBe('opaque-cursor-2');
+    expect(inboxBridge.overview).toHaveBeenCalledWith({ status: 'pending', limit: 30 });
 
     const page = await inboxClient.list({ project_id: 'p1', status: 'pending', limit: 20 });
     expect(page.items).toHaveLength(1);

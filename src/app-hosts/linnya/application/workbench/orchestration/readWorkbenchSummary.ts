@@ -81,6 +81,8 @@ export async function readWorkbenchNeeds(ports: WorkbenchPorts, onlyProject?: st
 
 export async function readWorkbenchSummary(ports: WorkbenchPorts): Promise<WorkbenchSummary> {
   const { entries, projectIds, now, period, unavailable, readProjectTasks, fail, attempt } = await readNeedSources(ports);
+  // 来件不加入项目 needs，保持项目排序、批量确认和删除前提示各自的范围。
+  const incoming = await attempt('inbox', ports.pendingInboxCount, 0);
   const schedules = await attempt('schedules', () => projectScheduleNotices(ports.listSchedules()), []);
   const statuses = await attempt('progress', () => ports.statuses.list(), null);
   const progress = await attempt('progress',
@@ -114,7 +116,7 @@ export async function readWorkbenchSummary(ports: WorkbenchPorts): Promise<Workb
     generated_at: now,
     since: period.completedSince,
     projects: summary,
-    needs_user_count: summary.reduce((total, project) => total + project.needs.length, 0),
+    attention_count: summary.reduce((total, project) => total + project.needs.length, incoming),
     unavailable: [...unavailable],
   };
 }

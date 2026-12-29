@@ -191,6 +191,7 @@ plugin 或已打包 App 副本。
   `deck_source + DeckSpec + title`；inspect、原生导出、截图及需要 package bytes 的内部能力才读取
   PPTX。generated preview 与 RenderModel 都从同一 revision 的 DeckSpec 派生，不把刚保存的 PPTX
   再 parse 一次。
+- 原生图表按[图表合同](./src/backend/engine/chart/README.md)写出可编辑工作簿。`scatter` 的横轴是等距类目，PowerPoint 里显示为只带圆点的折线图。[表格](./src/backend/engine/table/README.md)预览与原生写入共用格线和单元格样式。v13 升级只为含图表或表格的生成稿解除旧成品关联，下次需要 PPTX 时按当前修订重建，详情见[成品复用](./src/backend/features/presentationPptxArtifact/README.md)。
 - `presentation_revisions` 只保存 source
   checkpoint/patch、hash 和审计 metadata。每 25 个 revision、累计 patch 达到完整源码大小或单 patch 不小于完整源码时写 checkpoint。
 - 恢复历史 revision 时先重建源码并校验 hash，再重新编译，并把恢复结果作为新的
@@ -285,6 +286,7 @@ host 不复制 presentation 字段。
 - renderer 构建边界：`pnpm --filter @plugin/slides build:renderer`（每个 JS
   chunk ≤ 500 kB，禁止 TypeScript）
 - 栅格 worker 单独构建：`pnpm --dir packages/plugins/slides run build:raster-worker`
+- 编辑预览与正式帧交接使用 `pnpm --dir packages/plugins/slides run smoke:preview-transitions`。隐藏窗口需要真实插件清单解析，与生产 Renderer 一样从 schemas 包加载合同。
 - 真实 Electron 栅格 smoke 用 `pnpm --dir packages/plugins/slides run smoke:raster-worker`。
   [入口](./dev/tools/rasterWorkerSmoke.ts) 管理隐藏 worker、共享夹具和执行顺序。同目录的场景模块核对
   Paint、1920px 透明 SVG Graphic fallback、旋转、2× 透明 ECharts 与生成图表、真实 deck.js 经 RenderModel

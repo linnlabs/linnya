@@ -76,10 +76,16 @@ try {
   assert.equal((await list()).pending_count, 50);
   evidence.json('folder-trigger', { confirmedMs, records: page.pending_count, runs: history.runs });
   await run('click', '--selector', 'aside button[aria-label="打开项目"]');
-  await run('wait', '--selector', '[data-testid="sidebar-project-inbox"]');
-  await run('click', '--selector', '[data-testid="sidebar-project-inbox"]');
-  await run('wait', '--selector', '[data-testid="inbox-list-row"]');
-  await run('click', '--selector', '.project-inbox-row:first-child');
+  await run('wait', '--selector', '[data-testid="sidebar-project-needs"]');
+  await run('click', '--selector', '[data-testid="sidebar-project-needs"]');
+  const rows = () => evaluate("return [...document.querySelectorAll('[data-incoming-item-id]')].map(row => row.dataset.incomingItemId);");
+  const firstPage = await until(rows, ids => ids.length > 0, 'first incoming page');
+  assert.ok(firstPage.length < 50);
+  await run('click', '--selector', '[data-overview-load-more]');
+  const expanded = await until(rows, ids => ids.length === 50, 'load remaining items');
+  assert.deepEqual(new Set(expanded), new Set(page.items.map(item => item.id)));
+  await run('click', '--selector', `[data-incoming-item-id="${expanded[49]}"]`);
+  await run('wait', '--selector', '[data-testid=inbox-detail-pane]');
   await probe.screen('folder-inbox');
 } catch (error) {
   failure = error;

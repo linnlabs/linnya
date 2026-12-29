@@ -88,3 +88,5 @@ Flex 的同步文本估算复用 `@linnya/text-measurement-core`。该 portable 
 不同图片的解码字节另有 40 MiB 预算（`PRESENTATION_BUILD_MATERIALIZATION_IMAGE_MAX_BYTES`）。`preparePresentationMaterialization` 在图片解析完成后检查，超出时报 `slides.asset.image_budget_exceeded`，告诉作者缩小照片或少用几张不同的图。这是作者能改的素材问题，不能落到 Host admission 的 `contract` 错误里。预算留出余量，保证打包后的 JSON 和 64 MiB 结果 ZIP 都放得下。
 
 含背景磨砂的页面在 Host 侧按实际绘制顺序取得下层 RenderModel。Chromium 与编辑器共享卡片采样、半径与圆角算法，返回仅覆盖卡片的透明 PNG；导出副本将其插入原形状下方，并与其他素材一并核对字节预算。普通页面无需唤醒栅格 Worker。
+
+可信二次排版使用独立的 measurements 请求字段。宿主仅从首轮校验后的内容准备段落、字体度量及已授权图片比例，按布局身份交给 Worker，遵守物化 JSON 字节上限。不执行第二次源码，不从作者参数读取该字段。

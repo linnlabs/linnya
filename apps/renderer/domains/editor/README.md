@@ -625,13 +625,15 @@ AppLayout
 
 内容排版由 `styles/tokens/typography.css` 统一定义，控件继续使用自己的 UI token。
 默认正文采用 16px、1.7 行高与 704px 最大版心；标题采用 32/24/20/18/16/16px，
-通过字重与章节留白区分层级。字体沿用 Renderer UI 的系统字体栈，字距保持自然。
+通过字重与章节留白区分层级。标题自然换行。普通段落、列表项和引用使用浏览器的中西文自动留白，
+不修改文本、标记范围或序列化结果。历史对照两栏采用相同的起始边对齐与混排规则。
 代码与表格继续拥有独立的内容密度，不随正文行高一起放大。
 用户可在文档“⋯”菜单的“阅读排版”里调字号（14–20 五档）和正文字体（无衬线 / 宋体），正文、标题、段距与版心同比缩放；
 这组按缩放计算的 token 在 `:root` 与文档视图根节点 `.editor-reading-scope` 上各声明一遍，规则见 [reading-typography](features/reading-typography/README.md)。
 
-块间距只有 `styles/layout/block-layout.css` 一个 owner：段落之间留出停顿，连续同类列表项更紧凑，
-标题靠近后续正文，连续标题不重复累计节前留白。文本内容块不再用上下 padding 模拟段落间距。
+块间距由 `styles/layout/block-layout.css` 统一处理。标准字号下段间 12px、连续同类列表项间 4px，
+一至六级标题前分别留 36、30、24、20、20、20px，后留 8px，连续标题之间只留 16px。
+首块不留节前距。独立 Markdown 文件采用[辅助阅读字阶](../../../../packages/renderer-ui/docs/design.md#35-markdown-与长文阅读)，不继承工作区缩放。
 正文、状态栏与 Shell 修订 header 共用版心宽度，块操作空间独立保留。
 
 `shared/rootBlockDomContract.ts` 从首个内容节点投影块类型、标题级别和列表类型。

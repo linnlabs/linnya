@@ -1,11 +1,12 @@
 import { NonNegativeIntegerSchema, PositiveIntegerSchema, TrimmedStringSchema } from './scalar-schemas';
 import { z } from 'zod';
+export * from './inbox-automation';
 
 export const INBOX_OVERVIEW = 'inbox:overview';
-export const INBOX_PENDING_TOTAL = 'inbox:pending-total';
 export const INBOX_LIST = 'inbox:list';
 export const INBOX_UPDATE = 'inbox:update';
 export const INBOX_CONFIGURE = 'inbox:configure';
+export const INBOX_REGISTRATION_CHANGED = 'inbox:registration-changed';
 export const INBOX_CHANGED = 'inbox:changed';
 export const INBOX_NOTIFY = 'inbox:notify';
 
@@ -53,7 +54,10 @@ export const InboxListRequestSchema = z.strictObject({
 });
 export type InboxListRequest = z.infer<typeof InboxListRequestSchema>;
 // 跨项目只读投影只供桌面总览。项目命令仍强制携带项目身份，不能用省略项目的方式扩大查询范围。
-export const InboxOverviewRequestSchema = InboxListRequestSchema.omit({ item_id: true }).partial({ project_id: true });
+export const InboxOverviewRequestSchema = InboxListRequestSchema.omit({ item_id: true }).partial({ project_id: true }).extend({
+  cursor: TrimmedStringSchema.max(384).optional(),
+  order: z.enum(['oldest', 'newest']).optional(),
+});
 export type InboxOverviewRequest = z.infer<typeof InboxOverviewRequestSchema>;
 const overviewItem = InboxItemSchema.pick({
   id: true, project_id: true, source: true, sender: true, title: true, summary: true, direction: true,
@@ -64,7 +68,6 @@ export const InboxOverviewPageSchema = z.strictObject({
   items: z.array(overviewItem), next_cursor: id.nullable(),
 });
 export type InboxOverviewPage = z.infer<typeof InboxOverviewPageSchema>;
-export const InboxPendingTotalSchema = time;
 
 export const InboxUpdateRequestSchema = z.strictObject({
   project_id: id, item_id: id, action: z.enum(['read','handle','reopen','deliver']), conversation_id: id.optional(),
@@ -76,5 +79,5 @@ export const InboxConfigureRequestSchema = z.strictObject({
 export type InboxConfigureRequest = z.infer<typeof InboxConfigureRequestSchema>;
 export const InboxNoticeSchema = z.strictObject({ project_id: id, item_id: id.nullable(), count: PositiveIntegerSchema });
 export type InboxNotice = z.infer<typeof InboxNoticeSchema>;
-export const InboxSignalSchema = z.strictObject({ project_id: id, notice: InboxNoticeSchema.optional() });
+export const InboxSignalSchema = z.strictObject({ project_id: id, registration: z.literal(true).optional(), notice: InboxNoticeSchema.optional() });
 export type InboxSignal = z.infer<typeof InboxSignalSchema>;

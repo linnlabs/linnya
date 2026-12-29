@@ -21,6 +21,8 @@ export const inboxSchema: ISchemaProvider = {
       event_id TEXT UNIQUE, delivered_at INTEGER,
       UNIQUE(project_id, source, account, external_id)
     )`,
+    'CREATE INDEX IF NOT EXISTS idx_inbox_received ON project_inbox(received_at, ordinal)',
+    'CREATE INDEX IF NOT EXISTS idx_inbox_handled ON project_inbox(handled_at, ordinal) WHERE handled_at IS NOT NULL',
     'CREATE INDEX IF NOT EXISTS idx_inbox_project ON project_inbox(project_id, ordinal)',
     'CREATE INDEX IF NOT EXISTS idx_inbox_pending ON project_inbox(project_id, handled_at, read_at)',
     'CREATE INDEX IF NOT EXISTS idx_inbox_delivery ON project_inbox(conversation_id, ordinal) WHERE delivered_at IS NULL AND conversation_id IS NOT NULL',

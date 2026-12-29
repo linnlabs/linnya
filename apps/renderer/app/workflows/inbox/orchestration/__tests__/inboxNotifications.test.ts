@@ -2,16 +2,15 @@
 
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { InboxNotice, InboxPage } from '@app/schemas/inbox';
+import type { InboxNotice } from '@app/schemas/inbox';
 
 const mocks = vi.hoisted(() => ({
-  openProjectWorkspaceFromSidebar: vi.fn(),
-  setSidebarNav: vi.fn(),
+  openWorkbench: vi.fn(),
   list: vi.fn(),
-  onChangedCallback: null as ((projectId: string) => void) | null,
+  refreshWorkbench: vi.fn(),
+  onChangedCallbacks: [] as Array<(projectId: string) => void>,
   onNotifyCallback: null as ((notice: InboxNotice, open: boolean) => void) | null,
-  scopeChangeCallback: null as ((event: { scope: { kind: 'project'; projectId: string } | { kind: 'linnya-assistant' } }) => void) | null,
-  currentProjectId: 'p1' as string | null,
+  sceneKind: 'workspace' as 'workspace' | 'workbench',
 }));
 
 vi.mock('@/domains/inbox/adapters/inboxClient', () => ({
@@ -19,7 +18,7 @@ vi.mock('@/domains/inbox/adapters/inboxClient', () => ({
     isAvailable: () => true,
     list: mocks.list,
     onChanged: (cb: (projectId: string) => void) => {
-      mocks.onChangedCallback = cb;
+      mocks.onChangedCallbacks.push(cb);
       return vi.fn();
     },
     onNotify: (cb: (notice: InboxNotice, open: boolean) => void) => {
@@ -29,24 +28,18 @@ vi.mock('@/domains/inbox/adapters/inboxClient', () => ({
   },
 }));
 
-vi.mock('@/app/layout/orchestration/openProjectWorkspaceFromSidebar', () => ({
-  openProjectWorkspaceFromSidebar: mocks.openProjectWorkspaceFromSidebar,
+vi.mock('@/shared/ports/workspaceNavigationPort', () => ({
+  getWorkspaceNavigationPort: () => ({
+    openWorkbench: mocks.openWorkbench,
+  }),
 }));
 
 vi.mock('@/app/layout/store/layoutStore', () => ({
   useLayoutStore: () => ({
-    setSidebarNav: mocks.setSidebarNav,
-  }),
-}));
-
-vi.mock('@/app/navigation', () => ({
-  useNavigationScope: () => ({
-    get currentProjectId() {
-      return mocks.currentProjectId;
-    },
-    onScopeDidChange: (cb: (event: { scope: { kind: 'project'; projectId: string } | { kind: 'linnya-assistant' } }) => void) => {
-      mocks.scopeChangeCallback = cb;
-      return vi.fn();
+    state: {
+      get scene() {
+        return { kind: mocks.sceneKind };
+      },
     },
   }),
 }));
@@ -60,19 +53,29 @@ vi.mock('@/domains/workspace/store', () => ({
   }),
 }));
 
-import { useNotificationStore } from '@/app/notification';
-import { useInboxModalStore, useInboxStore } from '@/domains/inbox';
-import { startInboxAppNotifications } from '../startInboxAppNotifications';
+vi.mock('@/domains/scheduled-tasks', () => ({
+  scheduledTasksClient: { onChanged: () => () => undefined },
+}));
 
-function makeCountPage(pendingCount: number, unreadCount = pendingCount): InboxPage {
-  return {
-    items: [],
-    pending_count: pendingCount,
-    unread_count: unreadCount,
-    next_cursor: null,
-    settings: { muted: false, conversation_id: null },
-  };
-}
+vi.mock('@/shared/ipc/workspaceMutationSubscription', () => ({
+  subscribeToWorkspaceMutation: () => () => undefined,
+}));
+
+vi.mock('@/domains/workbench/orchestration/refreshWorkbench', () => ({
+  refreshWorkbench: mocks.refreshWorkbench,
+}));
+
+vi.mock('@/domains/workbench/orchestration/startWorkbenchLifecycle', () => ({
+  startWorkbenchLifecycle: () => () => undefined,
+  refreshWorkbenchIfViewed: vi.fn(),
+  watchWorkbench: () => () => undefined,
+}));
+
+import { useNotificationStore } from '@/app/notification';
+import { useInboxStore } from '@/domains/inbox';
+import { useWorkbenchViewStore } from '@/domains/workbench';
+import { startWorkbenchAppLifecycle } from '@/app/workflows/workbench/orchestration/startWorkbenchAppLifecycle';
+import { startInboxAppNotifications } from '../startInboxAppNotifications';
 
 async function flush(): Promise<void> {
   for (let i = 0; i < 4; i += 1) {
@@ -80,82 +83,84 @@ async function flush(): Promise<void> {
   }
 }
 
-describe('收件箱应用级通知、导航与后台静默计数更新', () => {
+describe('来件应用级通知、统一导航与共用汇总刷新', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
-    mocks.currentProjectId = 'p1';
-    mocks.onChangedCallback = null;
+    mocks.sceneKind = 'workspace';
+    mocks.onChangedCallbacks = [];
     mocks.onNotifyCallback = null;
-    mocks.scopeChangeCallback = null;
-    mocks.openProjectWorkspaceFromSidebar.mockReset().mockResolvedValue(true);
-    mocks.setSidebarNav.mockReset();
-    mocks.list.mockReset().mockResolvedValue(makeCountPage(2));
+    mocks.openWorkbench.mockReset().mockResolvedValue(true);
+    mocks.list.mockReset();
+    mocks.refreshWorkbench.mockReset().mockResolvedValue(undefined);
+    Object.defineProperty(window, 'electronAPI', {
+      configurable: true,
+      writable: true,
+      value: {
+        plugins: { onChanged: () => () => undefined },
+      },
+    });
   });
 
-  it('onChanged 后台静默更新项目数量而不弹前台通知，且跨项目严格隔离', async () => {
-    const dispose = startInboxAppNotifications();
+  it('onChanged 接到共用的总览汇总刷新并递增变更序号，不再发独立计数 list 请求', async () => {
+    const disposeWorkbench = startWorkbenchAppLifecycle();
+    const disposeInbox = startInboxAppNotifications();
     await flush();
 
     const inboxStore = useInboxStore();
     const notifications = useNotificationStore();
-    expect(inboxStore.pendingCountOf('p1')).toBe(2);
-    expect(inboxStore.pendingCountOf('p2')).toBe(0);
-    expect(notifications.visible).toEqual([]);
+    expect(mocks.list).not.toHaveBeenCalled();
 
-    mocks.list.mockResolvedValueOnce(makeCountPage(5, 3));
-    mocks.onChangedCallback?.('p1');
+    for (const cb of mocks.onChangedCallbacks) cb('p1');
     await flush();
 
-    expect(inboxStore.pendingCountOf('p1')).toBe(5);
-    expect(inboxStore.pendingCountOf('p2')).toBe(0);
+    expect(mocks.refreshWorkbench).toHaveBeenCalledOnce();
+    expect(inboxStore.changeSeqOf('p1')).toBe(1);
+    expect(inboxStore.changeSeqOf('p2')).toBe(0);
+    expect(mocks.list).not.toHaveBeenCalled();
     expect(notifications.visible).toEqual([]);
 
-    // 切到项目二时静默读取项目二的待处理数。
-    mocks.currentProjectId = 'p2';
-    mocks.list.mockResolvedValueOnce(makeCountPage(4, 4));
-    mocks.scopeChangeCallback?.({ scope: { kind: 'project', projectId: 'p2' } });
-    await flush();
-
-    expect(inboxStore.pendingCountOf('p2')).toBe(4);
-    expect(inboxStore.pendingCountOf('p1')).toBe(5);
-
-    dispose();
+    disposeInbox();
+    disposeWorkbench();
   });
 
-  it('onNotify(open=false) 前台用原全局通知提示不含正文，点查看导航；open=true 直接导航到对应项目和来件或汇总', async () => {
+  it('onNotify 走正式导航屏障进入总览定位原件或项目来件筛选，前台已可见时不重复弹提示', async () => {
     const dispose = startInboxAppNotifications();
     await flush();
 
     const notifications = useNotificationStore();
-    const modalStore = useInboxModalStore();
+    const view = useWorkbenchViewStore();
 
-    // open=false：前台提示。
+    // open=false：前台展示不含正文的提示，点「查看」经 openWorkbench 直达原件。
     mocks.onNotifyCallback?.({ project_id: 'p2', item_id: 'item-7', count: 1 }, false);
     expect(notifications.visible).toHaveLength(1);
-    expect(notifications.visible[0]?.message).toBe('「客户支持」收件箱收到 1 条新来件。');
+    expect(notifications.visible[0]?.message).toBe('「客户支持」收到 1 条新来件。');
     expect(notifications.visible[0]?.action?.label).toBe('查看');
 
-    // 点击全局通知的「查看」按钮导航到目标项目与来件。
     notifications.visible[0]?.action?.onClick();
     await flush();
-    expect(mocks.openProjectWorkspaceFromSidebar).toHaveBeenCalledWith('p2');
-    expect(mocks.setSidebarNav).toHaveBeenCalledWith('project');
-    expect(modalStore.visible).toBe(true);
-    expect(modalStore.projectId).toBe('p2');
-    expect(modalStore.targetItemId).toBe('item-7');
+    expect(mocks.openWorkbench).toHaveBeenCalledWith({
+      projectId: 'p2',
+      needKind: null,
+      inboxItemId: 'item-7',
+    });
 
-    // 当用户已打开同一项目收件箱时，不再重复弹出前台提示。
+    // 前台已打开该项目的对应来件时，不再重复弹出前台提示。
     const firstId = notifications.visible[0]?.id;
     if (firstId !== undefined) notifications.hide(firstId);
+    mocks.sceneKind = 'workbench';
+    view.enterPage('needs');
+    view.openIncomingPanel({ projectId: 'p2', itemId: 'item-8', snapshot: null, temporaryJump: false });
     mocks.onNotifyCallback?.({ project_id: 'p2', item_id: 'item-8', count: 1 }, false);
     expect(notifications.visible).toHaveLength(0);
 
-    // open=true（系统通知点击，汇总 item_id=null）：直接导航到目标项目并打开汇总列表。
+    // open=true 且 item_id 为 null（多项合并提醒）：进入对应项目的来件筛选。
     mocks.onNotifyCallback?.({ project_id: 'p1', item_id: null, count: 3 }, true);
     await flush();
-    expect(mocks.openProjectWorkspaceFromSidebar).toHaveBeenLastCalledWith('p1');
-    expect(modalStore.projectId).toBe('p1');
-    expect(modalStore.targetItemId).toBeNull();
+    expect(mocks.openWorkbench).toHaveBeenLastCalledWith({
+      projectId: 'p1',
+      needKind: 'incoming',
+      inboxItemId: null,
+    });
 
     dispose();
   });

@@ -35,6 +35,15 @@ export interface WorkspaceConversationNavigationRequest {
   };
 }
 
+export interface WorkspaceWorkbenchNavigationRequest {
+  readonly returning?: boolean;
+  readonly projectId?: string | null;
+  readonly needKind?: 'incoming' | null;
+  readonly inboxItemId?: string | null;
+  /** 从项目侧栏快捷方式进入时保留侧栏停留在当前项目，与定时任务页一致。 */
+  readonly keepProjectSidebar?: boolean;
+}
+
 /**
  * 切换界面的动作都返回是否真的到达。等待旧文档保存或目标加载期间，后一次点击会接管前一次；
  * 被接管的返回 false，调用方不能再改选区、侧栏、对话或草稿。失败仍然抛错。
@@ -50,8 +59,8 @@ export interface WorkspaceNavigationPort {
    * 进入定时任务页。带项目时侧栏保持在该项目、当前项目的任务列在前；`scheduledTaskId` 指定选中的任务。
    */
   openScheduledTasks(request: { readonly projectId: string | null; readonly scheduledTaskId?: string | null }): Promise<boolean>;
-  /** 进入跨项目工作台。`returning` 表示从工作台点进别处后返回，页面恢复离开前的位置。 */
-  openWorkbench(request?: { readonly returning?: boolean }): Promise<boolean>;
+  /** 进入跨项目总览。`returning` 恢复离开前的位置；携带项目或来件编号时直接定位到「等你处理」对应筛选或原件。 */
+  openWorkbench(request?: WorkspaceWorkbenchNavigationRequest): Promise<boolean>;
   /** 离开整页，恢复进入前的工作区：文档重新载入，对话、两栏摆放和侧栏回到原样。 */
   returnToWorkspace(): Promise<boolean>;
   /**

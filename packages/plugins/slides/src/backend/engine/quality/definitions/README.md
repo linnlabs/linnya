@@ -9,6 +9,7 @@
 `DiagnosticFinding` 只包含问题身份、级别、受影响页、严格 evidence、源码引用、可选根因键和修复验证合同。它不包含自由 `message`、`suggestion` 或任意 metadata。
 
 - `DiagnosticNodeRef` 只保留节点 id、kind、单行 label、最终 box、z-index 和 parent id。
+- `node_bounds` 的四边余量与越界方向按页面投影计算，包含父组变换和旋转。节点引用的 `finalBox` 仍与场景树中的布局框一致。`node_size` 用旋转前的原宽高判断是否分配了空间。
 - `DiagnosticSourceRef` 只表示作者应修改的一个 `deck.js` 位置，并严格区分 `direct_creation / shared_creation / slide / unavailable`。`shared_creation` 表示同一范围在完整快照中创建多个最终节点；没有源码时必须说明原因，不能伪造行号，也不并列返回工厂位置与调用位置。
 - remediation 只表达 `fix / review / informational`、目标节点和 `inspect / render` 复验方式。自然语言行动由 inspection 投影。
 - scope 与 category 不写入 finding，由 code registry 唯一派生。

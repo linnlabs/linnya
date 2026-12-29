@@ -24,7 +24,7 @@ export async function prepareShapeTextAutofit(deck: DeckSpec): Promise<ShapeText
       spec:
         slide.spec.type === 'freeform'
           ? { type: 'freeform', elements: slide.spec.elements.map(shapeMeasurementElement) }
-          : { type: 'structured', elements: [] },
+          : { type: 'structured', elements: slide.spec.elements.filter(element => element.type === 'shape') },
     })),
   };
   const model = new RenderModelMapper().fromGeneratedDeck(

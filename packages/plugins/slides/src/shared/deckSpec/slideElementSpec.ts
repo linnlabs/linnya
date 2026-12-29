@@ -177,7 +177,7 @@ export type StructuredElement =
       content: string;
       textWrap?: TextWrapPolicy;
       textPadding?: TextBoxInsets;
-      style?: TextStyle;
+      style?: TextStyle & Pick<ShapeStyle, 'paint' | 'border'>;
       position: Box;
       _semanticNodeId?: string;
       _semanticRole?: string;
@@ -192,7 +192,7 @@ export type StructuredElement =
       content: string | FreeformInlineRun[];
       textWrap?: TextWrapPolicy;
       textPadding?: TextBoxInsets;
-      style?: TextStyle;
+      style?: TextStyle & Pick<ShapeStyle, 'paint' | 'border'>;
       position: Box;
       _semanticNodeId?: string;
       _semanticRole?: string;
@@ -284,7 +284,7 @@ export type StructuredElement =
       geometry: ShapeGeometrySpec;
       position: Box;
       style?: ShapeStyle;
-      text?: string;
+      text?: FreeformShapeElement['content'];
       _semanticNodeId?: string;
       _semanticRole?: string;
       _overlayId?: string;

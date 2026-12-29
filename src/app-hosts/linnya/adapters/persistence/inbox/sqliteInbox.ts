@@ -3,7 +3,7 @@ import type Database from 'better-sqlite3';
 import { generateRuntimeEventId } from '@linnlabs/linnkit/contracts';
 import type { InboxItem, InboxOverviewItem, InboxSettings } from '@app/schemas/inbox';
 import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
-import type { InboxStore } from '../../../application/inbox';
+import { InboxRequestError, type InboxStore } from '../../../application/inbox';
 
 const itemFields = `id, project_id, source, account, external_id, direction, title, sender, summary, url,
   occurred_at, received_at, read_at, handled_at, conversation_id,
@@ -64,18 +64,39 @@ export function createSqliteInbox(db: Database.Database, clock: () => number = D
       if (!existing) throw new Error('Inbox identity disappeared inside the receipt transaction');
       return { id: existing.id, status: 'duplicate' };
     },
-    // 总览不跨项目拼接多个首页。按宿主的全局收件序号稳定翻页，同毫秒到达也不会重排。
-    overview({ project_id: project, cursor, status, limit = 50 }) {
-      const filter = statusFilter(status);
-      const rows = db.prepare<[string | null, string | null, string | null, string | null, number], InboxOverviewItem>(
+    // 游标保留上页的排序边界，不再反查可能已被永久清除的原件。序号只用于同毫秒内排序。
+    overview({ project_id: project, cursor, status = 'all', limit = 50, order = 'newest' }) {
+      const column = status === 'handled' ? 'handled_at' : 'received_at';
+      const scope = [order, status, project].join(':');
+      const ascending = order === 'oldest';
+      const direction = ascending ? 'ASC' : 'DESC';
+      const params: (string | number)[] = [];
+      let filter = statusFilter(status);
+      if (project) {
+        filter += ' AND i.project_id = ?';
+        params.push(project);
+      }
+      if (cursor) {
+        const [time, ordinal, ...identity] = cursor.split(':');
+        if (identity.join(':') !== scope || !/^\d+$/.test(time) || !/^\d+$/.test(ordinal)
+          || !Number.isSafeInteger(Number(time)) || !Number.isSafeInteger(Number(ordinal))) {
+          throw new InboxRequestError('invalid_cursor');
+        }
+        filter += ` AND (i.${column}, i.ordinal) ${ascending ? '>' : '<'} (?, ?)`;
+        params.push(Number(time), Number(ordinal));
+      }
+      const rows = db.prepare<(string | number)[], InboxOverviewItem & { ordinal: number; at: number }>(
         `SELECT i.id, i.project_id, i.source, i.sender, i.title, i.summary, i.direction,
-                i.received_at, i.read_at, i.handled_at
+                i.received_at, i.read_at, i.handled_at, i.ordinal, i.${column} AS at
          FROM project_inbox i JOIN projects p ON p.id = i.project_id
-         WHERE p.deleted_at IS NULL AND (? IS NULL OR i.project_id = ?) ${filter}
-           AND (? IS NULL OR i.ordinal < (SELECT ordinal FROM project_inbox WHERE id = ?))
-         ORDER BY i.ordinal DESC LIMIT ?`,
-      ).all(project ?? null, project ?? null, cursor ?? null, cursor ?? null, limit + 1);
-      return { items: rows.slice(0, limit), next_cursor: rows.length > limit ? rows[limit - 1].id : null };
+         WHERE p.deleted_at IS NULL ${filter}
+         ORDER BY i.${column} ${direction}, i.ordinal ${direction} LIMIT ?`,
+      ).all(...params, limit + 1);
+      const last = rows[limit - 1];
+      return {
+        items: rows.slice(0, limit).map(({ at: _at, ordinal: _ordinal, ...item }) => item),
+        next_cursor: rows.length > limit ? [last.at, last.ordinal, scope].join(':') : null,
+      };
     },
     pendingTotal() {
       const result = db.prepare<[], { total: number }>(

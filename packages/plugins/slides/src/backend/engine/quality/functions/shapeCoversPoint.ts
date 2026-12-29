@@ -30,7 +30,7 @@ export function shapeCoversPoint(shape: PositionedShape, point: SlidePoint): Sha
   const local = toUnrotatedLocal(point, shape.position, shape.rotation ?? 0);
   if (local.x < 0 || local.y < 0 || local.x > w || local.y > h) return 'outside';
 
-  const geometry = resolveGeometry(shape);
+  const geometry = resolveShapeVisualGeometry(shape);
   if (geometry == null) return 'unknown';
   if (geometry.type === 'path') return polygonCoverage(geometry, w, h, local);
   switch (geometry.name) {
@@ -54,7 +54,7 @@ export function shapeCoversPoint(shape: PositionedShape, point: SlidePoint): Sha
 }
 
 /** RenderModel 带规范化几何；导入稿只有 prstGeom 名称时按同名预设展开，认不出的几何判断不了。 */
-function resolveGeometry(shape: PositionedShape): ResolvedShapeGeometry | undefined {
+export function resolveShapeVisualGeometry(shape: SlideElementInfo): ResolvedShapeGeometry | undefined {
   const visual = shape.shapeVisual;
   if (visual?.geometry) return visual.geometry;
   const kind = visual?.shapeKind;

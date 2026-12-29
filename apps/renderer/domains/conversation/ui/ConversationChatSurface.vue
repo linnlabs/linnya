@@ -58,6 +58,7 @@
 
       <ConversationHost
         v-else
+        :message-entry-animation="messageEntryAnimation"
         :is-timeline-collapsed="isTimelineCollapsed"
         :is-active="isActive"
         :input-placeholder="inputPlaceholder"
@@ -83,6 +84,7 @@ import type {
 } from '../definitions/conversationPresentation';
 import AiAssistantInput from './AiAssistantInput.vue';
 import ConversationHost from './ConversationHost.vue';
+import { useMessageEntryAnimation } from './conversationView/composables/useMessageEntryAnimation';
 import ConversationEmptyState from './components/ConversationEmptyState.vue';
 import { useClientNoticePresentation } from '../features/client-notices';
 import ClientNoticeMessage from '../features/client-notices/ui/ClientNoticeMessage.vue';
@@ -107,6 +109,12 @@ const mainRef = ref<HTMLElement | null>(null);
 const mainHeight = ref(0);
 
 const contentPhase = useConversationContentPhaseSelector();
+// 空态没有 Host，等到消息视图挂载才开始观察会漏掉刚发出的第一条消息。
+const messageEntryAnimation = useMessageEntryAnimation({
+  isActive: () => props.isActive,
+  contentPhase,
+  conversation: () => assistantStore.activeConversation,
+});
 const isHistoryReplayLoading = computed(() => isConversationHistoryPendingPhase(contentPhase.value));
 const shouldMountHost = computed(() => shouldMountConversationHost(contentPhase.value));
 const isTimelineCollapsed = computed(() => assistantStore.isTimelineCollapsed);

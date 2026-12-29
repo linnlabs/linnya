@@ -21,6 +21,8 @@ import {
   buildTableBorderSegments,
   buildTableCellLayouts,
   buildTableGroupConfig,
+  buildTextBoxRectConfig,
+  buildTextContentClipGroupConfig,
   buildTextGroupConfig,
   buildTextLineConfigs,
   sortNodesByZIndex,
@@ -239,12 +241,13 @@ function createTextNode(
   images: ReadonlyMap<string, LoadedRenderImage> = EMPTY_IMAGE_RESOURCES,
 ): KonvaGroupNode {
   const group = new Group(buildTextGroupConfig(node));
-  for (const line of buildTextLineConfigs(node)) {
-    group.add(new Text(line));
-  }
-  for (const formula of buildInlineFormulaImageConfigs(node, images)) {
-    group.add(new KonvaImage(formula.config));
-  }
+  const boxConfig = buildTextBoxRectConfig(node);
+  if (boxConfig) group.add(new Rect(boxConfig));
+  const clip = buildTextContentClipGroupConfig(node);
+  const content = clip ? new Group(clip) : group;
+  if (clip) group.add(content);
+  for (const line of buildTextLineConfigs(node)) content.add(new Text(line));
+  for (const formula of buildInlineFormulaImageConfigs(node, images)) content.add(new KonvaImage(formula.config));
   return group;
 }
 

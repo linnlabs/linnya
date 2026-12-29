@@ -13,6 +13,8 @@ import {
   CONVERSATION_CONTROL_PROTOCOL_VERSION,
   CONVERSATION_CONTROL_TOKEN_HEADER,
 } from '@app/schemas';
+import { readSourceCheckoutIdentity } from 'src/shared/runtime-paths/functions/readSourceCheckoutIdentity';
+import type { SourceCheckoutIdentity } from 'src/shared/runtime-paths/definitions/sourceCheckoutIdentity';
 import { createProjectLifecycle, PROJECT_SCHEMAS } from 'src/domains/projects';
 import { controlProjects } from 'src/app-hosts/linnya/application/conversation-control/orchestration/controlProjects';
 import { createConversationControlBridgeRouter } from '../conversationControlBridge.router';
@@ -30,7 +32,7 @@ interface CliResult {
 }
 
 /**
- * 像外部 Agent 那样执行入口：只给一个假的用户主目录，不给连接文件覆盖变量，
+ * 像外部 Agent 那样执行入口：默认只给一个假的用户主目录，
  * 让入口、随包 Node、CLI bundle 和用户级连接描述按安装版的真实发现路径串起来。
  */
 function runLauncher(
@@ -43,7 +45,6 @@ function runLauncher(
   const windows = process.platform === 'win32';
   const [command, commandArgs] = wrap(windows ? `"${launcherFile}"` : launcherFile, args);
   const environment: NodeJS.ProcessEnv = { ...process.env, HOME: homeDirectory, USERPROFILE: homeDirectory };
-  delete environment[CONVERSATION_CONTROL_CONNECTION_FILE_ENV];
   return new Promise((resolve, reject) => {
     // Windows 只能经 cmd 执行批处理；外部 Agent 的 Shell 工具同样如此。
     const child = spawn(command, [...commandArgs], {
@@ -86,7 +87,7 @@ bundleSuite('安装版 linnya 入口 → 随包 CLI bundle → 真实 HTTP bridg
     });
   }
 
-  async function startInstalledApp(): Promise<void> {
+  async function startApp(sourceCheckout: SourceCheckoutIdentity | null = null): Promise<string> {
     db = new Database(path.join(root, 'projects.sqlite'));
     db.pragma('foreign_keys = ON');
     const database = db;
@@ -102,8 +103,7 @@ bundleSuite('安装版 linnya 入口 → 随包 CLI bundle → 真实 HTTP bridg
     app.use(
       CONVERSATION_CONTROL_BRIDGE_PATH,
       createConversationControlBridgeRouter({
-        // 安装版没有源码目录，也不提供审计。
-        sourceCheckout: null,
+        sourceCheckout,
         auditControl: { available: false, level: 'off', setLevel() {} },
         appInstanceId: 'installed-cli-test',
         appVersion: '0.4.0',
@@ -122,7 +122,9 @@ bundleSuite('安装版 linnya 入口 → 随包 CLI bundle → 真实 HTTP bridg
     });
     const address = server.address();
     if (!address || typeof address === 'string') throw new Error('Missing test port');
-    const connectionFile = resolveConversationControlConnectionFile({}, homeDirectory);
+    const connectionFile = sourceCheckout
+      ? path.join(root, 'development', 'connection.json')
+      : resolveConversationControlConnectionFile({}, homeDirectory);
     await mkdir(path.dirname(connectionFile), { recursive: true, mode: 0o700 });
     await writeFile(connectionFile, JSON.stringify({
       protocol_version: CONVERSATION_CONTROL_PROTOCOL_VERSION,
@@ -134,9 +136,11 @@ bundleSuite('安装版 linnya 入口 → 随包 CLI bundle → 真实 HTTP bridg
       created_at: Date.now(),
       updated_at: Date.now(),
     }), { mode: 0o600 });
+    return connectionFile;
   }
 
   beforeEach(async () => {
+    vi.stubEnv(CONVERSATION_CONTROL_CONNECTION_FILE_ENV, undefined);
     // 真实路径里就有空格和中文：macOS 的 App 名是“林芽”，Windows 用户名常是中文。
     root = realpathSync.native(await mkdtemp(path.join(tmpdir(), 'linnya-installed-cli-')));
     homeDirectory = path.join(root, '用户 主目录');
@@ -146,6 +150,7 @@ bundleSuite('安装版 linnya 入口 → 随包 CLI bundle → 真实 HTTP bridg
   });
 
   afterEach(async () => {
+    vi.unstubAllEnvs();
     const closing = server;
     server = undefined;
     if (closing) await new Promise<void>(resolve => { closing.close(() => resolve()); });
@@ -165,7 +170,7 @@ bundleSuite('安装版 linnya 入口 → 随包 CLI bundle → 真实 HTTP bridg
       connection: { source_root: null, state: 'not_connected' },
     });
 
-    await startInstalledApp();
+    await startApp();
     const doctor = await runLauncher(launcher.filePath, homeDirectory, ['doctor']);
     expect(doctor.stderr).toBe('');
     expect(doctor.exitCode).toBe(0);
@@ -186,6 +191,23 @@ bundleSuite('安装版 linnya 入口 → 随包 CLI bundle → 真实 HTTP bridg
     expect(JSON.parse(listed.stdout)).toMatchObject({
       command: 'projects', action: 'list', projects: [{ name: 'Quarterly' }],
     });
+  });
+
+  it('安装入口继承开发连接文件时拒绝写入，开发库不产生项目', async () => {
+    const launcher = createLauncher();
+    await publishInstalledCliLauncher(launcher);
+    const source = readSourceCheckoutIdentity(repoRoot);
+    const connectionFile = await startApp(source);
+    vi.stubEnv(CONVERSATION_CONTROL_CONNECTION_FILE_ENV, connectionFile);
+
+    const result = await runLauncher(launcher.filePath, homeDirectory, ['projects', 'create', 'Quarterly']);
+    expect(result.exitCode).toBe(3);
+    expect(JSON.parse(result.stderr)).toMatchObject({
+      error: { code: 'source_mismatch' },
+      connection: { state: 'rejected', source_root: null, instance: { kind: 'source', source_root: source.root } },
+    });
+    expect(result.stderr).not.toContain(token);
+    expect(db?.prepare('SELECT name FROM projects').all()).toEqual([]);
   });
 
   it('安装版拒绝无界面运行，并说明该怎么用', async () => {
@@ -219,7 +241,7 @@ bundleSuite('安装版 linnya 入口 → 随包 CLI bundle → 真实 HTTP bridg
     expect(refreshed.filePath).toBe(launcher.filePath);
     expect(await publishInstalledCliLauncher(refreshed)).toBe(true);
     expect(await readFile(launcher.filePath, 'utf8')).toBe(refreshed.content);
-    await startInstalledApp();
+    await startApp();
     expect((await runLauncher(launcher.filePath, homeDirectory, ['doctor'])).exitCode).toBe(0);
   });
 
@@ -229,7 +251,7 @@ bundleSuite('安装版 linnya 入口 → 随包 CLI bundle → 真实 HTTP bridg
     async () => {
       const launcher = createLauncher();
       await publishInstalledCliLauncher(launcher);
-      await startInstalledApp();
+      await startApp();
       const result = await runLauncher(launcher.filePath, homeDirectory, ['doctor'], (command, commandArgs) => [
         '/usr/bin/sandbox-exec',
         ['-p', '(version 1)(allow default)(deny network-outbound)', command, ...commandArgs],

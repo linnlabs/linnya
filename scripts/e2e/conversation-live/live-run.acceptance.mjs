@@ -75,6 +75,19 @@ const waitForText = (text, timeout) => until(
   () => evaluate(`return document.body.innerText.includes(${json(text)});`), Boolean, `等待正文出现 ${text}`, timeout,
 );
 
+// 截图时短动画已经结束。只记录整条消息的入场，工具状态和流式文字有自己的动效。
+const observeMessageEntries = () => evaluate(`
+  window.messageEntries = [];
+  document.addEventListener('animationstart', event => {
+    if (event.animationName !== 'conversation-message-slide-up-fade-in') return;
+    window.messageEntries.push({
+      id: event.target.dataset.conversationMessageId,
+      type: [...event.target.classList].find(name => name.startsWith('message-type-')),
+    });
+  });
+  return matchMedia('(prefers-reduced-motion: reduce)').matches;
+`);
+
 async function uiRef(label, role, within) {
   const { entries } = await run('snapshot', '--json', '--role', role, '--max-lines', '180', ...(within ? ['--within', within] : []));
   const found = entries.filter(entry => entry.role === role && (typeof label === 'string' ? entry.name === label : label.test(entry.name)));
@@ -322,6 +335,7 @@ try {
     await run('click', await uiRef('打开项目', 'button', '.sidebar-project-list'));
     await startNewConversation();
     await selectModel(modelD);
+    await observeMessageEntries();
     await send('#live-d 写一份文档。');
     await server.waitUntilHeld('live-d', 'd-pause');
     await run('click', await uiRef('暂停', 'button', '.ai-assistant-input'));
@@ -345,6 +359,27 @@ try {
     assert.match(finished.note, new RegExp(`已修改《${PAUSED_DOCUMENT}`, 'u'));
     await run('shot', '--selector', '.conversation-visual-row__tail-line', '--pad', '24');
     await assertRendererClean('暂停后恢复');
+  });
+  await evidence.check('首次发送、工具调用和回答各入场一次，重新打开历史不再入场', async () => {
+    const live = await evaluate('return window.messageEntries;');
+    // 重载后没有本次运行的实时缓存，第二篇还会走已加载视图下的异步历史回填。
+    await run('reload');
+    const reducedMotion = await observeMessageEntries();
+    await switchTo(conversationA, '直接打开历史对话');
+    await waitForText('live-a-turn-2-finished', 5_000);
+    await switchTo(conversationB, '切换历史对话');
+    await waitForText('live-b-turn-1-finished', 5_000);
+    await run('shot', '--selector', VIEWPORT);
+    const history = await evaluate('return window.messageEntries;');
+    evidence.json('message-entries', { reducedMotion, live, history });
+    assert.deepEqual(history, [], '历史回填时已有消息不应重复入场');
+    if (reducedMotion) {
+      assert.deepEqual(live, []);
+    } else {
+      for (const kind of ['user_input', 'tool_calls', 'final_answer']) {
+        assert.equal(live.filter(entry => entry.type === `message-type-${kind}`).length, 1, kind);
+      }
+    }
   });
   server.assertComplete();
 } catch (error) {

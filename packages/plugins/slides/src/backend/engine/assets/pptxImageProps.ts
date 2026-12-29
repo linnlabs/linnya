@@ -17,8 +17,12 @@ export function buildPptxImageProps(
   paintContext?: PptxPaintCompileContext,
 ): PptxGenJS.ImageProps {
   const asset = resolveImageAsset(image.src);
-  const fitOptions = resolvePptxImageFitOptions(position, asset, image.fitMode, { crop: image.crop, focus: image.focus });
-  const props: PptxGenJS.ImageProps = { ...fitOptions, ...toPptxImageSource(asset) };
+  // 零轴没有可适配的面积。PptxGenJS 把数值 0 替换为 1 英寸，百分比零则精确写成 0 EMU。
+  const fitOptions = position.w === 0 || position.h === 0
+    ? { ...position, sizing: undefined }
+    : resolvePptxImageFitOptions(position, asset, image.fitMode, { crop: image.crop, focus: image.focus });
+  const props: PptxGenJS.ImageProps = { ...fitOptions, ...toPptxImageSource(asset),
+    w: fitOptions.w === 0 ? '0%' : fitOptions.w, h: fitOptions.h === 0 ? '0%' : fitOptions.h };
   if (image.alt) props.altText = image.alt;
   if (fitOptions.sizing) props.sizing = fitOptions.sizing;
   const mask = resolveImageMaskGeometry(resolveImageMaskShape(image.maskShape, image.rounding));

@@ -1,4 +1,5 @@
-import type { RenderSlideSize, SlideRenderModel } from '@plugin/slides/shared';
+import { resolveShapeGeometry } from '@plugin/slides/shared/shapeGeometry';
+import type { RenderSlideSize, SlideRenderModel, RenderNode } from '@plugin/slides/shared';
 import {
   createAspectRatioSlideRasterProfile,
   SLIDE_RASTER_PIXELS_FORMAT,
@@ -18,9 +19,14 @@ const TEXT_BACKDROP_PIXELS_PER_INCH = 48;
 export function buildTextBackdropSlide(slide: SlideRenderModel, belowZIndex: number): SlideRenderModel {
   return {
     ...slide,
-    elements: slide.elements.filter((node) => (
-      node.zIndex < belowZIndex && node.kind !== 'text' && node.kind !== 'formula'
-    )),
+    elements: slide.elements.flatMap((node): RenderNode[] => {
+      if (node.kind === 'text') {
+        if (!node.boxFill || node.zIndex > belowZIndex) return [];
+        return [{ id: node.id, box: node.box, zIndex: node.zIndex, kind: 'shape', geometry: resolveShapeGeometry('rect'),
+          fill: node.boxFill, rotation: node.rotation, opacity: node.opacity, visible: node.visible }];
+      }
+      return node.zIndex < belowZIndex && node.kind !== 'formula' ? [node] : [];
+    }),
   };
 }
 

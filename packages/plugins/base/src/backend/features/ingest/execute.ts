@@ -32,7 +32,13 @@ import { resolveRuleForTable, validateRuleColumns } from './rules';
 
 type Runtime = ReturnType<BaseRowsFor>;
 
+/** 绑定接收规则本身，改名或同名重建不能将授权转交给另一条规则。 */
+function ruleBinding(rule: StoredIngestRule): string {
+  return JSON.stringify([rule.ruleId, rule.revision]);
+}
+
 export interface IngestCallerContext {
+  readonly expectedBinding?: string;
   readonly scheduled?: BaseIngestBatchProvenance['scheduled'];
   readonly conversationId?: string;
   readonly agentRunId?: string;
@@ -168,6 +174,7 @@ export function previewIngestBatch(
         ruleId: rule.ruleId,
         ruleName: rule.name,
         ruleStatus: rule.status,
+        binding: ruleBinding(rule),
         sourceId: rule.sourceId,
         ...(rule.sourceLabel ? { sourceLabel: rule.sourceLabel } : {}),
         mode: rule.mode,
@@ -256,6 +263,9 @@ export function commitIngestBatch(
         return { ok: true as const, result: replayed };
       }
 
+      // 允许查询已成功的旧批次。新写入必须在同一事务中核对授权时的版本。
+      if (callerContext.expectedBinding && callerContext.expectedBinding !== ruleBinding(rule))
+        throw new InputFailure('rule_changed', '接收规则已变更，请重新预览授权。');
       if (rule.status === 'draft')
         throw new InputFailure(
           'rule_not_enabled',

@@ -104,7 +104,7 @@ export class PreparedDeckAssembler {
       freeformSlideCount,
     });
 
-    if (!hasFreeform && !hasSvgGraphic) {
+    if (!hasFreeform && !hasSvgGraphic && !options.shapeTextAutofit.some(layouts => layouts.length > 0)) {
       this.logger?.debug('slides.assembly.structured_started', {
         title: materializedDeckSpec.title,
         slideCount: materializedDeckSpec.slides.length,
@@ -137,6 +137,7 @@ export class PreparedDeckAssembler {
           svgGraphicPptxPlan?.createCompileContext(slideIndex + 1, svgAssets),
           createFormulaPptxCompileContext(formulaPlan, slideIndex),
           { plan: chartPlan, slideIndex },
+          { plan: shapeTextPlan, slideIndex, layouts: options.shapeTextAutofit[slideIndex] },
         );
       } else if (entry.spec.type === 'freeform') {
         this.freeformCompiler.compileSlide(

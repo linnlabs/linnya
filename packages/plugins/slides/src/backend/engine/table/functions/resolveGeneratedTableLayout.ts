@@ -81,7 +81,7 @@ function countPlacedColumns(cells: readonly GeneratedTableCell[]): number {
 }
 
 /** 单元格声明字号与表格压缩比例的乘积；向下取到 0.1pt，保证不比行高要求的大。 */
-export function scaleTableFontSize(fontSize: number, fontScale: number): number {
+function scaleTableFontSize(fontSize: number, fontScale: number): number {
   return fontScale >= 1 ? fontSize : Math.floor(fontSize * fontScale * 10) / 10;
 }
 
@@ -111,10 +111,14 @@ function placeCells(input: Pick<GeneratedTableLayoutInput, 'headers' | 'rows'>):
   return cells;
 }
 
-function resolveCellStyle(cell: GeneratedTableCell, fontSize: number, headerFontSize: number): TextStyle & { fontSize: number } {
+/** 压缩后的表级字号已经缩放，只有作者显式指定的格内字号需要应用比例。 */
+export function resolveCellStyle(
+  cell: GeneratedTableCell, fontSize: number, headerFontSize: number, fontScale = 1,
+): TextStyle & { fontSize: number } {
+  const localSize = cell.cell.style?.fontSize;
   return {
     bold: cell.isHeader || undefined, ...cell.cell.style,
-    fontSize: cell.cell.style?.fontSize ?? (cell.isHeader ? headerFontSize : fontSize),
+    fontSize: localSize != null ? scaleTableFontSize(localSize, fontScale) : cell.isHeader ? headerFontSize : fontSize,
   };
 }
 

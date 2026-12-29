@@ -111,5 +111,19 @@ export async function verifyRichTextEditing(window: BrowserWindow): Promise<void
   await key('Enter', ['control']);
   await assert('s.phase === "idle" && s.commands.length === 5');
   await evaluate('window.shapeTextEditingSmoke.dispose()');
+  // 整框渐变不能表达选区色。整框改色后立即重入，即便仍在等待保存，已可局部改色。
+  await evaluate('window.shapeTextEditingSmoke = window.mountShapeTextEditingSmoke(false, undefined, undefined, true); window.shapeTextEditingSmoke.ready()');
+  await click('window.shapeTextEditingSmoke.point("standalone")', true);
+  await key('Left', ['shift']);
+  await assert('s.phase === "editing" && s.font === "14" && !s.hasColor');
+  await writeFile(path.resolve(__dirname, 'gradient-text-selection.png'), (await window.webContents.capturePage()).toPNG());
+  await click('window.shapeTextEditingSmoke.point("second")');
+  await click('window.shapeTextEditingSmoke.point("standalone")');
+  await click(control('[data-property="text"]'));
+  await click(control('[data-color-value="#DC2626"]'));
+  await click('window.shapeTextEditingSmoke.point("standalone")', true);
+  await key('Left', ['shift']);
+  await assert('s.hasColor && s.commands[0].color === "#DC2626"');
+  await evaluate('window.shapeTextEditingSmoke.dispose()');
   console.log('Slides rich text: native range, color/font, mixed values, pending re-entry, source revision re-entry, undo/redo, IME and Enter passed');
 }

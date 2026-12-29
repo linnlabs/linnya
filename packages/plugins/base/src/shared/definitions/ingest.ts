@@ -110,6 +110,7 @@ export interface BaseIngestPreviewResult {
   readonly tableId: string;
   readonly ruleId: string;
   readonly ruleName: string;
+  readonly binding: string;
   readonly ruleStatus: Exclude<BaseIngestRuleStatus, 'unbound'>;
   readonly sourceId: string;
   readonly sourceLabel?: string;

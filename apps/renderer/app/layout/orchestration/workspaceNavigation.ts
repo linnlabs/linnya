@@ -54,7 +54,7 @@ import {
   requestDecisionCardJump,
 } from '@/domains/conversation/features/decision-cards/navigation';
 import { useProjectKnowledgeBaseModalStore } from '@/domains/workspace/features/project-overview/store/projectKnowledgeBaseModalStore';
-import { useInboxModalStore } from '@/domains/inbox';
+import { useInboxSettingsModalStore } from '@/domains/inbox';
 
 /** 一次要换掉或离开当前文档的导航。同一时间只有最后一次有效。 */
 interface DocumentOpenIntent {
@@ -261,7 +261,7 @@ function setNavigationScope(scope: WorkspaceNavigationScope): void {
 
 function setWorkspaceView(scope: WorkspaceNavigationScope): void {
   useProjectKnowledgeBaseModalStore().close();
-  useInboxModalStore().close();
+  useInboxSettingsModalStore().close();
   setNavigationScope(scope);
 }
 
@@ -658,7 +658,7 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
         if (!isCurrentDocumentOpenIntent(intent)) return false;
         return closeDocumentThen(intent, rememberWorkspaceThen(() => {
           useProjectKnowledgeBaseModalStore().close();
-          useInboxModalStore().close();
+          useInboxSettingsModalStore().close();
           useLayoutStore().openBypassView({ type: 'knowledge-base' });
         }));
       });
@@ -668,7 +668,7 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
       return enterFullPage(() => {
         const layoutStore = useLayoutStore();
         useProjectKnowledgeBaseModalStore().close();
-        useInboxModalStore().close();
+        useInboxSettingsModalStore().close();
         setNavigationScope({ kind: 'project', projectId });
         layoutStore.setSidebarNav('project');
         layoutStore.openBypassView({ type: 'project-overview', projectId });
@@ -679,7 +679,7 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
       return enterFullPage(() => {
         const layoutStore = useLayoutStore();
         useProjectKnowledgeBaseModalStore().close();
-        useInboxModalStore().close();
+        useInboxSettingsModalStore().close();
         if (projectId) {
           setNavigationScope({ kind: 'project', projectId });
           layoutStore.setSidebarNav('project');
@@ -690,13 +690,30 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
       });
     },
 
-    openWorkbench({ returning = false } = {}) {
+    openWorkbench({
+      returning = false,
+      projectId = null,
+      needKind = null,
+      inboxItemId = null,
+      keepProjectSidebar = false,
+    } = {}) {
       return enterFullPage(() => {
         const layoutStore = useLayoutStore();
         useProjectKnowledgeBaseModalStore().close();
-        useInboxModalStore().close();
-        layoutStore.setSidebarNav('list');
-        layoutStore.openBypassView({ type: 'workbench', returning });
+        useInboxSettingsModalStore().close();
+        if (keepProjectSidebar && projectId) {
+          setNavigationScope({ kind: 'project', projectId });
+          layoutStore.setSidebarNav('project');
+        } else {
+          layoutStore.setSidebarNav('list');
+        }
+        layoutStore.openBypassView({
+          type: 'workbench',
+          returning,
+          projectId,
+          needKind,
+          inboxItemId,
+        });
       });
     },
 
@@ -704,7 +721,7 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
       return enterFullPage(() => {
         const layoutStore = useLayoutStore();
         useProjectKnowledgeBaseModalStore().close();
-        useInboxModalStore().close();
+        useInboxSettingsModalStore().close();
         layoutStore.setSidebarNav('list');
         layoutStore.openBypassView({ type: 'plugin-store' });
       });

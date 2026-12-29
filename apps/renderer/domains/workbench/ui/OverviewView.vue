@@ -9,15 +9,25 @@
       </div>
       <SkeletonRows v-else-if="!summary" class="workbench-view__skeleton" :rows="5" :label="workbenchMessage('workbench.title')" />
       <template v-else>
-        <OverviewHeader :page="view.page" :inbox-count="inboxCount" @select="selectPage" />
+        <OverviewHeader
+          :page="view.page"
+          :needs-count-unavailable="Boolean(incomingFeed?.failed)"
+          @select="selectPage"
+        />
         <div v-if="readProblem" class="workbench-view__partial" role="status" data-testid="workbench-partial">
           <span>{{ readProblem }}</span>
           <BaseButton variant="plain" size="sm" @click="emit('retry')">{{ workbenchMessage('workbench.retry') }}</BaseButton>
         </div>
-        <OverviewNeedsPage v-if="view.page === 'needs'" :summary="summary" @open="target => emit('open', target)">
+        <OverviewNeedsPage
+          v-if="view.page === 'needs'"
+          :summary="summary"
+          :incoming-feed="incomingFeed"
+          @open="target => emit('open', target)"
+        >
           <template v-if="$slots.decision" #decision="slotProps"><slot name="decision" v-bind="slotProps" /></template>
           <template v-if="$slots.question" #question="slotProps"><slot name="question" v-bind="slotProps" /></template>
           <template v-if="$slots.approval" #approval="slotProps"><slot name="approval" v-bind="slotProps" /></template>
+          <template v-if="$slots.incomingDetail" #incomingDetail="slotProps"><slot name="incomingDetail" v-bind="slotProps" /></template>
           <template v-if="$slots.preview" #preview="slotProps"><slot name="preview" v-bind="slotProps" /></template>
         </OverviewNeedsPage>
         <OverviewProjectsPage
@@ -29,7 +39,6 @@
         >
           <template v-if="$slots.excerpt" #excerpt="slotProps"><slot name="excerpt" v-bind="slotProps" /></template>
         </OverviewProjectsPage>
-        <slot v-else-if="view.page === 'inbox'" name="inbox" />
         <OverviewActivityPage
           v-else
           :summary="summary"
@@ -42,16 +51,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, provide } from 'vue';
+import { computed, nextTick, provide, watch } from 'vue';
 import { useHistoryTime } from '@app/localization';
 import type { WorkbenchProject, WorkbenchSummary } from '@app/schemas/workbench';
 import { BaseButton, SkeletonRows } from '@linnya/renderer-ui';
-import type { OverviewNeedItem } from '../definitions/overviewProjection';
+import type { OverviewIncomingFeed, OverviewNeedItem } from '../definitions/overviewProjection';
 import type { OverviewPage } from '../definitions/overviewDisplay';
 import type { OverviewNeedSlots } from '../definitions/overviewSlots';
 import { WORKBENCH_STALE_KEY, WORKBENCH_UNAVAILABLE_KEY, type WorkbenchTarget } from '../definitions/workbenchPresentation';
-import type { WorkbenchLoadState } from '../definitions/workbenchState';
-import { initialOverviewPage } from '../functions/overviewDisplay';
+import type { WorkbenchEntryRequest, WorkbenchLoadState } from '../definitions/workbenchState';
 import { useOverviewDisplayStore } from '../store/overviewDisplayStore';
 import { useWorkbenchViewStore } from '../store/workbenchViewStore';
 import OverviewActivityPage from './OverviewActivityPage.vue';
@@ -64,8 +72,8 @@ import '../styles/workbench.css';
 const props = defineProps<{
   summary: WorkbenchSummary | null;
   loadState: WorkbenchLoadState;
-  returning: boolean;
-  inboxCount?: number;
+  entry: WorkbenchEntryRequest;
+  incomingFeed?: OverviewIncomingFeed;
 }>();
 const emit = defineEmits<{
   open: [target: WorkbenchTarget];
@@ -73,7 +81,7 @@ const emit = defineEmits<{
   'choose-progress': [project: WorkbenchProject];
   'clear-progress': [project: WorkbenchProject];
 }>();
-defineSlots<OverviewNeedSlots & { inbox?: () => unknown; excerpt?: (props: { markdown: string }) => unknown }>();
+defineSlots<OverviewNeedSlots & { excerpt?: (props: { markdown: string }) => unknown }>();
 
 const { workbenchMessage } = useWorkbenchLocalization();
 const { historyTime } = useHistoryTime();
@@ -92,8 +100,66 @@ async function openWaitingNeed(item: OverviewNeedItem): Promise<void> {
   view.openNeedPanel(item);
 }
 
-// 启动偏好只决定从侧栏进入时的首屏，返回时沿用会话里的页面和面板。
-if (!props.returning) selectPage(initialOverviewPage(preferences.display));
+/**
+ * 响应进入总览的导航请求：
+ * - `returning`：恢复离开前保存的页签、筛选与面板；
+ * - 携带 `inboxItemId` + `projectId`：保留原有筛选，直接打开该原件并显示临时来源返回条；
+ * - 携带 `projectId`（项目侧栏快捷方式或批量来件通知）：进入「等你处理」并应用项目/类型筛选；
+ * - 普通进入：按启动偏好进入；旧偏好 `inbox` 在新枚举解析前迁入「等你处理 · 来件」。
+ */
+function applyEntryRequest(request: WorkbenchEntryRequest): void {
+  if (request.returning) return;
+  const projectId = request.projectId?.trim() || null;
+  const inboxItemId = request.inboxItemId?.trim() || null;
+
+  if (projectId && inboxItemId) {
+    view.page = 'needs';
+    view.closeHandled();
+    view.openIncomingPanel({
+      projectId,
+      itemId: inboxItemId,
+      snapshot: null,
+      temporaryJump: true,
+    });
+    return;
+  }
+
+  if (projectId) {
+    view.enterPage('needs');
+    view.setNeedsFilters({
+      projectId,
+      type: request.needKind ?? 'all',
+      status: 'pending',
+    });
+    return;
+  }
+
+  const initial = preferences.initialEntry;
+  selectPage(initial.page);
+  if (initial.filterIncoming) {
+    view.setNeedsFilters({ projectId: null, type: 'incoming', status: 'pending' });
+  } else {
+    view.resetNeedsFilters();
+  }
+  if (initial.migratedLegacyInbox) {
+    // 一次性回写迁移后的三页偏好，避免后续读写再次遇到旧枚举。
+    preferences.update({ start: preferences.display.start, last: initial.page });
+  }
+}
+
+watch(
+  () => [
+    props.entry.visit ?? 0,
+    props.entry.returning,
+    props.entry.projectId ?? null,
+    props.entry.needKind ?? null,
+    props.entry.inboxItemId ?? null,
+  ] as const,
+  () => {
+    applyEntryRequest(props.entry);
+  },
+  { immediate: true },
+);
 
 provide(WORKBENCH_UNAVAILABLE_KEY, computed(() => props.summary?.unavailable ?? []));
 provide(WORKBENCH_STALE_KEY, computed(() => props.loadState === 'stale'));

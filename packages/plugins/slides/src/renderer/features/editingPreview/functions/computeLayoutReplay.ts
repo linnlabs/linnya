@@ -1,10 +1,11 @@
+import { createFlowTextMeasure, type PreparedFlowText } from '@plugin/slides/shared/textLayout';
 import type { Node, Yoga, Edge } from 'yoga-layout/load';
 import { measureGeneratedTextHeight } from '@plugin/slides/shared/generatedLayoutConstraints';
 import type { GeneratedLayoutBox } from '@plugin/slides/shared/generatedLayoutConstraints';
 import type { LayoutReplay, LayoutReplayStyle } from '@plugin/slides/shared/generatedLayoutReplay';
 
 /** 同版本 Yoga、同配置、同测量输入重排当前页；每次释放节点，不维护第二份活动布局树。 */
-export function computeLayoutReplay(yoga: Yoga, snapshot: LayoutReplay, widths: ReadonlyMap<string, number> = new Map()): ReadonlyMap<string, GeneratedLayoutBox> {
+export function computeLayoutReplay(yoga: Yoga, snapshot: LayoutReplay, widths: ReadonlyMap<string, number> = new Map(), texts: ReadonlyMap<string, PreparedFlowText> = new Map()): ReadonlyMap<string, GeneratedLayoutBox> {
   const config = yoga.Config.create();
   config.setUseWebDefaults(true);
   config.setPointScaleFactor(0);
@@ -17,7 +18,11 @@ export function computeLayoutReplay(yoga: Yoga, snapshot: LayoutReplay, widths: 
       const width = widths.get(item.id);
       if (width !== undefined) node.setWidth(width * 72);
       const measurement = item.measurement;
-      if (measurement?.kind === 'text' && (width !== undefined || measurement.wrap === 'word')) {
+      if (measurement?.kind === 'prepared') {
+        const input = texts.get(item.id);
+        if (!input) throw new Error('Missing prepared text for ' + item.id);
+        node.setMeasureFunc(createFlowTextMeasure(input, yoga));
+      } else if (measurement?.kind === 'text' && (width !== undefined || measurement.wrap === 'word')) {
         if (measurement.wrap === 'none' && !measurement.explicitHeight) node.setHeightAuto();
         node.setMeasureFunc((available, mode) => {
           const inches = mode === yoga.MEASURE_MODE_UNDEFINED ? measurement.intrinsicWidth
@@ -57,6 +62,7 @@ export function computeLayoutReplay(yoga: Yoga, snapshot: LayoutReplay, widths: 
 function applyStyle(node: Node, style: LayoutReplayStyle, yoga: Yoga): void {
   const length = (value: string | number | undefined): number | 'auto' | `${number}%` | undefined =>
     typeof value === 'number' || value === undefined || value === 'auto' ? value : `${Number.parseFloat(value)}%`;
+  if (style.aspectRatio !== undefined) node.setAspectRatio(style.aspectRatio);
   node.setWidth(length(style.width)); node.setHeight(length(style.height));
   node.setMinWidth(style.minWidth); node.setMinHeight(style.minHeight); node.setMaxWidth(style.maxWidth); node.setMaxHeight(style.maxHeight);
   node.setFlexGrow(style.grow); node.setFlexShrink(style.shrink); node.setFlexBasis(length(style.basis));

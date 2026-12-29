@@ -94,6 +94,11 @@ function projectEditingPreviewOperation(
       )),
     })),
   };
+  if (textStyleOperation.color !== undefined && node.textEffects?.fill) {
+    const remaining = { ...node.textEffects };
+    delete remaining.fill;
+    styled.textEffects = Object.values(remaining).some(value => value !== undefined) ? remaining : undefined;
+  }
   if (textStyleOperation.fontSizePt === undefined && textStyleOperation.bold === undefined
     && textStyleOperation.italic === undefined && textStyleOperation.align === undefined) return styled;
   if (!canRelayoutTextBox(node) || !node.preparedTextLayout) return node;
